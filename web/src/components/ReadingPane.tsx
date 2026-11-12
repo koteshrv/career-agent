@@ -315,7 +315,10 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
                 <span className="hidden sm:inline text-xs text-muted-foreground">Uses your profile and this posting</span>
               </div>
             </div>
-            {!evaluation && (
+            {!evaluation && needsResume && (
+              <ResumeFirst className="mt-4 flex-col items-start gap-3 rounded-md border border-border bg-card p-4" />
+            )}
+            {!evaluation && !needsResume && (
               <div className="mt-4 relative overflow-hidden rounded-md border border-border bg-card">
                  {/* Placeholder bars, so no made-up score ever reads as this posting's result */}
                  <div className="p-5 pb-24">
@@ -326,9 +329,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
 
                  {/* Overlay CTA */}
                  <div className={cn("absolute inset-x-0 bottom-0 z-10 flex flex-col items-center justify-center p-4 text-center", !evaluating && "inset-y-0 bg-background/20 backdrop-blur-[1px]")}>
-                   {needsResume ? (
-                     <ResumeFirst className="flex-col rounded-md border border-border bg-background/90 p-3 shadow-sm" />
-                   ) : (<>
+                   {(<>
                    <UpgradeGate feature="ai_evaluate" className="shadow-lg mb-2">
                      <Button onClick={evaluateOne} disabled={!description} loading={evaluating} variant="primary" className="shadow-lg mb-2">
                        {!evaluating && <Sparkles className="size-4" />}

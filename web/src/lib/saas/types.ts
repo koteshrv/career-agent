@@ -54,7 +54,7 @@ export interface Subscription {
 
 
 /** What one call of each kind spends, in credits (GET /v1/billing/plans and the session's `weights`). */
-export type CreditWeights = Record<'evaluate' | 'draft' | 'tailor' | 'resume_import' | 'answer', number>;
+export type CreditWeights = Record<'evaluate' | 'evaluate_bulk' | 'draft' | 'tailor' | 'resume_import' | 'answer', number>;
 
 export interface PricingTierOffer {
   active: boolean;

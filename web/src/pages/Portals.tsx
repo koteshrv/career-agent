@@ -7,6 +7,7 @@ import { Input } from '../components/ui/field';
 import { Button } from '../components/ui/button';
 import { SegmentedControl } from '../components/ui/segmented';
 import { EmptyState } from '../components/ui/empty-state';
+import { MarketTabs } from '../components/MarketTabs';
 import { Page, PageHeader } from '../components/ui/page';
 import { fetcher } from '../lib/api';
 import type { CompaniesResponse, CompanySummary } from '../lib/api';
@@ -36,6 +37,7 @@ export function Portals() {
 
   return (
     <Page width="wide">
+      <MarketTabs />
       <PageHeader
         title="Companies"
         description="Every posting in Jobs is read from one of these employers' own applicant systems. Nothing is scraped from job boards."

@@ -12,7 +12,7 @@ export function ResumeFirst({ size = 'md', why = 'We score jobs against it.', cl
   return (
     <div className={cn('flex flex-wrap items-center gap-x-3 gap-y-1.5', className)}>
       <p className="text-sm text-foreground">Add your resume first. {why}</p>
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <UpgradeGate feature="ai_resume_import" size={size}>
           <Button variant="primary" size={size} onClick={() => window.dispatchEvent(new CustomEvent('open_onboarding_modal'))}>
             <Upload />

@@ -28,7 +28,9 @@ import { saas, type Candidate, type CandidatesResponse } from '../lib/saas/clien
 import { useEstimates } from '../lib/saas/estimates';
 import type { Estimate } from '../lib/matchEstimate';
 import { QuotaNotice, ResultCapNotice } from '../components/QuotaNotice';
+import { useCreditWeights } from '../lib/saas/hooks';
 import { RankAllControl } from '../components/RankAllControl';
+import { EvaluateTopButton } from '../components/EvaluateTopButton';
 
 const PAGE_SIZE = 50;
 /** The list's scroll offset per feed (mode + filters) for this tab: back, or the tab bar, returns to the same row. */
@@ -47,6 +49,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const hasDefaults = Boolean(defaults.roles || defaults.keywords);
   const place = useMemo(() => profilePlace(profile, defaults), [profile, defaults]);
   const evaluations = useEvaluations();
+  const weights = useCreditWeights();
   const [isRetrying, setIsRetrying] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const { session } = useAuth();
@@ -296,7 +299,10 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border px-3 py-2">
                 <p className="text-sm text-muted-foreground" aria-live="polite">{summary}</p>
                 {session && hasProfile && (
+                  <div className="flex flex-wrap items-center gap-2">
+                  <EvaluateTopButton jobs={jobs} cost={weights.evaluate_bulk} />
                   <RankAllControl filters={candFilters} mode={candPages?.[0]?.mode} onReady={() => { void candMutate(undefined, { revalidate: true }); }} />
+                  </div>
                 )}
               </div>
               <div ref={scrollRef} onScroll={rememberScroll} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">

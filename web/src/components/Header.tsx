@@ -16,8 +16,7 @@ export const NAV = [
 // What a signed-out visitor can open, and what a signed-in one also sees after their own pages.
 const PUBLIC_NAV = [
   { to: '/jobs', label: 'Jobs', end: false },
-  { to: '/companies', label: 'Companies', end: false },
-  { to: '/analytics', label: 'Market', end: false },
+  { to: '/analytics', label: 'Explore', end: false },
 ] as const;
 
 export function Header() {
@@ -38,7 +37,7 @@ export function Header() {
             <Logo />
           </Link>
           <nav aria-label="Primary" className="hidden lg:flex items-center gap-1">
-            {(session || loading ? [NAV[0], NAV[1], PUBLIC_NAV[1], PUBLIC_NAV[2]] : PUBLIC_NAV).map((item) => (
+            {(session || loading ? [NAV[0], NAV[1], PUBLIC_NAV[1]] : PUBLIC_NAV).map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
@@ -46,7 +45,7 @@ export function Header() {
                 className={({ isActive }) =>
                   cn(
                     'inline-flex h-8 items-center gap-2 whitespace-nowrap rounded-xs px-2 xl:px-3 text-sm font-medium transition-colors',
-                    isActive || (item.to === '/analytics' && /^\/(skills|insights|open)/.test(pathname)) ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'
+                    isActive || (item.to === '/analytics' && /^\/(skills|insights|open|companies)/.test(pathname)) ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'
                   )
                 }
               >

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink } from 'react-router-dom';
-import { Briefcase, KanbanSquare, Building2, LogIn, ChartBar } from 'lucide-react';
+import { Briefcase, KanbanSquare, Compass, LogIn } from 'lucide-react';
 import { useStoredApplications } from '../lib/useStoredApplications';
 import { groupFollowUps } from '../lib/followups';
 import { useAuth } from '../context/AuthContext';
@@ -8,14 +8,13 @@ import { cn } from '../lib/utils';
 
 const TABS = [
   { to: '/jobs', label: 'Jobs', icon: Briefcase },
-  { to: '/companies', label: 'Companies', icon: Building2 },
+  { to: '/analytics', label: 'Explore', icon: Compass },
   { to: '/pipeline', label: 'Pipeline', icon: KanbanSquare },
-  { to: '/analytics', label: 'Market', icon: ChartBar },
 ] as const;
 // Signed out there is no Pipeline to show: the bar is the public pages and Sign in. Profile, Settings and the rest are in the avatar menu and the footer.
 const SIGNED_OUT_TABS = [
   { to: '/jobs', label: 'Jobs', icon: Briefcase },
-  { to: '/companies', label: 'Companies', icon: Building2 },
+  { to: '/analytics', label: 'Explore', icon: Compass },
   { to: '/signin', label: 'Sign in', icon: LogIn },
 ] as const;
 
@@ -44,7 +43,7 @@ export function BottomTabs() {
   const tabs = session ? TABS : SIGNED_OUT_TABS;
   return (
     <nav aria-label="Primary" className={cn('lg:hidden fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] transition-transform duration-200 motion-reduce:transition-none', hidden && 'translate-y-full')}>
-      <ul className={cn('grid', tabs.length === 4 ? 'grid-cols-4' : 'grid-cols-3')}>
+      <ul className={cn('grid', 'grid-cols-3')}>
         {tabs.map((t) => (
           <li key={t.to}>
             <NavLink to={t.to} className={({ isActive }) => cn(tab, isActive ? 'text-primary-text' : 'text-muted-foreground')}>
