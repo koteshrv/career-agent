@@ -1858,6 +1858,11 @@ app.setErrorHandler((error: FastifyError, request, reply) => {
     return reply.status(503).header('Retry-After', '30')
       .send({ error: 'read_only', message: 'Writes are temporarily unavailable, please retry shortly' });
   }
+  // A query that ran out of time (57014): the database is busy, not broken. Same answer as load shedding, so clients retry.
+  if (error.code === '57014') {
+    request.log.warn({ url: request.url.split('?')[0] }, 'Query timed out');
+    return reply.status(503).header('Retry-After', '5').send({ error: 'Busy right now, try again in a few seconds', code: 'busy' });
+  }
   const badInput = PG_BAD_INPUT_CODES.has(error.code);
   const statusCode = badInput
     ? 400
