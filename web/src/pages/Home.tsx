@@ -28,9 +28,7 @@ import { saas, type Candidate, type CandidatesResponse } from '../lib/saas/clien
 import { useEstimates } from '../lib/saas/estimates';
 import type { Estimate } from '../lib/matchEstimate';
 import { QuotaNotice, ResultCapNotice } from '../components/QuotaNotice';
-import { useCreditWeights } from '../lib/saas/hooks';
 import { RankAllControl } from '../components/RankAllControl';
-import { EvaluateTopButton } from '../components/EvaluateTopButton';
 import { BulkEvaluateBar } from '../components/BulkEvaluateBar';
 
 const PAGE_SIZE = 50;
@@ -62,7 +60,6 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const hasDefaults = Boolean(defaults.roles || defaults.keywords);
   const place = useMemo(() => profilePlace(profile, defaults), [profile, defaults]);
   const evaluations = useEvaluations();
-  const weights = useCreditWeights();
   const [isRetrying, setIsRetrying] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const { session } = useAuth();
@@ -337,13 +334,13 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
               {canBulk && pickedJobs.length > 0 ? (
                 <BulkEvaluateBar picked={pickedJobs} page={shownJobs} onPick={(js) => setPickedIds(new Set(js.map((j) => j.id)))} onClear={() => setPickedIds(new Set())} />
               ) : (
-              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-border px-3 py-2">
+              <div className="flex items-center gap-x-3 overflow-x-auto whitespace-nowrap border-b border-border px-3 py-2 [scrollbar-width:none] [&>*]:shrink-0">
                 <p className="flex items-center gap-2 text-sm text-muted-foreground" aria-live="polite" title={ranked ? 'All matching jobs ranked' : undefined}>
                   {ranked && <span className="size-2 shrink-0 rounded-full bg-success" aria-hidden="true" />}
                   {summary}
                 </p>
                 {session && hasProfile && (
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="ml-auto flex items-center gap-1.5">
                   {reviewedCount > 0 && (['aiOnly', 'aiSort'] as const).map((k) => {
                     const on = k === 'aiOnly' ? aiOnly : aiSort;
                     return (
@@ -353,7 +350,6 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                       </button>
                     );
                   })}
-                  <EvaluateTopButton jobs={jobs} cost={weights.evaluate_bulk} />
                   <RankAllControl filters={candFilters} mode={candPages?.[0]?.mode} onRanked={setRankedLocal} onReady={() => { void candMutate(undefined, { revalidate: true }); }} />
                   </div>
                 )}
