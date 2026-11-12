@@ -12,42 +12,26 @@ import { CompanyLogo } from '../components/CompanyLogo';
 import { useAuth } from '../context/AuthContext';
 import { fetcher, type CompaniesResponse, type CountriesResponse } from '../lib/api';
 import { useOverview } from '../lib/useOverview';
-import { companyLogoUrl } from '../utils/company';
-import { API_BASE_URL } from '../lib/api';
 import { label, type Overview } from '../lib/stats';
 import { cn } from '../lib/utils';
 
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
 
-/** Employers with a bundled, crisp logo: the hero's wall of names job seekers know. */
+/** Employers whose logo actually loads: the hero's wall of names job seekers know.
+ * Excludes companies whose logo 404s (TCS, Goldman Sachs, Paytm, Groww) or is blank/transparent (Airbnb). */
 const WALL = [
-  'Google', 'HCLTech', 'Microsoft', 'TCS', 'Amazon', 'Accenture', 'Flipkart', 'Stripe', 'Wipro', 'Apple', 'Razorpay', 'Deloitte',
-  'Swiggy', 'Atlassian', 'Goldman Sachs', 'Cognizant', 'Uber', 'Salesforce', 'PhonePe', 'Nvidia', 'Zoho', 'Spotify',
-  'Kotak Mahindra Bank', 'Adobe', 'Paytm', 'Databricks', 'Capgemini', 'Airbnb', 'Groww', 'Oracle', 'CRED', 'Visa',
+  'Google', 'HCLTech', 'Microsoft', 'Amazon', 'Accenture', 'Flipkart', 'Stripe', 'Wipro', 'Apple', 'Razorpay', 'Deloitte',
+  'Swiggy', 'Atlassian', 'Cognizant', 'Uber', 'Salesforce', 'PhonePe', 'Nvidia', 'Zoho', 'Spotify',
+  'Kotak Mahindra Bank', 'Adobe', 'Databricks', 'Capgemini', 'Oracle', 'CRED', 'Visa',
+  'Netflix', 'Cisco', 'IBM', 'Intel', 'LinkedIn',
 ];
-/** The WALL names whose logo really loads, once every probe has settled; null until then. A name without one is left out, not shown as a letter tile. */
-function useLoadedLogos(names: string[]): string[] | null {
-  const [ok, setOk] = useState<string[] | null>(null);
-  useEffect(() => {
-    let live = true;
-    const probe = (n: string) => new Promise<boolean>((done) => {
-      const src = companyLogoUrl(n, API_BASE_URL);
-      if (!src) return done(false);
-      const img = new Image();
-      img.onload = () => done(img.naturalWidth > 0);
-      img.onerror = () => done(false);
-      setTimeout(() => done(false), 6000);
-      img.src = src;
-    });
-    void Promise.all(names.map(probe)).then((r) => { if (live) setOk(names.filter((_, i) => r[i])); });
-    return () => { live = false; };
-  }, [names]);
-  return ok;
-}
 
-/** The same names as one slow row: decorative, hidden from assistive tech, still when motion is reduced. The strip keeps its height while the probes run, so nothing shifts. */
+/** The same names as one slow row: decorative, hidden from assistive tech, still when motion is reduced.
+ * Only companies whose logo loads are kept; any that fail to load or are near-empty are hidden dynamically. */
 function LogoRow() {
   const [showDuplicate, setShowDuplicate] = useState(false);
+  const [hidden, setHidden] = useState<Set<string>>(() => new Set());
+
   useEffect(() => {
     const win = window as unknown as {
       requestIdleCallback?: (f: () => void) => number;
@@ -61,8 +45,16 @@ function LogoRow() {
     return () => clearTimeout(timer);
   }, []);
 
-  const loaded = useLoadedLogos(WALL);
-  const names = loaded ?? [];
+  const handleHide = (n: string) => {
+    setHidden((prev) => {
+      if (prev.has(n)) return prev;
+      const next = new Set(prev);
+      next.add(n);
+      return next;
+    });
+  };
+
+  const names = WALL.filter((n) => !hidden.has(n));
   const items = showDuplicate ? [...names, ...names] : names;
   return (
     <div aria-hidden="true" className="mt-10 h-[54px] overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_12%,black_88%,transparent)]">
@@ -73,7 +65,9 @@ function LogoRow() {
               name={n}
               size={48}
               loading={i < 6 ? 'eager' : 'lazy'}
-              className="size-12 rounded-xl border border-border bg-white p-1.5 shadow-sm"
+              className="size-12 rounded-xl border border-border p-1.5 shadow-sm"
+              hideLetterFallback
+              onError={() => handleHide(n)}
             />
           </li>
         ))}

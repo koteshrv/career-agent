@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef } from "react";
-import { companyInitials, monogramHue, companyLogoUrl } from "../utils/company";
+import { useState } from "react";
+import { companyInitials, monogramHue, companyLogoUrl, isImageNearEmptyOrWhite } from "../utils/company";
 import { API_BASE_URL } from "../lib/api";
 
 interface CompanyLogoProps {
@@ -8,18 +8,30 @@ interface CompanyLogoProps {
   className?: string;
   fallbackIcon?: React.ReactNode;
   loading?: 'lazy' | 'eager';
+  onError?: () => void;
+  hideLetterFallback?: boolean;
 }
 
-export function CompanyLogo({ name, size = 28, className = "", fallbackIcon, loading = "lazy" }: CompanyLogoProps) {
-  // The letter tile shows until the logo has really loaded, so a company without one (or a slow one) is never a blank white square.
-  const [loaded, setLoaded] = useState(false);
-  const [error, setError] = useState(false);
-  const imgRef = useRef<HTMLImageElement>(null);
+export function CompanyLogo({
+  name,
+  size = 28,
+  className = "",
+  fallbackIcon,
+  loading = "lazy",
+  onError,
+  hideLetterFallback = false,
+}: CompanyLogoProps) {
+  // Keyed by name so prop changes immediately reset loaded/error state during render,
+  // preventing stale loaded images from previous companies from showing blank tiles.
+  const [status, setStatus] = useState<{ forName: string; loaded: boolean; error: boolean }>({
+    forName: name,
+    loaded: false,
+    error: false,
+  });
 
-  useEffect(() => {
-    setError(false);
-    setLoaded(Boolean(imgRef.current?.complete && imgRef.current.naturalWidth > 0));
-  }, [name]);
+  const isCurrent = status.forName === name;
+  const loaded = isCurrent && status.loaded;
+  const error = isCurrent && status.error;
 
   const src = companyLogoUrl(name, API_BASE_URL);
   const initials = companyInitials(name);
@@ -34,13 +46,28 @@ export function CompanyLogo({ name, size = 28, className = "", fallbackIcon, loa
     height: !hasHeight ? size : undefined,
   };
 
+  const handleLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
+    const img = e.currentTarget;
+    if (img.naturalWidth <= 0 || isImageNearEmptyOrWhite(img)) {
+      setStatus({ forName: name, loaded: false, error: true });
+      onError?.();
+    } else {
+      setStatus({ forName: name, loaded: true, error: false });
+    }
+  };
+
+  const handleError = () => {
+    setStatus({ forName: name, loaded: false, error: true });
+    onError?.();
+  };
+
   return (
     <div 
       className={`relative flex-shrink-0 flex items-center justify-center overflow-hidden ${className}`}
       style={inlineStyle}
       title={name}
     >
-      {(!loaded || error || !src) && (
+      {(!loaded || error || !src) && !hideLetterFallback && (
         <span
           className="font-medium text-white leading-none select-none flex items-center justify-center w-full h-full"
           style={{ fontSize: hasWidth ? '0.6em' : size * 0.45 }}
@@ -50,14 +77,15 @@ export function CompanyLogo({ name, size = 28, className = "", fallbackIcon, loa
       )}
       {!error && src && (
         <img
-          ref={imgRef}
+          key={src}
           src={src}
           alt={`${name} logo`}
+          crossOrigin="anonymous"
           loading={loading}
           decoding="async"
           className={`${loaded ? 'relative' : 'absolute inset-0 opacity-0'} w-full h-full object-contain p-[12%]`}
-          onLoad={(e) => (e.currentTarget.naturalWidth > 0 ? setLoaded(true) : setError(true))}
-          onError={() => setError(true)}
+          onLoad={handleLoad}
+          onError={handleError}
         />
       )}
 

@@ -97,3 +97,69 @@ export function companyLogoUrl(name: string, apiBase = ''): string {
   return `${base}/v1/logos/${encodeURIComponent(trimmed)}`;
 }
 
+/**
+ * Determines whether raw RGBA pixel data represents an image that is
+ * essentially blank (transparent) or solid white / near-white.
+ * On a white background tile, such images appear as blank white squares.
+ *
+ * @param data Array or typed array of RGBA bytes [r, g, b, a, r, g, b, a, ...]
+ * @param totalPixels Number of pixels represented by data
+ * @param thresholdRatio Minimum ratio of non-white, non-transparent pixels required (default 0.02 = 2%)
+ */
+export function isPixelDataNearEmptyOrWhite(
+  data: ArrayLike<number>,
+  totalPixels: number,
+  thresholdRatio = 0.02
+): boolean {
+  if (totalPixels <= 0 || data.length < totalPixels * 4) return true;
+
+  let visibleContentPixels = 0;
+  for (let i = 0; i < totalPixels * 4; i += 4) {
+    const r = data[i];
+    const g = data[i + 1];
+    const b = data[i + 2];
+    const a = data[i + 3];
+
+    // Transparent pixel: alpha < 16 (out of 255)
+    // White/near-white pixel: r > 240 && g > 240 && b > 240
+    const isTransparent = a < 16;
+    const isNearWhite = r > 240 && g > 240 && b > 240;
+
+    if (!isTransparent && !isNearWhite) {
+      visibleContentPixels++;
+    }
+  }
+
+  // If fewer than threshold (e.g. 2% of pixels) contain visible, contrasting content
+  const minRequired = Math.max(2, Math.floor(totalPixels * thresholdRatio));
+  return visibleContentPixels < minRequired;
+}
+
+/**
+ * Checks if an image is essentially empty (transparent) or solid white/near-white.
+ * On a white tile background, such images are completely invisible, leaving a blank tile.
+ */
+export function isImageNearEmptyOrWhite(img: HTMLImageElement): boolean {
+  if (typeof document === 'undefined') return false;
+  try {
+    const w = img.naturalWidth;
+    const h = img.naturalHeight;
+    if (!w || !h || w <= 0 || h <= 0) return true;
+
+    const sampleW = Math.min(w, 32);
+    const sampleH = Math.min(h, 32);
+    const canvas = document.createElement('canvas');
+    canvas.width = sampleW;
+    canvas.height = sampleH;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return false;
+
+    ctx.drawImage(img, 0, 0, sampleW, sampleH);
+    const imgData = ctx.getImageData(0, 0, sampleW, sampleH);
+    return isPixelDataNearEmptyOrWhite(imgData.data, sampleW * sampleH);
+  } catch {
+    // If canvas reading fails (e.g. cross-origin restriction), do not reject valid images
+    return false;
+  }
+}
+
