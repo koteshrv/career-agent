@@ -25,6 +25,8 @@ export interface RankAllFilterInput {
   country?: string;
   workplace?: string;
   date?: string;
+  /** Comma-separated, as in the page's ?cities= param. */
+  cities?: string;
 }
 
 const DAYS: Record<string, number> = { '24h': 1, week: 7, month: 30 };
@@ -36,6 +38,7 @@ export function toCandidateFilters(f: RankAllFilterInput): Record<string, string
   if (f.company?.trim()) out.company = f.company.trim();
   if (f.country?.trim()) out.country = f.country.trim();
   if (f.workplace?.trim()) out.workplace_type = f.workplace.trim();
+  if (f.cities?.trim()) out.cities = f.cities.trim();
   if (f.date && DAYS[f.date]) out.posted_within_days = DAYS[f.date];
   return out;
 }

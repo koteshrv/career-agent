@@ -60,13 +60,15 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   // The one place the page's URL becomes search filters; the results list and the filters dialog's count both use it (lib/jobQuery.ts).
   const filters = pageFilters(searchParams, implicitCountry);
   const extraKey = filters.extra!.toString();
+  // The ranking applies a city (see candFilters); any other extra filter still falls back to the latest-first search.
+  const extraKeyBeyondCities = [...filters.extra!.keys()].some((k) => k !== 'cities');
   const hasActiveFilters = Boolean(filters.q || filters.company || filters.date || filters.country || filters.workplace || extraKey || filters.anywhere);
 
   // The Jobs list uses the server ranking when signed in with a profile, so a reload shows the same order; filters the
   // ranking cannot apply (city, seniority, hidden, anywhere) fall back to the latest-first search.
-  const candFilters = { q: filters.q, company: filters.company, country: filters.country, workplace: filters.workplace, date: filters.date };
+  const candFilters = { q: filters.q, company: filters.company, country: filters.country, workplace: filters.workplace, date: filters.date, cities: filters.extra!.get('cities') || '' };
   const candQuery = JSON.stringify(candFilters);
-  const candActive = Boolean(session) && hasDefaults && (geoDone || Boolean(searchParams.get('country')) || filters.anywhere) && (!extraKey && !filters.anywhere);
+  const candActive = Boolean(session) && hasDefaults && (geoDone || Boolean(searchParams.get('country')) || filters.anywhere) && (!extraKeyBeyondCities && !filters.anywhere);
   const { data: candPages, error: candError, size: candSize, setSize: setCandSize, isValidating: candValidating, mutate: candMutate } = useSWRInfinite<CandidatesResponse>(
     (i, prev: CandidatesResponse | null) => (!candActive || (prev && !prev.has_more) ? null : ['v1/matches/candidates', candQuery, i]),
     ([, q, i]: [string, string, number]) => {
