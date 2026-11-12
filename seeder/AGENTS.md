@@ -23,6 +23,9 @@ Browser-like workarounds (real headers, Playwright, polite per-host limits in `c
 ## Data
 Local state is ignored by git: `.data/` (SQLite `seeder.db`, raw dumps), `temp/`. Bulk pull data lives outside the repo in `~/careeragent-data/` (and the Pi share). Never commit `.env`, DBs, or API keys (`GEMINI_API_KEYS`, `CAREERAGENT_API_KEY`, `DATABASE_URL`). Env var list: README "Environment" plus `grep os.environ`.
 
+## Global ingest (`SEEDER_GLOBAL`, off by default)
+`scripts/freshness.py build_work` drops new jobs the India gate rejects. With env `SEEDER_GLOBAL=1` it keeps them (`pick_global`), bounded per run: `SEEDER_GLOBAL_MAX_NEW` (default 50000 foreign rows; Indian rows are never capped) and `SEEDER_GLOBAL_MAX_FETCH` (default 8000 of them may need a page fetch; rows whose listing already has a usable description come first and are marked `no_fetch`). Selection is `crc32(run folder + fingerprint)`: a different slice each run, the same one on a resume; rows left out stay out of `known.tsv`. Foreign rows carry `_india=False`; `scripts/enrich_new.py` sends only `SEEDER_GLOBAL_AI_SAMPLE` (default 0.02) of them to Gemini, the rest keep rules-only metadata. Ops side (env wiring, tail 3000 boards, what to watch): career-agent-infra `docs/TWO_HOST.md` "Global ingest". Tests: `python3 -m unittest tests.test_global_flag` (needs the seeder image's deps: httpx, bs4).
+
 ## Tests
 ```bash
 python3 -m venv venv && venv/bin/pip install -r requirements.txt pytest pytest-asyncio

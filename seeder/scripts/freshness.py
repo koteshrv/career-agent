@@ -133,28 +133,76 @@ def init():
 
 # ---- pull (VPN container) --------------------------------------------------------------------------------------
 
+def _new_rows(listings, known, presence):
+    """Today's URLs not in known.tsv (first one wins), as (row, gate decision, rule, company_has_india, company_india_only)."""
+    from database.geo import india_gate_rule
+    seen = set(known)
+    for r in stream(listings) if listings.exists() else ():
+        fp = r["fingerprint"]
+        if fp in seen:
+            continue
+        seen.add(fp)
+        has, only = presence[r["company"]]
+        d, rule = india_gate_rule(r.get("location"), company_has_india=has, company_india_only=only)
+        yield r, d, rule, has, only
+
+
+def _inline_ok(r):
+    """As fetch_jds.one: the listing's own text is a usable, uncut description, so no page fetch is needed."""
+    from fetcher.jd_fetcher import clean_jd_text, html_fragment_to_text
+    from fetcher.jd_quality import CAP, assess
+    card = html_fragment_to_text(r["description"]) if r.get("description") else ""
+    text = clean_jd_text(card, r["title"], r["company"]) or ""
+    return assess(text, r["title"], r["company"])["ok"] and not CAP - 10 <= len(card) <= CAP
+
+
+def pick_global(day, listings, known, presence):
+    """
+    SEEDER_GLOBAL=1: the jobs the India gate would drop are ingested too, bounded per run. Returns {fingerprint: inline}.
+    At most SEEDER_GLOBAL_MAX_NEW (default 50000) rows, of which at most SEEDER_GLOBAL_MAX_FETCH (default 8000) need a
+    description-page fetch (the rest carry a usable description in the listing). Inline rows come first (free); each
+    group is ranked by crc32(run folder + fingerprint), so every run takes another slice and a retry of the same run
+    takes the same one. Rows left out are not in known.tsv: tomorrow's run sees them as new again.
+    """
+    max_new = int(os.environ.get("SEEDER_GLOBAL_MAX_NEW", "50000"))
+    max_fetch = int(os.environ.get("SEEDER_GLOBAL_MAX_FETCH", "8000"))
+    inline, fetch = [], []
+    for r, d, _, has, _ in _new_rows(listings, known, presence):
+        if d == "drop" or (d == "need_jd" and not has):
+            # a cheap length test first: most listings have no description at all, and assess() is the slow part
+            ok = len(r.get("description") or "") >= 200 and _inline_ok(r)
+            (inline if ok else fetch).append((zlib.crc32(f"{day.name}:{r['fingerprint']}".encode()), r["fingerprint"]))
+    inline.sort()
+    fetch.sort()
+    chosen = {fp: True for _, fp in inline[:max_new]}
+    chosen.update({fp: False for _, fp in fetch[:max(0, min(max_fetch, max_new - len(chosen)))]})
+    return chosen
+
+
 def build_work(day, known):
     """The gate over today's URLs not in known.tsv; rows as fetch_jds' work files. Returns the counts."""
-    from database.geo import company_presence, india_gate_rule
+    from database.geo import company_presence
     locs = collections.defaultdict(collections.Counter)
     listings = day / "listings.jsonl"
     for r in stream(listings) if listings.exists() else ():
         locs[r["company"]][r.get("location")] += 1
     presence = {c: company_presence(cnt.items()) for c, cnt in locs.items()}
     (day / "work").mkdir(parents=True, exist_ok=True)
-    seen, counts = set(known), collections.Counter()
+    counts = collections.Counter()
+    chosen = pick_global(day, listings, known, presence) if os.environ.get("SEEDER_GLOBAL") == "1" else {}
     with open(day / "work" / "new.jsonl", "w", encoding="utf-8") as out:
-        for r in stream(listings) if listings.exists() else ():
-            fp = r["fingerprint"]
-            if fp in seen:
-                continue
-            seen.add(fp)
-            has, only = presence[r["company"]]
-            d, rule = india_gate_rule(r.get("location"), company_has_india=has, company_india_only=only)
+        for r, d, rule, has, only in _new_rows(listings, known, presence):
             if d == "drop" or (d == "need_jd" and not has):
-                counts["gate_drop"] += 1  # re-gated tomorrow, cheaply: foreign URLs do not grow known.tsv
-                continue
-            out.write(json.dumps(dict(r, _gate=d, _rule=rule, _has=has, _only=only), ensure_ascii=False) + "\n")
+                if r["fingerprint"] not in chosen:
+                    counts["gate_drop"] += 1  # re-gated tomorrow, cheaply: foreign URLs do not grow known.tsv
+                    continue
+                inline = chosen[r["fingerprint"]]
+                # _india False marks a foreign job: enrich_new.py gives it rules-only metadata (no Gemini) except for a sample
+                row = dict(r, _gate="keep", _rule="worldwide", _has=has, _only=only, _india=False, **({"no_fetch": True} if inline else {}))
+                counts["global_inline" if inline else "global_fetch"] += 1
+            else:
+                row = dict(r, _gate=d, _rule=rule, _has=has, _only=only)
+            out.write(json.dumps(row, ensure_ascii=False) + "\n")
             counts["to_fetch"] += 1
     return counts
 

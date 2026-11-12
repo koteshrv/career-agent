@@ -21,6 +21,7 @@ import logging
 import os
 import sys
 import time
+import zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -57,6 +58,13 @@ def read_jsonl(path):
                 except ValueError:
                     pass
     return out
+
+
+def wants_ai(r):
+    """A foreign job (SEEDER_GLOBAL, india False) keeps its rules-only metadata, except a SEEDER_GLOBAL_AI_SAMPLE share (default 2%)."""
+    if r.get("india") is not False:
+        return True
+    return zlib.crc32(r["fingerprint"].encode()) % 10000 < float(os.getenv("SEEDER_GLOBAL_AI_SAMPLE", "0.02")) * 10000
 
 
 def estimate_job_tokens(job):
@@ -168,7 +176,7 @@ def main():
     if a.limit:
         queue = queue[:a.limit]
     done = {d["fingerprint"] for d in read_jsonl(a.out)}
-    todo = [r for r in queue if r["fingerprint"] not in done]
+    todo = [r for r in queue if r["fingerprint"] not in done and wants_ai(r)]
     log.info("queue %d, already enriched %d, to do %d", len(queue), len(queue) - len(todo), len(todo))
     # one representative per group (the first row); the rest ride on its metadata
     groups, reps_members = {}, {}
