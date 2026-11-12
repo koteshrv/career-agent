@@ -55,13 +55,13 @@ export function Analytics() {
   return (
     <Page width="wide">
       <MarketTabs />
-      <PageHeader title="Job market explorer" description="Open roles by city, skill, category and more. Click a value to narrow the numbers." />
+      <PageHeader title="Job market explorer" description="Open jobs by city, skill, category and more. Click a value to narrow the numbers." />
 
       <div className="flex flex-wrap items-end gap-x-6 gap-y-2" aria-live="polite">
         {loading ? <Skeleton className="h-14 w-56" /> : (
           <p className="text-5xl font-semibold tabular-nums tracking-tight sm:text-6xl">{data?.total != null && !failed ? nf.format(data.total) : '—'}</p>
         )}
-        <p className="pb-1 text-muted-foreground">{chips.length ? 'open roles match' : 'open roles'}</p>
+        <p className="pb-1 text-muted-foreground">{chips.length ? 'open jobs match' : 'open jobs'}</p>
         {!!chips.length && !failed && <Link to={jobsLink(filters)} className="mb-1 ml-auto rounded-sm bg-primary px-3 py-2 text-sm font-medium text-primary-foreground max-lg:min-h-11">See these jobs</Link>}
       </div>
 
