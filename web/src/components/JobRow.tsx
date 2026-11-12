@@ -32,10 +32,12 @@ interface JobRowProps {
   /** Bulk selection: when onCheck is set the row shows a checkbox. */
   checked?: boolean;
   onCheck?: (job: Job, on: boolean) => void;
+  /** Something is selected: every row shows its checkbox. */
+  selecting?: boolean;
 }
 
 /** One posting as a scannable row: logo, title in the accent, company, location, age. The whole row selects; applying lives in the pane. */
-export const JobRow = memo(function JobRow({ job, selected, onSelect, href, evaluation, estimate, hasProfile, checked, onCheck }: JobRowProps) {
+export const JobRow = memo(function JobRow({ job, selected, onSelect, href, evaluation, estimate, hasProfile, checked, onCheck, selecting }: JobRowProps) {
   const toast = useToast();
   const meta = job.structured_metadata;
   const location = locationSummary(job) ?? primaryLocation(job);
@@ -64,6 +66,11 @@ export const JobRow = memo(function JobRow({ job, selected, onSelect, href, eval
         className="absolute inset-0 w-full cursor-pointer rounded-xs focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-foreground"
       />
       <div className="pointer-events-none relative flex gap-4 px-5 py-5 sm:px-6">
+        {onCheck && (
+          <input type="checkbox" checked={Boolean(checked)} onChange={(e) => onCheck(job, e.target.checked)}
+            aria-label={`Select ${job.title} at ${job.company}`}
+            className={cn('pointer-events-auto relative z-10 -mr-2 mt-3 size-4 shrink-0 cursor-pointer accent-foreground focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100', selecting ? 'opacity-100' : 'opacity-0')} />
+        )}
         <CompanyLogo name={job.company} size={40} className="mt-0.5 shrink-0 rounded-xs" />
         <div className="min-w-0 flex-1">
           <h3 className="text-[15px] font-medium leading-snug text-primary-text line-clamp-2 pr-8">{job.title}</h3>
@@ -81,10 +88,6 @@ export const JobRow = memo(function JobRow({ job, selected, onSelect, href, eval
         </div>
       </div>
       <div className="absolute right-3 top-3 z-10 flex items-center gap-0.5 pointer-events-auto">
-        {onCheck && (
-          <input type="checkbox" checked={Boolean(checked)} onChange={(e) => onCheck(job, e.target.checked)}
-            aria-label={`Select ${job.title} at ${job.company}`} className="mr-1 size-4 cursor-pointer accent-foreground" />
-        )}
         <IconButton
           label={`Hide postings from ${job.company}`}
           size="sm"
@@ -107,11 +110,11 @@ export const JobRow = memo(function JobRow({ job, selected, onSelect, href, eval
 export function JobRowSkeleton() {
   return (
     <li className="flex gap-3 border-b border-border px-5 py-3.5" aria-hidden="true">
-      <div className="size-10 shrink-0 animate-pulse rounded-xs bg-muted" />
+      <div className="size-10 shrink-0 animate-pulse motion-reduce:animate-none rounded-xs bg-muted" />
       <div className="flex-1">
-        <div className="h-4 w-2/3 animate-pulse rounded-sm bg-muted" />
-        <div className="mt-2 h-3.5 w-1/3 animate-pulse rounded-sm bg-muted" />
-        <div className="mt-1.5 h-3 w-1/2 animate-pulse rounded-sm bg-muted" />
+        <div className="h-4 w-2/3 animate-pulse motion-reduce:animate-none rounded-sm bg-muted" />
+        <div className="mt-2 h-3.5 w-1/3 animate-pulse motion-reduce:animate-none rounded-sm bg-muted" />
+        <div className="mt-1.5 h-3 w-1/2 animate-pulse motion-reduce:animate-none rounded-sm bg-muted" />
       </div>
     </li>
   );
