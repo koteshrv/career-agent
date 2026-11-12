@@ -23,7 +23,7 @@ Optional build variable `VITE_GSC_TOKEN` adds `<meta name="google-site-verificat
 - `/` was marked `noindex` by the client router (the canonical allow-list lacked the home page). Fixed in `src/lib/canonical.ts`, with `/extension` (it is in the sitemap) also allowed. Test in `scripts/canonical.test.ts`.
 - `/pricing` was missing from `public/sitemap-static.xml`; added.
 - `/r/*`, `/verify`, `/signin` and signed-in pages stay `noindex` (no canonical means noindex).
-- Already in place: unique titles under 60 characters and descriptions under 160 (`src/lib/routeMeta.ts`), canonicals, og/twitter tags with `social-preview.png`, Organization, WebSite with SearchAction (`/jobs?q=`) and WebApplication JSON-LD in `index.html`, JobPosting on job pages (`allowJobPostingLd`), real 404 via `public/404.html` plus the `_redirects` route list.
+- Already in place: unique titles under 60 characters and descriptions under 160 (`src/lib/routeMeta.ts`), canonicals, og/twitter tags with `social-preview-v2.png`, Organization, WebSite with SearchAction (`/jobs?q=`) and WebApplication JSON-LD in `index.html`, JobPosting on job pages (`allowJobPostingLd`), real 404 via `public/404.html` plus the `_redirects` route list.
 
 ## Not changed, worth doing
 
