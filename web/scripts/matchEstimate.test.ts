@@ -9,7 +9,7 @@ test('label mapping, word and one-line reason', () => {
   assert.match(ESTIMATED_TITLE, /not read by AI/);
   assert.equal(scoreReason('Strong fit on Python. Missing Go.', { skills_have: ['x'] }), 'Strong fit on Python.');
   assert.equal(scoreReason('No full stop here'), 'No full stop here');
-  assert.equal(scoreReason(undefined, { skills_have: ['a', 'b', 'c', 'd'] }), 'Matches a, b, c');
+  assert.equal(scoreReason(undefined, { skills_have: ['a', 'b', 'c', 'd'] }), 'Matches a, b, c, d');
   assert.equal(scoreReason('', {}), null);
   assert.ok(hasSkill(['Python'], ' python '));
   assert.ok(!hasSkill(undefined, 'Go'));
