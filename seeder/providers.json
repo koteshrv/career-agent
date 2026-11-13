@@ -19,10 +19,10 @@
   },
   {
     "company": "JP Morgan Chase",
-    "url": "https://jpmc.fa.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/jobs?location=India&locationId=300000000289360&locationLevel=country&mode=location",
+    "url": "https://jpmc.fa.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/jobs",
     "domain": "banking-finance",
     "provider": "oraclecloud",
-    "locationId": "300000000289360"
+    "notes": "Worldwide (was India-only via locationId)."
   },
   {
     "company": "Visa",
@@ -35,9 +35,7 @@
     "company": "IBM",
     "url": "https://www.ibm.com/in-en/careers/search",
     "provider": "ibm",
-    "ibm": {
-      "country": "India"
-    },
+    "ibm": {},
     "domain": "big-tech",
     "retriever": "playwright"
   },
@@ -755,10 +753,7 @@
     "company": "Apple",
     "domain": "big-tech",
     "provider": "apple",
-    "careers_url": "https://jobs.apple.com/en-in/search",
-    "apple": {
-      "location": "india-INDC"
-    },
+    "careers_url": "https://jobs.apple.com/en-us/search",
     "retriever": "playwright"
   },
   {
@@ -4188,9 +4183,10 @@
   {
     "company": "Schneider Electric",
     "provider": "jibeapply",
-    "api": "https://careers.se.com/api/jobs?country=India",
+    "api": "https://careers.se.com/api/jobs",
     "careers_url": "https://careers.se.com/jobs",
-    "max_pages": 100
+    "max_pages": 150,
+    "notes": "Worldwide (was ?country=India)."
   },
   {
     "company": "ABB",
@@ -9086,27 +9082,28 @@
     "company": "AMD",
     "provider": "jibeapply",
     "careers_url": "https://careers.amd.com/careers-home/jobs",
-    "api": "https://careers.amd.com/api/jobs?country=India",
-    "max_pages": 40,
+    "api": "https://careers.amd.com/api/jobs",
+    "max_pages": 150,
     "domain": "semiconductor",
-    "notes": "Jibe front over iCIMS (careers.amd.com). Bengaluru and Hyderabad. Scoped via ?country=India."
+    "notes": "Jibe front over iCIMS (careers.amd.com). Bengaluru and Hyderabad.  Worldwide (was ?country=India)."
   },
   {
     "company": "Booking Holdings (Booking.com)",
     "provider": "jibeapply",
     "careers_url": "https://jobs.booking.com/booking/jobs",
-    "api": "https://jobs.booking.com/api/jobs?country=India",
+    "api": "https://jobs.booking.com/api/jobs",
     "domain": "ecommerce-retail",
-    "notes": "Jibe front over iCIMS (jobs.booking.com). India rows are the Booking Holdings Bengaluru centre. Scoped via ?country=India. Agoda is a separate board."
+    "notes": "Jibe front over iCIMS (jobs.booking.com). India rows are the Booking Holdings Bengaluru centre.  Agoda is a separate board. Worldwide (was ?country=India).",
+    "max_pages": 150
   },
   {
     "company": "PepsiCo",
     "provider": "jibeapply",
     "careers_url": "https://www.pepsicojobs.com/main",
-    "api": "https://www.pepsicojobs.com/api/jobs?country=India",
-    "max_pages": 40,
+    "api": "https://www.pepsicojobs.com/api/jobs",
+    "max_pages": 150,
     "domain": "ecommerce-retail",
-    "notes": "Jibe front over iCIMS (pepsicojobs.com). PGCS Hyderabad is the bulk; also Gurugram. Scoped via ?country=India."
+    "notes": "Jibe front over iCIMS (pepsicojobs.com). PGCS Hyderabad is the bulk; also Gurugram.  Worldwide (was ?country=India)."
   },
   {
     "company": "Diageo",
@@ -10381,8 +10378,10 @@
     "company": "Aon",
     "provider": "jibeapply",
     "careers_url": "https://jobs.aon.com/jobs",
-    "api": "https://jobs.aon.com/api/jobs?country=India",
-    "domain": "consulting"
+    "api": "https://jobs.aon.com/api/jobs",
+    "domain": "consulting",
+    "max_pages": 150,
+    "notes": "Worldwide (was ?country=India)."
   },
   {
     "company": "Ipsos India",
@@ -10912,5 +10911,312 @@
     "careers_url": "https://jobs.tuvsud.com",
     "sfLocation": "India",
     "domain": "engineering"
+  },
+  {
+    "company": "Amazon (US)",
+    "url": "https://www.amazon.jobs/en/search?loc_query=US",
+    "amazon": {
+      "normalized_country_code": [
+        "USA"
+      ]
+    },
+    "domain": "big-tech",
+    "notes": "Country shard: the API stops at 10,000 offsets."
+  },
+  {
+    "company": "Amazon (UK)",
+    "url": "https://www.amazon.jobs/en/search?loc_query=UK",
+    "amazon": {
+      "normalized_country_code": [
+        "GBR"
+      ]
+    },
+    "domain": "big-tech",
+    "notes": "Country shard: the API stops at 10,000 offsets."
+  },
+  {
+    "company": "Amazon (Germany)",
+    "url": "https://www.amazon.jobs/en/search?loc_query=Germany",
+    "amazon": {
+      "normalized_country_code": [
+        "DEU"
+      ]
+    },
+    "domain": "big-tech",
+    "notes": "Country shard: the API stops at 10,000 offsets."
+  },
+  {
+    "company": "Amazon (Canada)",
+    "url": "https://www.amazon.jobs/en/search?loc_query=Canada",
+    "amazon": {
+      "normalized_country_code": [
+        "CAN"
+      ]
+    },
+    "domain": "big-tech",
+    "notes": "Country shard: the API stops at 10,000 offsets."
+  },
+  {
+    "company": "Amazon (Spain)",
+    "url": "https://www.amazon.jobs/en/search?loc_query=Spain",
+    "amazon": {
+      "normalized_country_code": [
+        "ESP"
+      ]
+    },
+    "domain": "big-tech",
+    "notes": "Country shard: the API stops at 10,000 offsets."
+  },
+  {
+    "company": "Amazon (France)",
+    "url": "https://www.amazon.jobs/en/search?loc_query=France",
+    "amazon": {
+      "normalized_country_code": [
+        "FRA"
+      ]
+    },
+    "domain": "big-tech",
+    "notes": "Country shard: the API stops at 10,000 offsets."
+  },
+  {
+    "company": "Amazon (Italy)",
+    "url": "https://www.amazon.jobs/en/search?loc_query=Italy",
+    "amazon": {
+      "normalized_country_code": [
+        "ITA"
+      ]
+    },
+    "domain": "big-tech",
+    "notes": "Country shard: the API stops at 10,000 offsets."
+  },
+  {
+    "company": "Amazon (Japan)",
+    "url": "https://www.amazon.jobs/en/search?loc_query=Japan",
+    "amazon": {
+      "normalized_country_code": [
+        "JPN"
+      ]
+    },
+    "domain": "big-tech",
+    "notes": "Country shard: the API stops at 10,000 offsets."
+  },
+  {
+    "company": "Amazon (Australia)",
+    "url": "https://www.amazon.jobs/en/search?loc_query=Australia",
+    "amazon": {
+      "normalized_country_code": [
+        "AUS"
+      ]
+    },
+    "domain": "big-tech",
+    "notes": "Country shard: the API stops at 10,000 offsets."
+  },
+  {
+    "company": "Amazon (Luxembourg)",
+    "url": "https://www.amazon.jobs/en/search?loc_query=Luxembourg",
+    "amazon": {
+      "normalized_country_code": [
+        "LUX"
+      ]
+    },
+    "domain": "big-tech",
+    "notes": "Country shard: the API stops at 10,000 offsets."
+  },
+  {
+    "company": "Amazon (Poland)",
+    "url": "https://www.amazon.jobs/en/search?loc_query=Poland",
+    "amazon": {
+      "normalized_country_code": [
+        "POL"
+      ]
+    },
+    "domain": "big-tech",
+    "notes": "Country shard: the API stops at 10,000 offsets."
+  },
+  {
+    "company": "Amazon (Ireland)",
+    "url": "https://www.amazon.jobs/en/search?loc_query=Ireland",
+    "amazon": {
+      "normalized_country_code": [
+        "IRL"
+      ]
+    },
+    "domain": "big-tech",
+    "notes": "Country shard: the API stops at 10,000 offsets."
+  },
+  {
+    "company": "Amazon (Netherlands)",
+    "url": "https://www.amazon.jobs/en/search?loc_query=Netherlands",
+    "amazon": {
+      "normalized_country_code": [
+        "NLD"
+      ]
+    },
+    "domain": "big-tech",
+    "notes": "Country shard: the API stops at 10,000 offsets."
+  },
+  {
+    "company": "Amazon (Mexico)",
+    "url": "https://www.amazon.jobs/en/search?loc_query=Mexico",
+    "amazon": {
+      "normalized_country_code": [
+        "MEX"
+      ]
+    },
+    "domain": "big-tech",
+    "notes": "Country shard: the API stops at 10,000 offsets."
+  },
+  {
+    "company": "Amazon (Brazil)",
+    "url": "https://www.amazon.jobs/en/search?loc_query=Brazil",
+    "amazon": {
+      "normalized_country_code": [
+        "BRA"
+      ]
+    },
+    "domain": "big-tech",
+    "notes": "Country shard: the API stops at 10,000 offsets."
+  },
+  {
+    "company": "Amazon (Singapore)",
+    "url": "https://www.amazon.jobs/en/search?loc_query=Singapore",
+    "amazon": {
+      "normalized_country_code": [
+        "SGP"
+      ]
+    },
+    "domain": "big-tech",
+    "notes": "Country shard: the API stops at 10,000 offsets."
+  },
+  {
+    "company": "Amazon (UAE)",
+    "url": "https://www.amazon.jobs/en/search?loc_query=UAE",
+    "amazon": {
+      "normalized_country_code": [
+        "ARE"
+      ]
+    },
+    "domain": "big-tech",
+    "notes": "Country shard: the API stops at 10,000 offsets."
+  },
+  {
+    "company": "Amazon (Costa Rica)",
+    "url": "https://www.amazon.jobs/en/search?loc_query=Costa Rica",
+    "amazon": {
+      "normalized_country_code": [
+        "CRI"
+      ]
+    },
+    "domain": "big-tech",
+    "notes": "Country shard: the API stops at 10,000 offsets."
+  },
+  {
+    "company": "Amazon (Romania)",
+    "url": "https://www.amazon.jobs/en/search?loc_query=Romania",
+    "amazon": {
+      "normalized_country_code": [
+        "ROU"
+      ]
+    },
+    "domain": "big-tech",
+    "notes": "Country shard: the API stops at 10,000 offsets."
+  },
+  {
+    "company": "Amazon (South Africa)",
+    "url": "https://www.amazon.jobs/en/search?loc_query=South Africa",
+    "amazon": {
+      "normalized_country_code": [
+        "ZAF"
+      ]
+    },
+    "domain": "big-tech",
+    "notes": "Country shard: the API stops at 10,000 offsets."
+  },
+  {
+    "company": "Dropbox",
+    "provider": "greenhouse",
+    "api": "https://boards-api.greenhouse.io/v1/boards/dropbox/jobs?content=true",
+    "careers_url": "https://jobs.dropbox.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "General Motors",
+    "provider": "workday",
+    "careers_url": "https://generalmotors.wd5.myworkdayjobs.com/Careers_GM",
+    "domain": "manufacturing-auto"
+  },
+  {
+    "company": "Sun Pharma",
+    "provider": "successfactors",
+    "careers_url": "https://careers.sunpharma.com",
+    "domain": "pharma"
+  },
+  {
+    "company": "Glenmark Pharmaceuticals",
+    "provider": "darwinbox",
+    "careers_url": "https://glenmarkspring.darwinbox.com/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser",
+    "domain": "pharma"
+  },
+  {
+    "company": "Torrent Pharma",
+    "provider": "peoplestrong",
+    "careers_url": "https://torrentcareers.peoplestrong.com/home",
+    "domain": "pharma"
+  },
+  {
+    "company": "Bajaj Auto",
+    "provider": "successfactors",
+    "careers_url": "https://careers.bajajauto.com",
+    "domain": "manufacturing-auto"
+  },
+  {
+    "company": "Schneider Electric (Taleo)",
+    "provider": "taleo",
+    "careers_url": "https://schneiderele.taleo.net/careersection/2/jobsearch.ftl",
+    "domain": "manufacturing"
+  },
+  {
+    "company": "Max Healthcare",
+    "provider": "peoplestrong",
+    "careers_url": "https://maxhealthcarecareers.peoplestrong.com/home",
+    "domain": "healthcare"
+  },
+  {
+    "company": "Fortis Healthcare",
+    "provider": "oraclecloud",
+    "careers_url": "https://fa-ermg-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs",
+    "domain": "healthcare"
+  },
+  {
+    "company": "Manipal Hospitals",
+    "provider": "zwayam",
+    "api_url": "https://public.zwayam.com/jobs/search",
+    "zwayam_domain": "careers.manipalhospitals.com",
+    "company_id": "MTU1OTA=",
+    "domain": "healthcare",
+    "retriever": "playwright"
+  },
+  {
+    "company": "Gupshup",
+    "provider": "darwinbox",
+    "careers_url": "https://gupshup.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser",
+    "domain": "enterprise-saas",
+    "notes": "Tracked, 0 jobs at 2026-11-14 (hires via LinkedIn/Naukri)."
+  },
+  {
+    "company": "OYO",
+    "provider": "darwinbox",
+    "careers_url": "https://oyo.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser",
+    "domain": "travel-hospitality"
+  },
+  {
+    "company": "Dream Sports",
+    "provider": "lever",
+    "api": "https://api.lever.co/v0/postings/dreamsports",
+    "domain": "startup",
+    "notes": "Tracked, 0 postings at 2026-11-14 (Lever 404 = no published jobs)."
   }
 ]
