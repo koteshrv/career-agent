@@ -38,7 +38,7 @@ describe('cap and trim', () => {
 });
 
 describe('scoreHash (what makes a stored list rebuild)', () => {
-  const h = (p: Profile, tag: 'v' | 'n' = 'n') => scoreHash(p, tag, 55);
+  const h = (p: Profile, tag = 'n') => scoreHash(p, tag, 55);
   it('is stable across skill-case, role order and duplicates', () => {
     const a = h(profile);
     expect(h({ ...profile, target_roles: ['backend engineer', 'Backend Engineer'] } as Profile)).toBe(a);
@@ -57,6 +57,7 @@ describe('scoreHash (what makes a stored list rebuild)', () => {
     ].map((d) => h({ ...profile, ...d } as unknown as Profile));
     for (const c of changed) expect(c).not.toBe(a);
     expect(h(profile, 'v')).not.toBe(a);
+    expect(h(profile, 'v:abc')).not.toBe(h(profile, 'v:abd')); // a re-embedded resume rescores
   });
   it('min_score above the env floor bar does not change the hash (the floor is the same)', () => {
     expect(h({ ...profile, min_score: 80 } as Profile)).toBe(h({ ...profile, min_score: 70 } as Profile));

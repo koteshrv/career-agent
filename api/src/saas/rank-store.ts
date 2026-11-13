@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { pool } from '../db';
+import { incrementCounter } from '../redis';
 import { SaasError } from './session';
 import { profileHash, vectorReady } from './embed';
 import { SIM_NEUTRAL, matchScore } from './matchscore';
@@ -26,6 +27,8 @@ const envInt = (name: string, fallback: number) => {
 export const rankStoreFloor = () => envInt('RANK_STORE_FLOOR', 55);
 export const rankStoreMax = () => Math.max(envInt('RANK_STORE_MAX', 10000), 1);
 export const rankDebounceS = () => envInt('RANK_DEBOUNCE_S', 60);
+export const rankMinGapS = () => envInt('RANK_MIN_GAP_S', 600);
+export const rankDailyEdits = () => envInt('RANK_DAILY_EDITS', 10);
 export const rankForceCooldownS = () => envInt('RANK_FORCE_COOLDOWN_S', 600);
 export const rankBatch = () => Math.max(envInt('RANK_BATCH', 5000), 100);
 /** Bump when matchScore or the stored columns change meaning, so every stored list rebuilds. */
@@ -42,10 +45,10 @@ const norm = (xs: string[] | undefined) => [...new Set((xs ?? []).map((s) => s.t
 /**
  * Everything that changes WHICH jobs are scored or HOW: skills (order matters past matchScore's first 40), roles, years,
  * the hard filters the profile carries (excludes, work mode, open_to, cities, country), the storage floor and whether
- * the similarity bonus was available (vecTag 'v' = a current profile embedding). Headline, summary, pay, notice, digest
+ * the similarity bonus was available (vecTag 'n' = none, else the hash of the current profile embedding, so a resume-text edit that re-embeds also rescores). Headline, summary, pay, notice, digest
  * and alert settings are not in it, so editing them never triggers a rebuild.
  */
-export function scoreHash(p: Profile, vecTag: 'v' | 'n', floor = rankStoreFloor()): string {
+export function scoreHash(p: Profile, vecTag: string, floor = rankStoreFloor()): string {
   const f = {
     v: RANK_SCORE_VERSION,
     skills: (p.skills ?? []).map((s) => s.trim().toLowerCase()),
@@ -115,10 +118,10 @@ export async function trimStored(q: Queryable, userId: string, version: number, 
 
 /** The hash this profile's rows must carry now, with 'v' when its embedding is current. */
 export async function rankHash(q: Queryable, userId: string, p: Profile): Promise<string> {
-  let tag: 'v' | 'n' = 'n';
+  let tag = 'n';
   if (await vectorReady().catch(() => false)) {
     const { rows } = await q.query('SELECT profile_hash FROM profile_embeddings WHERE user_id = $1', [userId]);
-    if (rows[0]?.profile_hash === profileHash(p)) tag = 'v';
+    if (rows[0]?.profile_hash === profileHash(p)) tag = `v:${rows[0].profile_hash}`;
   }
   return scoreHash(p, tag);
 }
@@ -152,20 +155,29 @@ export async function readRankState(q: Queryable, userId: string): Promise<RankS
  */
 export async function ensureRank(userId: string, p: Profile, opts: { force?: boolean } = {}): Promise<RankState> {
   const hash = await rankHash(pool, userId, p);
+  // A changed profile re-queues a build, but never sooner than rankMinGapS after the last one started, and after
+  // rankDailyEdits changes in a day, an hour apart. Edits in between fold into the one queued build.
+  let gap = 0;
+  const cur = (await pool.query('SELECT profile_hash, version FROM user_rank_state WHERE user_id = $1', [userId])).rows[0];
+  if (cur && cur.version > 0 && cur.profile_hash !== hash) {
+    const n = await incrementCounter(`${userId}:${new Date().toISOString().slice(0, 10)}`, 86400, 'rank-edits').catch(() => 0);
+    gap = n > rankDailyEdits() ? 3600 : rankMinGapS();
+  }
   const debounce = rankDebounceS();
   const { rows } = await pool.query(
     `INSERT INTO user_rank_state (user_id, profile_hash, state, run_after) VALUES ($1, $2, 'queued', now())
      ON CONFLICT (user_id) DO UPDATE SET
        state = CASE WHEN user_rank_state.profile_hash IS DISTINCT FROM EXCLUDED.profile_hash THEN 'queued' ELSE user_rank_state.state END,
        run_after = CASE WHEN user_rank_state.profile_hash IS DISTINCT FROM EXCLUDED.profile_hash
-                        THEN now() + CASE WHEN user_rank_state.version > 0 THEN make_interval(secs => $3) ELSE interval '0' END
+                        THEN GREATEST(now() + CASE WHEN user_rank_state.version > 0 THEN make_interval(secs => $3) ELSE interval '0' END,
+                                      COALESCE(user_rank_state.started_at, 'epoch') + make_interval(secs => $5))
                         ELSE user_rank_state.run_after END,
        attempts = CASE WHEN user_rank_state.profile_hash IS DISTINCT FROM EXCLUDED.profile_hash THEN 0 ELSE user_rank_state.attempts END,
        error = CASE WHEN user_rank_state.profile_hash IS DISTINCT FROM EXCLUDED.profile_hash THEN NULL ELSE user_rank_state.error END,
        profile_hash = EXCLUDED.profile_hash,
        last_seen_at = CASE WHEN user_rank_state.last_seen_at < now() - interval '1 hour' THEN now() ELSE user_rank_state.last_seen_at END
      RETURNING forced_at, (forced_at IS NULL OR forced_at < now() - make_interval(secs => $4)) AS can_force`,
-    [userId, hash, debounce, rankForceCooldownS()]
+    [userId, hash, debounce, rankForceCooldownS(), gap]
   );
   if (opts.force) {
     if (!rows[0].can_force) throw new SaasError(429, 'rate_limited', 'Ranking was refreshed a moment ago. Try again in a few minutes.', rankForceCooldownS());
