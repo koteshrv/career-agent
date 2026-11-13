@@ -17,6 +17,7 @@ export function LocationMenu({ params, country, onChange }: { params: URLSearchP
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const cities = (params.get('cities') || '').split(',').filter(Boolean);
+  const remote = params.get('workplace_type') === 'remote';
 
   useEffect(() => {
     if (!open) return;
@@ -72,6 +73,12 @@ export function LocationMenu({ params, country, onChange }: { params: URLSearchP
             <>
               <p className="mb-1 mt-3 text-xs font-medium text-muted-foreground">Cities in {countryName(country)}, most jobs first</p>
               <ul className="max-h-64 overflow-y-auto" aria-label="Cities">
+                <li>
+                  <button type="button" aria-pressed={remote} onClick={() => apply({ workplace_type: remote ? null : 'remote' })} className="flex w-full items-center gap-2 rounded-xs px-2 py-1.5 text-left text-sm hover:bg-muted cursor-pointer">
+                    <span className="flex size-4 shrink-0 items-center justify-center">{remote && <Check className="size-4" aria-hidden="true" />}</span>
+                    <span className={cn('min-w-0 flex-1 truncate', remote && 'font-medium')}>Remote</span>
+                  </button>
+                </li>
                 {cityList.map((c) => {
                   const on = cities.some((x) => x.toLowerCase() === c.key.toLowerCase());
                   return (
