@@ -8,8 +8,8 @@ const ROW_HEIGHT = 36;
 
 /**
  * Interactive illustration showing how default vector search stops at the closest ~1,000 candidates,
- * leaving high matches unranked, whereas CareerAgent's Pro "Rank everything" scores the entire pool
- * with deterministic estimates and surfaces the true top matches.
+ * leaving high matches unranked, whereas CareerAgent's "Rank everything" scores about 5,000 of the best matches (Free, Plus) or
+ * the entire pool (Pro) with deterministic estimates and surfaces the true top matches.
  *
  * Respects prefers-reduced-motion: renders static sorted state without animation.
  * Triggers re-sort animation once when scrolled into view using IntersectionObserver.
@@ -77,7 +77,7 @@ export function RankingIllustration() {
     >
       <figcaption className="sr-only">
         Illustration showing that standard search feeds evaluate only the nearest 1,000 vector results from a pool of
-        100,000+ jobs, leaving top-scoring matches unranked. CareerAgent Rank everything scores every active job
+        100,000+ jobs, leaving top-scoring matches unranked. CareerAgent Rank everything scores your best matches (every active job on Pro)
         deterministically, bringing the highest matches (e.g. Estimated 95, AI reviewed 92, Estimated 88) to the top.
       </figcaption>
 
@@ -233,14 +233,14 @@ export function RankingIllustration() {
                 <div className="flex items-center gap-1.5">
                   <span className="text-xs font-medium text-foreground">Rank everything</span>
                 </div>
-                <h3 className="text-base font-semibold text-foreground mt-0.5">Full filtered pool ranked</h3>
+                <h3 className="text-base font-semibold text-foreground mt-0.5">Your best matches ranked</h3>
               </div>
               <span className="rounded-full bg-tint-green/80 px-2 py-0.5 text-[11px] font-medium text-foreground">
-                All 100k–300k jobs
+                About 5,000 (Pro: all)
               </span>
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
-              Scores every candidate job passing your filters deterministically. The best matches rise to the top.
+              Scores about 5,000 of the best skill and title matches deterministically (Pro: every active job in scope). The best matches rise to the top.
             </p>
 
             {/* Visual Re-sorting Container */}
@@ -358,7 +358,7 @@ export function RankingIllustration() {
           </div>
 
           <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-            Rank everything scores all 100k–300k jobs that pass your filters, promoting hidden high-fit roles to the top.
+            Rank everything scores your best matches (Pro: every job in scope), promoting hidden high-fit roles to the top.
           </p>
         </div>
       </div>
@@ -366,8 +366,8 @@ export function RankingIllustration() {
       {/* Honest Methodology Footer */}
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3.5 text-xs text-muted-foreground">
         <p className="max-w-[62ch]">
-          <strong className="font-medium text-foreground">Illustration:</strong> Exact ranking evaluates every job that
-          passes your filters (Pro only). Scores are deterministic estimates unless individually reviewed by AI. No user
+          <strong className="font-medium text-foreground">Illustration:</strong> Ranking scores about 5,000 of your best matches on Free and Plus,
+          and every job in scope on Pro. Scores are deterministic estimates unless individually reviewed by AI. No user
           data is fabricated.
         </p>
         <Link

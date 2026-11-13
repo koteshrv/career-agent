@@ -91,7 +91,7 @@ export function Header() {
             </a>
             </>
           )}
-          {import.meta.env.VITE_APP_MODE !== 'selfhosted' && (
+          {import.meta.env.VITE_APP_MODE !== 'selfhosted' && session && (
             <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex text-muted-foreground">
               <Link to={`/report?from=${encodeURIComponent(window.location.href)}`}><Flag aria-hidden="true" />Report a problem</Link>
             </Button>

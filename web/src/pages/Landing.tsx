@@ -242,15 +242,15 @@ const FORMS = [
 const RANKING = [
   [
     'Deterministic scoring across the whole index',
-    'Scores every surviving job with the same formula as our feed estimates: skills 50%, target title 30%, experience 20%, similarity bonus, and seniority penalties. It is not an LLM reading each job.',
+    'Uses the same formula as our feed estimates: skills 50%, target title 30%, experience 20%, a resume-match bonus of up to 10 points (ordering only), and seniority penalties. It is not an LLM reading each job.',
   ],
   [
     'Honest build times',
-    'Scoring tens or hundreds of thousands of jobs takes from under a minute to several minutes depending on your filters. You can keep browsing while it builds in the background.',
+    'Free and Plus score about 5,000 of the best skill and title matches for your profile, which is fast. Pro scores every active job in scope, which takes longer. You can keep browsing while it runs.',
   ],
   [
     'Scored once, then instant',
-    'When you sign in with a profile, every active job is scored against it once, in the background, on every plan. After that your ranked list is a lookup, and new jobs are scored as they arrive. Edit your profile and it re-scores.',
+    'The first run shows a progress bar while you browse. After that your list opens instantly, and new jobs are scored as they arrive. Editing your profile re-scores, at most once every 10 minutes.',
   ],
 ] as const;
 
@@ -269,7 +269,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'How does the match score work?',
-    a: <>Each job gets a deterministic estimate from your skills, target roles and experience. Signed-in members get every job scored against their profile in the background, on every plan. For deep inspection, an AI review reads the entire job description against your resume. See our <Link to="/methodology" className={a}>methodology</Link>.</>,
+    a: <>Each job gets a deterministic estimate from your skills, target roles and experience. Signed-in members get jobs scored against their profile in the background: about 5,000 of the best skill and title matches on Free and Plus, every active job in scope on Pro. For deep inspection, an AI review reads the entire job description against your resume. See our <Link to="/methodology" className={a}>methodology</Link>.</>,
   },
   {
     q: 'Does it apply to jobs for me?',
@@ -331,11 +331,11 @@ export function Landing() {
             <span className="text-muted-foreground">Rank everything</span>
           </span>
         }
-        title="Don't just see the closest 1,000 jobs. See where all of them rank for you."
+        title="Don't just see the closest 1,000 jobs. See how the best matches rank for you."
         titleClassName="text-3xl sm:text-4xl lg:text-[40px] lg:leading-[1.14]"
         intro={
           <>
-            The default feed shows the closest ~1,000 jobs by search. <strong className="font-medium text-foreground">Rank everything</strong> scores every active job against your profile (often 100k to 300k roles) with deterministic match estimates plus a small profile-similarity bonus, on every plan. It runs once in the background and is stored, so later views are instant and new jobs are scored as they arrive. See our <Link to="/methodology" className={a}>ranking methodology</Link>.
+            The default feed shows the closest ~1,000 jobs by search. <strong className="font-medium text-foreground">Rank everything</strong> is on every plan. Free and Plus score about 5,000 of the best skill and title matches for your profile; Pro scores every active job in scope. Everything is scored once in the background and stored, so later views are instant and new jobs are scored as they arrive. See our <Link to="/methodology" className={a}>ranking methodology</Link>.
           </>
         }
       >

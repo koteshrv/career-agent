@@ -15,7 +15,8 @@ export interface RankAllStatus {
   started_at?: string | null;
   finished_at?: string | null;
   ranked?: number | null;
-  depth?: number;
+  /** Number today; the API will also send 'candidates' (about 5,000 best skill and title matches: Free, Plus) or 'full' (every active job in scope: Pro). Optional, nothing depends on it. */
+  depth?: number | 'full' | 'candidates';
   progress?: RankAllProgress | null;
 }
 

@@ -91,20 +91,30 @@ export function Methodology() {
             </p>
             <p>
               <span className="text-foreground font-medium">Rank everything:</span> Instead of stopping
-              at the nearest 1,000 search results, Rank everything runs skill-overlap match scoring across every single
-              active job in the live index (often 100,000 to 300,000 postings), the same on every plan, with the small
-              profile-similarity bonus included. It runs once in the background after you save a profile, and your top matches are stored.
-              Your filters then apply to that stored list, so it opens instantly. New jobs are scored as they arrive, and editing
-              your profile re-scores. No plan has a smaller pool, and none uses an AI reading of each job for this step.
+              at the nearest 1,000 search results, Rank everything is on every plan and runs skill-overlap match scoring in the background.
+              Free and Plus score about 5,000 of the best skill and title matches for your profile. Pro scores every active job in scope
+              (often 100,000 to 300,000 postings). The resume-match bonus (up to +10 points, ordering only) applies to every plan, and no plan uses an AI reading of each job for this step.
+              See "How ranking works" below for what is stored and when it re-runs.
             </p>
+          </div>
+
+          <div id="how-ranking-works" className="rounded-xl border border-border bg-card p-5 space-y-2">
+            <h4 className="text-sm font-semibold text-foreground">How ranking works</h4>
+            <ul className="list-disc space-y-1 pl-5 text-sm">
+              <li><span className="text-foreground">What is scored:</span> jobs inside your profile's own filters (country, work mode, cities, excludes, experience), by skills, target title and experience, plus a resume-match bonus of up to 10 points that only affects ordering.</li>
+              <li><span className="text-foreground">Depth by plan:</span> Free and Plus score about 5,000 of the best skill and title matches for your profile (fast). Pro scores every active job in scope.</li>
+              <li><span className="text-foreground">What is stored:</span> your top 10,000 matches. Everything is scored once in the background, so later opens are instant, and new jobs are scored as they arrive.</li>
+              <li><span className="text-foreground">What re-scores:</span> editing your profile, at most once every 10 minutes per user. Extra edits fold into the next run.</li>
+              <li><span className="text-foreground">The limit:</span> the toolbar filters only narrow within your stored list. They cannot reach jobs outside it; change your profile filters to widen it.</li>
+            </ul>
           </div>
 
           <div className="rounded-xl border border-border bg-card p-5 space-y-2">
             <h4 className="text-sm font-semibold text-foreground">Wait times and build limits</h4>
             <ul className="list-disc space-y-1 pl-5 text-sm">
-              <li>The first scoring after you save a profile takes a few minutes. A progress bar shows it while you browse the default list.</li>
+              <li>The first run shows a progress bar while you browse the default list. Free and Plus (about 5,000 matches) finish faster than Pro (every active job in scope).</li>
               <li>Builds run in the background on the server, so you can keep browsing jobs while your build processes.</li>
-              <li>After that, your ranking is stored and reads instantly. It only re-runs when you change your profile.</li>
+              <li>After that, your ranking is stored and opens instantly. Editing your profile re-scores, at most once every 10 minutes per user; extra edits fold into the next run.</li>
             </ul>
           </div>
 
@@ -148,7 +158,7 @@ export function Methodology() {
             <li><span className="text-foreground">Ordering:</span> rank correlation between the estimate and the AI reading was 0.71 (backend), 0.61 (frontend) and 0.46 (data/ML). That is a moderate match: useful for narrowing thousands of jobs, not a substitute for a review.</li>
             <li><span className="text-foreground">Typical gap:</span> the estimate differs from the AI score by 13 to 17 points on average.</li>
             <li><span className="text-foreground">Top of the list:</span> about 10 to 11 of the AI's top 20 jobs also appear in the estimate's top 20, but only 2 to 5 of the top 10 agree.</li>
-            <li><span className="text-foreground">Rank all:</span> free and Pro now score the same jobs the same way. The best fits are usually in the list but rarely at the very top, so scan further down and run AI review on a handful. Plans differ in AI credits and tools, not in ranking.</li>
+            <li><span className="text-foreground">Rank all:</span> every plan uses the same formula; Free and Plus score about 5,000 best matches and Pro scores every active job in scope. The best fits are usually in the list but rarely at the very top, so scan further down and run AI review on a handful. Plans otherwise differ in AI credits and tools.</li>
             <li><span className="text-foreground">Where it errs:</span> it over-rewards keyword overlap (for example React Native for a web profile) and misses deal-breakers such as clearances and seniority. It under-rates plain matches whose descriptions word skills differently.</li>
           </ul>
           <p>
