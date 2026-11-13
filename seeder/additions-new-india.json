@@ -1,0 +1,58 @@
+[
+  {
+    "company": "Specsmakers Opticians",
+    "provider": "greythr",
+    "careers_url": "https://specsmakershrm.greythr.com/hire/jobs/",
+    "domain": "ecommerce-retail",
+    "notes": "Verified greytHR Hire board; retail eyewear chain across South India (185 active jobs)."
+  },
+  {
+    "company": "Greytip Software",
+    "provider": "greythr",
+    "careers_url": "https://greytip.greythr.com/hire/jobs/",
+    "domain": "enterprise-saas",
+    "notes": "Verified greytHR Hire board; creators of greytHR HRMS/payroll suite (32 active jobs)."
+  },
+  {
+    "company": "Jobin and Jismi",
+    "provider": "greythr",
+    "careers_url": "https://jobinandjismi.greythr.com/hire/jobs/",
+    "domain": "it-services",
+    "notes": "Verified greytHR Hire board; Oracle NetSuite ERP solution alliance partner (17 active jobs)."
+  },
+  {
+    "company": "KS Bakers",
+    "provider": "greythr",
+    "careers_url": "https://ksbakers.greythr.com/hire/jobs/",
+    "domain": "food-hospitality",
+    "notes": "Verified greytHR Hire board; bakery and retail chain in Hyderabad (14 active jobs)."
+  },
+  {
+    "company": "Infocareer",
+    "provider": "greythr",
+    "careers_url": "https://infocareer.greythr.com/hire/jobs/",
+    "domain": "it-consulting",
+    "notes": "Verified greytHR Hire board; consulting, assessment and corporate training firm (4 active jobs)."
+  },
+  {
+    "company": "Aukera Jewellery",
+    "provider": "greythr",
+    "careers_url": "https://aaryak.greythr.com/hire/jobs/",
+    "domain": "consumer-goods",
+    "notes": "Verified greytHR Hire board; lab-grown diamond jewellery retail brand (1 active job)."
+  },
+  {
+    "company": "HerKey",
+    "provider": "herkey",
+    "careers_url": "https://www.herkey.com/jobs",
+    "domain": "job-board",
+    "notes": "Verified HerKey job platform; diversity & returnee careers for women (>1000 active postings)."
+  },
+  {
+    "company": "Hirist",
+    "provider": "hirist",
+    "careers_url": "https://www.hirist.tech",
+    "domain": "job-board",
+    "notes": "Verified Hirist tech job platform; tech and engineering careers across India (>3500 active jobs)."
+  }
+]
