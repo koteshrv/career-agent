@@ -261,3 +261,31 @@ describe('noise, Hinglish and edge cases', () => {
     expect(r.text).toBe('developer');
   });
 });
+
+describe('multi-word queries', () => {
+  it('parses azure apim as api management skill rather than azure + orphan apim', () => {
+    const r = parseQuery('azure apim');
+    expect(r.filters.skills).toEqual(['api management']);
+    expect(r.text).toBe('');
+    expect(r.explain).toEqual(['Skill: api management']);
+  });
+
+  it('parses java spring boot as skills without dangling text', () => {
+    const r = parseQuery('java spring boot');
+    expect(r.filters.skills).toEqual(['java', 'spring boot']);
+    expect(r.text).toBe('');
+  });
+
+  it('parses devops hyderabad into category and city without losing role', () => {
+    const r = parseQuery('devops hyderabad');
+    expect(r.filters.cities).toEqual(['Hyderabad']);
+    expect(r.filters.job_category).toBe('devops_cloud');
+    expect(r.text).toBe('devops');
+  });
+
+  it('parses react native as skill', () => {
+    const r = parseQuery('react native');
+    expect(r.filters.skills).toEqual(['react native']);
+    expect(r.text).toBe('');
+  });
+});

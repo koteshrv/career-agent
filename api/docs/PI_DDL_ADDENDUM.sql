@@ -118,3 +118,9 @@ VALUES
     ('equitas', 'https://upload.wikimedia.org/wikipedia/commons/5/55/Equitas-logo.png'),
     ('equitas small finance bank', 'https://upload.wikimedia.org/wikipedia/commons/5/55/Equitas-logo.png')
 ON CONFLICT (company_key) DO UPDATE SET image_url = EXCLUDED.image_url;
+-- 0078: location trigram index
+CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_jobs_location_trgm ON jobs USING gin (location gin_trgm_ops);
+
+-- 0079: visible sort index with country_code
+CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_jobs_visible_country_sort ON jobs (country_code, (COALESCE(posted_at, created_at)) DESC NULLS LAST)
+  WHERE status = 'active' AND is_flagged = false AND hidden_reason IS NULL;

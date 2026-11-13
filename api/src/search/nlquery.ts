@@ -229,6 +229,7 @@ data modeling: data modeling|data modelling
 a/b testing: a/b testing|ab testing
 aws: aws|amazon web services
 azure: azure
+api management: apim|api management|azure api management|azure apim
 gcp: gcp|google cloud|google cloud platform
 kubernetes: k8s|kubernetes
 docker: docker
