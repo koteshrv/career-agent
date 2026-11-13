@@ -74,7 +74,7 @@ function FollowedCompanyCard({
   const { data: jobsData, isLoading: jobsLoading } = useSWR<JobsResponse>(
     follow.company ? companyJobsUrl : null,
     fetcher,
-    { revalidateOnFocus: false, shouldRetryOnError: false, dedupingInterval: 30_000 }
+    { revalidateOnFocus: false, shouldRetryOnError: false, dedupingInterval: 600_000, revalidateIfStale: false }
   );
 
   const openCount = jobsData?.total != null
@@ -233,7 +233,7 @@ function SavedSearchCard({
   const { data: previewData, isLoading: previewLoading } = useSWR<JobsResponse>(
     previewUrl,
     fetcher,
-    { revalidateOnFocus: false, shouldRetryOnError: false, dedupingInterval: 30_000 }
+    { revalidateOnFocus: false, shouldRetryOnError: false, dedupingInterval: 600_000, revalidateIfStale: false }
   );
 
   const handleJobClick = () => {
