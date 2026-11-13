@@ -143,7 +143,7 @@ export function Methodology() {
           <ul className="list-disc space-y-1.5 pl-5">
             <li><span className="text-foreground">Full description analysis:</span> A large language model reads the entire posting text alongside your profile and resume.</li>
             <li><span className="text-foreground">Specific feedback:</span> It returns a 0 to 100 match score, a verdict (Apply, Maybe, or Skip), a list of qualifications you bring, and specific gaps the employer asks for.</li>
-            <li><span className="text-foreground">Credit-based:</span> Each review costs 1 AI credit. Free accounts include credits each month; Plus and Pro passes include 200 and 400 credits respectively.</li>
+            <li><span className="text-foreground">Credit-based:</span> Each review costs half an AI credit. Free accounts include credits each month; Plus and Pro passes include 200 and 400 credits respectively.</li>
           </ul>
         </section>
 

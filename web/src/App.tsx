@@ -12,7 +12,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastProvider } from './components/ui/toast';
 import { hydrateFromExtension, refreshAccount } from './lib/profileStorage';
 import { SEOUpdater } from './components/SEOUpdater';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth, wasSignedIn } from './context/AuthContext';
 import { RequireAuth } from './components/auth/RequireAuth';
 import { RequireAccount } from './components/auth/RequireAccount';
 import { SignIn } from './pages/auth/SignIn';
@@ -58,6 +58,14 @@ const Report = lazy(() => import('./pages/Report').then((m) => ({ default: m.Rep
 const Referral = lazy(() => import('./pages/Referral').then((m) => ({ default: m.Referral })));
 const Share = lazy(() => import('./pages/Share').then((m) => ({ default: m.Share })));
 /** /matches/:id was For you's copy of /jobs/:id. */
+/** Signed in: straight to Jobs, without first showing the landing placeholder while its code loads. */
+function Root() {
+  const { session, loading } = useAuth();
+  if (session) return <Navigate to="/jobs" replace />;
+  if (loading && wasSignedIn()) return null;
+  return <Suspense fallback={<LandingFallback />}><Landing /></Suspense>;
+}
+
 const MatchesRedirect = () => <Navigate to={`/jobs/${useParams().id ?? ''}`} replace />;
 const Pricing = lazy(() => import('./pages/billing/Pricing').then((m) => ({ default: m.Pricing })));
 const Checkout = lazy(() => import('./pages/billing/Checkout').then((m) => ({ default: m.Checkout })));
@@ -123,7 +131,7 @@ function App() {
                     <main id="main" tabIndex={-1} className="flex-1 min-h-0 flex flex-col focus:outline-none">
                       <Suspense fallback={<PageSkeleton />}>
                       <Routes>
-                        <Route path="/" element={<Suspense fallback={<LandingFallback />}><Landing /></Suspense>} />
+                        <Route path="/" element={<Root />} />
                         <Route path="/jobs" element={<Home mode="all" />} />
                         <Route path="/jobs/:id" element={<Home mode="all" />} />
                         <Route path="/jobs/:skill/:city" element={<SkillCity />} />

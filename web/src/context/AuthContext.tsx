@@ -66,6 +66,9 @@ function withLeft(s: Session, left: number, feature?: Allowance): Session {
   return f ? { ...s, usage: { ...s.usage, features: { ...features, [feature]: { ...f, used: Math.max(0, f.limit - left) } } } } : s;
 }
 
+export const SIGNED_IN_HINT = 'careeragent-signed-in';
+export const wasSignedIn = () => { try { return localStorage.getItem(SIGNED_IN_HINT) === '1'; } catch { return false; } };
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
@@ -111,6 +114,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [userId, toast, refresh]);
 
   useEffect(() => { knownPlan = session?.subscription.plan ?? 'free'; }, [session]);
+  // A hint for the next page load, read before the session answers: '/' then waits instead of flashing the landing page.
+  useEffect(() => { if (!loading) try { if (session) localStorage.setItem(SIGNED_IN_HINT, '1'); else localStorage.removeItem(SIGNED_IN_HINT); } catch { /* storage blocked */ } }, [session, loading]);
 
   useEffect(() => onSyncError((message) => toast(message, 'error')), [toast]);
 
