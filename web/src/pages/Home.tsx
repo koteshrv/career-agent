@@ -83,7 +83,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   // ranking cannot apply (city, seniority, hidden, anywhere) fall back to the latest-first search.
   // Newest is the server's too: the newest of every ranked match, not of the rows loaded so far.
   const [sort, setSort] = useState<SortKey>('best');
-  const candFilters = { ...(sort === 'newest' ? { sort: 'newest' as const } : {}), q: filters.q, company: filters.company, country: filters.country, workplace: filters.workplace, date: filters.date, cities: filters.extra!.get('cities') || '' };
+  const [aiOnly, setAiOnly] = useState(false);
+  const candFilters = { ...(sort !== 'best' ? { sort } : {}), ...(aiOnly ? { ai_only: true } : {}), q: filters.q, company: filters.company, country: filters.country, workplace: filters.workplace, date: filters.date, cities: filters.extra!.get('cities') || '' };
   const candQuery = JSON.stringify(candFilters);
   const candActive = Boolean(session) && hasDefaults && (geoDone || Boolean(searchParams.get('country')) || filters.anywhere) && (!extraKeyBeyondCities && !filters.anywhere);
   const { data: candPages, error: candError, size: candSize, setSize: setCandSize, isValidating: candValidating, mutate: candMutate } = useSWRInfinite<CandidatesResponse>(
@@ -101,7 +102,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const candLast = candPages?.[candPages.length - 1];
   const candPending = candActive && !candPages && !candError;
   const candFailed = Boolean(candError) && candidates.length === 0;
-  const fromCand = candActive && !candFailed && !candPending && (candidates.length > 0 || hasActiveFilters);
+  const fromCand = candActive && !candFailed && !candPending && (candidates.length > 0 || hasActiveFilters || aiOnly);
   const rankingPreparing = fromCand && candPages?.[0]?.mode === 'keyword' && !hasActiveFilters;
   const candLoadingMore = candActive && candSize > 0 && candPages !== undefined && typeof candPages[candSize - 1] === 'undefined';
 
@@ -195,10 +196,10 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     return fromCand ? shown : sortByShownScore(shown, scoreOf);
   }, [fromCand, candidates, rawJobs, scoreOf, blockedCompanies]);
 
-  // AI-review view: only jobs with a stored AI review, optionally best score first (client-side over the loaded list).
-  const [aiOnly, setAiOnly] = useState(false);
+  // AI-review view: the ranked list is sorted and filtered by the server (candFilters); any other list does it over the loaded rows.
   const reviewedCount = useMemo(() => jobs.filter((j) => evaluations[j.id]).length, [jobs, evaluations]);
   const shownJobs = useMemo(() => {
+    if (fromCand) return jobs;
     let list = aiOnly ? jobs.filter((j) => evaluations[j.id]) : jobs;
     const when = (j: Job) => Date.parse(j.posted_at || j.created_at || '') || 0;
     const by: Partial<Record<SortKey, (a: Job, b: Job) => number>> = {
@@ -206,7 +207,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
       newest: (a, b) => when(b) - when(a),
     };
     return by[sort] ? [...list].sort(by[sort]) : list;
-  }, [jobs, evaluations, aiOnly, sort]);
+  }, [fromCand, jobs, evaluations, aiOnly, sort]);
   // Bulk selection (ids, capped); ids no longer in the list drop out of the count.
   const [pickedIds, setPickedIds] = useState<Set<string>>(new Set());
   const pickedJobs = useMemo(() => jobs.filter((j) => pickedIds.has(j.id)), [jobs, pickedIds]);
@@ -327,7 +328,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     : 'Matching postings';
 
   // Sort menu: in the header beside Filters from 1280px, in the list header below that.
-  const canAi = Boolean(session) && hasProfile && reviewedCount > 0;
+  const canAi = Boolean(session) && hasProfile && (fromCand || reviewedCount > 0);
   const sortMenu = <SortMenu sort={sort} onSort={setSort} aiOnly={aiOnly} onAiOnly={setAiOnly} canAi={canAi} />;
 
   return (

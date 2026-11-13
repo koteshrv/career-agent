@@ -78,6 +78,30 @@ function Detail({ d, reload, onDeleted }: { d: AdminUserDetail; reload: () => vo
           ))}
         </dl>
 
+        {d.ranking && (
+          <section className="rounded-md border border-border p-3">
+            <h2 className="mb-1.5 font-semibold">Ranking</h2>
+            {d.ranking.list ? (
+              <p className="text-sm">
+                <Pill tone={d.ranking.list.state === 'ready' ? 'ok' : d.ranking.list.state === 'failed' ? 'bad' : 'muted'}>{d.ranking.list.state}</Pill>{' '}
+                {num(d.ranking.list.ranked)} ranked{d.ranking.list.current ? '' : ' (profile changed, rebuilding)'}, built {when(d.ranking.list.finished_at)}
+                {d.ranking.list.started_at && d.ranking.list.finished_at ? ` in ${Math.max(1, Math.round((Date.parse(d.ranking.list.finished_at) - Date.parse(d.ranking.list.started_at)) / 1000))}s` : ''}
+                {d.ranking.list.error ? `, error ${d.ranking.list.error}` : ''}. Last seen {when(d.ranking.list.last_seen_at)}.
+              </p>
+            ) : <p className="text-sm text-muted-foreground">No stored list (no profile yet).</p>}
+            {d.ranking.countries.length > 0 && (
+              <div className="mt-2">
+                <Table head={['Country', 'State', 'Ranked', 'Scanned', 'Asked', 'Built', 'Attempts']}>
+                  {d.ranking.countries.map((c) => (
+                    <tr key={c.country}><Td>{c.country}</Td><Td>{c.state}{c.error ? ` (${c.error})` : ''}</Td><Td className="tabular-nums">{num(c.ranked)}</Td>
+                      <Td className="tabular-nums">{num(c.scanned)}{c.total_estimate ? ` of ~${num(c.total_estimate)}` : ''}</Td><Td>{when(c.created_at)}</Td><Td>{when(c.finished_at)}</Td><Td className="tabular-nums">{c.attempts}</Td></tr>
+                  ))}
+                </Table>
+              </div>
+            )}
+          </section>
+        )}
+
         <Err>{error}</Err>
 
         <section className="grid gap-4 md:grid-cols-2">

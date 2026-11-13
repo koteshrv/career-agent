@@ -106,7 +106,7 @@ export function RankAllControl({ mode, onReady, onRanked, country, countryName, 
       {country && country.state !== 'ready' && country.state !== 'running' ? (
         <span role="status" className="text-xs text-muted-foreground">
           {country.state === 'limit'
-            ? `${countryName} is not ranked yet: new countries are ranked 3 a day. Showing ${(total ?? 0).toLocaleString()} from your top 10,000 ranked matches.`
+            ? `${countryName} is not ranked yet: ranking another country is a Pro feature. Showing ${(total ?? 0).toLocaleString()} from your top 10,000 ranked matches.`
             : `${countryName} could not be ranked just now. Showing ${(total ?? 0).toLocaleString()} from your top 10,000 ranked matches.`}
         </span>
       ) : country?.state === 'running' ? (

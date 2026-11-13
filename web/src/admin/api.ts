@@ -48,6 +48,11 @@ export interface AdminUserDetail {
   invoices: { id: string; provider: string; amount: number; currency: string; status: string; issued_at: string }[];
   admin_passes?: { id: string; plan: string; current_period_end: string }[];
   bonus_credits: { quarters: number; used_quarters: number; reason: string; expires_at: string }[];
+  /** Rank all: the stored list and each extra country the user asked for (absent on an older API). */
+  ranking?: {
+    list: { state: string; version: number; ranked: number; scanned: number; total_estimate: number | null; started_at: string | null; finished_at: string | null; attempts: number; error: string | null; last_seen_at: string; current: boolean } | null;
+    countries: { country: string; state: string; ranked: number; scanned: number; total_estimate: number | null; attempts: number; created_at: string; started_at: string | null; finished_at: string | null; error: string | null }[];
+  };
 }
 /** One ai_requests row (metadata only). The detail columns are null on rows from before migration 0066. */
 export interface AiRequestRow {
