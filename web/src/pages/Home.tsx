@@ -202,7 +202,6 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     const by: Partial<Record<SortKey, (a: Job, b: Job) => number>> = {
       ai: (a, b) => (evaluations[b.id]?.score ?? -1) - (evaluations[a.id]?.score ?? -1), // stable: unreviewed keep list order after the reviewed
       newest: (a, b) => when(b) - when(a),
-      company: (a, b) => a.company.localeCompare(b.company),
     };
     return by[sort] ? [...list].sort(by[sort]) : list;
   }, [jobs, evaluations, aiOnly, sort]);

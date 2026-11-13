@@ -2,12 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowDownUp, Check } from 'lucide-react';
 import { cn } from '../lib/utils';
 
-export type SortKey = 'best' | 'ai' | 'newest' | 'company';
+export type SortKey = 'best' | 'ai' | 'newest';
 const OPTIONS: { key: SortKey; label: string }[] = [
   { key: 'best', label: 'Best match' },
   { key: 'newest', label: 'Newest first' },
   { key: 'ai', label: 'AI score' },
-  { key: 'company', label: 'Company A to Z' },
 ];
 
 /** Sort the loaded list, plus a filter for jobs that already have an AI review. */
@@ -42,10 +41,11 @@ export function SortMenu({ sort, onSort, aiOnly, onAiOnly, canAi }: { sort: Sort
             </button>
           ))}
           {canAi && (
-            <label className="mt-1 flex cursor-pointer items-center gap-2 border-t border-border px-2.5 py-2 hover:bg-muted">
-              <input type="checkbox" checked={aiOnly} onChange={(e) => onAiOnly(e.target.checked)} />
+            <button type="button" role="menuitemcheckbox" aria-checked={aiOnly} onClick={() => onAiOnly(!aiOnly)}
+              className="mt-1 flex w-full items-center justify-between border-t border-border px-2.5 py-2 text-left hover:bg-muted cursor-pointer">
               Only AI-reviewed jobs
-            </label>
+              {aiOnly && <Check className="size-4" aria-hidden="true" />}
+            </button>
           )}
         </div>
       )}
