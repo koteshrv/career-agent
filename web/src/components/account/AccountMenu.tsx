@@ -26,7 +26,7 @@ export function AccountMenu() {
       <>
         {!BETA_FREE && <PricingLink />}
         {!onAuthPage && (
-          <Button asChild variant="primary" size="sm">
+          <Button asChild variant={pathname.startsWith('/jobs') ? 'primary' : 'ghost'} size="sm" className="max-sm:bg-primary max-sm:text-primary-foreground">
             <Link to={`/signin?next=${encodeURIComponent(pathname + search)}`}>Sign in</Link>
           </Button>
         )}

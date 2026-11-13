@@ -35,6 +35,7 @@ CareerAgent web: the React 19 / Vite / Tailwind v4 site at careeragent.fyi (stat
 - Jobs list AI tools (signed in with a profile): "AI reviewed" / "Sort by AI score" chips filter and sort the loaded list by stored evaluations (client-side); row checkboxes (no cap) replace the list header with `BulkEvaluateBar`, which runs the same `startRun` batch as `EvaluateTopButton` (1 job = `evaluate`, 2-20 = `evaluate_bulk`).
 - Paid-only exact match ranking on the jobs page (`POST /v1/matches/rank-all`, `GET /v1/matches/rank-all/status`) scores the full filtered candidate set in the background and sets candidate feed `mode: 'exact'`; guarded by 3/day cooldown and builder concurrency.
 - Plans/limits copy lives in `src/lib/saas/limits.ts` (Plus and Pro paid tiers); `scripts/limits.test.ts` and `plans.test.ts` guard it.
+- Landing (`src/pages/Landing.tsx`): Beta label and feedback link (`/report`), a static sample Jobs list (`ProductPreview`, labelled sample data), terms note and privacy line; every number still comes from `useOverview`. `/compare/<slug>` pages (Teal, Huntr, Simplify, career-ops) come from `src/lib/comparePages.ts`: one list drives the route, the static HTML and the sitemap (`build-content.mjs`); competitor facts only from their own sites, with a "where we are weaker" section.
 - Add a `_redirects` rule for any new SPA route, and keep the SEO allow-list (SEOUpdater) in step for public routes.
 - `logo-options/` and `scripts/logo_geom.py`/`make-icons.py` are logo design tooling, not runtime.
 

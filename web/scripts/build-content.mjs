@@ -17,6 +17,7 @@ import remarkGfm from 'remark-gfm';
 import { build } from 'vite';
 import { BETA_FREE } from '../src/lib/beta.ts';
 import { SKILL_PAGES, CITY_PAGES, landing } from '../src/lib/seoPages.ts';
+import { COMPARE_PAGES, COMPARE_CHECKED, compareMeta } from '../src/lib/comparePages.ts';
 import { shown, parseArticle, sortArticles, articleTitle, formatDate, SECTIONS } from '../src/lib/articles.ts';
 
 if (process.env.VITE_APP_MODE === 'selfhosted') {
@@ -110,6 +111,18 @@ for (const s of SKILL_PAGES) {
       body: `<h1>${esc(l.h1)}</h1><p>${esc(l.intro)}</p><p><a href="${esc(l.searchHref)}">Search all ${esc(s.name)} jobs in ${esc(c.name)}</a></p><ul>${others}</ul>`,
     }), lastmod: today });
   }
+}
+
+// Comparison pages (/compare/<slug>): static HTML with the whole comparison; the SPA mounts over it.
+for (const p of COMPARE_PAGES) {
+  const list = (title, items) => `<h2>${esc(title)}</h2><ul>${items.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`;
+  const others = COMPARE_PAGES.filter((x) => x.slug !== p.slug).map((x) => `<li><a href="/compare/${x.slug}">CareerAgent and ${esc(x.name)}</a></li>`).join('');
+  sitemap.push({ loc: writePage(`/compare/${p.slug}`, {
+    ...compareMeta(p),
+    body: `<h1>CareerAgent and ${esc(p.name)}</h1><p>${esc(p.what)}</p><p>What we say about ${esc(p.name)} comes from its own site (<a href="${esc(p.source.href)}">${esc(p.source.label)}</a>), read on ${COMPARE_CHECKED}.</p>`
+      + list(`What ${p.name} does well`, p.theirs) + list('What CareerAgent does differently', p.ours) + list('Where CareerAgent is weaker', p.weaker)
+      + `<h2>Which to pick</h2><p>${esc(p.name)}: ${esc(p.choose.them)}</p><p>CareerAgent: ${esc(p.choose.us)}</p><p><a href="/jobs">Search jobs</a></p><ul>${others}</ul>`,
+  }), lastmod: today });
 }
 
 writeFileSync(new URL('blog/rss.xml', dist), `<?xml version="1.0" encoding="UTF-8"?>
