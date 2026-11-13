@@ -85,6 +85,13 @@ export function guessCompanyDomains(name: string): string[] {
   return [...new Set(candidates)];
 }
 
+/** Names that clearly have no logo: empty, over-long, raw ATS slugs ('x (x) [workday] ...'), hex tenant ids, board words. */
+export function logoLookupAllowed(name: string): boolean {
+  if (!name || name.length > 80 || /[\[\]\n]/.test(name)) return false;
+  if (/^[0-9a-f]{12,}$/i.test(name) || /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(name)) return false;
+  return !/^(apply|careers|jobs|empleos|nc)$/i.test(name);
+}
+
 /**
  * Builds the URL for a company logo served by the API.
  * GET {apiBase}/v1/logos/:company
@@ -92,7 +99,7 @@ export function guessCompanyDomains(name: string): string[] {
  */
 export function companyLogoUrl(name: string, apiBase = ''): string {
   const trimmed = name.trim();
-  if (!trimmed) return '';
+  if (!logoLookupAllowed(trimmed)) return '';
   const base = apiBase.replace(/\/+$/, '');
   return `${base}/v1/logos/${encodeURIComponent(trimmed)}`;
 }

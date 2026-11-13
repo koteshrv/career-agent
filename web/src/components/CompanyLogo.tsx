@@ -2,6 +2,9 @@ import { useState } from "react";
 import { companyInitials, monogramHue, companyLogoUrl, isImageNearEmptyOrWhite } from "../utils/company";
 import { API_BASE_URL } from "../lib/api";
 
+/** Names whose logo failed this session: asked for once, then initials only. */
+const failedLogos = new Set<string>();
+
 interface CompanyLogoProps {
   name: string;
   size?: number;
@@ -31,7 +34,7 @@ export function CompanyLogo({
 
   const isCurrent = status.forName === name;
   const loaded = isCurrent && status.loaded;
-  const error = isCurrent && status.error;
+  const error = (isCurrent && status.error) || failedLogos.has(name);
 
   const src = companyLogoUrl(name, API_BASE_URL);
   const initials = companyInitials(name);
@@ -49,6 +52,7 @@ export function CompanyLogo({
   const handleLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
     const img = e.currentTarget;
     if (img.naturalWidth <= 0 || isImageNearEmptyOrWhite(img)) {
+      failedLogos.add(name);
       setStatus({ forName: name, loaded: false, error: true });
       onError?.();
     } else {
@@ -57,6 +61,7 @@ export function CompanyLogo({
   };
 
   const handleError = () => {
+    failedLogos.add(name);
     setStatus({ forName: name, loaded: false, error: true });
     onError?.();
   };
@@ -80,7 +85,6 @@ export function CompanyLogo({
           key={src}
           src={src}
           alt={`${name} logo`}
-          crossOrigin="anonymous"
           loading={loading}
           decoding="async"
           className={`${loaded ? 'relative' : 'absolute inset-0 opacity-0'} w-full h-full object-contain p-[12%]`}
