@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import net from 'node:net';
 import { config } from './config';
 import { DB, firstWithinBudget, pool, readPool, bgPool } from './db';
+import { dedupeRows } from './search/dedupe';
 import { GROUP_KEY, JOB_FLAG_COLUMNS, MAX_GROUP_MEMBERS, withGroupInfo, type LocationPref } from './groups';
 import { listingSignals } from './saas/listing-signals';
 import { statsRoutes } from './stats';
@@ -894,7 +895,7 @@ async function rankedSearch(search: JobSearch, plan: Plan, filter: { where: stri
     const flags = flagsSql(plan);
     const ctes = conds.map((c, i) => `t${i} AS (${win ? windowTier(filter.where, c.sql, win, k) : `SELECT id FROM jobs WHERE ${filter.where} AND ${c.sql}${gated && i > 0 ? ` AND (SELECT count(*) FROM t${i - 1}) < ${k}` : ''} ORDER BY ${NEWEST} LIMIT ${k}`})`);
     const sql = `WITH ${ctes.join(', ')}, c AS (${conds.map((_, i) => `SELECT id FROM t${i}`).join(' UNION ')})
-      SELECT j.id, ${GROUP_KEY('j.')} AS gk, j.company, (EXTRACT(EPOCH FROM COALESCE(j.posted_at, j.created_at)) * 1000)::float8 AS pa, ${flags.select}
+      SELECT j.id, ${GROUP_KEY('j.')} AS gk, j.company, j.title, j.location, (EXTRACT(EPOCH FROM COALESCE(j.posted_at, j.created_at)) * 1000)::float8 AS pa, ${flags.select}
       FROM c JOIN jobs j ON j.id = c.id ${flags.joins}`;
     try {
       const r = await DB.read(sql).bind(...conds.flatMap((c) => [...filter.params, ...c.params]), ...flags.params).allUsingIndex({ timeoutMs: win ? WINDOW_BUDGET_MS : SEARCH_BUDGET_MS });
@@ -973,6 +974,7 @@ async function rankedSearch(search: JobSearch, plan: Plan, filter: { where: stri
     const rank = new Map(ordered.sort((a, b) => b.pa - a.pa).map((c) => { const k = c.company.trim().toLowerCase(), n = seen.get(k) ?? 0; seen.set(k, n + 1); return [c.id, n] as const; }));
     ordered = ordered.sort((a, b) => Math.floor(rank.get(a.id)! / PER_COMPANY_ROUND) - Math.floor(rank.get(b.id)! / PER_COMPANY_ROUND) || b.pa - a.pa);
   } else ordered = ranked.map((r) => r.row);
+  ordered = dedupeRows(ordered, (c) => c.pa);
   const page = ordered.slice(offset, offset + limit + 1);
 
   // The card columns, for the page's rows only.
@@ -1056,7 +1058,7 @@ async function searchJobRowsUncached(search: JobSearch): Promise<SearchResult> {
   // No count within budget: the page is returned without a total rather than held (or failed) for it.
   const c = counted ?? undefined;
   const totalCapped = Boolean(c && Number(c.n) > COUNT_CAP);
-  return { rows: found, total: c ? (totalCapped ? COUNT_CAP : Number(c.total ?? 0)) : null, ...(totalCapped ? { totalCapped } : {}) };
+  return { rows: dedupeRows(found, (r: any) => Date.parse(r.posted_at) || 0), total: c ? (totalCapped ? COUNT_CAP : Number(c.total ?? 0)) : null, ...(totalCapped ? { totalCapped } : {}) };
 }
 
 /**

@@ -44,3 +44,19 @@ export function companyBase(company: string): string {
 
 /** The grouping key: lower-case `companyBase`. Equals SQL company_key(). */
 export const companyKey = (company: string): string => companyBase(company).toLowerCase();
+
+/** Ingest ids with no readable name, by `alnum` of the cleaned name: shown as the employer they are. */
+const KNOWN_NAMES: Record<string, string> = { spgi: 'S&P Global', faewgusaasfaprod1: 'Chubb' };
+
+/**
+ * The company as shown to a reader (display only; stored data and `companyKey` grouping are unchanged): bracketed ATS tags
+ * dropped ('veralto (veralto) [workday] [workday]' -> 'Veralto'), a trailing noise '(tag)' dropped as companyBase does,
+ * known ids named ('Spgi' -> 'S&P Global'), an all-lower-case name capitalised.
+ */
+export function displayCompany(company: string): string {
+  let c = company.replace(/\s*\[[^\]]*\]/g, '').trim();
+  for (let prev = ''; prev !== c;) { prev = c; c = companyBase(c); }
+  const known = KNOWN_NAMES[alnum(c)];
+  if (known) return known;
+  return c && c === c.toLowerCase() ? c.replace(/(^|\s)(\p{L})/gu, (_, s, l) => s + l.toUpperCase()) : c || company.trim();
+}

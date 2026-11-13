@@ -1,5 +1,6 @@
 import type { Pool } from "pg";
 import { readPool } from "./db";
+import { displayCompany } from "./companyName";
 import { listingSignals, type ListingSignal } from "./saas/listing-signals";
 
 /**
@@ -65,6 +66,7 @@ export async function withGroupInfo<
     const signals = (r as any).signals ?? listingSignals(r);
     const base = {
       ...r,
+      ...(typeof (r as any).company === "string" ? { company: displayCompany((r as any).company) } : {}),
       group_size: i ? Math.max(i.n, 1) : 1,
       group_places: i ? Math.max(i.places, 1) : 1,
       group_locations: i ? i.locs : r.location ? [r.location] : [],

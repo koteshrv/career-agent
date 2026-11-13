@@ -75,11 +75,11 @@ describe('search', () => {
     expect(single).toMatchObject({ group_size: 1, group_locations: ['Pune'] });
   });
 
-  it('treats rows without group_id as singletons, even when identical', async () => {
+  it('treats rows without group_id as singletons, but lists identical postings once (result-time dedupe; the count is not deduplicated)', async () => {
     await seed(); await seed(); await seed();
     const out = await search('q=engineer');
     expect(out.total).toBe(3);
-    expect(out.jobs.map((j) => j.group_size)).toEqual([1, 1, 1]);
+    expect(out.jobs.map((j) => j.group_size)).toEqual([1]);
   });
 
   it('represents a group by its best member among those matching the filter and lists the filtered city first', async () => {

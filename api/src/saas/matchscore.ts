@@ -7,7 +7,7 @@ import skillsData from "./skills.json";
  *                      as whole words in the title and text, out of min(profile skills, FALLBACK_SKILLS).
  *   title      (0.3) - the best overlap between a target role's words and the title's words
  *   experience (0.2) - the profile's years against the job's yoe_min/yoe_max
- * Then a seniority penalty (up to SENIORITY_MAX points) when the job's level is far from the profile's years: Head/Staff/Lead/
+ * Then an experience penalty (EXP_UNDER points per year the job's minimum is above the profile's) and a seniority penalty (up to SENIORITY_MAX points) when the job's level is far from the profile's years: Head/Staff/Lead/
  * Director roles for a 4-year profile, intern/junior roles for a 12-year one (see seniorityPenalty).
  * The embedding similarity is only a bonus of up to SIM_BONUS points on top. A heuristic for ranking and display, not a
  * measurement: the AI score (stage 2) is the real one.
@@ -30,6 +30,8 @@ export const LABELS = { strong: 75, good: 60, fair: 40 }; // minimum match for e
 const YOE_BEFORE = 1, YOE_AFTER = 1; // years outside [min, max] that still count as in range
 const YOE_OVER_PENALTY = 0.4; // score for a candidate well above the job's maximum
 const SENIORITY_UP = 12, SENIORITY_DOWN = 10, SENIORITY_MAX = 36; // points per level above / below the profile's, and the cap
+const EXP_UNDER = 6, EXP_UNDER_MAX = 24; // points per year the job's minimum is above the profile's years (the 1-year slack no longer scores full), and the cap
+const KNEE = 85, KNEE_SPAN = 14; // scores above KNEE are compressed towards KNEE + KNEE_SPAN (never 100), so the top of the scale keeps its order
 const FALLBACK_SKILLS = 8, MAX_LISTED = 8, MAX_PROFILE_SKILLS = 40;
 // Job lists run to 20-30 skills (the AI's stack plus the rules' list); having SKILL_CAP of them counts as full coverage.
 // Tuned on prod: dividing by the whole list put most AI-scored 60-90 jobs at 0-30.
@@ -44,12 +46,13 @@ export interface Knobs {
   simBonus: number; simLow: number; simSpan: number;
   seniorityUp: number; seniorityDown: number; seniorityMax: number;
   skillCap: number; fallbackSkills: number;
+  expUnder: number; expUnderMax: number;
   /** Seniority words (senior, lead, staff...) do not count towards the title part: the seniority penalty already covers them. */
   titleIgnoreLevel: boolean;
 }
 export const KNOBS: Knobs = {
   wSkills: W_SKILLS, wTitle: W_TITLE, wExperience: W_EXPERIENCE, simBonus: SIM_BONUS, simLow: SIM_LOW, simSpan: SIM_SPAN,
-  seniorityUp: SENIORITY_UP, seniorityDown: SENIORITY_DOWN, seniorityMax: SENIORITY_MAX, skillCap: SKILL_CAP, fallbackSkills: FALLBACK_SKILLS, titleIgnoreLevel: false,
+  seniorityUp: SENIORITY_UP, seniorityDown: SENIORITY_DOWN, seniorityMax: SENIORITY_MAX, skillCap: SKILL_CAP, fallbackSkills: FALLBACK_SKILLS, expUnder: EXP_UNDER, expUnderMax: EXP_UNDER_MAX, titleIgnoreLevel: false,
 };
 
 interface SkillEntry {
@@ -287,6 +290,14 @@ export function seniorityPenalty(yoe: number | undefined, title: string, seniori
   return Math.min(pts, k.seniorityMax);
 }
 
+/** Points to subtract when the job asks for more years than the profile has (a 2-year profile for a 3-6 year role). */
+export function experiencePenalty(yoe: number | undefined, min: number | null | undefined, k: Knobs = KNOBS): number {
+  return yoe === undefined || min == null || yoe >= min ? 0 : Math.min((min - yoe) * k.expUnder, k.expUnderMax);
+}
+
+/** Raw points -> shown score: unchanged up to KNEE, then a soft ceiling just under 100, so strong matches stay ordered instead of all clipping at 100. */
+export const spread = (raw: number) => (raw <= KNEE ? raw : KNEE + KNEE_SPAN * (1 - Math.exp(-(raw - KNEE) / KNEE_SPAN)));
+
 export function matchScore(p: MatchProfile, job: MatchJob, similarity: number | null, k: Knobs = KNOBS): MatchResult {
   const title = (job.title ?? '').toLowerCase();
   const hay = `${title} ${(job.description ?? '').toLowerCase()}`;
@@ -332,7 +343,8 @@ export function matchScore(p: MatchProfile, job: MatchJob, similarity: number | 
   const base = weight ? (100 * parts.reduce((n, [w, v]) => n + w * v, 0)) / weight : 0;
   const bonus = similarity === null ? 0 : Math.min(Math.max((similarity - k.simLow) / k.simSpan, 0), 1) * k.simBonus;
   const penalty = seniorityPenalty(p.total_yoe ?? (p.fresher ? 0 : undefined), title, job.seniority, k);
-  const match = Math.min(Math.max(Math.round(base + bonus - penalty), 0), 100);
+  const under = experiencePenalty(p.total_yoe ?? (p.fresher ? 0 : undefined), job.yoe_min, k);
+  const match = Math.min(Math.max(Math.round(spread(base + bonus) - penalty - under), 0), 99);
   const match_label = match >= LABELS.strong ? 'strong' : match >= LABELS.good ? 'good' : match >= LABELS.fair ? 'fair' : 'low';
   return {
     match, match_label, skills_have: have.slice(0, MAX_LISTED), skills_missing: missing.slice(0, MAX_LISTED),

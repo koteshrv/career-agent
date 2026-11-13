@@ -14,6 +14,8 @@ import { accountFor, entitlementsFor, type Account } from './credits';
 import { aiPaused } from './caps';
 import { diversify } from './diversify';
 import { GROUP_KEY, JOB_FLAG_COLUMNS, withGroupInfo } from '../groups';
+import { dedupeRows } from '../search/dedupe';
+import { displayCompany } from '../companyName';
 import { listingSignals } from './listing-signals';
 import { jobSkills, jobYears, matchScore, skillParts, skillSpellings, type MatchResult } from './matchscore';
 import { profileHash, runEmbedding, vectorReady } from './embed';
@@ -214,7 +216,7 @@ function shape(p: Profile, rows: any[]): Candidate[] {
   return rows.map(({ description, meta, score, verdict, similarity, gk, group_id, seniority, col_yoe_min, col_yoe_max, ...item }) => {
     const signals = listingSignals({ ...item, structured_metadata: meta });
     return {
-      gk, group_id, id: item.id, title: item.title, company: item.company, location: item.location ?? undefined, description, pay_lpa: payLpa(meta),
+      gk, group_id, id: item.id, title: item.title, company: displayCompany(item.company), location: item.location ?? undefined, description, pay_lpa: payLpa(meta),
       similarity: similarity ?? null, score: score ?? null, verdict: verdict ?? null,
       item: { ...item, ...(signals.length > 0 ? { signals } : {}) },
       ...matchScore(p, { title: item.title, description, skills: jobSkills(meta), ...columnYears(col_yoe_min, col_yoe_max, meta), seniority }, similarity ?? null),
@@ -374,7 +376,7 @@ export async function stage1(
   } else ranked.sort((a, b) => b.match - a.match || (b.similarity ?? 0) - (a.similarity ?? 0));
   // One place per group, the best-ranked member, before the cut and the per-company cap: a group never takes several slots.
   const seenGroups = new Set<string>();
-  ranked = ranked.filter((c) => !seenGroups.has(c.gk) && seenGroups.add(c.gk));
+  ranked = dedupeRows(ranked.filter((c) => !seenGroups.has(c.gk) && seenGroups.add(c.gk)));
   let below: Candidate[] = [];
   if (minScore !== undefined) {
     below = ranked.filter((c) => shown(c) < minScore);
@@ -601,7 +603,7 @@ export const freshnessSql = (posted: string) => {
 };
 
 /** Part of the cache key: bump when the body's order or shape changes, so lists cached by an older build are not served. v2: ordered by the shown score, cut at min_score. */
-const CANDIDATES_VERSION = 5; // 5: Best match order weighted by posting age (4: total in the stored list's body (3: group fields, seeder flags, hidden jobs left out))
+const CANDIDATES_VERSION = 6; // 6: experience-fit penalty, scores spread below 100, duplicates collapsed, company display names (5: Best match order weighted by posting age (4: total in the stored list's body (3: group fields, seeder flags, hidden jobs left out)))
 // Concurrent identical requests in this process share one computation (single-flight); settled entries are deleted, so errors are never cached.
 const candidatesInflight = new Map<string, Promise<unknown>>();
 export const candVersionKey = (userId: string) => `cand:ver:${userId}`;
@@ -855,7 +857,7 @@ async function candidatesCached(userId: string, profile: Profile, opts: CandOpts
             [userId, pageIds]
           );
           const byId = new Map(rows.map((r) => [r.id, { ...r, similarity: sims.get(r.id) ?? null }]));
-          let jobs = shape(profile, pageIds.map((id) => byId.get(id)).filter(Boolean));
+          let jobs = dedupeRows(shape(profile, pageIds.map((id) => byId.get(id)).filter(Boolean)));
           jobs = await decorate(userId, profile, jobs);
           body.candidates = jobs.map((c) => ({
             job: c.item, similarity: c.similarity, score: c.score, verdict: c.verdict, match: c.match, match_label: c.match_label,

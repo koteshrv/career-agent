@@ -16,6 +16,7 @@
  * literal form, plural allowed: `xm` below); a stem-only title hit is worth an anywhere hit. So "react developer" lists
  * "React Developer" before "Java and React Application Development Manager".
  */
+import { companyKey } from '../companyName';
 import { CITY_LOOKUP } from './nlquery';
 import { KNOWN_PHRASES, synonymsOf } from './synonyms';
 
@@ -213,7 +214,7 @@ export function flagsSql(plan: Plan, a = 'j'): { select: string; joins: string; 
 // ---- scoring and order -------------------------------------------------------------------------------------------
 
 /** `xm` absent = every title hit is the literal word. */
-export interface Cand { id: string; gk: string; company: string; pa: number; tm: number; sm: number; am: number; xm?: number; pt: boolean; pb: boolean }
+export interface Cand { id: string; gk: string; company: string; title?: string; location?: string | null; pa: number; tm: number; sm: number; am: number; xm?: number; pt: boolean; pb: boolean }
 const PTS = { title: 10, skills: 6, any: 3 };
 const DAY = 86_400_000;
 
@@ -269,7 +270,7 @@ export function rankRows(plan: Plan, rows: Cand[], now = Date.now(), idf?: numbe
   const order = (a: { row: Cand; score: number }, b: { row: Cand; score: number }) => b.score - a.score || b.row.pa - a.row.pa || (a.row.id < b.row.id ? -1 : 1);
   const seen = new Map<string, number>();
   return [...best.values()].sort(order).map((x) => {
-    const co = x.row.company.trim().toLowerCase();
+    const co = companyKey(x.row.company);
     const n = seen.get(co) ?? 0;
     seen.set(co, n + 1);
     return { ...x, score: x.score - PER_COMPANY_PENALTY * Math.min(n, MAX_COMPANY_PENALTY) };
