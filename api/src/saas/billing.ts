@@ -832,14 +832,11 @@ export async function billingRoutes(app: FastifyInstance) {
   // Public: the pricing page reads it signed out. A web client that gets 404 (an older API) offers monthly only.
   // credits: each plan's AI credits a month; weights: what one call of each kind spends. free_credits: Free's
   // credits again, for older web builds.
-  // ponytail: web builds before 0067 sell the pass as plan 'basic' (SOLD_PLAN) and show no price at checkout without a
-  // 'basic' entry or credits.basic; both mirror Pro (checkout reads 'basic' as 'pro'). Drop them once the web sends 'pro'.
   app.get('/v1/billing/plans', async () => {
     const plans = await currentCatalogue();
-    const proPlan = plans.find((p) => p.plan === 'pro') ?? plans[0];
     return {
-      plans: [...plans, { ...proPlan, plan: 'basic' as const }],
-      credits: { free: planCredits('free'), plus: planCredits('plus'), pro: planCredits('pro'), basic: planCredits('pro') },
+      plans,
+      credits: { free: planCredits('free'), plus: planCredits('plus'), pro: planCredits('pro') },
       weights: creditWeights(),
       free_credits: planCredits('free'),
     };

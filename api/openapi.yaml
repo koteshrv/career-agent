@@ -2566,7 +2566,7 @@ paths:
                         plan:
                           type: string
                           enum: [pro, plus, basic]
-                          description: "Pro or Plus; each Pro entry is listed again as `basic` for web builds before 0067."
+                          description: "Pro or Plus."
                         interval:
                           type: string
                           enum: [month]

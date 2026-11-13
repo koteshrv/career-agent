@@ -169,7 +169,7 @@ describe('billing', () => {
     expect((await post('/v1/billing/checkout', { interval: 'month', currency: 'INR' })).statusCode).toBe(200);
   });
 
-  it('sells Plus and Pro monthly passes; GET /v1/billing/plans lists both (plus the basic alias for older webs)', async () => {
+  it('sells Plus and Pro monthly passes; GET /v1/billing/plans lists both ', async () => {
     for (const interval of ['quarter', 'year']) {
       expect((await post('/v1/billing/checkout', { interval, currency: 'INR' })).json().code).toBe('invalid_input');
       expect((await post('/v1/billing/checkout', { interval, currency: 'INR', mode: 'once' })).json().code).toBe('invalid_input');
@@ -180,9 +180,8 @@ describe('billing', () => {
     const plus = { plan: 'plus', interval: 'month', currency: 'INR', amount: 149 };
     const pro = { plan: 'pro', interval: 'month', currency: 'INR', amount: 249 };
     expect(plans).toEqual({
-      // Web builds before 0067 look the pass up as plan 'basic': the same offer under its old id, nothing else.
-      plans: [plus, pro, { ...pro, plan: 'basic' }],
-      credits: { free: 10, plus: 200, pro: 400, basic: 400 },
+      plans: [plus, pro],
+      credits: { free: 10, plus: 200, pro: 400 },
       weights: { evaluate: 0.5, evaluate_bulk: 2, draft: 0.5, tailor: 1, resume_import: 0.5, answer: 0.25 },
       free_credits: 10, // Free's credits again, for older web builds
     });
