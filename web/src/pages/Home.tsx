@@ -25,6 +25,7 @@ import { EmptyState } from '../components/ui/empty-state';
 import { cn } from '../lib/utils';
 import { useAuth } from '../context/AuthContext';
 import { saas, type Candidate, type CandidatesResponse } from '../lib/saas/client';
+import { SortMenu, type SortKey } from '../components/SortMenu';
 import { useEstimates } from '../lib/saas/estimates';
 import type { Estimate } from '../lib/matchEstimate';
 import { QuotaNotice, ResultCapNotice } from '../components/QuotaNotice';
@@ -193,16 +194,18 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
 
   // AI-review view: only jobs with a stored AI review, optionally best score first (client-side over the loaded list).
   const [aiOnly, setAiOnly] = useState(false);
-  const [aiSort, setAiSort] = useState(false);
+  const [sort, setSort] = useState<SortKey>('best');
   const reviewedCount = useMemo(() => jobs.filter((j) => evaluations[j.id]).length, [jobs, evaluations]);
   const shownJobs = useMemo(() => {
     let list = aiOnly ? jobs.filter((j) => evaluations[j.id]) : jobs;
-    if (aiSort) {
-      const s = (j: Job) => evaluations[j.id]?.score ?? -1;
-      list = [...list].sort((a, b) => s(b) - s(a)); // stable: unreviewed keep list order after the reviewed
-    }
-    return list;
-  }, [jobs, evaluations, aiOnly, aiSort]);
+    const when = (j: Job) => Date.parse(j.posted_at || j.created_at || '') || 0;
+    const by: Partial<Record<SortKey, (a: Job, b: Job) => number>> = {
+      ai: (a, b) => (evaluations[b.id]?.score ?? -1) - (evaluations[a.id]?.score ?? -1), // stable: unreviewed keep list order after the reviewed
+      newest: (a, b) => when(b) - when(a),
+      company: (a, b) => a.company.localeCompare(b.company),
+    };
+    return by[sort] ? [...list].sort(by[sort]) : list;
+  }, [jobs, evaluations, aiOnly, sort]);
   // Bulk selection (ids, capped); ids no longer in the list drop out of the count.
   const [pickedIds, setPickedIds] = useState<Set<string>>(new Set());
   const pickedJobs = useMemo(() => jobs.filter((j) => pickedIds.has(j.id)), [jobs, pickedIds]);
@@ -309,16 +312,9 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     ? 'Ranked for you'
     : 'Matching postings';
 
-  // AI filters: in the header beside Filters from 1280px, in the list header below that.
-  const aiChips = session && hasProfile && reviewedCount > 0 ? (['aiOnly', 'aiSort'] as const).map((k) => {
-    const on = k === 'aiOnly' ? aiOnly : aiSort;
-    return (
-      <button key={k} type="button" aria-pressed={on} onClick={() => (k === 'aiOnly' ? setAiOnly : setAiSort)(!on)}
-        className={cn('whitespace-nowrap rounded-full border px-2.5 py-1 text-xs', on ? 'border-foreground text-foreground' : 'border-border text-muted-foreground hover:text-foreground')}>
-        {k === 'aiOnly' ? 'AI reviewed' : 'Sort by AI score'}
-      </button>
-    );
-  }) : null;
+  // Sort menu: in the header beside Filters from 1280px, in the list header below that.
+  const canAi = Boolean(session) && hasProfile && reviewedCount > 0;
+  const sortMenu = <SortMenu sort={sort} onSort={setSort} aiOnly={aiOnly} onAiOnly={setAiOnly} canAi={canAi} />;
 
   return (
     <div className="flex-1 min-h-0 flex flex-col">
@@ -332,7 +328,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
             ignored={data?.[0]?.parsed?.ignored}
             resultSummary={summary}
             filtersOpen={filtersOpen}
-            afterFilters={aiChips}
+            afterFilters={sortMenu}
             onFiltersOpenChange={setFiltersOpen}
           />
         </div>
@@ -353,7 +349,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                 </p>
                 {session && hasProfile && (
                   <div className="ml-auto flex items-center gap-1.5">
-                  <span className="flex items-center gap-1.5 xl:hidden">{aiChips}</span>
+                  <span className="xl:hidden">{sortMenu}</span>
                   <RankAllControl filters={candFilters} mode={candPages?.[0]?.mode} onRanked={setRankedLocal} onReady={() => { void candMutate(undefined, { revalidate: true }); }} />
                   </div>
                 )}

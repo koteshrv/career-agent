@@ -142,9 +142,9 @@ export function RankAllControl({ filters, mode, onReady, onRanked, className }: 
   return (
     <div className={`inline-flex flex-wrap items-center gap-1.5 ${className ?? ''}`}>
       {status?.state === 'running' ? (
-        <div className="w-full space-y-1.5 rounded-md border border-border bg-card px-3.5 py-2 text-xs text-muted-foreground" role="status" aria-live="polite">
+        <div className="w-48 space-y-1.5 rounded-md border border-border bg-card px-3.5 py-2 text-xs text-muted-foreground" role="status" aria-live="polite">
           <div className="flex items-center justify-between gap-2">
-            <span>{rankAllProgressText(status.progress)}</span>
+            <span className="truncate" title={rankAllProgressText(status.progress)}>{rankAllProgressText(status.progress)}</span>
           </div>
           <div
             className="h-1 w-full overflow-hidden rounded-full bg-muted"
