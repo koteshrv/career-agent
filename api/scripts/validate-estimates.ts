@@ -11,7 +11,7 @@
 import { readFileSync } from "node:fs";
 import { matchScore, jobSkills, jobYears } from "../src/saas/matchscore.ts";
 
-const PROFILES: Record<string, any> = {
+export const PROFILES: Record<string, any> = {
   backend: { skills: ["Java", "Spring Boot", "PostgreSQL", "Kafka", "AWS", "Docker", "Microservices", "REST"], target_roles: ["Backend Engineer", "Java Developer"], total_yoe: 6 },
   frontend: { skills: ["React", "TypeScript", "JavaScript", "CSS", "Next.js", "Redux", "Jest", "HTML"], target_roles: ["Frontend Engineer", "React Developer"], total_yoe: 4 },
   ml: { skills: ["Python", "PyTorch", "SQL", "Pandas", "scikit-learn", "Spark", "MLflow", "AWS"], target_roles: ["Data Scientist", "Machine Learning Engineer"], total_yoe: 5 },
