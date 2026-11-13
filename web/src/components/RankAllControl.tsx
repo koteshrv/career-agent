@@ -167,9 +167,9 @@ export function RankAllControl({ filters, mode, onReady, onRanked, className }: 
           onClick={handleClick}
           disabled={isStarting}
           className="inline-flex min-h-[44px] sm:min-h-9 items-center gap-1.5 rounded-full border border-border/80 bg-card px-3.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground hover:border-border transition-colors cursor-pointer select-none disabled:pointer-events-none disabled:opacity-50"
-          title="Score and order every job matching your filters"
+          title="Score and order every job matching your filters" aria-label="Rank all matching jobs"
         >
-          {isStarting ? 'Starting ranking...' : 'Rank all matching jobs'}
+          {isStarting ? 'Starting ranking...' : 'Rank all'}
         </button>
       )}
 

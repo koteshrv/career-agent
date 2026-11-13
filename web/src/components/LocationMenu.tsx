@@ -30,7 +30,7 @@ export function LocationMenu({ params, country, onChange }: { params: URLSearchP
   const { data: overview } = useOverview();
   const countryList = countryOptions(overview?.by_country, countryName);
   if (country && !countryList.some((c) => c.code === country)) countryList.unshift({ code: country, name: countryName(country), count: 0 });
-  const { data: cityData, error } = useSWR(open && country ? ['cities', country] : null, () => fetchCities(country), { revalidateOnFocus: false, shouldRetryOnError: false });
+  const { data: cityData, error } = useSWR(country ? ['cities', country] : null, () => fetchCities(country), { revalidateOnFocus: false, shouldRetryOnError: false });
   const cityList = cityOptions(cityData, cities);
 
   const apply = (updates: Record<string, string | null>) => {

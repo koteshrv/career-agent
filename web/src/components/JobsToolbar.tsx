@@ -39,13 +39,15 @@ interface JobsToolbarProps {
   filtersOpen?: boolean;
   /** Callback when the filters dialog open state changes. */
   onFiltersOpenChange?: (open: boolean) => void;
+  /** Shown right of the Filters button from 1280px (the list header carries it below that). */
+  afterFilters?: React.ReactNode;
 }
 
 /**
  * Location menu, one search box and the Filters button. Free text stays words; only a place, experience and "remote" become
  * filters, shown as compact chips inside the box ("+N" when they overflow) and listed, removable, in the Filters dialog.
  */
-export function JobsToolbar({ action, note, compact, servedCountry, servedSource, implicitCountry, filtersOpen: controlledFiltersOpen, onFiltersOpenChange }: JobsToolbarProps) {
+export function JobsToolbar({ action, note, compact, servedCountry, servedSource, implicitCountry, filtersOpen: controlledFiltersOpen, onFiltersOpenChange, afterFilters }: JobsToolbarProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   // Older links carry comma terms; the box shows them as plain words.
   const queryParam = (searchParams.get('q') || '').replace(/[,\s]+/g, ' ').trim();
@@ -225,6 +227,7 @@ export function JobsToolbar({ action, note, compact, servedCountry, servedSource
         <span className="hidden sm:inline">Filters</span>
         {filterCount > 0 && <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-foreground px-1.5 text-[11px] leading-5 text-background">{filterCount}</span>}
       </button>
+      {afterFilters && <div className="hidden shrink-0 items-center gap-1.5 xl:flex">{afterFilters}</div>}
     </div>
   );
 

@@ -309,6 +309,17 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     ? 'Ranked for you'
     : 'Matching postings';
 
+  // AI filters: in the header beside Filters from 1280px, in the list header below that.
+  const aiChips = session && hasProfile && reviewedCount > 0 ? (['aiOnly', 'aiSort'] as const).map((k) => {
+    const on = k === 'aiOnly' ? aiOnly : aiSort;
+    return (
+      <button key={k} type="button" aria-pressed={on} onClick={() => (k === 'aiOnly' ? setAiOnly : setAiSort)(!on)}
+        className={cn('whitespace-nowrap rounded-full border px-2.5 py-1 text-xs', on ? 'border-foreground text-foreground' : 'border-border text-muted-foreground hover:text-foreground')}>
+        {k === 'aiOnly' ? 'AI reviewed' : 'Sort by AI score'}
+      </button>
+    );
+  }) : null;
+
   return (
     <div className="flex-1 min-h-0 flex flex-col">
       <Onboarding />
@@ -321,6 +332,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
             ignored={data?.[0]?.parsed?.ignored}
             resultSummary={summary}
             filtersOpen={filtersOpen}
+            afterFilters={aiChips}
             onFiltersOpenChange={setFiltersOpen}
           />
         </div>
@@ -341,15 +353,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                 </p>
                 {session && hasProfile && (
                   <div className="ml-auto flex items-center gap-1.5">
-                  {reviewedCount > 0 && (['aiOnly', 'aiSort'] as const).map((k) => {
-                    const on = k === 'aiOnly' ? aiOnly : aiSort;
-                    return (
-                      <button key={k} type="button" aria-pressed={on} onClick={() => (k === 'aiOnly' ? setAiOnly : setAiSort)(!on)}
-                        className={cn('rounded-full border px-2.5 py-1 text-xs', on ? 'border-foreground text-foreground' : 'border-border text-muted-foreground hover:text-foreground')}>
-                        {k === 'aiOnly' ? 'AI reviewed' : 'Sort by AI score'}
-                      </button>
-                    );
-                  })}
+                  <span className="flex items-center gap-1.5 xl:hidden">{aiChips}</span>
                   <RankAllControl filters={candFilters} mode={candPages?.[0]?.mode} onRanked={setRankedLocal} onReady={() => { void candMutate(undefined, { revalidate: true }); }} />
                   </div>
                 )}
