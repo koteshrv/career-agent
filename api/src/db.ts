@@ -12,7 +12,7 @@ const poolOptions = {
   // Guards against one runaway/hung query pinning a connection forever —
   // this is a shared crowdsourced API, so no single request's query should
   // be able to starve the pool for everyone else.
-  statement_timeout: 10_000,
+  statement_timeout: config.dbStatementTimeoutMs,
   // Short queries only: compiling a plan costs more than it saves here, most of all on the Pi's cores.
   options: '-c jit=off',
 };

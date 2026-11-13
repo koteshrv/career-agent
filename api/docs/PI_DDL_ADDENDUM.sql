@@ -98,3 +98,10 @@ $$;
 
 CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_jobs_active_company_key ON jobs (company_key(company), posted_at DESC NULLS LAST, created_at DESC)
   INCLUDE (company, id, hidden_reason, country_code) WHERE status = 'active' AND is_flagged = false;
+
+-- 0078: location trigram index
+CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_jobs_location_trgm ON jobs USING gin (location gin_trgm_ops);
+
+-- 0079: visible sort index with country_code
+CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_jobs_visible_country_sort ON jobs (country_code, (COALESCE(posted_at, created_at)) DESC NULLS LAST)
+  WHERE status = 'active' AND is_flagged = false AND hidden_reason IS NULL;
