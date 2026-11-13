@@ -207,7 +207,7 @@ function PricingPlans() {
   const p = pricing.data;
   const planCredits = usePlanCredits();
   const [currency, setCurrency] = useState<Currency>(() => billableCurrency(getInitialCurrency().currency));
-  const [currencyPicked, setCurrencyPicked] = useState(false);
+  const [, setCurrencyPicked] = useState(false);
 
   const pickCurrency = (c: Currency) => { setCurrencyPicked(true); setCurrency(c); savePreferredCurrency(c); };
 

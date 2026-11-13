@@ -8,7 +8,6 @@ import { fromServerMatch, useEvaluations } from '../lib/evaluations';
 import { countText, countUrl, jobsParams, listUrl, pageFilters, profilePlace } from '../lib/jobQuery';
 import { useProfileReadyForAi, useSearchDefaults, useStoredProfile } from '../lib/profileStorage';
 import type { Job, JobDetailResponse, JobsResponse } from '../lib/api';
-import { defaultCountry } from '../lib/defaultCountry';
 import { countryName } from '../lib/countries';
 import { shownScore, sortByShownScore } from '../lib/shownScore';
 import { fetcher, ApiError, DEFAULT_FEED_URL, defaultFeedFetcher } from '../lib/api';
@@ -70,7 +69,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const [blockedCompanies] = useBlockedCompanies();
 
   // No country in the URL and the API named none (no Cloudflare header): search everywhere (no country).
-  const [implicitCountry, setImplicitCountry] = useState('');
+  const implicitCountry = '';
   // The one place the page's URL becomes search filters; the results list and the filters dialog's count both use it (lib/jobQuery.ts).
   const filters = pageFilters(searchParams, implicitCountry);
   const extraKey = filters.extra!.toString();
