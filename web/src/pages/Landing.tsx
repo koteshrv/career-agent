@@ -249,8 +249,8 @@ const RANKING = [
     'Scoring tens or hundreds of thousands of jobs takes from under a minute to several minutes depending on your filters. You can keep browsing while it builds in the background.',
   ],
   [
-    '3 builds a day, kept for an hour',
-    'Pro members can run up to 3 ranking builds per day. Once completed, your ranked feed is kept ready for about an hour.',
+    'Scored once, then instant',
+    'When you sign in with a profile, every active job is scored against it once, in the background, on every plan. After that your ranked list is a lookup, and new jobs are scored as they arrive. Edit your profile and it re-scores.',
   ],
 ] as const;
 
@@ -269,7 +269,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'How does the match score work?',
-    a: <>Each job gets a deterministic estimate from your skills, target roles and experience. Signed-in members can run Rank everything to score all filtered jobs across the whole index. For deep inspection, an AI review reads the entire job description against your resume. See our <Link to="/methodology" className={a}>methodology</Link>.</>,
+    a: <>Each job gets a deterministic estimate from your skills, target roles and experience. Signed-in members get every job scored against their profile in the background, on every plan. For deep inspection, an AI review reads the entire job description against your resume. See our <Link to="/methodology" className={a}>methodology</Link>.</>,
   },
   {
     q: 'Does it apply to jobs for me?',
@@ -335,7 +335,7 @@ export function Landing() {
         titleClassName="text-3xl sm:text-4xl lg:text-[40px] lg:leading-[1.14]"
         intro={
           <>
-            The default feed shows the closest ~1,000 jobs by search. <strong className="font-medium text-foreground">Rank everything</strong> on Pro scores every job that passes your filters (often 100k to 300k roles) with deterministic match estimates, surfacing top matches vector search misses. Free scores the best few thousand skill and title matches. See our <Link to="/methodology" className={a}>ranking methodology</Link>.
+            The default feed shows the closest ~1,000 jobs by search. <strong className="font-medium text-foreground">Rank everything</strong> scores every active job against your profile (often 100k to 300k roles) with deterministic match estimates plus a small profile-similarity bonus, on every plan. It runs once in the background and is stored, so later views are instant and new jobs are scored as they arrive. See our <Link to="/methodology" className={a}>ranking methodology</Link>.
           </>
         }
       >

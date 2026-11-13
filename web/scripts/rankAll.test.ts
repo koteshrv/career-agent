@@ -40,15 +40,15 @@ test('toCandidateFilters maps toolbar filters to API candidateParams', () => {
 test('rankAllProgressText produces readable progress lines', () => {
   assert.equal(
     rankAllProgressText(null),
-    'Ranking matching jobs. This takes a few minutes; you can keep browsing.'
+    'Ranking all jobs for you. This happens once; keep browsing.'
   );
   assert.equal(
     rankAllProgressText({ scanned: 450, total_estimate: 2400 }),
-    'Ranking 450 of ~2,400 jobs. This takes a few minutes; you can keep browsing.'
+    'Ranking 450 of ~2,400 jobs. This happens once; keep browsing.'
   );
   assert.equal(
     rankAllProgressText({ scanned: 1250, total_estimate: null }),
-    'Ranking 1,250 jobs. This takes a few minutes; you can keep browsing.'
+    'Ranking 1,250 jobs. This happens once; keep browsing.'
   );
 });
 
@@ -73,7 +73,7 @@ test('rankAllErrorMessage maps error codes and statuses to plain words', () => {
   // 429 daily_limit
   assert.equal(
     rankAllErrorMessage({ status: 429, code: 'daily_limit', message: 'Daily rank-all limit reached (3 builds per 24 hours).' }),
-    'Daily ranking limit reached (3 builds per day). Try again tomorrow.'
+    'Ranking limit reached. Try again later.'
   );
 
   // 409 conflict / build_in_progress
@@ -89,7 +89,7 @@ test('rankAllErrorMessage maps error codes and statuses to plain words', () => {
   // 403 upgrade_required
   assert.equal(
     rankAllErrorMessage({ status: 403, code: 'upgrade_required' }),
-    'Scores every job that passes your filters, not just the closest 1,000. Pro only.'
+    'Ranking is not available right now.'
   );
 
   // Generic fallback

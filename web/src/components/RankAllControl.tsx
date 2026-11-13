@@ -1,19 +1,13 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { X } from 'lucide-react';
-import { saas, ApiError, type CandidatesResponse } from '../lib/saas/client';
+import { useEffect, useRef, useState } from 'react';
+import { saas, type CandidatesResponse } from '../lib/saas/client';
 import { useAuth } from '../context/AuthContext';
 import {
-  type RankAllFilterInput,
   type RankAllStatus,
-  toCandidateFilters,
   rankAllProgressText,
   rankAllProgressPercent,
-  rankAllErrorMessage,
 } from '../lib/rankAll';
 
 interface RankAllControlProps {
-  filters: RankAllFilterInput;
   mode?: CandidatesResponse['mode'];
   onReady: () => void;
   /** Reports whether every matching job is ranked, so the list header can show the dot. */
@@ -21,12 +15,9 @@ interface RankAllControlProps {
   className?: string;
 }
 
-export function RankAllControl({ filters, mode, onReady, onRanked, className }: RankAllControlProps) {
+export function RankAllControl({ mode, onReady, onRanked, className }: RankAllControlProps) {
   const { session } = useAuth();
-  const navigate = useNavigate();
   const [status, setStatus] = useState<RankAllStatus | null>(null);
-  const [isStarting, setIsStarting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const mountedRef = useRef(true);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -51,11 +42,9 @@ export function RankAllControl({ filters, mode, onReady, onRanked, className }: 
       .rankAllStatus()
       .then((st) => {
         if (!active) return;
-        if (st.state === 'running') {
-          setStatus(st);
-        } else if (st.state === 'ready') {
-          setStatus(st);
-        }
+        if (st.state !== 'idle') { setStatus(st); return; }
+        // Nothing stored yet: queue the one-time scoring. It runs in the background and is idempotent.
+        return saas().rankAll().then((res) => { if (active) setStatus(res); });
       })
       .catch(() => undefined);
 
@@ -103,46 +92,13 @@ export function RankAllControl({ filters, mode, onReady, onRanked, className }: 
     };
   }, [status?.state, onReady]);
 
-  const handleClick = useCallback(async () => {
-    setError(null);
-
-    // Require authentication
-    if (!session) {
-      navigate(`/signin?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
-      return;
-    }
-
-    setIsStarting(true);
-    try {
-      const candidateFilters = toCandidateFilters(filters);
-      const res = await saas().rankAll(candidateFilters);
-      if (mountedRef.current) {
-        setStatus(res);
-      }
-    } catch (err) {
-      if (!mountedRef.current) return;
-      if (err instanceof ApiError) {
-        // Handle 409 by resuming polling
-        if (err.status === 409 || err.code === 'conflict' || err.code === 'build_in_progress') {
-          setStatus({ state: 'running' });
-          return;
-        }
-      }
-      setError(rankAllErrorMessage(err));
-    } finally {
-      if (mountedRef.current) {
-        setIsStarting(false);
-      }
-    }
-  }, [filters, navigate, session]);
-
   const isExact = mode === 'exact' || mode === 'skill_overlap' || status?.state === 'ready';
   useEffect(() => { onRanked?.(isExact); }, [isExact, onRanked]);
 
   return (
     <div className={`inline-flex flex-wrap items-center gap-1.5 ${className ?? ''}`}>
       {status?.state === 'running' ? (
-        <div className="w-48 space-y-1.5 rounded-md border border-border bg-card px-3.5 py-2 text-xs text-muted-foreground" role="status" aria-live="polite">
+        <div className="w-56 space-y-1.5 rounded-md border border-border bg-card px-3.5 py-2 text-xs text-muted-foreground" role="status" aria-live="polite">
           <div className="flex items-center justify-between gap-2">
             <span className="truncate" title={rankAllProgressText(status.progress)}>{rankAllProgressText(status.progress)}</span>
           </div>
@@ -161,31 +117,7 @@ export function RankAllControl({ filters, mode, onReady, onRanked, className }: 
         </div>
       ) : isExact ? (
         <span role="status" className="sr-only">All matching jobs ranked</span>
-      ) : (
-        <button
-          type="button"
-          onClick={handleClick}
-          disabled={isStarting}
-          className="inline-flex min-h-[44px] sm:min-h-9 items-center gap-1.5 rounded-full border border-border/80 bg-card px-3.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground hover:border-border transition-colors cursor-pointer select-none disabled:pointer-events-none disabled:opacity-50"
-          title="Score and order every job matching your filters" aria-label="Rank all matching jobs"
-        >
-          {isStarting ? 'Starting ranking...' : 'Rank all'}
-        </button>
-      )}
-
-      {error && (
-        <span role="alert" className="inline-flex min-h-[44px] sm:min-h-9 items-center gap-2 rounded-full border border-destructive/40 bg-destructive/5 px-3 py-1 text-xs text-destructive">
-          <span>{error}</span>
-          <button
-            type="button"
-            onClick={() => setError(null)}
-            className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-6 sm:min-w-6 items-center justify-center rounded-full hover:text-destructive/80 cursor-pointer"
-            aria-label="Dismiss error"
-          >
-            <X className="size-3.5" />
-          </button>
-        </span>
-      )}
+      ) : null}
     </div>
   );
 }

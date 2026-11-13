@@ -77,7 +77,7 @@ export function RankingIllustration() {
     >
       <figcaption className="sr-only">
         Illustration showing that standard search feeds evaluate only the nearest 1,000 vector results from a pool of
-        100,000+ jobs, leaving top-scoring matches unranked. CareerAgent Pro Rank everything scores every filtered job
+        100,000+ jobs, leaving top-scoring matches unranked. CareerAgent Rank everything scores every active job
         deterministically, bringing the highest matches (e.g. Estimated 95, AI reviewed 92, Estimated 88) to the top.
       </figcaption>
 

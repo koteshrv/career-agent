@@ -46,13 +46,13 @@ export function toCandidateFilters(f: RankAllFilterInput): Record<string, string
 /** Formats progress into the user-facing line: "Ranking N of ~M jobs. This takes a few minutes; you can keep browsing." */
 export function rankAllProgressText(progress?: RankAllProgress | null): string {
   if (!progress || typeof progress.scanned !== 'number') {
-    return 'Ranking matching jobs. This takes a few minutes; you can keep browsing.';
+    return 'Ranking all jobs for you. This happens once; keep browsing.';
   }
   const n = progress.scanned.toLocaleString();
   if (typeof progress.total_estimate === 'number' && progress.total_estimate > 0) {
-    return `Ranking ${n} of ~${progress.total_estimate.toLocaleString()} jobs. This takes a few minutes; you can keep browsing.`;
+    return `Ranking ${n} of ~${progress.total_estimate.toLocaleString()} jobs. This happens once; keep browsing.`;
   }
-  return `Ranking ${n} jobs. This takes a few minutes; you can keep browsing.`;
+  return `Ranking ${n} jobs. This happens once; keep browsing.`;
 }
 
 /** Computes percentage (5..100) for the thin progress bar. */
@@ -77,7 +77,7 @@ export function rankAllErrorMessage(error: unknown): string {
 
   if (status === 429 || code === 'rate_limited' || code === 'builder_busy' || code === 'daily_limit') {
     if (code === 'daily_limit' || /daily/i.test(message)) {
-      return 'Daily ranking limit reached (3 builds per day). Try again tomorrow.';
+      return 'Ranking limit reached. Try again later.';
     }
     if (code === 'builder_busy' || /busy/i.test(message)) {
       return 'The ranking builder is busy right now. Try again in a minute.';
@@ -90,7 +90,7 @@ export function rankAllErrorMessage(error: unknown): string {
   }
 
   if (status === 403 || code === 'upgrade_required') {
-    return 'Scores every job that passes your filters, not just the closest 1,000. Pro only.';
+    return 'Ranking is not available right now.';
   }
 
   if (message && !/^request failed/i.test(message)) {

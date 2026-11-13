@@ -351,7 +351,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                 {session && hasProfile && (
                   <div className="ml-auto flex items-center gap-1.5">
                   <span className="xl:hidden">{sortMenu}</span>
-                  <RankAllControl filters={candFilters} mode={candPages?.[0]?.mode} onRanked={setRankedLocal} onReady={() => { void candMutate(undefined, { revalidate: true }); }} />
+                  <RankAllControl mode={candPages?.[0]?.mode} onRanked={setRankedLocal} onReady={() => { void candMutate(undefined, { revalidate: true }); }} />
                   </div>
                 )}
               </div>
