@@ -101,7 +101,7 @@ function Hero({ data, totals }: { data?: Overview; totals?: { active_jobs: numbe
   const [q, setQ] = useState('');
   const n = (v: number) => v.toLocaleString();
   const name = (k: string) => label(k).replace(/^It /, 'IT '); // "it_support_infra" -> "IT support infra"
-  const chip = 'inline-flex h-8 items-center gap-2 rounded-full border border-border bg-card px-3 text-sm text-foreground hover:bg-muted';
+  const chip = 'relative hit inline-flex h-8 items-center gap-2 rounded-full border border-border bg-card px-3 text-sm text-foreground hover:bg-muted';
   const categories = data?.by_category.slice(0, 6) ?? [];
   // From the public stats snapshot: no bot check, so the first paint never sends a visitor to /verify.
   const places = [...(data?.by_country ?? [])].sort((x, y) => y.count - x.count).slice(0, 6).map((c) => ({ code: c.key, name: countryName(c.key), count: c.count }));

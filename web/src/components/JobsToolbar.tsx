@@ -155,7 +155,7 @@ export function JobsToolbar({ action, note, compact, servedCountry, servedSource
         onClick={() => inputRef.current?.focus()}
         ref={formRef}
         className={cn(
-          'flex min-h-11 min-w-0 flex-1 items-center gap-1.5 min-[1280px]:min-h-9 rounded-md border border-border-strong bg-card px-3 cursor-text transition-colors',
+          'flex min-h-11 min-w-0 flex-1 overflow-hidden items-center gap-1.5 min-[1280px]:min-h-9 rounded-md border border-border-strong bg-card px-3 cursor-text transition-colors',
           'focus-within:border-foreground focus-within:ring-2 focus-within:ring-foreground/10'
         )}
       >
@@ -181,10 +181,10 @@ export function JobsToolbar({ action, note, compact, servedCountry, servedSource
           placeholder={chips.length ? 'Search jobs' : 'Search jobs, e.g. java'}
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          className="min-w-[6ch] flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground/80 [&::-webkit-search-cancel-button]:hidden"
+          className={cn('min-w-[6ch] flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground/80 [&::-webkit-search-cancel-button]:hidden', chips.length > 0 && 'max-sm:placeholder:text-transparent')}
         />
         {input.trim() !== queryParam && (
-          <span className="hidden sm:inline shrink-0 text-xs text-muted-foreground" aria-hidden="true">
+          <span className="hidden sm:inline min-[1280px]:hidden shrink-0 text-xs text-muted-foreground" aria-hidden="true">
             Press <kbd className="rounded-xs border border-border-strong bg-muted px-1 font-sans">Enter</kbd> to search
           </span>
         )}

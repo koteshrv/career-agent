@@ -13,7 +13,7 @@ export function MarketTabs() {
       {TABS.map(([to, label]) => (
         <Link
           key={to} to={to} aria-current={to === pathname ? 'page' : undefined}
-          className={`inline-flex h-8 shrink-0 items-center rounded-xs px-3 text-sm font-medium transition-colors ${to === pathname ? 'bg-foreground text-background' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
+          className={`relative hit inline-flex h-8 shrink-0 items-center rounded-xs px-3 text-sm font-medium transition-colors ${to === pathname ? 'bg-foreground text-background' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
         >{label}</Link>
       ))}
     </nav>

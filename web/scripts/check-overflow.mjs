@@ -1,9 +1,9 @@
-// Walks the main routes at 390px and 1280px, signed out and signed in, and fails on horizontal overflow:
+// Walks the main routes at 360, 390, 1024 and 1440px, signed out and signed in, and fails on horizontal overflow:
 // the page scrolling sideways, or a vertical scroller (feed, reading pane, page body) that also scrolls sideways.
 //
 //   PLAYWRIGHT=/path/to/node_modules/playwright node scripts/check-overflow.mjs
 //
-// Playwright is not a dependency of this repo; point PLAYWRIGHT at any install of it (or have it resolvable as
+// CHROMIUM=/path/to/chrome overrides the browser binary. Playwright is not a dependency of this repo; point PLAYWRIGHT at any install of it (or have it resolvable as
 // `playwright`), with its Chromium downloaded (`npx playwright install chromium`). The script starts
 // `vite` with the in-browser account mock (VITE_SAAS_MOCK=1) on port 5299 and stops it at the end; set BASE_URL to
 // check a server you already run instead. The job index is answered from fixtures with a long company name, title
@@ -11,7 +11,8 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const { chromium } = await import(process.env.PLAYWRIGHT || 'playwright');
+const pw = await import(process.env.PLAYWRIGHT || 'playwright');
+const chromium = pw.chromium ?? pw.default.chromium;
 const PORT = 5299;
 let base = process.env.BASE_URL;
 let server;
@@ -74,10 +75,10 @@ const probe = () => {
 };
 
 const failures = [];
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
 try {
   for (const who of ['out', 'in']) {
-    for (const width of [390, 1280]) {
+    for (const width of [360, 390, 1024, 1440]) {
       const ctx = await browser.newContext({ viewport: { width, height: width < 768 ? 844 : 800 }, isMobile: width < 768, hasTouch: width < 768 });
       await ctx.route(/\/v1\/(jobs|countries|companies)(\/|\?|$)/, (route) => {
         const u = new URL(route.request().url());
@@ -113,4 +114,4 @@ if (failures.length) {
   console.error(`Horizontal overflow on ${failures.length} route/viewport(s):\n  ${failures.join('\n  ')}`);
   process.exit(1);
 }
-console.log(`No horizontal overflow on ${ROUTES.out.length + ROUTES.in.length} routes at 390px and 1280px.`);
+console.log(`No horizontal overflow on ${ROUTES.out.length + ROUTES.in.length} routes at 360, 390, 1024 and 1440px.`);

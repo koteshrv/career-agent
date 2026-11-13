@@ -51,12 +51,12 @@ interface PageHeaderProps {
 export function PageHeader({ title, description, actions, tabs, className }: PageHeaderProps) {
   return (
     <header className={cn('mb-6', className)}>
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-        <div className="min-w-0">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-start justify-between gap-3">
+        <div className="min-w-0 sm:min-w-[18rem] sm:flex-1">
           <h1 className="text-3xl font-semibold tracking-tight text-foreground">{title}</h1>
           {description && <p className="mt-1 text-base text-muted-foreground max-w-prose">{description}</p>}
         </div>
-        {actions && <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div>}
+        {actions && <div className="flex flex-wrap items-center gap-2 shrink-0 sm:ml-auto">{actions}</div>}
       </div>
       {tabs && <div className="mt-4">{tabs}</div>}
     </header>

@@ -40,14 +40,14 @@ export function Header() {
 
   return (
     <header className="shrink-0 z-30 w-full border-b border-border bg-background">
-      <div className={cn('mx-auto flex min-h-16 w-full max-w-[1760px] items-center justify-between gap-6 px-4 sm:px-6 xl:px-10',
+      <div className={cn('mx-auto flex min-h-16 w-full max-w-[1760px] items-center justify-between gap-2 sm:gap-6 px-4 sm:px-6 xl:px-10',
         // Jobs, 1280px up: logo | location, search and filters | account; the middle takes what the sides leave.
         pathname.startsWith('/jobs') && 'xl:grid xl:grid-cols-[1fr_minmax(0,760px)_1fr] xl:gap-6'
       )}>
         <div className="flex items-center gap-4 xl:gap-10">
           <Link to={session ? '/jobs' : '/'} className="flex items-center gap-1.5" aria-label="CareerAgent home">
             <Logo />
-            <span className="rounded-full border border-border px-1.5 text-[10px] leading-4 text-muted-foreground">Beta</span>
+            <span className="hidden sm:inline rounded-full border border-border px-1.5 text-[10px] leading-4 text-muted-foreground">Beta</span>
           </Link>
           <nav aria-label="Primary" className="hidden lg:flex items-center gap-1">
             {(session || loading ? [NAV[0], NAV[1], PUBLIC_NAV[1]] : PUBLIC_NAV).map((item) => (
@@ -86,13 +86,13 @@ export function Header() {
               rel="noopener noreferrer"
               className={cn(
                 // Phones get the bottom tabs and no room for a status pill; Settings shows the extension state there.
-                'hidden sm:inline-flex h-8 items-center gap-2 rounded-xs border px-3 text-sm font-medium transition-colors',
+                'hidden sm:inline-flex relative hit h-8 items-center gap-2 rounded-xs border px-3 text-sm font-medium transition-colors',
                 'border-border-strong bg-card text-foreground hover:bg-muted'
               )}
               aria-label="Install the extension"
             >
               <span aria-hidden="true" className="size-2 rounded-full bg-muted-foreground/60" />
-              <span className="hidden whitespace-nowrap sm:max-lg:inline xl:inline">Install extension</span>
+              <span className="whitespace-nowrap">Install extension</span>
             </a>
             <button type="button" onClick={dismiss} aria-label="Hide the install extension button" className="hidden sm:inline-flex size-6 items-center justify-center rounded-xs text-muted-foreground hover:text-foreground">
               <X className="size-3.5" aria-hidden="true" />

@@ -21,7 +21,7 @@ export function InstallHint() {
           Install: tap <span className="text-foreground">Share</span>, then <span className="text-foreground">Add to Home Screen</span>. Match alerts on iPhone work only from there.
         </span>
       )}
-      <button type="button" onClick={dismiss} aria-label="Dismiss" className="-mr-1 p-1 text-muted-foreground hover:text-foreground">
+      <button type="button" onClick={dismiss} aria-label="Dismiss" className="relative hit -mr-1 p-1 text-muted-foreground hover:text-foreground">
         <X className="size-4" />
       </button>
     </div>
