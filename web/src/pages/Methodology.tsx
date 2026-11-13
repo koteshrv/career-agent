@@ -135,6 +135,25 @@ export function Methodology() {
           </ul>
         </section>
 
+        <section aria-labelledby="validation-title" className="space-y-3">
+          <h2 id="validation-title" className="text-lg font-medium text-foreground">How accurate is the estimate?</h2>
+          <p>
+            We compared the estimate with an independent reading of each posting, on 70 random live jobs for each of three
+            sample profiles (backend, frontend, data/ML). This is a small, early check, not a benchmark. The reference
+            scores were written by an AI model acting as a recruiter, not by hiring outcomes, and the profiles are synthetic.
+          </p>
+          <ul className="list-disc space-y-1.5 pl-5">
+            <li><span className="text-foreground">Ordering:</span> rank correlation between the estimate and the AI reading was 0.71 (backend), 0.61 (frontend) and 0.46 (data/ML). That is a moderate match: useful for narrowing thousands of jobs, not a substitute for a review.</li>
+            <li><span className="text-foreground">Typical gap:</span> the estimate differs from the AI score by 13 to 17 points on average.</li>
+            <li><span className="text-foreground">Top of the list:</span> about 10 to 11 of the AI's top 20 jobs also appear in the estimate's top 20, but only 2 to 5 of the top 10 agree.</li>
+            <li><span className="text-foreground">Where it errs:</span> it over-rewards keyword overlap (for example React Native for a web profile) and misses deal-breakers such as clearances and seniority. It under-rates plain matches whose descriptions word skills differently.</li>
+          </ul>
+          <p>
+            Use the estimate to shortlist, then run AI review on the jobs you care about. Method and raw numbers are in
+            the API repo at docs/ESTIMATE_VALIDATION.md.
+          </p>
+        </section>
+
         <section aria-labelledby="summary-title" className="border-t border-border pt-6">
           <h2 id="summary-title" className="text-lg font-medium text-foreground">Questions and details</h2>
           <p className="mt-2">
