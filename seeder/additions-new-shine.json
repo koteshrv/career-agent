@@ -1,0 +1,11 @@
+[
+  {
+    "company": "Shine",
+    "provider": "shine",
+    "careers_url": "https://www.shine.com",
+    "domain": "job-board",
+    "max_jobs": 300,
+    "crawl_delay_ms": 3000,
+    "notes": "Verified Shine job platform; public job sitemaps declared in robots.txt and public posting schema.org JobPosting JSON-LD (budget 300, min 3s crawl delay)."
+  }
+]
