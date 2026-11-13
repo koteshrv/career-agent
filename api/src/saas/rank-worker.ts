@@ -1,6 +1,6 @@
 import { isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { Client } from 'pg';
-import { extraFilterSql, hardFilters, CandidateRankItem, CandidateFilters, compareCandidates, exactPruneCondition, maxPerCompany, keywordQuery, rankAllBar } from './matching.js';
+import { extraFilterSql, hardFilters, CandidateRankItem, CandidateFilters, compareCandidates, exactPruneCondition, keywordQuery, rankAllBar } from './matching.js';
 import { matchScore, skillParts, skillSpellings, SIM_NEUTRAL } from './matchscore.js';
 import { diversify } from './diversify.js';
 import { escapeLike } from '../app.js';
@@ -24,14 +24,16 @@ export type RankWorkerMessage =
   | { type: 'done'; rankedIds: string[]; scanned: number; total_estimate: number | null }
   | { type: 'error'; error: string };
 
+/** Rank all never caps one employer's places: a company with 20 matching jobs gets all 20. Only exact copies are dropped. */
+export const RANK_ALL_PER_COMPANY = Infinity;
+
 /**
- * Keeps the best `keep` candidates in `m`, best first by compareCandidates. It applies the same per-company cap as the
- * final diversify (not a looser one): a looser cap keeps rows the final pass drops, and the rows that would have filled
- * their places were already trimmed. Greedy over a sorted list, so later chunks can only push kept rows down, never
- * resurrect a trimmed one.
+ * Keeps the best `keep` candidates in `m`, best first by compareCandidates, with the same rule as the final diversify
+ * (exact copies dropped, no per-company cap). Greedy over a sorted list, so later chunks can only push kept rows down,
+ * never resurrect a trimmed one.
  */
 export function trimCandidates(m: Map<string, CandidateRankItem>, keep: number): void {
-  const kept = diversify(Array.from(m.values()).sort(compareCandidates), keep, maxPerCompany());
+  const kept = diversify(Array.from(m.values()).sort(compareCandidates), keep, RANK_ALL_PER_COMPANY);
   m.clear();
   for (const c of kept) m.set(c.gk, c);
 }
@@ -228,7 +230,7 @@ export async function executeRankBuild(
 
   const allCandidates = Array.from(bestByGroup.values());
   allCandidates.sort(compareCandidates);
-  const diversified = diversify(allCandidates, exactSnapDepth, maxPerCompany());
+  const diversified = diversify(allCandidates, exactSnapDepth, RANK_ALL_PER_COMPANY);
   const rankedIds = diversified.map((c) => c.id);
 
   return { rankedIds, scanned, total_estimate: totalEstimate };

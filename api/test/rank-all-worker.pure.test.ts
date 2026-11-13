@@ -153,8 +153,8 @@ describe('Rank-all Worker: Provable SQL Pruning', () => {
 
 describe('Rank-all Worker: trimCandidates', () => {
   it('streamed trim equals the in-memory final top list, even when many companies hold 10+ strong jobs', async () => {
-    const { trimCandidates } = await import('../src/saas/rank-worker');
-    const { compareCandidates, maxPerCompany } = await import('../src/saas/matching');
+    const { trimCandidates, RANK_ALL_PER_COMPANY } = await import('../src/saas/rank-worker');
+    const { compareCandidates } = await import('../src/saas/matching');
     const { diversify } = await import('../src/saas/diversify');
     // 150 hot companies x 12 strong jobs (more than the keep window at 10 per company), then 300 weaker companies x 6.
     const all = Array.from({ length: 3600 }, (_, i) => {
@@ -163,13 +163,13 @@ describe('Rank-all Worker: trimCandidates', () => {
         similarity: 0.6 + ((i * 7) % 100) / 500, match: sc, score: null, shownScore: sc, posted_at: (i * 31) % 1000 };
     });
     const keep = 1500;
-    const reference = diversify([...all].sort(compareCandidates), keep - 500, maxPerCompany()).map((c) => c.id);
+    const reference = diversify([...all].sort(compareCandidates), keep - 500, RANK_ALL_PER_COMPANY).map((c) => c.id);
     const m = new Map<string, (typeof all)[number]>();
     for (let b = 0; b < all.length; b += 400) {
       for (const c of all.slice(b, b + 400)) m.set(c.gk, c);
       if (m.size > 1800) trimCandidates(m, keep);
     }
-    const final = diversify([...m.values()].sort(compareCandidates), keep - 500, maxPerCompany()).map((c) => c.id);
+    const final = diversify([...m.values()].sort(compareCandidates), keep - 500, RANK_ALL_PER_COMPANY).map((c) => c.id);
     expect(final).toEqual(reference);
   });
 });
@@ -234,5 +234,16 @@ describe('Rank all gate margin', () => {
     expect(scoreRow(profile, job, null, null, false, m + 20, 10)).toBeNull(); // 20 under: still out
     expect(scoreRow(profile, job, null, m, false, min, 10)).toBeNull(); // AI-scored under the bar: hidden
     expect(scoreRow(profile, job, null, m + 10, false, min, 10)).not.toBeNull();
+  });
+});
+
+describe('Rank all: no per-company cap', () => {
+  it('a company with 20 distinct matching jobs keeps all 20 after trim and diversify', async () => {
+    const { trimCandidates, RANK_ALL_PER_COMPANY } = await import('../src/saas/rank-worker');
+    const { diversify } = await import('../src/saas/diversify');
+    const m = new Map(Array.from({ length: 20 }, (_, i) => [`g${i}`, { id: `j${i}`, gk: `g${i}`, company: 'Acme', title: `Role ${i}`, score: 90 - i, match: 90 - i, shownScore: 90 - i, similarity: null, created_at: 1000 - i }]));
+    trimCandidates(m as never, 100);
+    expect(m.size).toBe(20);
+    expect(diversify([...m.values()] as never, 100, RANK_ALL_PER_COMPANY)).toHaveLength(20);
   });
 });
