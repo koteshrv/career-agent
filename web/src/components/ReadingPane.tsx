@@ -55,6 +55,8 @@ function Locations({ members, total, onApply }: { members: { id: string; locatio
   const seen = new Set<string>();
   const rows = members.filter((m) => { const k = (m.location ?? '').trim().toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
   const shown = all ? rows : rows.slice(0, 6);
+  // Postings of one place count once; only a group longer than the members the API lists keeps the API's count.
+  total = Math.max(total - (members.length - rows.length), rows.length);
   return (
     <section aria-labelledby="locations-title" className="mb-8">
       <h3 id="locations-title" className="mb-3 flex items-center gap-1.5 text-sm font-medium text-foreground"><MapPin className="size-4" aria-hidden="true" />Open in {total} locations</h3>
@@ -451,7 +453,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
 
           <div className="mt-8">
             {members.length > 1 && (
-              <Locations members={members} total={Math.max(current.group_size ?? 0, members.length)} onApply={noteApplyTap} />
+              <Locations members={members} total={Math.max(current.group_places ?? current.group_size ?? 0, members.length)} onApply={noteApplyTap} />
             )}
             {isFetchingDetail ? (
               <div className="space-y-3" aria-busy="true" aria-label="Loading description">

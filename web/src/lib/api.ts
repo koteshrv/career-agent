@@ -128,6 +128,8 @@ export interface Job {
   last_verified_at?: string | null;
   // Job groups (career-agent-api migration 0031): list rows carry group_size and group_locations, job detail adds group.
   group_size?: number;
+  /** Distinct locations of the group (group_size counts postings, several can share a place). */
+  group_places?: number;
   group_locations?: string[];
   group?: GroupMember[];
   // Expected from the API once enrichment lands; each is optional and the UI hides what is missing.

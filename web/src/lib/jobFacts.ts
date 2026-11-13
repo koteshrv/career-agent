@@ -34,12 +34,12 @@ export function freshness(job: Pick<Job, 'posted_at' | 'created_at' | 'last_veri
 /** The place name before its state or country: "Bengaluru, Karnataka, India" -> "Bengaluru". */
 const place = (l: string) => l.split(',')[0].trim();
 
-/** "Bengaluru, Pune +12": the first two places and how many more the group posts (group_size counts postings, one per place). */
-export function locationSummary(job: Pick<Job, 'location' | 'group_size' | 'group_locations'>): string | null {
+/** "Bengaluru, Pune +12": the first two places and how many more the group posts (group_places counts distinct places; older responses only have group_size, the postings). */
+export function locationSummary(job: Pick<Job, 'location' | 'group_size' | 'group_places' | 'group_locations'>): string | null {
   const own = (job.location || '').split(';').map(place).filter((l) => l && l.toLowerCase() !== 'unknown');
   const names = [...new Set((job.group_locations?.length ? job.group_locations : own).map(place).filter(Boolean))];
   if (!names.length) return null;
-  const total = Math.max(job.group_size ?? 0, names.length, own.length);
+  const total = Math.max(job.group_places ?? job.group_size ?? 0, names.length, own.length);
   const shown = names.slice(0, 2);
   const more = total - shown.length;
   return shown.join(', ') + (more > 0 ? ` +${more}` : '');
