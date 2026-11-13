@@ -1,7 +1,8 @@
 import { isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { Client } from 'pg';
-import { exactPruneCondition, hardFilters } from './matching.js';
-import { finalScore, rankBatch, rankStoreMax, stageBatch, trimStored, type Queryable } from './rank-store.js';
+import { exactPruneCondition, hardFilters, keywordQuery } from './matching.js';
+import { skillParts, skillSpellings } from './matchscore.js';
+import { finalScore, rankBatch, rankCandidates, rankStoreMax, stageBatch, trimStored, type Depth, type Queryable } from './rank-store.js';
 import type { Profile } from './profile.js';
 
 /**
@@ -16,6 +17,8 @@ import type { Profile } from './profile.js';
 export interface RankBuildData {
   userId: string; profile: Profile; databaseUrl: string;
   mode: 'build' | 'incremental';
+  /** 'full' scans every job in scope (Pro); 'candidates' only the newest skill-overlap and title matches (Free, Plus). Default full. */
+  depth?: Depth;
   hash: string;           // user_rank_state.profile_hash this run is for (a build stops when it changes)
   version: number;        // the version written: a new one for a build, the served one for incremental
   floor: number;          // lowest base score stored
@@ -32,17 +35,44 @@ export type RankWorkerMessage =
 
 export class Superseded extends Error { constructor() { super('superseded'); } }
 
+/** What a 'candidates' run may score: a fixed id list (a build), or the skill/title match itself (incremental: few rows after the cursor, so no pool is needed). */
+export type Restrict = { ids: string[] } | 'incremental' | null;
+
+/** The skill-overlap and title-match conditions of the old Free Rank all (skills array overlap, title full text). */
+function candidateConds(profile: Profile, next: (v: unknown) => string): string[] {
+  const parts = skillParts(profile.skills ?? []).slice(0, 30);
+  const spellings = skillSpellings(parts);
+  const titleQuery = keywordQuery([...(profile.target_roles ?? []), ...parts]);
+  const conds: string[] = [];
+  if (spellings.length) conds.push(`j.skills && ${next(spellings)}::text[]`);
+  if (titleQuery) conds.push(`to_tsvector('english', coalesce(j.title, '')) @@ websearch_to_tsquery('english', ${next(titleQuery)})`);
+  return conds;
+}
+
 /** The batch's WHERE (the profile's hard filters, hidden jobs and too-fresh jobs left out, the provable prune, the cursor) and its parameters. */
-export function batchWhere(profile: Profile, userId: string, floor: number, cursor: RankBuildData['cursor'], upper: string) {
+export function batchWhere(profile: Profile, userId: string, floor: number, cursor: RankBuildData['cursor'], upper: string, restrict: Restrict = null) {
   const params: unknown[] = [userId];
   const next = (v: unknown) => `$${params.push(v)}`;
   let where = `${hardFilters(profile, next)} AND j.hidden_reason IS NULL AND j.created_at <= ${next(upper)}::timestamptz`;
   // Prune against the FLOOR (exactPruneCondition's bar is min_score less the margin, so ask it for floor + margin).
   const prune = exactPruneCondition({ ...profile, min_score: floor + 10 }, next);
   if (prune.pruned) where += ` AND ${prune.whereClause}`;
+  if (restrict === 'incremental') { const c = candidateConds(profile, next); if (c.length) where += ` AND (${c.join(' OR ')})`; }
+  else if (restrict) where += ` AND j.id = ANY(${next(restrict.ids)}::uuid[])`;
   // created_at >= first so the created_at index bounds the scan; the row comparison then settles ties on id.
   if (cursor) where += ` AND j.created_at >= ${next(cursor.ts)}::timestamptz AND (j.created_at, j.id) > (${next(cursor.ts)}::timestamptz, ${next(cursor.id)}::uuid)`;
   return { where, params, next };
+}
+
+/** The 'candidates' pool of a build: the newest RANK_CANDIDATES skill-overlap jobs plus the newest RANK_CANDIDATES title matches in scope (the newest overall when the profile has neither). */
+export async function candidateIds(q: Queryable, profile: Profile, upper: string): Promise<string[]> {
+  const params: unknown[] = [];
+  const next = (v: unknown) => `$${params.push(v)}`;
+  const where = `${hardFilters(profile, next)} AND j.hidden_reason IS NULL AND j.created_at <= ${next(upper)}::timestamptz`;
+  const n = rankCandidates();
+  const conds = candidateConds(profile, next);
+  const pools = (conds.length ? conds : ['TRUE']).map((c) => `(SELECT j.id FROM jobs j WHERE ${where} AND ${c} ORDER BY j.created_at DESC LIMIT ${n})`);
+  return (await q.query(pools.join(' UNION '), params)).rows.map((r) => r.id as string);
 }
 const FROM = `FROM jobs j LEFT JOIN user_job_scores s ON s.user_id = $1 AND s.job_id = j.id`;
 
@@ -57,8 +87,12 @@ export async function runRankScoring(
   let complete = false;
   let cursor = data.cursor, scanned = 0, stored = 0, sinceTrim = 0, total: number | null = null;
 
+  // 'candidates': a build fixes its pool once; an incremental pass matches skills/title itself (few rows after the cursor).
+  const restrict: Restrict = (data.depth ?? 'full') === 'full' ? null : mode === 'build' ? { ids: await candidateIds(q, profile, upper) } : 'incremental';
+
   if (mode === 'build') {
-    try {
+    if (restrict && restrict !== 'incremental') total = restrict.ids.length; // exact
+    else try {
       const { where, params } = batchWhere(profile, userId, floor, null, upper);
       const plan = await q.query(`EXPLAIN (FORMAT JSON) SELECT 1 ${FROM} WHERE ${where}`, params);
       const n = plan.rows?.[0]?.['QUERY PLAN']?.[0]?.Plan?.['Plan Rows'];
@@ -78,7 +112,7 @@ export async function runRankScoring(
          WHERE user_id = $1 AND state = 'ready' AND version = $2 AND profile_hash = built_hash`, [userId, version, ts, id]);
 
   while (true) {
-    const { where, params, next } = batchWhere(profile, userId, floor, cursor, upper);
+    const { where, params, next } = batchWhere(profile, userId, floor, cursor, upper, restrict);
     const { rows } = await q.query(
       `SELECT j.id, j.title, j.skills, j.yoe_min, j.yoe_max, j.seniority, j.created_at::text AS ca ${FROM}
        WHERE ${where} ORDER BY j.created_at, j.id LIMIT ${next(limit)}`, params

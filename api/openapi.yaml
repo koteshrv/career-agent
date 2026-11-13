@@ -1509,7 +1509,7 @@ paths:
     post:
       summary: Queue or Confirm Stored Ranking
       description: >
-        Rank all is a stored list, the same for free and Pro: every job scoring at least the storage floor against the profile
+        Rank all is a stored list (Pro scores every job in scope, Free and Plus about 5,000 skill and title candidates; see `scan` and docs/RANKING.md): every job scoring at least the storage floor against the profile
         is kept per user and re-scored only when the profile changes or new jobs arrive. This call makes sure the build is queued
         (the first request queues it at once; a profile change queues a rebuild after about 60 s) and returns the status.
         The list itself is `GET /v1/matches/candidates`, an instant read once `state` is `ready`. Poll `GET /v1/matches/rank-all/status`
@@ -1556,6 +1556,10 @@ paths:
                   depth:
                     type: integer
                     description: The most jobs stored per user (RANK_STORE_MAX).
+                  scan:
+                    type: string
+                    enum: [full, candidates]
+                    description: How this user's list is built, from the plan. `full` (Pro) scores every active job in the profile's scope; `candidates` (Free, Plus) scores about 5,000 skill and title matches. See docs/RANKING.md.
                   progress:
                     type: object
                     nullable: true
@@ -1611,6 +1615,10 @@ paths:
                   depth:
                     type: integer
                     description: The most jobs stored per user (RANK_STORE_MAX).
+                  scan:
+                    type: string
+                    enum: [full, candidates]
+                    description: How this user's list is built, from the plan. `full` (Pro) scores every active job in the profile's scope; `candidates` (Free, Plus) scores about 5,000 skill and title matches. See docs/RANKING.md.
                   progress:
                     type: object
                     nullable: true

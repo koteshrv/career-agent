@@ -7,7 +7,7 @@ import { pool } from '../db';
 import { redis } from '../redis';
 import { withRunLock } from './matching';
 import { profileHash, vectorReady } from './embed';
-import { floorFor, rankHash, type Queryable } from './rank-store';
+import { floorFor, rankDepth, rankHash, type Queryable } from './rank-store';
 import { runRankScoring, Superseded, type RankBuildData, type RankWorkerMessage } from './rank-worker';
 import { DEFAULT_MIN_SCORE, getProfile, type Profile } from './profile';
 
@@ -90,7 +90,7 @@ export async function runNextBuild(log: FastifyBaseLogger | null, opts: { inline
       );
     }
     const data: RankBuildData = {
-      userId, profile, databaseUrl: config.databaseUrl, mode: 'build', hash, version,
+      userId, profile, databaseUrl: config.databaseUrl, mode: 'build', hash, version, depth: await rankDepth(userId),
       floor: floorFor(profile.min_score ?? DEFAULT_MIN_SCORE), profileVec: await currentVec(pool, userId, profile), cursor, lagS: lagS(),
     };
     const t0 = Date.now();
@@ -125,7 +125,7 @@ export async function runIncremental(log: FastifyBaseLogger | null): Promise<{ u
     if (!profile) continue;
     try {
       const r = await runRankScoring(pool, {
-        userId: st.user_id, profile, databaseUrl: config.databaseUrl, mode: 'incremental', hash: st.profile_hash, version: st.version,
+        userId: st.user_id, profile, databaseUrl: config.databaseUrl, mode: 'incremental', hash: st.profile_hash, version: st.version, depth: await rankDepth(st.user_id),
         floor: floorFor(profile.min_score ?? DEFAULT_MIN_SCORE), profileVec: await currentVec(pool, st.user_id, profile),
         cursor: st.id ? { ts: st.ts, id: st.id } : { ts: st.ts, id: '00000000-0000-0000-0000-000000000000' },
         lagS: lagS(), maxRows: incrMaxRows(), maxMs: 20_000,

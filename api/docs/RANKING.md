@@ -1,0 +1,49 @@
+# Rank all: how the stored ranking works
+
+Code: `src/saas/rank-store.ts` (contract, hashes, `ensureRank`, status), `rank-worker.ts` (scoring), `rank-build.ts` (scheduler), `matching.ts` (read path). Table and state: migration 0081 (`user_rank_scores`, `user_rank_state`).
+
+## What a user gets
+
+Each signed-in user has one stored list of jobs scored against their profile. `GET /v1/matches/candidates` reads it (an indexed read, instant); `POST /v1/matches/rank-all` and `GET /v1/matches/rank-all/status` queue and report the build.
+
+**Scope.** The profile's hard filters: active, not flagged, not hidden, no exclude term in the title or company, work mode, `open_to` (else preferred cities and country), and the years band. Scope never depends on the toolbar.
+
+**Depth, by plan** (chosen when a build starts, from `getSubscription`; `status.scan` reports it):
+
+| Plan | Depth (`scan`) | What is scored |
+|---|---|---|
+| Free, Plus | `candidates` | The newest `RANK_CANDIDATES` (3,000) jobs in scope whose skills overlap the profile's, plus the newest 3,000 whose title matches the target roles or skills: about 5,000 jobs after the union. The old `skill_overlap` mode, same SQL conditions. |
+| Pro | `full` | Every active job in scope (about 350,000 on the live corpus), walked in `(created_at, id)` batches of `RANK_BATCH` (5,000). |
+
+The scorer is the same for both (`matchScore` on title, skills, years, seniority). The embedding-similarity bonus (up to +10 points) is on for every plan; it only orders rows that already cleared the base score and never gates one.
+
+## What is stored
+
+Per user and version, one row per job with base score (no similarity) at least `RANK_STORE_FLOOR` (55; lower when the profile's `min_score` bar is lower), keeping the best `RANK_STORE_MAX` (10,000) by shown score. A build writes a new version beside the served one and flips `user_rank_state.version` when complete, then deletes the old rows, so readers always see a finished list. The AI score in `user_job_scores` still overrides the estimate at read time.
+
+**Cursor and incremental pass.** `scored_through` (+ `_id`) is how far the scan has seen. A build moves it every batch (a crash resumes from it). Every `RANK_INCR_EVERY_S` (10 min) the incremental pass scores jobs newer than the cursor into the served version for users seen in the last 30 days, with the same depth: Pro scores every new job in scope, Free and Plus only new jobs whose skills or title match (the same conditions, without the 3,000 cap, since a delta is small). Jobs younger than `RANK_LAG_S` (120 s) wait for the next pass.
+
+## What triggers a rebuild
+
+`scoreHash` over: skills (in order), target roles, excludes, preferred cities, work mode, country, years, `open_to`, the storage floor, the **depth** (`full`/`candidates`), the score version, and the profile-embedding hash (a re-embedded resume rescores). Headline, summary, pay, notice, digest and alert settings are not in it. A plan change therefore rebuilds on the next request that checks the user's rank state (upgrade: a full scan; downgrade: back to candidates).
+
+Pacing: a changed hash is debounced `RANK_DEBOUNCE_S` (60 s) and never starts sooner than `RANK_MIN_GAP_S` (600 s) after the previous build started. After `RANK_DAILY_EDITS` (10) hash changes in a UTC day the gap is one hour. Edits in between fold into the one queued build. The first build runs at once. `force: true` is limited by `RANK_FORCE_COOLDOWN_S`.
+
+## Toolbar filters read the stored rows only
+
+`q`, company, country, workplace type, posted within, cities, years and seniority are applied at read time by joining `jobs` against the stored rows. They narrow the list; they cannot reach outside it. A job that is not in the stored scope (outside the profile's hard filters, below the floor, past the best 10,000, or, on Free and Plus, not among the candidates) never appears however the toolbar is set. Free and Plus lists are therefore shallower than Pro's by design.
+
+## Measured
+
+Pi, one CPU, owner profile (country IN):
+
+| | wall | CPU | rows scanned |
+|---|---|---|---|
+| `candidates` (Free/Plus, measured as `skill_overlap`) | ~10 s | ~3 s | ~5.4k |
+| `full` (Pro) | ~89 s | ~69 s | ~147k (after the provable SQL prune) |
+
+The first real full build in production took 3 m 49 s wall, scanned 344,682 jobs, stored 10,000 rows (683 kB). Timings of the candidates mode after this change were not re-measured on the Pi; the figure above is the earlier `skill_overlap` measurement (see [ESTIMATE_VALIDATION.md](ESTIMATE_VALIDATION.md)). `scripts/measure-rank-store.ts` measures on a throwaway database.
+
+## Tuning env
+
+`RANK_STORE_FLOOR`, `RANK_STORE_MAX`, `RANK_CANDIDATES`, `RANK_BATCH`, `RANK_DEBOUNCE_S`, `RANK_MIN_GAP_S`, `RANK_DAILY_EDITS`, `RANK_FORCE_COOLDOWN_S`, `RANK_INCR_EVERY_S`, `RANK_ACTIVE_DAYS`, `RANK_LAG_S`, `RANK_TICK_S`.

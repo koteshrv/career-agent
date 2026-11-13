@@ -5,6 +5,7 @@ import { SaasError } from './session';
 import { profileHash, vectorReady } from './embed';
 import { SIM_NEUTRAL, matchScore } from './matchscore';
 import { DEFAULT_MIN_SCORE, type Profile } from './profile';
+import { getSubscription } from './billing';
 
 /**
  * Stored per-user match scores: the Rank all list is a read of user_rank_scores, not a scan of the corpus.
@@ -30,12 +31,19 @@ export const rankDebounceS = () => envInt('RANK_DEBOUNCE_S', 60);
 export const rankMinGapS = () => envInt('RANK_MIN_GAP_S', 600);
 export const rankDailyEdits = () => envInt('RANK_DAILY_EDITS', 10);
 export const rankForceCooldownS = () => envInt('RANK_FORCE_COOLDOWN_S', 600);
+/** Free/Plus candidate pool: the newest N skill-overlap jobs plus the newest N title matches (about 5,000 after the union). */
+export const rankCandidates = () => Math.max(envInt('RANK_CANDIDATES', 3000), 1);
 export const rankBatch = () => Math.max(envInt('RANK_BATCH', 5000), 100);
 /** Bump when matchScore or the stored columns change meaning, so every stored list rebuilds. */
 export const RANK_SCORE_VERSION = 1;
 /** How far under min_score an estimate-only row may sit and still be listed (kept equal to RANK_ALL_MARGIN in matching.ts). */
 const MARGIN = 10;
 const bar = (minScore: number) => Math.max(minScore - MARGIN, 0);
+
+/** How much of the corpus a user's build scans: Pro every job in scope ('full'), Free and Plus the skill/title candidates ('candidates'). */
+export type Depth = 'full' | 'candidates';
+export const depthOf = (plan: string): Depth => (plan === 'pro' ? 'full' : 'candidates');
+export const rankDepth = async (userId: string): Promise<Depth> => depthOf((await getSubscription(userId)).plan);
 
 /** The lowest base score worth storing for this profile: the env floor, or lower when min_score's own bar is lower. */
 export const floorFor = (minScore: number, floor = rankStoreFloor()) => Math.min(floor, bar(minScore));
@@ -45,10 +53,11 @@ const norm = (xs: string[] | undefined) => [...new Set((xs ?? []).map((s) => s.t
 /**
  * Everything that changes WHICH jobs are scored or HOW: skills (order matters past matchScore's first 40), roles, years,
  * the hard filters the profile carries (excludes, work mode, open_to, cities, country), the storage floor and whether
+ * the scan depth (full for Pro, candidates for Free and Plus: a plan change rebuilds) and whether
  * the similarity bonus was available (vecTag 'n' = none, else the hash of the current profile embedding, so a resume-text edit that re-embeds also rescores). Headline, summary, pay, notice, digest
  * and alert settings are not in it, so editing them never triggers a rebuild.
  */
-export function scoreHash(p: Profile, vecTag: string, floor = rankStoreFloor()): string {
+export function scoreHash(p: Profile, vecTag: string, floor = rankStoreFloor(), depth: Depth = 'full'): string {
   const f = {
     v: RANK_SCORE_VERSION,
     skills: (p.skills ?? []).map((s) => s.trim().toLowerCase()),
@@ -61,6 +70,7 @@ export function scoreHash(p: Profile, vecTag: string, floor = rankStoreFloor()):
     open_to: p.open_to ? { india: !!p.open_to.india, remote: p.open_to.remote, relocate: norm(p.open_to.relocate_countries) } : null,
     floor: floorFor(p.min_score ?? DEFAULT_MIN_SCORE, floor),
     vec: vecTag,
+    depth,
   };
   return createHash('sha256').update(JSON.stringify(f)).digest('hex').slice(0, 32);
 }
@@ -123,7 +133,7 @@ export async function rankHash(q: Queryable, userId: string, p: Profile): Promis
     const { rows } = await q.query('SELECT profile_hash FROM profile_embeddings WHERE user_id = $1', [userId]);
     if (rows[0]?.profile_hash === profileHash(p)) tag = `v:${rows[0].profile_hash}`;
   }
-  return scoreHash(p, tag);
+  return scoreHash(p, tag, undefined, await rankDepth(userId));
 }
 
 export interface RankState {
@@ -131,6 +141,7 @@ export interface RankState {
   version: number; // served version, 0 = nothing to serve yet
   scanned: number; total_estimate: number | null;
   started_at: Date | null; finished_at: Date | null;
+  depth: Depth; // how this user's list is built now (follows the plan)
   refreshing: boolean; // a newer profile is being scored while `version` is served
   error: string | null;
 }
@@ -143,7 +154,7 @@ export async function readRankState(q: Queryable, userId: string): Promise<RankS
   if (!r) return null;
   return {
     state: r.state, version: r.version, scanned: r.scanned, total_estimate: r.total_estimate, started_at: r.started_at, finished_at: r.finished_at,
-    refreshing: r.version > 0 && r.profile_hash !== r.built_hash, error: r.error,
+    depth: await rankDepth(userId), refreshing: r.version > 0 && r.profile_hash !== r.built_hash, error: r.error,
   };
 }
 
@@ -198,7 +209,7 @@ export function statusBody(st: RankState | null, ranked: number | null = null) {
     state, phase, mode: 'exact' as const, ready: served, refreshing: phase === 'refreshing',
     started_at: st?.started_at ? new Date(st.started_at).toISOString() : null,
     finished_at: st?.finished_at ? new Date(st.finished_at).toISOString() : null,
-    ranked, depth: rankStoreMax(), progress,
+    ranked, depth: rankStoreMax(), scan: (st?.depth ?? 'full') as Depth, progress,
     ...(st?.state === 'failed' ? { error: st.error ?? 'build_failed' } : {}),
   };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { finalScore, floorFor, readGate, scoreHash, stageBatch, statusBody, trimRows, baseScore, type StoredRow } from '../src/saas/rank-store';
+import { depthOf, finalScore, floorFor, readGate, scoreHash, stageBatch, statusBody, trimRows, baseScore, type StoredRow } from '../src/saas/rank-store';
 import { SIM_NEUTRAL, matchScore } from '../src/saas/matchscore';
 import { RANK_ALL_MARGIN, rankAllBar } from '../src/saas/matching';
 import type { Profile } from '../src/saas/profile';
@@ -43,6 +43,11 @@ describe('scoreHash (what makes a stored list rebuild)', () => {
     const a = h(profile);
     expect(h({ ...profile, target_roles: ['backend engineer', 'Backend Engineer'] } as Profile)).toBe(a);
     expect(h({ ...profile, skills: ['python', 'docker', 'aws'] } as Profile)).toBe(a);
+  });
+  it('differs by scan depth, so a plan change rebuilds', () => {
+    expect(scoreHash(profile, 'n', 55, 'full')).not.toBe(scoreHash(profile, 'n', 55, 'candidates'));
+    expect(scoreHash(profile, 'n', 55)).toBe(scoreHash(profile, 'n', 55, 'full'));
+    expect([depthOf('pro'), depthOf('plus'), depthOf('free')]).toEqual(['full', 'candidates', 'candidates']);
   });
   it('ignores fields that do not change a score', () => {
     const a = h(profile);
@@ -102,7 +107,8 @@ describe('read gate (mirrors rankedPage SQL)', () => {
 describe('status body (what the web polls)', () => {
   const st = (o: object) => ({ state: 'queued', version: 0, scanned: 0, total_estimate: null, started_at: null, finished_at: null, refreshing: false, error: null, ...o }) as never;
   it('no row, queued or building with nothing to serve is running/idle with progress while a build is due', () => {
-    expect(statusBody(null)).toMatchObject({ state: 'idle', ready: false, progress: null });
+    expect(statusBody(null)).toMatchObject({ state: 'idle', ready: false, progress: null, scan: 'full' });
+    expect(statusBody(st({ depth: 'candidates' }))).toMatchObject({ scan: 'candidates' });
     expect(statusBody(st({ state: 'queued' }))).toMatchObject({ state: 'running', ready: false, progress: { scanned: 0, total_estimate: null } });
     expect(statusBody(st({ state: 'building', scanned: 5000, total_estimate: 146000 }))).toMatchObject({ state: 'running', progress: { scanned: 5000, total_estimate: 146000 } });
   });
