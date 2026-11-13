@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import useSWR from 'swr';
 import { Link } from 'react-router-dom';
-import { Bell, Bookmark, UserRound, X } from 'lucide-react';
+import { Bell, Bookmark, Loader2, UserRound, X } from 'lucide-react';
 import { Button } from './ui/button';
 import { IconButton } from './ui/icon-button';
 import { cn } from '../lib/utils';
@@ -15,7 +15,7 @@ import { COMPANY_TYPES } from '../lib/jobFacts';
 import { countries, countryName } from '../lib/countries';
 import { cityOptions, countryOptions } from '../lib/searchBar';
 import { useOverview } from '../lib/useOverview';
-import { appliedFilters, WORKPLACE, DATES } from '../lib/appliedFilters';
+import { appliedFilters, pendingChanges, WORKPLACE, DATES } from '../lib/appliedFilters';
 import { useSearchDefaults, useStoredProfile } from '../lib/profileStorage';
 import type { SavedSearch } from '../lib/saas/client';
 
@@ -74,9 +74,9 @@ function Chips({ options, value, onPick, counts, label }: { options: { value: st
   );
 }
 
-function Section({ id, title, hint, children }: { id: string; title: string; hint?: string; children: React.ReactNode }) {
+function Section({ id, title, hint, className, children }: { id: string; title: string; hint?: string; className?: string; children: React.ReactNode }) {
   return (
-    <section id={`af-${id}`} aria-labelledby={`af-h-${id}`} className="scroll-mt-2 border-b border-border py-5 first:pt-0 last:border-b-0">
+    <section id={`af-${id}`} aria-labelledby={`af-h-${id}`} className={cn('scroll-mt-2 border-b border-border py-5 first:pt-0 last:border-b-0', className)}>
       <h3 id={`af-h-${id}`} className="text-base font-semibold text-foreground">{title}</h3>
       {hint && <p className="mt-0.5 text-sm text-muted-foreground">{hint}</p>}
       <div className="mt-3 space-y-4">{children}</div>
@@ -131,7 +131,7 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
     if (!open || !root) return;
     const onScroll = () => {
       let cur: string = sections[0][0];
-      for (const [id] of sections) { const el = root.querySelector<HTMLElement>(`#af-${id}`); if (el && el.getBoundingClientRect().top - root.getBoundingClientRect().top <= 80) cur = id; }
+      for (const [id] of sections) { const el = root.querySelector<HTMLElement>(`#af-${id}`); if (el && el.offsetParent !== null && el.getBoundingClientRect().top - root.getBoundingClientRect().top <= 80) cur = id; }
       setActive(cur);
     };
     root.addEventListener('scroll', onScroll, { passive: true });
@@ -157,11 +157,13 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
   // results header cannot differ. The draft's q is the box's text, kept as it is.
   const draftKey = useMemo(() => countUrl(pageFilters(draft, implicitCountry)), [draft, implicitCountry]);
   const [debounced, setDebounced] = useState(draftKey);
-  useEffect(() => { const t = setTimeout(() => setDebounced(draftKey), 500); return () => clearTimeout(t); }, [draftKey]);
+  useEffect(() => { const t = setTimeout(() => setDebounced(draftKey), 300); return () => clearTimeout(t); }, [draftKey]);
   const settled = debounced === draftKey;
   const { data: countData, error: countError } = useSWR<JobsResponse>(open && !compact ? debounced : null, fetcher, { revalidateOnFocus: false, shouldRetryOnError: false });
   const total = countData?.total;
-  const countLabel = compact ? null : countError ? null : !settled || (countData === undefined) ? '…' : total == null ? null : countText(total, countData?.total_capped);
+  const countPending = !compact && !countError && (!settled || countData === undefined);
+  const countLabel = compact || countError || countPending || total == null ? null : countText(total, countData?.total_capped);
+  const pending = pendingChanges(draft, params);
 
   const applied = appliedFilters(
     draft,
@@ -232,7 +234,7 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
           <nav aria-label="Filter groups" className="flex shrink-0 gap-1 overflow-x-auto border-b border-border px-3 py-2 sm:w-52 sm:flex-col sm:overflow-y-auto sm:border-b-0 sm:border-r sm:px-3 sm:py-4">
             {sections.map(([id, title]) => (
               <button key={id} type="button" onClick={() => scrollTo(id)} aria-current={active === id ? 'true' : undefined}
-                className={cn('shrink-0 whitespace-nowrap rounded-xs px-3 py-1.5 text-left text-sm font-medium cursor-pointer', active === id ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground')}>
+                className={cn('shrink-0 whitespace-nowrap rounded-xs px-3 py-1.5 text-left text-sm font-medium cursor-pointer', id === 'other' && 'sm:hidden', active === id ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground')}>
                 {title}
               </button>
             ))}
@@ -247,8 +249,8 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
 
           <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
             <section aria-labelledby="af-applied" className="mb-8 rounded-md border border-border bg-muted/40 p-4">
-              <h3 id="af-applied" className="text-base font-semibold text-foreground">Applied ({applied.length})</h3>
-              {applied.length === 0 ? <p className="mt-1 text-sm text-muted-foreground">No filters. Your search words rank the results.</p> : (
+              <h3 id="af-applied" className="text-base font-semibold text-foreground">Active filters ({applied.length})</h3>
+              {applied.length === 0 ? <p className="mt-1 text-sm text-muted-foreground">No filters. Every word you type must appear in the posting.</p> : (
                 <ul className="mt-2 flex flex-wrap gap-2">
                   {applied.map((f) => (
                     <li key={f.id + f.label} className="inline-flex items-center gap-1 rounded-full bg-tint-blue py-1 pl-3 pr-1.5 text-sm font-medium text-foreground">
@@ -333,7 +335,7 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
               <div><Sub>Notice period</Sub><Chips label="Notice period" options={NOTICE} value={[g('notice_max_days')]} onPick={(v) => pickOne('notice_max_days', v)} /></div>
             </Section>
 
-            <Section id="skills" title="Must have skills" hint="Only jobs that list every skill you add here. Skills you type in the search box are never required; they just rank jobs higher.">
+            <Section id="skills" title="Must have skills" hint="Only jobs that list every skill you add here. Words you type in the search box must also all appear in the posting (title, company, description or skills).">
               <form onSubmit={(e) => { e.preventDefault(); addSkill(skillInput); }} className="flex max-w-sm gap-2">
                 <input aria-label="Add a must-have skill" value={skillInput} onChange={(e) => setSkillInput(e.target.value)} placeholder="e.g. React, Kubernetes" className="h-9 min-w-0 flex-1 rounded-xs border border-border-strong bg-card px-3 text-base outline-none focus:border-foreground" />
                 <Button type="submit" disabled={!skillInput.trim()}>Add</Button>
@@ -354,7 +356,7 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
               <Chips label="Posted date" options={DATES.slice(1)} value={[g('date')]} onPick={(v) => pickOne('date', v)} />
             </Section>
 
-            <Section id="other" title="More options">
+            <Section id="other" title="More options" className="sm:hidden">
               <div className="sm:hidden">
                 <Sub>Saved searches</Sub>
                 {!signedIn && <p className="text-sm text-muted-foreground">Sign in to save searches.</p>}
@@ -372,7 +374,9 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
           {canSave && signedIn && draft.toString() && (
             <Button variant="secondary" onClick={() => void onAlert(draft)}><Bell aria-hidden="true" /><span>Alert me</span></Button>
           )}
-          <Button variant="primary" size="lg" className="ml-auto" onClick={apply} aria-live="polite">
+          {pending > 0 && <span role="status" className="ml-auto hidden text-sm text-muted-foreground sm:inline">{pending} {pending === 1 ? 'change' : 'changes'} not applied</span>}
+          <Button variant="primary" size="lg" className={pending > 0 ? 'sm:ml-0 ml-auto' : 'ml-auto'} onClick={apply} aria-live="polite">
+            {countPending && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
             {countLabel ? `Show ${countLabel} jobs` : 'Show jobs'}
           </Button>
         </footer>

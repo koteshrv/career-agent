@@ -37,3 +37,19 @@ export function appliedFilters(
   return out;
 }
 
+
+/** Filters changed in the dialog but not applied yet: keys whose value differs from the page's URL (the open posting does not count). */
+export function pendingChanges(draft: URLSearchParams, page: URLSearchParams): number {
+  const keys = new Set([...draft.keys(), ...page.keys()]);
+  keys.delete('job');
+  return [...keys].filter((k) => (draft.get(k) || '') !== (page.get(k) || '')).length;
+}
+
+/** Buttons for an empty result: drop the keyword, the cities or the country, whichever the search has. */
+export function emptyRelaxations(sp: URLSearchParams): { label: string; without: (sp: URLSearchParams) => URLSearchParams }[] {
+  const out: { label: string; without: (sp: URLSearchParams) => URLSearchParams }[] = [];
+  if (sp.get('cities')) out.push({ label: `Remove ${sp.get('cities')!.split(',').join(', ')}`, without: drop('cities') });
+  else if (sp.get('country')) out.push({ label: `Remove ${countryName(sp.get('country')!)}`, without: drop('country') });
+  if (sp.get('q')) out.push({ label: `Remove "${sp.get('q')}"`, without: drop('q') });
+  return out;
+}

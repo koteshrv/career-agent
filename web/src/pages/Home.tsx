@@ -10,6 +10,7 @@ import { useProfileReadyForAi, useSearchDefaults, useStoredProfile } from '../li
 import type { Job, JobDetailResponse, JobsResponse } from '../lib/api';
 import { countryName } from '../lib/countries';
 import { shownScore, sortByShownScore } from '../lib/shownScore';
+import { emptyRelaxations } from '../lib/appliedFilters';
 import { fetcher, ApiError, DEFAULT_FEED_URL, defaultFeedFetcher } from '../lib/api';
 import { cachedFetcher, swrFetch } from '../lib/pageCache';
 import { JobRow, JobRowSkeleton } from '../components/JobRow';
@@ -106,6 +107,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
 
   const selectedJobId = pathId || searchParams.get('job') || '';
   const baseKey = jobsParams(filters).toString();
+  // Pages remember the feed that produced them: the same filters as Ranked and as All jobs are different lists.
+  const feedKey = baseKey + (allJobs ? '#all' : '');
 
   const setJob = useCallback((id: string | null) => {
     // If we're using path routing, we navigate preserving search params (but deleting the legacy ?job=)
@@ -130,18 +133,19 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   }, [setJob]);
 
   // Jobs with no filters is the default feed: one public, uncounted list, the same for everyone.
-  const defaultFeed = !baseKey;
+  const defaultFeed = !baseKey && !allJobs; // All jobs asks for newest first, which the default feed (round-robin per company) is not
   // Each page starts where the last one ended, so this works whether the API serves 20 or 50 per page.
   const getKey = (_pageIndex: number, prev: JobsResponse | null) => {
     if (candPending || fromCand) return null;
     if (prev && !prev.has_more) return null;
     if (defaultFeed) return prev ? null : DEFAULT_FEED_URL;
     // Signed in with a profile: the API orders every page by the score the rows show (a keyword search is otherwise relevance-ordered).
-    return listUrl(filters, { ...(session && profileReady ? { sort: 'match' } : {}), limit: String(PAGE_SIZE), offset: String(prev ? prev.offset + prev.limit : 0) });
+    // All jobs: strictly newest first, also with a search typed (the API otherwise orders a search by relevance).
+    return listUrl(filters, { ...(allJobs ? { sort: 'recent' } : session && profileReady ? { sort: 'match' } : {}), limit: String(PAGE_SIZE), offset: String(prev ? prev.offset + prev.limit : 0) });
   };
 
   // Each page remembers the search that produced it (`_k`), so a page kept from the previous search is told apart.
-  const listFetcher = (url: string) => (url === DEFAULT_FEED_URL ? defaultFeedFetcher() : (cachedFetcher(url) as Promise<JobsResponse>)).then((d) => ({ ...d, _k: baseKey }));
+  const listFetcher = (url: string) => (url === DEFAULT_FEED_URL ? defaultFeedFetcher() : (cachedFetcher(url) as Promise<JobsResponse>)).then((d) => ({ ...d, _k: feedKey }));
   // keepPreviousData: a new search leaves the old results on screen (dimmed) until the new ones arrive, instead of a skeleton flash.
   const { data, size, setSize, error, mutate, isValidating } = useSWRInfinite<JobsResponse>(getKey, listFetcher, {
     revalidateFirstPage: false,
@@ -149,7 +153,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     shouldRetryOnError: false,
     keepPreviousData: true,
   });
-  const stale = Boolean(data?.[0]) && data![0]._k !== baseKey && isValidating;
+  // Not tied to isValidating: that flips a render late, and the old count would show for that moment.
+  const stale = Boolean(data?.[0]) && data![0]._k !== feedKey && !error;
 
   const handleRetry = async () => {
     setIsRetrying(true);
@@ -164,24 +169,26 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const rawJobs = useMemo(() => (data ? data.flatMap((page) => (page && Array.isArray(page.jobs) ? page.jobs : [])) : []), [data]);
   // One estimate per job: from the candidates themselves, else POST /v1/matches/estimate for the loaded postings (signed in only).
   const rawIds = useMemo(() => rawJobs.map((j) => j.id), [rawJobs]);
-  const fetchedEstimates = useEstimates(rawIds, Boolean(session) && !fromCand);
+  const fetchedEstimates = useEstimates(rawIds, Boolean(session) && !fromCand && !allJobs);
   const estimateOf = useMemo<Record<string, Estimate>>(
-    () => (fromCand ? Object.fromEntries(candidates.map((c) => [c.job.id, c])) : fetchedEstimates),
-    [fromCand, candidates, fetchedEstimates]
+    () => (allJobs ? {} : fromCand ? Object.fromEntries(candidates.map((c) => [c.job.id, c])) : fetchedEstimates),
+    [allJobs, fromCand, candidates, fetchedEstimates]
   );
   // An AI score the estimate sources carry counts as the job's evaluation; estimateOf also keeps the estimate for side-by-side display.
   const estEvaluations = useMemo(
     () => Object.fromEntries(Object.entries(estimateOf).filter(([, e]) => typeof e.score === 'number').map(([id, e]) => [id, fromServerMatch({ job: { id }, score: e.score as number, reason: '', scored_at: '', verdict: e.verdict ?? undefined })])),
     [estimateOf]
   );
-  const evaluationOf = useCallback((job: Job) => evaluations[job.id] ?? estEvaluations[job.id], [evaluations, estEvaluations]);
+  const evaluationOf = useCallback((job: Job) => (allJobs ? undefined : evaluations[job.id] ?? estEvaluations[job.id]), [allJobs, evaluations, estEvaluations]);
   const scoreOf = useCallback((job: Job) => shownScore(evaluationOf(job), estimateOf[job.id]), [evaluationOf, estimateOf]);
 
   const jobs = useMemo(() => {
     const base = fromCand ? candidates.map((c) => c.job) : rawJobs;
     // Best shown score first (the AI score, else the estimate the row displays); unscored postings follow in the API's order.
-    return fromCand || allJobs ? base : sortByShownScore(base, scoreOf);
-  }, [fromCand, allJobs, candidates, rawJobs, scoreOf]);
+    // The ranked list too: the API orders by its stored score, the row shows the AI score when there is one, so the two can disagree.
+    if (allJobs) return base;
+    return fromCand && sort !== 'best' ? base : sortByShownScore(base, scoreOf);
+  }, [fromCand, allJobs, sort, candidates, rawJobs, scoreOf]);
 
   // AI-review view: the ranked list is sorted and filtered by the server (candFilters); any other list does it over the loaded rows.
   const reviewedCount = useMemo(() => jobs.filter((j) => evaluations[j.id]).length, [jobs, evaluations]);
@@ -206,7 +213,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   }), []);
   const canBulk = Boolean(session) && hasProfile;
   const [rankedLocal, setRankedLocal] = useState(false);
-  const ranked = rankedLocal || candPages?.[0]?.mode === 'exact';
+  const ranked = !allJobs && (rankedLocal || candPages?.[0]?.mode === 'exact');
 
   // Fetch the description renderer once a list is on screen, so the first posting opens without a chunk wait.
   const haveRows = rawJobs.length > 0;
@@ -235,14 +242,15 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const isLoadingInitialData = candPending || (!fromCand && !data && !error);
   const isLoadingMore = isLoadingInitialData || (fromCand ? candLoadingMore : size > 0 && data !== undefined && typeof data[size - 1] === 'undefined');
   // Only promise a resume step to someone who has one; no fake completion, the block just goes when data arrives.
-  const loadSteps = ['Fetching fresh postings', profileReady ? 'Reading your resume and skills' : 'Reading your preferences', profileReady ? 'Matching and ranking for you' : 'Matching with your preferences'];
+  const loadSteps = allJobs ? ['Fetching fresh postings', 'Applying your filters'] : ['Fetching fresh postings', profileReady ? 'Reading your resume and skills' : 'Reading your preferences', profileReady ? 'Matching and ranking for you' : 'Matching with your preferences'];
   const isEmpty = !isLoadingInitialData && !error && jobs.length === 0;
   const isReachingEnd = isEmpty || (fromCand ? candLast?.has_more !== true : last?.has_more === false);
   // The API stopped this search at the caller's result cap (20 signed out, 200 Free, 400 Pro).
   const capped = !fromCand && last?.capped ? last : null;
   const dailyLimit = error instanceof ApiError && error.daily;
   // How the words matched (the API's `search`): only for the search on screen, not a page kept from the previous one.
-  const notice = searchNotice(data?.[0]?._k === baseKey ? data[0].search : undefined);
+  const notice = searchNotice(data?.[0]?._k === feedKey ? data[0].search : undefined);
+  const relaxations = emptyRelaxations(searchParams);
   const trySearch = (q: string) => { const n = new URLSearchParams(searchParams); n.set('q', q); n.delete('job'); setSearchParams(n); };
   // An error on a later page keeps the postings already loaded; only an error with nothing to show replaces the list.
   const failedEmpty = Boolean(error) && jobs.length === 0;
@@ -270,7 +278,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
 
   // Put the list back where this feed was left once enough pages have loaded to reach it, on mount, on a filter change
   // (a different feed, so usually the top) and when a phone closes a posting and the list shows again.
-  const scrollKey = `${mode}?${baseKey}`;
+  const scrollKey = `${mode}?${feedKey}`;
   const restoreTo = useRef<number | null>(null);
   useLayoutEffect(() => {
     restoreTo.current = feedScroll.get(scrollKey) ?? 0;
@@ -305,9 +313,11 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     : failedEmpty
     ? dailyLimit ? 'Daily limit reached' : 'Feed unavailable'
     : total !== undefined && capped?.cap && total > capped.cap
-    ? `${countText(total, countSource?.total_capped)} matches, first ${capped.cap.toLocaleString()} shown`
+    ? `${countText(total, countSource?.total_capped)} ${allJobs ? 'jobs' : 'matches'}, first ${capped.cap.toLocaleString()} shown`
     : total !== undefined
-    ? `${countText(total, countSource?.total_capped)} ${total === 1 ? 'match' : 'matches'}`
+    ? allJobs ? `${countText(total, countSource?.total_capped)} ${total === 1 ? 'job' : 'jobs'}, newest first` : `${countText(total, countSource?.total_capped)} ${total === 1 ? 'match' : 'matches'}`
+    : allJobs
+    ? 'All jobs, newest first'
     : !hasActiveFilters
     ? 'Latest postings'
     : fromCand
@@ -324,7 +334,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
       <div className="mx-auto flex w-full max-w-[1760px] flex-1 min-h-0 flex-col gap-6 px-4 pt-6 pb-4 sm:px-6 xl:px-10 md:pb-8">
         <div className={cn(detailOpen && 'hidden lg:block')}>
           <JobsToolbar
-            servedCountry={searchParams.get('country') ? undefined : (data?.[0]?.country || implicitCountry || 'IN')}
+            servedCountry={searchParams.get('country') ? undefined : (data?.[0]?.country || implicitCountry || undefined)}
             servedSource={data?.[0]?.country ? data[0].country_source : (place.country ? 'profile' : implicitCountry ? 'ip' : 'ip')}
             implicitCountry={implicitCountry}
             ignored={data?.[0]?.parsed?.ignored}
@@ -349,7 +359,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                   {ranked && <span className="size-2 shrink-0 rounded-full bg-success" aria-hidden="true" />}
                   {summary}
                 </p>
-                {session && hasProfile && (
+                {session && hasProfile && !allJobs && (
                   <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
                   <span className="xl:hidden">{sortMenu}</span>
                   <RankAllControl country={countryRank} countryName={countryRank ? countryName(countryRank.code) : undefined} total={hasStoredTotal ? storedTotal : undefined} mode={candPages?.[0]?.mode} onRanked={setRankedLocal} onReady={() => { void candMutate(undefined, { revalidate: true }); }} />
@@ -404,6 +414,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                     action={
                       <div className="flex flex-wrap justify-center gap-2">
                         {notice?.suggestions.map((q) => <Button key={q} onClick={() => trySearch(q)}>{q}</Button>)}
+                        {relaxations.map((x) => <Button key={x.label} onClick={() => setSearchParams(x.without(searchParams))}>{x.label}</Button>)}
                         {hasActiveFilters && <Button onClick={() => setSearchParams(new URLSearchParams())}>Clear filters</Button>}
                       </div>
                     }
@@ -413,7 +424,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                 {shownJobs.length > 0 && !isLoadingInitialData && (
                   <ul className={cn(stale && 'opacity-60 transition-opacity')} aria-busy={stale || undefined}>
                     {shownJobs.map((job) => (
-                      <JobRow key={job.id} selecting={pickedIds.size > 0} checked={pickedIds.has(job.id)} onCheck={canBulk ? toggleJob : undefined} estimate={estimateOf[job.id]} evaluation={evaluationOf(job)} job={job} selected={selectedJob?.id === job.id} hasProfile={hasProfile} href={'/jobs/' + job.id + (searchParams.toString() ? '?' + searchParams.toString() : '')} onSelect={handleSelectJob} />
+                      <JobRow key={job.id} selecting={pickedIds.size > 0} checked={pickedIds.has(job.id)} onCheck={canBulk ? toggleJob : undefined} estimate={estimateOf[job.id]} evaluation={evaluationOf(job)} job={job} selected={selectedJob?.id === job.id} hasProfile={hasProfile && !allJobs} href={'/jobs/' + job.id + (searchParams.toString() ? '?' + searchParams.toString() : '')} onSelect={handleSelectJob} />
                     ))}
                     {!isReachingEnd && !error && !fromCand && <LoadingMore />}
                   </ul>
