@@ -15,18 +15,9 @@ import { useOverview } from '../lib/useOverview';
 import { label, type Overview } from '../lib/stats';
 import { cn } from '../lib/utils';
 
-/** The Chrome logo (its own four colours, not themed), as the extension's store listing shows it. */
+/** The official Chrome logo (public/chrome.svg, from Wikimedia Commons), as the extension's store listing shows it. */
 function ChromeMark({ className }: { className?: string; 'aria-hidden'?: 'true' }) {
-  return (
-    <svg viewBox="0 0 48 48" aria-hidden="true" className={className}>
-      <path fill="#EA4335" d="M24 4a20 20 0 0 1 17.3 10H24a10 10 0 0 0-8.7 5L6.7 14A20 20 0 0 1 24 4Z" />
-      <path fill="#34A853" d="M6.7 14l8.6 5a10 10 0 0 0 0 10L6.7 34A20 20 0 0 1 6.7 14Z" />
-      <path fill="#FBBC04" d="M6.7 34l8.6-5a10 10 0 0 0 8.7 5l-8.6 14.9A20 20 0 0 1 6.7 34Z" />
-      <path fill="#4285F4" d="M41.3 14A20 20 0 0 1 24 44l8.7-15a10 10 0 0 0 0-10Z" />
-      <circle cx="24" cy="24" r="8" fill="#fff" />
-      <circle cx="24" cy="24" r="6" fill="#4285F4" />
-    </svg>
-  );
+  return <img src="/chrome.svg" alt="" aria-hidden="true" className={className} />;
 }
 
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
