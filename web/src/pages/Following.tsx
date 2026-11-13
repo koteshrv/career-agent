@@ -126,16 +126,8 @@ function FollowedCompanyCard({
       </div>
 
       <div className="border-t border-border/60 pt-3">
-        <div className="flex items-center justify-between gap-2 mb-2">
+        <div className="mb-3">
           <span className="text-sm font-medium text-foreground">Newest roles</span>
-          <Link
-            to={`/jobs?${new URLSearchParams({ company: follow.company })}`}
-            onClick={() => onOpenCompany(follow.id, follow.company)}
-            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foreground"
-          >
-            See jobs
-            <ArrowRight className="size-3" aria-hidden="true" />
-          </Link>
         </div>
 
         {jobsLoading && !jobsData && (
@@ -155,7 +147,7 @@ function FollowedCompanyCard({
               const loc = locationSummary(job) ?? job.location;
               const age = formatRelativeTime(job.posted_at || job.created_at);
               return (
-                <li key={job.id} className="py-2.5 first:pt-0 last:pb-0 min-w-0">
+                <li key={job.id} className="py-3 first:pt-0 last:pb-0 min-w-0">
                   <Link
                     to={`/jobs/${job.id}`}
                     onClick={handleJobClick}
@@ -331,7 +323,7 @@ function SavedSearchCard({
               const loc = locationSummary(job) ?? job.location;
               const age = formatRelativeTime(job.posted_at || job.created_at);
               return (
-                <li key={job.id} className="py-2.5 first:pt-0 last:pb-0 min-w-0">
+                <li key={job.id} className="py-3 first:pt-0 last:pb-0 min-w-0">
                   <Link
                     to={`/jobs/${job.id}`}
                     onClick={handleJobClick}
