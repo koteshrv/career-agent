@@ -90,6 +90,12 @@ export interface Frag { sql: string; params: any[] }
 const join = (frags: Frag[], sep: string): Frag => ({ sql: frags.map((f) => f.sql).join(sep), params: frags.flatMap((f) => f.params) });
 const tsq = (s: Slot): Frag => ({ sql: `${s.kind === 'phrase' ? 'phraseto_tsquery' : 'plainto_tsquery'}('english', ?)`, params: [s.text] });
 const slotsOf = (plan: Plan, u: number) => plan.slots.filter((s) => s.unit === u);
+/** A Postgres regex matching `text` as whole words, case-insensitively with ~*: "IN" does not match "Indiana". */
+export function locationPattern(text: string): string {
+  const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return `(^|\\W)${escaped}(\\W|$)`;
+}
+
 /** Unit u as one tsquery: its word, its synonyms (a city slot is a column, not a word). */
 const unitTsq = (plan: Plan, u: number): Frag => join(slotsOf(plan, u).filter((s) => s.kind !== 'city').map(tsq), ' || ');
 const cityOf = (plan: Plan, u: number) => slotsOf(plan, u).find((s) => s.kind === 'city')?.city;
@@ -119,7 +125,10 @@ export function textCond(plan: Plan, units: number[], mode: 'all' | 'any', scope
   if (mode === 'any') {
     const q = join(units.map((u) => unitTsq(plan, u)), ' || ');
     if (q.sql) parts.push({ sql: `${col} @@ (${q.sql})`, params: q.params });
-    for (const u of cities) parts.push({ sql: 'cities && ?::text[]', params: [[cityOf(plan, u)]] });
+    for (const u of cities) {
+      const city = cityOf(plan, u)!;
+      parts.push({ sql: '(cities && ?::text[] OR (cities IS NULL AND location ~* ?))', params: [[city], locationPattern(city)] });
+    }
     const any = join(parts, ' OR ');
     return parts.length ? { sql: `(${any.sql})`, params: any.params } : { sql: 'false', params: [] };
   }
@@ -129,8 +138,13 @@ export function textCond(plan: Plan, units: number[], mode: 'all' | 'any', scope
     parts.push({ sql: `${col} @@ (${q.sql})`, params: q.params });
   }
   for (const u of cities) {
-    const q = unitTsq(plan, u);
-    parts.push({ sql: `(${col} @@ (${q.sql}) OR cities && ?::text[])`, params: [...q.params, [cityOf(plan, u)]] });
+    const city = cityOf(plan, u)!;
+    if (scope === 'title') {
+      const q = unitTsq(plan, u);
+      parts.push({ sql: `(${col} @@ (${q.sql}) OR cities && ?::text[])`, params: [...q.params, [city]] });
+    } else {
+      parts.push({ sql: '(cities && ?::text[] OR (cities IS NULL AND location ~* ?))', params: [[city], locationPattern(city)] });
+    }
   }
   return parts.length ? join(parts, ' AND ') : { sql: 'true', params: [] };
 }
@@ -277,4 +291,54 @@ export function suggestions(plan: Plan, df: number[]): string[] {
     if (df[i] === 0) for (const s of synonymsOf(u)) out.push(show(plan.units.map((x, j) => (j === i ? s : x))));
   });
   return [...new Set(out)].slice(0, 3);
+}
+
+const GENERIC_WORDS = new Set([
+  'job', 'jobs', 'developer', 'engineer', 'programmer', 'manager', 'lead',
+  'analyst', 'consultant', 'specialist', 'senior', 'junior', 'intern',
+  'software', 'backend', 'frontend', 'fullstack', 'tech', 'associate',
+  'director', 'architect', 'expert', 'executive', 'officer',
+]);
+
+/**
+ * Selects the strongest units to require in SQL ANDing, while the rest are scored during ranking.
+ * Prevents multi-word searches (e.g. "azure apim", "java spring boot") from over-constraining the SQL candidate pool.
+ */
+export function strongestUnits(plan: Plan): number[] {
+  if (plan.units.length <= 1) return plan.units.map((_, i) => i);
+
+  const cityIndices: number[] = [];
+  const nonCityIndices: number[] = [];
+
+  plan.units.forEach((_, i) => {
+    if (cityOf(plan, i)) {
+      cityIndices.push(i);
+    } else {
+      nonCityIndices.push(i);
+    }
+  });
+
+  if (nonCityIndices.length === 0) {
+    return plan.units.map((_, i) => i);
+  }
+
+  const scored = nonCityIndices.map((i) => {
+    const text = plan.units[i].toLowerCase();
+    const isPhrase = /\s/.test(text) || slotsOf(plan, i).some((s) => s.kind === 'phrase');
+    const isGeneric = GENERIC_WORDS.has(text);
+    const hasSynonyms = slotsOf(plan, i).some((s) => s.weight < 1);
+    let score = text.length;
+    if (isPhrase) score += 10;
+    if (hasSynonyms) score += 3;
+    if (isGeneric) score -= 10;
+    return { index: i, score };
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+
+  const maxNonCity = scored.length <= 2 ? 1 : 2;
+  const chosenNonCity = scored.slice(0, maxNonCity).map((s) => s.index);
+
+  const chosen = new Set([...chosenNonCity, ...cityIndices]);
+  return plan.units.map((_, i) => i).filter((i) => chosen.has(i));
 }

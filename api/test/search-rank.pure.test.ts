@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPlan, cheapPlan, flagsSql, isFull, MAX_UNITS, rankRows, rarity, scoreCand, suggestions, surfaceForms, textCond, windowSize, type Cand } from '../src/search/rank';
+import { buildPlan, cheapPlan, flagsSql, isFull, MAX_UNITS, rankRows, rarity, scoreCand, strongestUnits, suggestions, surfaceForms, textCond, windowSize, type Cand } from '../src/search/rank';
 import { synonymsOf } from '../src/search/synonyms';
 
 const marks = (s: string) => (s.match(/\?/g) ?? []).length;
@@ -178,12 +178,50 @@ describe('rankRows', () => {
 
 describe('suggestions', () => {
   it('drops the rarest word, and tries a synonym for a word nothing has', () => {
-    expect(suggestions(buildPlan(['apim python']), [0, 400])).toEqual(['python', 'azure api management python']);
+    expect(suggestions(buildPlan(['apim python']), [0, 400])).toEqual(['python', 'api management python', 'azure api management python']);
     const s = suggestions(buildPlan(['k8s engineer']), [0, 900]);
     expect(s).toContain('kubernetes engineer');
     expect(s).toContain('engineer');
   });
   it('is empty for one word with results', () => {
     expect(suggestions(buildPlan(['python']), [10])).toEqual([]);
+  });
+});
+
+describe('multi-word queries and strongestUnits', () => {
+  it('handles azure apim: selects apim over azure', () => {
+    const p = buildPlan(['azure apim']);
+    expect(p.units).toEqual(['azure', 'apim']);
+    expect(strongestUnits(p)).toEqual([1]); // apim is more specific
+  });
+
+  it('handles java spring boot: selects spring boot over generic java', () => {
+    const p = buildPlan(['java spring boot']);
+    expect(p.units).toEqual(['java', 'spring boot']);
+    expect(strongestUnits(p)).toEqual([1]);
+  });
+
+  it('handles devops hyderabad: preserves city unit alongside tech unit', () => {
+    const p = buildPlan(['devops hyderabad']);
+    expect(p.units).toEqual(['devops', 'hyderabad']);
+    expect(strongestUnits(p)).toEqual([0, 1]);
+
+    const c = textCond(p, [0, 1], 'all', 'body');
+    expect(c.sql).toContain('search_tsv @@');
+    expect(c.sql).toContain('(cities && ?::text[] OR (cities IS NULL AND location ~* ?))');
+    expect(c.sql).not.toContain("search_tsv @@ (plainto_tsquery('english', ?)) OR cities");
+  });
+
+  it('handles react native: single phrase unit preserved', () => {
+    const p = buildPlan(['react native']);
+    expect(p.units).toEqual(['react native']);
+    expect(strongestUnits(p)).toEqual([0]);
+  });
+
+  it('cheapPlan drops multi-word synonym phrases', () => {
+    const p = buildPlan(['apim']);
+    expect(p.slots.some((s) => s.kind === 'phrase')).toBe(true);
+    const cp = cheapPlan(p);
+    expect(cp.slots.some((s) => s.kind === 'phrase')).toBe(false);
   });
 });

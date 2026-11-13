@@ -22,7 +22,7 @@ import { getProfile } from './saas/profile';
 import { readCookie, sha256, SESSION_COOKIE } from './saas/session';
 import { payCond, noticeCond } from './search/pay';
 import { filtersFromParams, parseQuery, type NlFilters } from './search/nlquery';
-import { buildPlan, cheapPlan, flagsSql, isFull, rankRows, rarity, suggestions, textCond, windowHits, windowSize, windowTier, type Cand, type Frag, type Plan } from './search/rank';
+import { buildPlan, cheapPlan, flagsSql, isFull, rankRows, rarity, strongestUnits, suggestions, textCond, windowHits, windowSize, windowTier, type Cand, type Frag, type Plan } from './search/rank';
 import {
   CAP_REASON, cacheControlFor, chargeQuota, principalFor, quotaExhausted, resultCaps, searchPrincipal, secondsToUtcMidnight, seoPrincipalFor,
   type Principal,
@@ -720,7 +720,7 @@ const SEARCH_CACHE_MS = 5 * 60_000;
  * COUNT_CAP + 1 matches, instant for a common word) gets a short turn. Each has its own budget, so the count never holds a page back.
  */
 export const COUNT_BUDGET_MS = { bitmapPlan: 300, limitPlan: 150 };
-export const COUNT_SKIP_ROWS = COUNT_CAP * 10;
+export const COUNT_SKIP_ROWS = COUNT_CAP;
 /** The planner's estimate of how many rows `SELECT 1 FROM jobs WHERE <where>` returns, or null when it cannot be had. */
 async function estimateRows(where: string, params: any[]): Promise<number | null> {
   try {
@@ -898,7 +898,9 @@ async function rankedSearch(search: JobSearch, plan: Plan, filter: { where: stri
 
   // Stage 1, every word: the jobs whose title has them all first (GIN on the title alone, fast), the rest by text only
   // when the title tier is short. ponytail: past K title matches an older, better-scored one is missed; raise K if that shows.
-  let allCond = textCond(plan, all, 'all'), titleCond = textCond(plan, all, 'all', 'title');
+  const strong = strongestUnits(plan);
+  const cheap = cheapPlan(plan);
+  let allCond = textCond(cheap, strong, 'all'), titleCond = textCond(plan, all, 'all', 'title');
   const countFull = offset === 0 ? countWhere(`${filter.where} AND ${allCond.sql}`, [...filter.params, ...allCond.params]) : Promise.resolve(null);
   const byId = new Map<string, Cand>();
   // A common word (the title tier would sort 150,000 matches): the newest K title matches are read from the newest rows through the
@@ -952,7 +954,7 @@ async function rankedSearch(search: JobSearch, plan: Plan, filter: { where: stri
   }
 
   const full = ranked.filter((r) => isFull(r.score)).length;
-  const mode = ranked.length === 0 ? 'none' : full < ranked.length ? 'partial' : 'all';
+  const mode = ranked.length === 0 ? 'none' : full === 0 ? 'partial' : 'all';
   // Order modes other than relevance (sort=recent, sort=diverse) reorder the same pool.
   let ordered = ranked.map((r) => r.row);
   if (sort === 'recent') ordered = ordered.sort((a, b) => b.pa - a.pa);
