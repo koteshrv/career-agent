@@ -9,7 +9,7 @@ import { SOLD_PLAN, USD_BILLING_ENABLED, billableCurrency, formatPrice } from '.
 import { usePlanCredits, usePricing } from '../../lib/saas/hooks';
 import { credits as creditCount, isPaidPlan } from '../../lib/saas/limits';
 import type { Currency, Pricing, PricingTier } from '../../lib/saas/types';
-import { detectCountryFromIP, getInitialCurrency, savePreferredCurrency } from '../../lib/geoPricing';
+import { getInitialCurrency, savePreferredCurrency } from '../../lib/geoPricing';
 import { BETA_FREE } from '../../lib/beta';
 
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
@@ -208,14 +208,6 @@ function PricingPlans() {
   const planCredits = usePlanCredits();
   const [currency, setCurrency] = useState<Currency>(() => billableCurrency(getInitialCurrency().currency));
   const [currencyPicked, setCurrencyPicked] = useState(false);
-
-  // Refine the timezone guess with the IP lookup, unless the visitor already picked one.
-  useEffect(() => {
-    if (currencyPicked || !USD_BILLING_ENABLED) return;
-    let live = true;
-    void detectCountryFromIP().then((r) => { if (live && r) setCurrency(r.currency); });
-    return () => { live = false; };
-  }, [currencyPicked]);
 
   const pickCurrency = (c: Currency) => { setCurrencyPicked(true); setCurrency(c); savePreferredCurrency(c); };
 
