@@ -11218,5 +11218,59 @@
     "api": "https://api.lever.co/v0/postings/dreamsports",
     "domain": "startup",
     "notes": "Tracked, 0 postings at 2026-11-14 (Lever 404 = no published jobs)."
+  },
+  {
+    "company": "EURES (European Employment Services)",
+    "provider": "eures",
+    "api": "https://europa.eu/eures/api/jv-searchengine/public/jv-search/search",
+    "careers_url": "https://europa.eu/eures",
+    "domain": "government",
+    "transport": "http",
+    "notes": "Pan-European public employment mobility open data API under Commission Decision 2011/833/EU."
+  },
+  {
+    "company": "JobTech (Arbetsförmedlingen)",
+    "provider": "jobtech",
+    "api": "https://jobstream.api.jobtechdev.se/stream",
+    "careers_url": "https://jobtechdev.se",
+    "domain": "government",
+    "transport": "http",
+    "notes": "Swedish Public Employment Service JobStream incremental bulk mirror API (CC0 Open Government Data)."
+  },
+  {
+    "company": "Jobnet (STAR Denmark)",
+    "provider": "jobnet",
+    "api": "https://jobnet.dk/bff/FindJob/Search",
+    "careers_url": "https://jobnet.dk",
+    "domain": "government",
+    "transport": "http",
+    "notes": "Danish Public Employment Service (STAR) open BFF search API."
+  },
+  {
+    "company": "Werken voor Nederland (Rijksoverheid)",
+    "provider": "werkenvoornederland",
+    "url": "https://www.werkenvoornederland.nl/sitemap-vacatures.xml",
+    "careers_url": "https://www.werkenvoornederland.nl",
+    "domain": "government",
+    "transport": "http",
+    "notes": "Dutch Central Government official vacancy sitemap."
+  },
+  {
+    "company": "Kalibrr",
+    "provider": "kalibrr",
+    "api": "https://www.kalibrr.com/kjs/job_board/search",
+    "careers_url": "https://www.kalibrr.com",
+    "domain": "recruitment-platform",
+    "transport": "http",
+    "notes": "Southeast Asian regional job board public search endpoint (Philippines, Indonesia)."
+  },
+  {
+    "company": "MojPosao (Alma Career)",
+    "provider": "mojposao",
+    "api": "https://mojposao.hr/api/proxy/jobs/search",
+    "careers_url": "https://mojposao.hr",
+    "domain": "recruitment-platform",
+    "transport": "http",
+    "notes": "Western Balkans regional job board search proxy API (Croatia, Bosnia)."
   }
 ]
