@@ -585,8 +585,23 @@ export const RANK_ALL_MARGIN = 10;
 /** The estimate's bar for a Rank all build: min_score less the margin, never below 0. */
 export const rankAllBar = (minScore: number, margin = RANK_ALL_MARGIN) => Math.max(minScore - margin, 0);
 
+// Freshness weighting for the default 'Best match' order only (never the shown score, 'newest' or 'ai'): up to +FRESH_BOOST
+// points at age 0 fading linearly to 0 at FRESH_DAYS, nothing between, then 1 point lost per STALE_PER_POINT days past
+// STALE_AFTER_DAYS, capped at STALE_MAX. Computed in ORDER BY from the posted date, so it ages by itself with no rebuild.
+export const FRESH_BOOST = 5, FRESH_DAYS = 7, STALE_AFTER_DAYS = 60, STALE_PER_POINT = 10, STALE_MAX = 6;
+export const freshnessAdj = (ageDays: number) => {
+  const a = Math.max(ageDays, 0);
+  return a < FRESH_DAYS ? FRESH_BOOST * (1 - a / FRESH_DAYS) : a > STALE_AFTER_DAYS ? -Math.min(STALE_MAX, (a - STALE_AFTER_DAYS) / STALE_PER_POINT) : 0;
+};
+/** The same formula in SQL, over a timestamp expression. */
+export const freshnessSql = (posted: string) => {
+  const age = `GREATEST(EXTRACT(EPOCH FROM now() - ${posted}) / 86400.0, 0)`;
+  return `CASE WHEN ${age} < ${FRESH_DAYS} THEN ${FRESH_BOOST} * (1 - ${age} / ${FRESH_DAYS}.0)
+              WHEN ${age} > ${STALE_AFTER_DAYS} THEN -LEAST(${STALE_MAX}, (${age} - ${STALE_AFTER_DAYS}) / ${STALE_PER_POINT}.0) ELSE 0 END`;
+};
+
 /** Part of the cache key: bump when the body's order or shape changes, so lists cached by an older build are not served. v2: ordered by the shown score, cut at min_score. */
-const CANDIDATES_VERSION = 4; // 4: total in the stored list's body (3: group fields, seeder flags, hidden jobs left out)
+const CANDIDATES_VERSION = 5; // 5: Best match order weighted by posting age (4: total in the stored list's body (3: group fields, seeder flags, hidden jobs left out))
 // Concurrent identical requests in this process share one computation (single-flight); settled entries are deleted, so errors are never cached.
 const candidatesInflight = new Map<string, Promise<unknown>>();
 export const candVersionKey = (userId: string) => `cand:ver:${userId}`;
@@ -778,7 +793,7 @@ export async function rankedPage(
        SELECT DISTINCT ON (gk) * FROM c WHERE shown IS NOT NULL${f.ai_only ? ' AND ai IS NOT NULL' : ''}
        ORDER BY gk, shown DESC, est DESC NULLS LAST, sim DESC NULLS LAST, posted DESC, id
      )
-     SELECT id, sim, count(*) OVER ()::int AS n FROM best ORDER BY ${f.sort === 'newest' ? 'posted DESC, shown DESC,' : f.sort === 'ai' ? 'ai DESC NULLS LAST, shown DESC,' : 'shown DESC,'} est DESC NULLS LAST, sim DESC NULLS LAST, posted DESC, id
+     SELECT id, sim, count(*) OVER ()::int AS n FROM best ORDER BY ${f.sort === 'newest' ? 'posted DESC, shown DESC,' : f.sort === 'ai' ? 'ai DESC NULLS LAST, shown DESC,' : `shown + ${freshnessSql('posted')} DESC, shown DESC,`} est DESC NULLS LAST, sim DESC NULLS LAST, posted DESC, id
      OFFSET ${next(offset)} LIMIT ${next(limit + 1)}`, params
   );
   const page = rows.slice(0, limit);

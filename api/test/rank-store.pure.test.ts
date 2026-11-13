@@ -135,3 +135,30 @@ describe('extra countries', () => {
     expect([p.country, p.open_to, p.preferred_cities]).toEqual(['ES', undefined, []]);
   });
 });
+
+describe('freshness weighting of Best match', () => {
+  it('boosts under 7 days, is neutral between, penalises past 60 days, capped', async () => {
+    const { freshnessAdj, FRESH_BOOST, STALE_MAX } = await import('../src/saas/matching');
+    expect(freshnessAdj(0)).toBe(FRESH_BOOST);
+    expect(freshnessAdj(3.5)).toBeCloseTo(FRESH_BOOST / 2);
+    expect(freshnessAdj(7)).toBe(0);
+    expect(freshnessAdj(40)).toBe(0); // a good-fit 40-day-old job keeps its place
+    expect(freshnessAdj(60)).toBe(0);
+    expect(freshnessAdj(90)).toBe(-3);
+    expect(freshnessAdj(1000)).toBe(-STALE_MAX);
+    expect(freshnessAdj(-2)).toBe(FRESH_BOOST); // a future date is as fresh as today
+  });
+  it('is modest: an equal-fit fresh job wins, a much better old one still wins', async () => {
+    const { freshnessAdj } = await import('../src/saas/matching');
+    const rank = (shown: number, age: number) => shown + freshnessAdj(age);
+    expect(rank(80, 1)).toBeGreaterThan(rank(80, 8));
+    expect(rank(80, 1)).toBeGreaterThan(rank(80, 70));
+    expect(rank(88, 70)).toBeGreaterThan(rank(80, 1)); // 8 points of fit beat the 5 + 1 age swing
+    expect(rank(86, 40)).toBeGreaterThan(rank(80, 1));
+  });
+  it('the SQL carries the same constants', async () => {
+    const { freshnessSql } = await import('../src/saas/matching');
+    expect(freshnessSql('posted')).toMatch(/< 7 THEN 5 \* /);
+    expect(freshnessSql('posted')).toMatch(/> 60 THEN -LEAST\(6, /);
+  });
+});
