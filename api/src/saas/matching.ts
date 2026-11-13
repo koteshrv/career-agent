@@ -132,7 +132,7 @@ export function hardFilters(p: Profile, next: (v: unknown) => string): string {
   if (p.open_to) {
     where += ` AND ${openToSql(p, next)}`;
   } else if (p.preferred_cities?.length) {
-    where += ` AND (j.workplace_type = 'remote' OR j.location ~* ANY(${next(p.preferred_cities.map(locationPattern))}::text[]))`;
+    where += ` AND (j.workplace_type = 'remote' OR j.cities && ${next(p.preferred_cities)}::text[] OR (j.cities IS NULL AND j.location ~* ANY(${next(p.preferred_cities.map(locationPattern))}::text[])))`;
   }
   if (p.open_to) {
     // open_to replaces the country rule.
@@ -309,9 +309,12 @@ export async function stage1(
     const overlap = `(SELECT count(*) FROM unnest(j.skills) x WHERE x = ANY(${sk}::text[]))`;
     const pools: string[] = [];
     if (spellings.length) {
-      pools.push(`(SELECT j.id ${from}
+      pools.push(`(WITH pool AS (SELECT j.id, j.skills, j.created_at ${from}
           WHERE ${where} AND j.skills && ${sk}::text[]
-          ORDER BY ${overlap} DESC, j.created_at DESC LIMIT ${nextK(fetch)})`);
+          ORDER BY j.created_at DESC LIMIT 500)
+          SELECT p.id FROM pool p
+          ORDER BY (SELECT count(*) FROM unnest(p.skills) x WHERE x = ANY(${sk}::text[])) DESC, p.created_at DESC
+          LIMIT ${nextK(fetch)})`);
     }
     if (titleQuery) {
       pools.push(`(SELECT j.id ${from}
@@ -326,7 +329,7 @@ export async function stage1(
   };
   const vector = async (): Promise<any[] | null> => {
     if (!vec || search) return null; // a typed query is a literal filter: the keyword path answers it, the vector only scores its rows
-    const vFetch = Math.min(Math.max(fetch, VECTOR_FETCH), 1000);
+    const vFetch = Math.min(Math.max(fetch, VECTOR_FETCH), 400);
     const vp = [...params, vec, vFetch];
     const qv = `$${vp.length - 1}`;
     // A transaction of its own for the SET LOCALs; any error (an old pgvector without iterative scans) leaves the keyword path alone.
@@ -335,7 +338,7 @@ export async function stage1(
     try {
       await client.query('BEGIN');
       await client.query(`SET LOCAL hnsw.iterative_scan = relaxed_order`);
-      await client.query(`SET LOCAL hnsw.ef_search = ${Math.min(Math.max(vFetch, 200), 1000)}`);
+      await client.query(`SET LOCAL hnsw.ef_search = ${Math.min(Math.max(vFetch, 200), 400)}`);
       const res = await client.query(
         `${select}, 1 - (e.embedding <=> ${qv}::vector) AS similarity
          ${from} JOIN job_embeddings e ON e.job_id = j.id
@@ -454,7 +457,7 @@ export function openToSql(p: Profile, next: (v: unknown) => string): string {
   if (o.india) {
     const inIndia = `(j.country_code = 'IN' OR (j.country_code IS NULL AND j.location ~* ${next(INDIA_PLACE_SQL_RE)}))`;
     ors.push(p.preferred_cities?.length
-      ? `(${inIndia} AND (j.workplace_type = 'remote' OR j.location ~* ANY(${next(p.preferred_cities.map(locationPattern))}::text[])))`
+      ? `(${inIndia} AND (j.workplace_type = 'remote' OR j.cities && ${next(p.preferred_cities)}::text[] OR (j.cities IS NULL AND j.location ~* ANY(${next(p.preferred_cities.map(locationPattern))}::text[]))))`
       : inIndia);
   }
   if (o.remote === 'worldwide') {
@@ -862,10 +865,22 @@ export async function buildExactSnapshot(
  * pages are served directly from it with 100% exact coverage. The first request before a snapshot exists
  * falls back to the fast retrieval path (stage1) and kicks off a background build of the exact snapshot.
  */
+
+interface CandShortCacheEntry {
+  expires: number;
+  data: any;
+}
+const candShortCache = new Map<string, CandShortCacheEntry>();
+const CAND_SHORT_CACHE_TTL_MS = 60_000;
 export async function candidatesBody(
   userId: string, profile: Profile | null, opts: { limit: number; offset: number; filters: CandidateFilters; belowMin?: number }, log: FastifyBaseLogger
 ) {
   if (!profile) return { mode: 'keyword' as const, has_more: false, min_score: DEFAULT_MIN_SCORE, hidden_below_min: 0, candidates: [] };
+  const shortKey = `${userId}:${JSON.stringify([opts.filters, opts.limit, opts.offset, opts.belowMin ?? 0])}`;
+  const memHit = candShortCache.get(shortKey);
+  if (memHit && Date.now() < memHit.expires) {
+    return memHit.data;
+  }
   const ver = (await redis.get(candVersionKey(userId)).catch(() => null)) ?? '0';
   const key = `cand:${userId}:${ver}:${createHash('sha256').update(JSON.stringify([CANDIDATES_VERSION, opts, profile])).digest('hex').slice(0, 32)}`;
   const cached = await redis.pipeline().get(key).ttl(key).exec().catch(() => null);
@@ -963,6 +978,7 @@ export async function candidatesBody(
     await redis.set(key, JSON.stringify(body), 'EX', CANDIDATES_KEEP_S).catch(() => undefined);
     return body;
   }));
+  let result: any;
   if (hit) {
     try {
       const body = JSON.parse(hit);
@@ -971,11 +987,20 @@ export async function candidatesBody(
         inBackground(key, compute);
       }
       mark('cache', stale ? 'stale' : 'hit');
-      return body;
+      result = body;
     } catch { /* recompute */ }
   }
-  mark('cache', 'miss');
-  return compute();
+  if (!result) {
+    mark('cache', 'miss');
+    result = await compute();
+  }
+  candShortCache.set(shortKey, { expires: Date.now() + CAND_SHORT_CACHE_TTL_MS, data: result });
+  if (candShortCache.size > 2000) {
+    for (const [k, v] of candShortCache) {
+      if (v.expires <= Date.now()) candShortCache.delete(k);
+    }
+  }
+  return result;
 }
 
 /** Computes this user's default For you view in the background if it is not cached. Only in a serving process (not the tests). */
