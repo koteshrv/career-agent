@@ -43,7 +43,7 @@ import { sendInstantAlerts } from './telegram';
  * Env (read here, like src/saas/ai.ts): MATCH_MAX_PER_USER (per run, default
  * 50), MATCH_DAILY_PER_USER (per UTC day, default 40), MATCH_STAGE1_K (jobs
  * stage 1 returns, default 200), MATCH_STAGE2_N (of those, how many the model
- * scores per run, default 30), MATCH_MAX_PER_COMPANY (places one employer may take in a stage 1 list, default 5).
+ * scores per run, default 30), MATCH_MAX_PER_COMPANY (places one employer may take in a stage 1 list, default none (1000)).
  * Free beta: MATCH_ALL_USERS=true serves every user with a profile, not only Pro: stage 1 for all, stage 2 limited to
  * MATCH_DAILY_FREE (default 15) scored jobs per UTC day for anyone not on Pro; Pro keeps MATCH_DAILY_PER_USER.
  * Paid users are matched first, so a spent AI budget or quota costs the free users their turn, not them.
@@ -58,7 +58,7 @@ const matchAllUsers = () => process.env.MATCH_ALL_USERS === 'true';
 const dailyFree = () => envInt('MATCH_DAILY_FREE', 15);
 const stage1K = () => Math.min(envInt('MATCH_STAGE1_K', 200), 1000);
 const stage2N = () => envInt('MATCH_STAGE2_N', 30);
-export const maxPerCompany = () => Math.max(envInt('MATCH_MAX_PER_COMPANY', 5), 1); // stage 1: one employer's places in a list
+export const maxPerCompany = () => Math.max(envInt('MATCH_MAX_PER_COMPANY', 1000), 1); // stage 1: one employer's places in a list (no practical cap; set it to limit)
 const SCORE_RETENTION = '90 days';
 const LOOKBACK = '3 days';
 const BATCH = 20; // POST /v1/ai/evaluate's per-call maximum
