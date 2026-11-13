@@ -24,6 +24,7 @@ export function appliedFilters(
 ): AppliedFilter[] {
   const out: AppliedFilter[] = [];
   const g = (k: string) => sp.get(k) || '';
+  if (g('view') === 'all') out.push({ id: 'view', label: 'All jobs, not ranked', without: drop('view') });
   if (g('company')) out.push({ id: 'company', label: g('company'), without: drop('company') });
   if (g('country')) out.push({ id: 'country', label: countryName(g('country')), without: drop('country') });
   else if (implied?.country && g('anywhere') !== '1') {

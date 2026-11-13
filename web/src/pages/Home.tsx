@@ -82,7 +82,9 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const [aiOnly, setAiOnly] = useState(false);
   const candFilters = { ...(sort !== 'best' ? { sort } : {}), ...(aiOnly ? { ai_only: true } : {}), q: filters.q, company: filters.company, country: filters.country, workplace: filters.workplace, date: filters.date, cities: filters.extra!.get('cities') || '' };
   const candQuery = JSON.stringify(candFilters);
-  const candActive = Boolean(session) && hasDefaults && (!extraKeyBeyondCities && !filters.anywhere);
+  // view=all: the user chose every matching job, newest first, instead of their ranked list (Filters > Show).
+  const allJobs = searchParams.get('view') === 'all';
+  const candActive = Boolean(session) && hasDefaults && !allJobs && (!extraKeyBeyondCities && !filters.anywhere);
   const { data: candPages, error: candError, size: candSize, setSize: setCandSize, isValidating: candValidating, mutate: candMutate } = useSWRInfinite<CandidatesResponse>(
     (i, prev: CandidatesResponse | null) => (!candActive || (prev && !prev.has_more) ? null : ['v1/matches/candidates', candQuery, i]),
     ([, q, i]: [string, string, number]) => {
@@ -178,8 +180,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const jobs = useMemo(() => {
     const base = fromCand ? candidates.map((c) => c.job) : rawJobs;
     // Best shown score first (the AI score, else the estimate the row displays); unscored postings follow in the API's order.
-    return fromCand ? base : sortByShownScore(base, scoreOf);
-  }, [fromCand, candidates, rawJobs, scoreOf]);
+    return fromCand || allJobs ? base : sortByShownScore(base, scoreOf);
+  }, [fromCand, allJobs, candidates, rawJobs, scoreOf]);
 
   // AI-review view: the ranked list is sorted and filtered by the server (candFilters); any other list does it over the loaded rows.
   const reviewedCount = useMemo(() => jobs.filter((j) => evaluations[j.id]).length, [jobs, evaluations]);
@@ -314,7 +316,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
 
   // Sort menu: in the header beside Filters from 1280px, in the list header below that.
   const canAi = Boolean(session) && hasProfile && (fromCand || reviewedCount > 0);
-  const sortMenu = <SortMenu sort={sort} onSort={setSort} aiOnly={aiOnly} onAiOnly={setAiOnly} canAi={canAi} />;
+  const sortMenu = allJobs ? null : <SortMenu sort={sort} onSort={setSort} aiOnly={aiOnly} onAiOnly={setAiOnly} canAi={canAi} />;
 
   return (
     <div className="flex-1 min-h-0 flex flex-col">

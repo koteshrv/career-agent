@@ -88,12 +88,14 @@ const Sub = ({ children }: { children: React.ReactNode }) => <p className="mb-2 
 export function AllFiltersDialog({ open, onClose, params, onApply, compact, servedCountry, servedSource, implicitCountry = '', saved, canSave, onSave, onAlert, onDeleteSaved, fromSaved, signedIn }: Props) {
   const [draft, setDraft] = useState(params);
   const [skillInput, setSkillInput] = useState('');
-  const [active, setActive] = useState<string>(SECTIONS[0][0]);
   const panelRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const titleId = 'af-title';
   const profile = useStoredProfile();
   const defaults = useSearchDefaults();
+  // The ranked list only exists for a signed-in user with a profile, so only they get the choice.
+  const sections = signedIn && Boolean(defaults.roles || defaults.keywords) ? ([['view', 'Show'], ...SECTIONS] as const) : SECTIONS;
+  const [active, setActive] = useState<string>(sections[0][0]);
 
   // A fresh draft each time the modal opens.
   useEffect(() => {
@@ -128,8 +130,8 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
     const root = bodyRef.current;
     if (!open || !root) return;
     const onScroll = () => {
-      let cur: string = SECTIONS[0][0];
-      for (const [id] of SECTIONS) { const el = root.querySelector<HTMLElement>(`#af-${id}`); if (el && el.getBoundingClientRect().top - root.getBoundingClientRect().top <= 80) cur = id; }
+      let cur: string = sections[0][0];
+      for (const [id] of sections) { const el = root.querySelector<HTMLElement>(`#af-${id}`); if (el && el.getBoundingClientRect().top - root.getBoundingClientRect().top <= 80) cur = id; }
       setActive(cur);
     };
     root.addEventListener('scroll', onScroll, { passive: true });
@@ -228,7 +230,7 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
 
         <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
           <nav aria-label="Filter groups" className="flex shrink-0 gap-1 overflow-x-auto border-b border-border px-3 py-2 sm:w-52 sm:flex-col sm:overflow-y-auto sm:border-b-0 sm:border-r sm:px-3 sm:py-4">
-            {SECTIONS.map(([id, title]) => (
+            {sections.map(([id, title]) => (
               <button key={id} type="button" onClick={() => scrollTo(id)} aria-current={active === id ? 'true' : undefined}
                 className={cn('shrink-0 whitespace-nowrap rounded-xs px-3 py-1.5 text-left text-sm font-medium cursor-pointer', active === id ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground')}>
                 {title}
@@ -257,6 +259,12 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
                 </ul>
               )}
             </section>
+
+            {sections[0][0] === 'view' && (
+              <Section id="view" title="Show" hint="Ranked puts the jobs that fit your resume first. All jobs is every posting that matches your filters, newest first.">
+                <Chips label="Show" options={[{ value: '', label: 'Ranked for me' }, { value: 'all', label: 'All jobs' }]} value={[g('view')]} onPick={(v) => set({ view: v || null })} />
+              </Section>
+            )}
 
             <Section id="role" title="Role & seniority">
               <div><Sub>Field</Sub><Chips label="Field" options={entries(CATEGORIES)} value={[g('job_category')]} onPick={(v) => pickOne('job_category', v)} counts={counts('category')} /></div>
