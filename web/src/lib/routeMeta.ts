@@ -23,4 +23,11 @@ export const routeConfig: Record<string, { title: string; description?: string }
   '/pipeline': { title: 'Pipeline | CareerAgent' },
   '/profile': { title: 'Profile | CareerAgent' },
   '/settings': { title: 'Settings | CareerAgent' },
+  '/settings/activity': { title: 'Activity log | CareerAgent' },
+  '/account': { title: 'Account | CareerAgent' },
+  '/account/billing': { title: 'Billing | CareerAgent' },
+  '/documents': { title: 'My documents | CareerAgent' },
+  '/pipeline/followups': { title: 'Follow-ups | CareerAgent' },
+  '/pipeline/stats': { title: 'Pipeline stats | CareerAgent' },
+  '/extension/connect': { title: 'Connect the extension | CareerAgent' },
 };

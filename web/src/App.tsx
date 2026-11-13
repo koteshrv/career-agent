@@ -159,6 +159,7 @@ function App() {
                         {HOSTED && <Route path="/help/:slug" element={<HelpArticle />} />}
                         {HOSTED && <Route path="/blog" element={<BlogIndex />} />}
                         {HOSTED && <Route path="/blog/:slug" element={<BlogPost />} />}
+                        <Route path="/resumes" element={<Navigate to="/documents#resumes" replace />} />
                         <Route path="/documents" element={<RequireAccount what="documents"><Documents /></RequireAccount>} />
                         <Route path="/following" element={<RequireAccount what="followed companies"><Following /></RequireAccount>} />
                         <Route path="/drafts" element={<RequireAccount what="drafts"><Drafts /></RequireAccount>} />

@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom';
 import { FileText, ArrowRight } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { useExtensionStatus } from '../lib/useExtensionStatus';
 import { useStoredProfile, useProfileReadyForAi } from '../lib/profileStorage';
 import { useResumes } from '../lib/saas/hooks';
 import { shouldShowResumeHint, checkHasResume } from '../lib/resumeHint';
@@ -20,8 +19,8 @@ export interface ResumeHintProps {
 }
 
 /**
- * A gentle Graphite-styled hint showing when the extension is not connected and no resume exists yet.
- * Hides automatically when signed out, when the extension connects, or when a resume exists.
+ * A gentle Graphite-styled hint showing when no resume exists yet.
+ * Hides automatically when signed out or when a resume exists.
  */
 export function ResumeHint({
   to = '/profile#resume',
@@ -32,7 +31,6 @@ export function ResumeHint({
 }: ResumeHintProps) {
   const { session } = useAuth();
   const isSignedIn = Boolean(session);
-  const extension = useExtensionStatus();
   const profile = useStoredProfile();
   const profileReady = useProfileReadyForAi();
   const { data: resumesData } = useResumes();
@@ -45,7 +43,6 @@ export function ResumeHint({
   });
 
   const show = shouldShowResumeHint({
-    isExtensionConnected: extension === true,
     hasResume,
     isSignedIn,
   });

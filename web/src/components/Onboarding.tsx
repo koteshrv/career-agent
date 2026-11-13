@@ -12,6 +12,8 @@ import { readResumeText } from '../lib/resumeText';
 import { pushServerProfile } from '../lib/serverProfile';
 import { applyDraft, draftFrom, type OnboardingDraft } from '../lib/onboarding';
 import { mergeProfile } from './ResumeImportDialog';
+import { storeBase } from '../lib/resumeBases';
+import { useResumes } from '../lib/saas/hooks';
 
 const FLAG = 'careeragent_onboarded';
 const seen = () => {
@@ -35,6 +37,8 @@ export function Onboarding() {
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<OnboardingDraft | null>(null);
   const imported = useRef<ReturnType<typeof getStoredProfile> | null>(null);
+  const file = useRef<File | null>(null);
+  const resumes = useResumes();
   const navigate = useNavigate();
   const toast = useToast();
   const [wasSeen] = useState(seen);
@@ -52,17 +56,18 @@ export function Onboarding() {
   };
 
   const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const f = e.target.files?.[0];
     e.target.value = '';
-    if (!file) return;
+    if (!f) return;
     setError(null);
-    if (file.size > 5 * 1024 * 1024) return setError('Keep the file under 5 MB.');
+    if (f.size > 5 * 1024 * 1024) return setError('Keep the file under 5 MB.');
     setBusy(true);
     try {
-      const text = await readResumeText(file);
+      const text = await readResumeText(f);
       if (text.length < 50) throw new Error('No text could be read from that file. If it is a scan, export a text-based PDF and try again.');
       const res = await importResumeText(text.slice(0, 50_000));
-      const merged = mergeProfile(getStoredProfile(), { ...res.profile, resumeFileName: file.name, resumeText: text }, false);
+      const merged = mergeProfile(getStoredProfile(), { ...res.profile, resumeFileName: f.name, resumeText: text }, false);
+      file.current = f;
       imported.current = merged;
       setDraft(draftFrom(merged));
       setStep(2);
@@ -78,6 +83,11 @@ export function Onboarding() {
     const { profile, defaults } = applyDraft(imported.current ?? getStoredProfile(), draft);
     saveStoredProfile(profile);
     setSearchDefaults(defaults);
+    // Keep the file as the default base resume (with its content filled from this profile) so Drafts works at once.
+    const kept = file.current;
+    if (kept && resumes.data && kept.size <= 2 * 1024 * 1024) {
+      storeBase(kept, profile).then(() => resumes.mutate()).catch(() => toast('Profile saved; the resume file could not be kept in your account. Add it under My documents.', 'error'));
+    }
     markSeen();
     setDismissed(true);
     pushServerProfile().catch(() => toast('Profile saved, but matching did not update. Try again from your profile.', 'error'));

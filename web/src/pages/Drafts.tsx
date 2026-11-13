@@ -352,7 +352,7 @@ export function Drafts() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, pdfKey, isResume, missing.render]);
 
-  // Signed in on an API with /v1/documents, the PDF can be kept in the account (Account, Documents): one version per
+  // Signed in on an API with /v1/documents, the PDF can be kept in the account (My documents): one version per
   // save, linked to the job and to the base resume it came from.
   const documents = useDocuments();
   const [keeping, setKeeping] = useState(false);
@@ -363,7 +363,7 @@ export function Drafts() {
       if (!file) return;
       await saas().uploadDocument({ file, filename: `${fileStem}.pdf`, kind: 'tailored_resume', company: company || undefined, title: jobTitle || undefined, jobId: ctx?.jobId, resumeId: chosen?.id });
       await documents.mutate();
-      toast('Saved to your account, under Account, Documents', 'success');
+      toast('Saved to your account, under My documents', 'success');
     } catch (e) {
       toast(say(e), 'error');
     } finally {
@@ -417,7 +417,7 @@ export function Drafts() {
           </div>
           {isResume && (
             <div className="space-y-2">
-              <Field label="Start from" hint={bases.length ? <>Your resumes are under <Link to="/documents" className="underline">Documents</Link>.</> : 'Your profile, or a resume you upload (PDF, Word, text or your own LaTeX).'}>
+              <Field label="Start from" hint={bases.length ? <>Manage your resumes in <Link to="/documents#resumes" className="underline">My documents</Link>.</> : 'Your profile, or a resume you upload (PDF, Word, text or your own LaTeX).'}>
                 <div className="flex flex-wrap gap-2">
                   <Select className="min-w-0 flex-1" value={baseId || 'profile'} onChange={(e) => setBaseId(e.target.value)} disabled={busy}>
                     <option value="profile">My profile</option>

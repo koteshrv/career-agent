@@ -44,6 +44,18 @@ export async function uploadBase(file: File, name?: string) {
   return res;
 }
 
+/**
+ * uploadBase, then fills the new base's structured content from the profile (free) when the profile has work history,
+ * so Drafts can tailor from it straight away. A .tex needs no data; a failed fill leaves the stored file in place.
+ */
+export async function storeBase(file: File, profile: CandidateProfile, name?: string) {
+  const res = await uploadBase(file, name);
+  if (!isTexBase(res.resume) && profile.experiences.length > 0) {
+    await structureBase(res.resume.id, 'profile', profile).catch(() => {});
+  }
+  return res;
+}
+
 /** Fills a stored base's structured content: from the profile (free), or by reading its own text with AI (0.5 credit). */
 export async function structureBase(id: string, how: 'profile' | 'ai', profile: CandidateProfile) {
   if (how === 'profile') return saas().updateResume(id, { data: profileResume(profile) });

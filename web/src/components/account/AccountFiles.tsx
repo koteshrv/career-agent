@@ -103,7 +103,7 @@ export function AccountResumes() {
     >
       {resumes.length === 0 ? (
         <>
-          <ResumeHint className="mb-3" to="/profile#resume" message="Browser extension not connected. Add your resume to your account or profile." actionLabel="Add resume" onClick={() => window.dispatchEvent(new CustomEvent('open_onboarding_modal'))} />
+          <ResumeHint className="mb-3" to="/profile#resume" message="Add your resume to get tailored drafts and AI match scores." actionLabel="Add resume" onClick={() => window.dispatchEvent(new CustomEvent('open_onboarding_modal'))} />
           <p className="text-sm text-muted-foreground">No resumes yet. Add one up to 2 MB.</p>
         </>
       ) : (
