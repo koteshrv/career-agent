@@ -12,7 +12,7 @@ const ENTITY = /(?:\s+(?:north america|americas|usa|us|india|uk|inc|llc|ltd|limi
 const companyOf = (c?: string) => companyKey(displayCompany(c ?? '')).replace(ENTITY, '');
 
 export const dedupeKey = (r: { company?: string; title?: string; location?: string | null }) =>
-  `${companyOf(r.company)}|${fold(r.title)}|${fold(r.location)}`;
+  `${companyOf(r.company)}|${fold(r.title)}|${fold((r.location ?? '').replace(/[,\s-]*\b(?:india|ind)\s*$/i, ''))}`;
 
 /** `time(row)`: the posting time used to pick the freshest (default: keep the first). */
 export function dedupeRows<T extends { company?: string; title?: string; location?: string | null }>(rows: T[], time: (r: T) => number = () => 0): T[] {

@@ -28,3 +28,10 @@ describe('dedupeRows', () => {
     expect(dedupeKey(r('Cisco (cisco)', 'A', 'B'))).toBe(dedupeKey(r('Cisco', 'a', 'b')));
   });
 });
+
+describe('dedupeRows location', () => {
+  it('a trailing ", India" does not split the same posting', () => {
+    const rows = [{ company: 'NTT DATA North America', title: 'X', location: 'Bengaluru' }, { company: 'NTT DATA', title: 'X', location: 'Bengaluru, India' }];
+    expect(dedupeRows(rows)).toHaveLength(1);
+  });
+});
