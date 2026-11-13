@@ -11902,5 +11902,324 @@
     "provider": "successfactors-classic",
     "careers_url": "https://career10.successfactors.com/career?company=ilo",
     "domain": "government"
+  },
+  {
+    "company": "Bullhorn Staffing Demo",
+    "provider": "bullhorn",
+    "careers_url": "https://public-rest91.bullhornstaffing.com/rest-services/1VCNF4/",
+    "board": "91:1VCNF4",
+    "domain": "hr-recruiting",
+    "notes": "Verified public-rest endpoint (swimlane 91 / corpToken 1VCNF4) returning 238 jobs with inline descriptions"
+  },
+  {
+    "company": "Dnata",
+    "provider": "dayforce",
+    "careers_url": "https://jobs.dayforcehcm.com/en-US/dnata/candidateportal",
+    "domain": "aviation-aerospace",
+    "notes": "Verified Dayforce portal returning 89 jobs with inline descriptions"
+  },
+  {
+    "company": "DCR Workforce",
+    "provider": "dayforce",
+    "careers_url": "https://jobs.dayforcehcm.com/en-US/dcrusa/join-us",
+    "domain": "staffing-recruiting",
+    "notes": "Verified Dayforce portal returning 113 jobs with inline descriptions"
+  },
+  {
+    "company": "Abbeyfield",
+    "provider": "dayforce",
+    "careers_url": "https://jobs.dayforcehcm.com/en-GB/abbeyfield/candidateportal",
+    "domain": "healthcare-eldercare",
+    "notes": "Verified Dayforce portal returning 118 jobs with inline descriptions"
+  },
+  {
+    "company": "Albanese Confectionery",
+    "provider": "ukgready",
+    "careers_url": "https://secure4.saashr.com/ta/6162397.careers",
+    "board": "secure4.saashr.com/6162397",
+    "domain": "manufacturing-consumer",
+    "notes": "Verified UKG Ready (Kronos Workforce Ready) board returning 26 jobs"
+  },
+  {
+    "company": "Phoenix Zoo",
+    "provider": "ukgready",
+    "careers_url": "https://secure7.saashr.com/ta/6010265.careers",
+    "board": "secure7.saashr.com/6010265",
+    "domain": "nonprofit-zoological",
+    "notes": "Verified UKG Ready board returning 6 jobs"
+  },
+  {
+    "company": "Copper Moon Coffee",
+    "provider": "ukgready",
+    "careers_url": "https://secure.saashr.com/ta/1553aps.careers",
+    "board": "secure.saashr.com/1553aps",
+    "domain": "food-beverage",
+    "notes": "Verified UKG Ready board returning 3 jobs"
+  },
+  {
+    "company": "Afiniti",
+    "provider": "paycor",
+    "board": "8a7883c664f8df9e0165119e33353606",
+    "careers_url": "https://recruitingbypaycor.com/career/CareerHome.action?clientId=8a7883c664f8df9e0165119e33353606",
+    "domain": "afiniti.com"
+  },
+  {
+    "company": "Torani",
+    "provider": "paycor",
+    "board": "4028f88b2456f3b601247ccb93d40fa2",
+    "careers_url": "https://recruitingbypaycor.com/career/CareerHome.action?clientId=4028f88b2456f3b601247ccb93d40fa2",
+    "domain": "torani.com"
+  },
+  {
+    "company": "Gemini Industries",
+    "provider": "paycom",
+    "board": "0c46774eb61f343c911be787715ae6f2",
+    "careers_url": "https://www.paycomonline.net/v4/ats/web.php/portal/0c46774eb61f343c911be787715ae6f2/career-page",
+    "domain": "gemini-coatings.com"
+  },
+  {
+    "company": "Reiser",
+    "provider": "paycom",
+    "board": "1A42347BA146BDD884AC51A0BDA04148",
+    "careers_url": "https://www.paycomonline.net/v4/ats/web.php/portal/1A42347BA146BDD884AC51A0BDA04148/career-page",
+    "domain": "reiser.com"
+  },
+  {
+    "company": "Woda Cooper Companies",
+    "provider": "paycom",
+    "board": "3b4555a93baac45919556b5f901f7b83",
+    "careers_url": "https://www.paycomonline.net/v4/ats/web.php/portal/3b4555a93baac45919556b5f901f7b83/career-page",
+    "domain": "wodagroup.com"
+  },
+  {
+    "company": "AMCS Group",
+    "provider": "hirehive",
+    "board": "amcsgroup",
+    "careers_url": "https://amcsgroup.hirehive.com",
+    "domain": "amcsgroup.com"
+  },
+  {
+    "company": "Redo",
+    "provider": "hirehive",
+    "board": "redo",
+    "careers_url": "https://redo.hirehive.com",
+    "domain": "getredo.com"
+  },
+  {
+    "company": "HireHive",
+    "provider": "hirehive",
+    "board": "hirehive",
+    "careers_url": "https://hirehive.hirehive.com",
+    "domain": "hirehive.com"
+  },
+  {
+    "company": "Douglas",
+    "provider": "homerun",
+    "board": "douglas",
+    "careers_url": "https://feed.homerun.co/douglas",
+    "domain": "douglas.nl"
+  },
+  {
+    "company": "Autokan",
+    "provider": "homerun",
+    "board": "autokan",
+    "careers_url": "https://feed.homerun.co/autokan",
+    "domain": "werkenbijautokan.nl"
+  },
+  {
+    "company": "Preston Palace",
+    "provider": "homerun",
+    "board": "preston-palace",
+    "careers_url": "https://feed.homerun.co/preston-palace",
+    "domain": "werkenbijprestonpalace.nl"
+  },
+  {
+    "company": "Qogita",
+    "provider": "hibob",
+    "board": "qogita",
+    "careers_url": "https://qogita.careers.hibob.com/jobs",
+    "domain": "qogita.com"
+  },
+  {
+    "company": "Unique",
+    "provider": "hibob",
+    "board": "unique",
+    "careers_url": "https://unique.careers.hibob.com/jobs",
+    "domain": "unique.ch"
+  },
+  {
+    "company": "Finance in Motion",
+    "provider": "hibob",
+    "board": "financeinmotion",
+    "careers_url": "https://financeinmotion.careers.hibob.com/jobs",
+    "domain": "finance-in-motion.com"
+  },
+  {
+    "company": "Trust Payments",
+    "provider": "hibob",
+    "board": "trustpayments",
+    "careers_url": "https://trustpayments.careers.hibob.com/jobs",
+    "domain": "trustpayments.com"
+  },
+  {
+    "company": "FitNext",
+    "provider": "loxo",
+    "board": "fitnext.app.loxo.co/fitnext",
+    "careers_url": "https://fitnext.app.loxo.co/fitnext",
+    "domain": "fitnext.co"
+  },
+  {
+    "company": "Agile Recruiter",
+    "provider": "loxo",
+    "board": "app.loxo.co/agile-recruiter",
+    "careers_url": "https://app.loxo.co/agile-recruiter",
+    "domain": "agilerecruiter.com"
+  },
+  {
+    "company": "Careers In Nonprofits",
+    "provider": "loxo",
+    "board": "app.loxo.co/careers-in-nonprofits",
+    "careers_url": "https://app.loxo.co/careers-in-nonprofits",
+    "domain": "careersinnonprofits.com"
+  },
+  {
+    "company": "Ozark Health",
+    "provider": "applicantstack",
+    "board": "ozarkhealth",
+    "careers_url": "https://ozarkhealth.applicantstack.com/x/openings",
+    "domain": "ozarkhealth.net"
+  },
+  {
+    "company": "Smart AutoCare",
+    "provider": "applicantstack",
+    "board": "smartautocare",
+    "careers_url": "https://smartautocare.applicantstack.com/x/openings",
+    "domain": "smartautocare.com"
+  },
+  {
+    "company": "AMA Consulting",
+    "provider": "applicantstack",
+    "board": "ama-consult",
+    "careers_url": "https://ama-consult.applicantstack.com/x/openings",
+    "domain": "ama-consult.com"
+  },
+  {
+    "company": "Wendy's UK",
+    "provider": "harri",
+    "board": "wendysukcareers",
+    "careers_url": "https://harri.com/wendysukcareers",
+    "domain": "wendys.com"
+  },
+  {
+    "company": "Brindisa Kitchens",
+    "provider": "harri",
+    "board": "brindisakitchenscareers",
+    "careers_url": "https://harri.com/brindisakitchenscareers",
+    "domain": "brindisakitchens.com"
+  },
+  {
+    "company": "Jollibee North America",
+    "provider": "harri",
+    "board": "jollibeegroupna",
+    "careers_url": "https://harri.com/jollibeegroupna",
+    "domain": "jollibeefoods.com"
+  },
+  {
+    "company": "Covenant Transport",
+    "provider": "tenstreet",
+    "board": "774",
+    "careers_url": "https://pulse.tenstreet.com/share_app_index.php?company_id=774",
+    "domain": "covenanttransport.com"
+  },
+  {
+    "company": "U.S. Expediters",
+    "provider": "tenstreet",
+    "board": "140868",
+    "careers_url": "https://pulse.tenstreet.com/share_app_index.php?company_id=140868",
+    "domain": "usexpediters.com"
+  },
+  {
+    "company": "Podium Logistics Express",
+    "provider": "tenstreet",
+    "board": "1492393",
+    "careers_url": "https://pulse.tenstreet.com/share_app_index.php?company_id=1492393",
+    "domain": "podiumlogistics.com"
+  },
+  {
+    "company": "FineCasual",
+    "provider": "workstream",
+    "board": "965a796b",
+    "careers_url": "https://www.workstream.us/j/965a796b/positions",
+    "domain": "finecasual.ca"
+  },
+  {
+    "company": "Culver's",
+    "provider": "workstream",
+    "board": "3a856bab",
+    "careers_url": "https://www.workstream.us/j/3a856bab/positions",
+    "domain": "culvers.com"
+  },
+  {
+    "company": "Baskin Robbins",
+    "provider": "workstream",
+    "board": "062be02e",
+    "careers_url": "https://www.workstream.us/j/062be02e/positions",
+    "domain": "baskinrobbins.com"
+  },
+  {
+    "company": "Monash University",
+    "provider": "pageup",
+    "board": "513",
+    "careers_url": "https://careers.pageuppeople.com/513/cw/en/listing/",
+    "domain": "monash.edu"
+  },
+  {
+    "company": "Bank of China (Hong Kong)",
+    "provider": "pageup",
+    "board": "798",
+    "careers_url": "https://careers.pageuppeople.com/798/cw/en/listing/",
+    "domain": "bochk.com"
+  },
+  {
+    "company": "Flight Centre Travel Group",
+    "provider": "pageup",
+    "board": "889",
+    "careers_url": "https://careers.pageuppeople.com/889/cw/en/listing/",
+    "domain": "fctg.com"
+  },
+  {
+    "company": "ADM",
+    "provider": "brassring",
+    "board": "sjobs.brassring.com?partnerid=25416&siteid=6007",
+    "careers_url": "https://sjobs.brassring.com/TGnewUI/Search/Home/Home?partnerid=25416&siteid=6007",
+    "domain": "adm.com"
+  },
+  {
+    "company": "Caterpillar Progress Rail",
+    "provider": "brassring",
+    "board": "xjobs.brassring.com?partnerid=26144&siteid=5496",
+    "careers_url": "https://xjobs.brassring.com/TGnewUI/Search/Home/Home?partnerid=26144&siteid=5496",
+    "domain": "progressrail.com"
+  },
+  {
+    "company": "Stellantis",
+    "provider": "adpmyjobs",
+    "board": "stellantisexternalcx",
+    "careers_url": "https://myjobs.adp.com/stellantisexternalcx",
+    "domain": "stellantis.com"
+  },
+  {
+    "company": "AFC Industries",
+    "provider": "adpmyjobs",
+    "board": "afcindustries",
+    "careers_url": "https://myjobs.adp.com/afcindustries",
+    "domain": "afcindustries.com"
+  },
+  {
+    "company": "Jacent",
+    "provider": "adpmyjobs",
+    "board": "jsmcareers",
+    "careers_url": "https://myjobs.adp.com/jsmcareers",
+    "domain": "jacentretail.com"
   }
 ]
