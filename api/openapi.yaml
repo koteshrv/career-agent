@@ -728,7 +728,7 @@ paths:
     get:
       summary: Indexed Companies
       description: >
-        Every company that currently has at least one active job, largest first, with totals for the
+        Every company that currently has at least one active, visible job (hidden_reason is null), largest first, with totals for the
         whole index. Use `name` with `GET /v1/jobs?company=` to list that company's jobs.
         One employer is one row: a trailing ATS tag on the name (`Cisco (cisco)`, `Pwc (Nonpublic Postings)`,
         `TJX (jobs.tjx.com)`) is folded into the plain name, while a real bracket (`Acme (India)`) stays apart.

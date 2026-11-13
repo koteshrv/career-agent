@@ -395,7 +395,7 @@ export async function queryEligibleCompanies(client: Client): Promise<CompanyCan
           ORDER BY posted_at DESC NULLS LAST, created_at DESC
         ) AS rn
       FROM jobs
-      WHERE status = 'active' AND is_flagged = false
+      WHERE status = 'active' AND is_flagged = false AND hidden_reason IS NULL
         AND ats_provider IS NOT NULL
         AND url IS NOT NULL
     ),
@@ -404,7 +404,7 @@ export async function queryEligibleCompanies(client: Client): Promise<CompanyCan
         lower(trim(company)) AS company_key,
         count(*)::int AS job_count
       FROM jobs
-      WHERE status = 'active' AND is_flagged = false
+      WHERE status = 'active' AND is_flagged = false AND hidden_reason IS NULL
       GROUP BY lower(trim(company))
       HAVING count(*) >= 3
     )
@@ -416,7 +416,7 @@ export async function queryEligibleCompanies(client: Client): Promise<CompanyCan
       rj.apply_url
     FROM company_counts cc
     JOIN ranked_jobs rj ON rj.company_key = cc.company_key AND rj.rn = 1
-    ORDER BY cc.job_count DESC;
+    ORDER BY (CASE WHEN cc.job_count >= 100 THEN 0 ELSE 1 END), cc.job_count DESC;
   `;
 
   const res = await client.query<CompanyCandidateRow>(query);

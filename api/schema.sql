@@ -1005,6 +1005,12 @@ CREATE TABLE IF NOT EXISTS company_domains (
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS company_logo_overrides (
+    company_key VARCHAR(120) PRIMARY KEY,
+    image_url TEXT NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 -- 0077: one company key; see migrations/0077_company_key.sql.
 CREATE OR REPLACE FUNCTION company_base_tagged(c text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
   SELECT CASE WHEN p.tag IS NOT NULL AND p.base <> '' AND (
