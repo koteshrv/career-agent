@@ -102,7 +102,7 @@ export const COMPARE_PAGES: ComparePage[] = [
     slug: 'career-ops',
     name: 'career-ops',
     what: 'career-ops is an MIT-licensed, open-source command-line agent. It runs locally inside AI coding CLIs, so you bring your own AI engine.',
-    source: { label: 'github.com', href: 'https://github.com/search?q=career-ops&type=repositories' },
+    source: { label: 'github.com', href: 'https://github.com/career-ops-hq/career-ops' },
     theirs: [
       'It is free software under the MIT license, and free to use apart from the cost of your own AI engine.',
       'It scores each job from 1 to 5 with a holistic model assessment, and scans more than 150 sources.',
