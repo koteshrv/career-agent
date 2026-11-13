@@ -1081,3 +1081,7 @@ CREATE TABLE IF NOT EXISTS user_rank_state (
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_user_rank_state_run ON user_rank_state (run_after) WHERE state IN ('queued', 'building', 'failed');
+
+-- 0082: listed jobs without cities (the city filter's "No city listed" arm)
+CREATE INDEX IF NOT EXISTS idx_jobs_visible_nocity ON jobs (country_code)
+  WHERE cities IS NULL AND status = 'active' AND is_flagged = false AND hidden_reason IS NULL;

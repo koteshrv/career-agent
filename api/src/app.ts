@@ -816,8 +816,12 @@ export function jobFilter(search: JobSearch, hasText: boolean): { where: string;
     // "No city listed" (the city menu's last row) is the jobs with no city at all.
     const noCity = nlf.cities.includes('No city listed');
     const named = nlf.cities.filter((c) => c !== 'No city listed');
-    where += ` AND (${named.length ? '(cities && ?::text[] OR (cities IS NULL AND location ~* ?))' : 'false'}${noCity ? ' OR cities IS NULL' : ''}${alsoRemote ? ` OR workplace_type = 'remote'` : ''})`;
-    if (named.length) params.push(named, `(${named.map((c) => locationPattern(c)).join('|')})`);
+    // With "No city listed" the location-text arm is redundant (cities IS NULL already admits those jobs), and it kept the
+    // planner from answering the filter off idx_jobs_cities + idx_jobs_visible_nocity.
+    const byText = named.length && !noCity;
+    where += ` AND (${named.length ? `(cities && ?::text[]${byText ? ' OR (cities IS NULL AND location ~* ?)' : ''})` : 'false'}${noCity ? ' OR cities IS NULL' : ''}${alsoRemote ? ` OR workplace_type = 'remote'` : ''})`;
+    if (named.length) params.push(named);
+    if (byText) params.push(`(${named.map((c) => locationPattern(c)).join('|')})`);
   }
   // Experience: the job's [yoe_min, yoe_max] overlaps the asked range; a job without one side is open on that side.
   if (nlf.yoe_min !== undefined || nlf.yoe_max !== undefined) {
