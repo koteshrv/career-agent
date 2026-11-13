@@ -355,13 +355,13 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
               {canBulk && pickedJobs.length > 0 ? (
                 <BulkEvaluateBar picked={pickedJobs} page={shownJobs} onPick={(js) => setPickedIds(new Set(js.map((j) => j.id)))} onClear={() => setPickedIds(new Set())} />
               ) : (
-              <div className="flex items-center gap-x-3 overflow-x-auto whitespace-nowrap border-b border-border px-3 py-2 [scrollbar-width:none] [&>*]:shrink-0">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border px-3 py-2">
                 <p className="flex items-center gap-2 text-sm text-muted-foreground" aria-live="polite" title={ranked ? 'All matching jobs ranked' : undefined}>
                   {ranked && <span className="size-2 shrink-0 rounded-full bg-success" aria-hidden="true" />}
                   {summary}
                 </p>
                 {session && hasProfile && (
-                  <div className="ml-auto flex items-center gap-1.5">
+                  <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
                   <span className="xl:hidden">{sortMenu}</span>
                   <RankAllControl country={countryRank} countryName={countryRank ? countryName(countryRank.code) : undefined} total={hasStoredTotal ? storedTotal : undefined} mode={candPages?.[0]?.mode} onRanked={setRankedLocal} onReady={() => { void candMutate(undefined, { revalidate: true }); }} />
                   </div>

@@ -202,10 +202,10 @@ function Catalogue({ data }: { data?: Overview }) {
     : [['0,000,000', 'open jobs'], ['00,000', 'companies'], ['00', 'job platforms']];
   return (
     <section aria-label="Live totals" className="mx-auto mt-14 max-w-[820px] min-h-[110px]">
-      <dl className="grid grid-cols-3 divide-x divide-border overflow-hidden rounded-lg border border-border bg-card" style={{ gridTemplateColumns: `repeat(${stats.length}, minmax(0, 1fr))` }}>
+      <dl className={cn('grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border', stats.length === 4 ? 'sm:grid-cols-4' : 'sm:grid-cols-3')}>
         {stats.map(([v, label]) => (
-          <div key={label} className="px-3 py-5 text-center sm:py-6">
-            <dd className={cn("whitespace-nowrap text-xl font-medium tabular-nums tracking-tight text-foreground min-[420px]:text-2xl sm:text-4xl", !data?.jobs && "motion-safe:animate-pulse text-transparent rounded-sm bg-muted")}>{v}</dd>
+          <div key={label} className="bg-card px-3 py-5 text-center sm:py-6">
+            <dd className={cn("whitespace-nowrap text-2xl font-medium tabular-nums tracking-tight text-foreground sm:text-3xl lg:text-4xl", !data?.jobs && "motion-safe:animate-pulse text-transparent rounded-sm bg-muted")}>{v}</dd>
             <dt className="mt-1 text-xs text-muted-foreground sm:text-sm">{label}</dt>
           </div>
         ))}
@@ -411,7 +411,7 @@ export function Landing() {
         </ul>
       </Band>
 
-      <Band id="faq" title="Questions">
+      <Band id="faq" title="Questions" titleClassName="max-sm:text-left">
         <div className="mx-auto max-w-[760px] divide-y divide-border border-y border-border">
           {FAQ.map((f) => (
             <details key={f.q} className="group py-4">
