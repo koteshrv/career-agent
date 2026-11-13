@@ -126,7 +126,7 @@ describe('extra countries', () => {
   it('inScope follows country, else open_to', () => {
     expect(inScope(base, 'IN')).toBe(true);
     expect(inScope(base, 'ES')).toBe(false);
-    expect(inScope({ ...base, country: undefined }, 'ES')).toBe(true);
+    expect(inScope({ ...base, country: undefined }, 'ES')).toBe(false);
     expect(inScope({ ...base, open_to: { india: true, remote: 'none', relocate_countries: ['DE'] } }, 'DE')).toBe(true);
     expect(inScope({ ...base, open_to: { india: false, remote: 'none', relocate_countries: [] } }, 'IN')).toBe(false);
   });

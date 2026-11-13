@@ -219,10 +219,10 @@ export const rankExtraPerDay = () => envInt('RANK_EXTRA_PER_DAY', 3);
 export const rankExtraMax = () => envInt('RANK_EXTRA_MAX', 8);
 const REFRESH_AFTER_S = 86400;
 
-/** Whether the profile's own stored list already covers jobs in `country` (open_to's India and relocation countries, else the profile's country; no country means everywhere). */
+/** Whether the profile's own stored list covers jobs in `country`: open_to's India and relocation countries, else the profile's country. A profile with no country stores the best 10,000 worldwide, which covers no single country in full. */
 export function inScope(p: Profile, country: string): boolean {
   if (p.open_to) return (p.open_to.india && country === 'IN') || p.open_to.relocate_countries.includes(country);
-  return !p.country || p.country === country;
+  return p.country === country;
 }
 /** The profile as scored for an extra country: that country replaces country/open_to, and the home cities (which belong to the home country) are dropped. */
 export const countryProfile = (p: Profile, country: string): Profile => ({ ...p, country, open_to: undefined, preferred_cities: [] });
@@ -235,14 +235,14 @@ export interface CountryRank {
 
 /**
  * The extra-country list for this request: queues its build when none exists (at most rankExtraPerDay new countries a
- * day and rankExtraMax in all), or a rebuild when the profile changed or the rows are a day old (served meanwhile when the hash still matches).
+ * day (the first one is free) and rankExtraMax in all), or a rebuild when the profile changed or the rows are a day old (served meanwhile when the hash still matches).
  */
 export async function ensureCountryRank(userId: string, p: Profile, country: string): Promise<CountryRank> {
   const hash = await rankHash(pool, userId, p);
   let row = (await pool.query('SELECT * FROM user_rank_country WHERE user_id = $1 AND country = $2', [userId, country])).rows[0];
   if (!row) {
     const c = (await pool.query(
-      `SELECT count(*) FILTER (WHERE created_at > now() - interval '1 day')::int AS today, count(*)::int AS total FROM user_rank_country WHERE user_id = $1`, [userId])).rows[0];
+      `SELECT count(*) FILTER (WHERE created_at > now() - interval '1 day' AND id > (SELECT min(id) FROM user_rank_country WHERE user_id = $1))::int AS today, count(*)::int AS total FROM user_rank_country WHERE user_id = $1`, [userId])).rows[0];
     if (c.today >= rankExtraPerDay() || c.total >= rankExtraMax()) return { code: country, state: 'limit', version: 0, ranked: null, progress: null };
     row = (await pool.query(
       `INSERT INTO user_rank_country (user_id, country) VALUES ($1, $2) ON CONFLICT (user_id, country) DO UPDATE SET country = EXCLUDED.country RETURNING *`, [userId, country])).rows[0];
