@@ -67,8 +67,9 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const profileReady = useProfileReadyForAi();
   const hasProfile = Boolean(profileReady || profile.skills?.length);
 
-  // No country in the URL and the API named none (no Cloudflare header): search everywhere (no country).
-  const implicitCountry = '';
+  // No country in the URL: a signed-in profile placed in India searches India (a removable pill; "anywhere" opts out),
+  // otherwise everywhere. Without it a worldwide-open profile ranked US roles first for an Indian user.
+  const implicitCountry = session ? place.country : '';
   // The one place the page's URL becomes search filters; the results list and the filters dialog's count both use it (lib/jobQuery.ts).
   const filters = pageFilters(searchParams, implicitCountry);
   const extraKey = filters.extra!.toString();
