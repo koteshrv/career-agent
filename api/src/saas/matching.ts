@@ -167,7 +167,9 @@ export interface CandidateFilters {
   cities?: string[];
   yoe_min?: number; yoe_max?: number; seniority?: string;
   /** `newest`: the stored ranked list by posting date instead of score (only the stored list; stage 1 ignores it). */
-  sort?: 'newest';
+  sort?: 'newest' | 'ai';
+  /** Only jobs with a stored AI review (the stored list only). */
+  ai_only?: boolean;
 }
 
 /** The cities / experience / seniority conditions on `jobs j`, with the exact semantics of GET /v1/jobs (jobFilter in app.ts). */
@@ -613,7 +615,8 @@ export function parseCandidateFilters(raw: Record<string, unknown>): CandidateFi
   const x = filtersFromParams({ ...q, cities: Array.isArray(rawCities) ? rawCities.join(',') : q.cities });
   if (x.cities) filters.cities = x.cities;
   for (const k of ['yoe_min', 'yoe_max', 'seniority'] as const) if (x[k] !== undefined) (filters as any)[k] = x[k];
-  if (q.sort === 'newest') filters.sort = 'newest';
+  if (q.sort === 'newest' || q.sort === 'ai') filters.sort = q.sort;
+  if (q.ai_only === '1') filters.ai_only = true;
   if (q.include_hidden === '1' || q.include_hidden === 'true') filters.include_hidden = true;
   return filters;
 }
@@ -772,10 +775,10 @@ export async function rankedPage(
        WHERE s.user_id = $1 AND ${where}
          AND NOT EXISTS (SELECT 1 FROM user_rank_scores r WHERE r.user_id = $1 AND r.version = ${ver} AND r.job_id = j.id)
      ), best AS (
-       SELECT DISTINCT ON (gk) * FROM c WHERE shown IS NOT NULL
+       SELECT DISTINCT ON (gk) * FROM c WHERE shown IS NOT NULL${f.ai_only ? ' AND ai IS NOT NULL' : ''}
        ORDER BY gk, shown DESC, est DESC NULLS LAST, sim DESC NULLS LAST, posted DESC, id
      )
-     SELECT id, sim, count(*) OVER ()::int AS n FROM best ORDER BY ${f.sort === 'newest' ? 'posted DESC, shown DESC,' : 'shown DESC,'} est DESC NULLS LAST, sim DESC NULLS LAST, posted DESC, id
+     SELECT id, sim, count(*) OVER ()::int AS n FROM best ORDER BY ${f.sort === 'newest' ? 'posted DESC, shown DESC,' : f.sort === 'ai' ? 'ai DESC NULLS LAST, shown DESC,' : 'shown DESC,'} est DESC NULLS LAST, sim DESC NULLS LAST, posted DESC, id
      OFFSET ${next(offset)} LIMIT ${next(limit + 1)}`, params
   );
   const page = rows.slice(0, limit);
