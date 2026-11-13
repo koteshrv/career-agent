@@ -76,6 +76,38 @@ function LogoRow() {
   );
 }
 
+/** A static composition of the Jobs list: sample rows with the score chip and the one reason line the real list shows. No real company or job is named. */
+const SAMPLE_ROWS = [
+  { title: 'Senior frontend engineer', meta: 'Example Co · Remote', score: 91, word: 'Strong match', tint: 'bg-tint-green', reason: 'Matches React, TypeScript, accessibility. Missing: GraphQL.' },
+  { title: 'Full-stack developer', meta: 'Sample Labs · Bengaluru', score: 78, word: 'Good match', tint: 'bg-tint-green', reason: 'Matches Node.js, SQL, REST. Missing: Kubernetes.' },
+  { title: 'Product engineer', meta: 'Demo Systems · Hybrid', score: 54, word: 'Fair match', tint: 'bg-tint-yellow', reason: 'Matches TypeScript. Missing: Go, AWS.' },
+] as const;
+
+function ProductPreview() {
+  return (
+    <figure className="mx-auto mt-6 max-w-[640px] text-left">
+      <ul aria-label="Sample job list" className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card shadow-xs">
+        {SAMPLE_ROWS.map((r) => (
+          <li key={r.title} className="flex items-start gap-3 px-4 py-3">
+            <span aria-hidden="true" className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-md border border-border bg-muted text-sm text-muted-foreground">{r.meta[0]}</span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-start justify-between gap-3">
+                <p className="truncate text-base font-medium text-foreground">{r.title}</p>
+                <span className={cn('inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-2 text-xs text-foreground', r.tint)}>
+                  <span className="font-medium tabular-nums">{r.score}</span><span className="max-[420px]:hidden">{r.word}</span>
+                </span>
+              </div>
+              <p className="truncate text-sm text-muted-foreground">{r.meta}</p>
+              <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{r.reason}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <figcaption className="mt-2 text-center text-xs text-muted-foreground">Sample data. With a resume, every job gets a score and a reason like these.</figcaption>
+    </figure>
+  );
+}
+
 /** The hero: one search box, and the biggest categories and places as one-tap searches. */
 function Hero({ data, totals }: { data?: Overview; totals?: { active_jobs: number; companies: number } }) {
   const navigate = useNavigate();
@@ -89,6 +121,10 @@ function Hero({ data, totals }: { data?: Overview; totals?: { active_jobs: numbe
   return (
     <div className="relative">
     <div className="relative mx-auto max-w-[760px] text-center">
+      <p className="mb-4 flex items-center justify-center gap-2 text-sm text-muted-foreground">
+        <span className="rounded-full border border-border-strong px-2 py-0.5 text-xs font-medium text-foreground">Beta</span>
+        <span>New and improving. <Link to="/report" className={a}>Send feedback</Link></span>
+      </p>
       <h1 className="text-[32px] font-semibold leading-[1.08] tracking-[-0.02em] text-foreground sm:text-[48px]">Every job, straight from the company.</h1>
       <p className="mx-auto mt-4 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">
         {totals ? (
@@ -114,6 +150,8 @@ function Hero({ data, totals }: { data?: Overview; totals?: { active_jobs: numbe
         </label>
         <Button type="submit" variant="primary" size="lg" className="h-12 px-6">Search</Button>
       </form>
+      <p className="mt-3 text-sm text-muted-foreground">Free to search. No signup. We never submit applications for you.</p>
+      <ProductPreview />
       <div className="mx-auto mt-6 flex min-h-[192px] sm:min-h-[72px] max-w-[760px] flex-wrap justify-center gap-2">
         <Link to="/jobs?workplace_type=remote" className={chip}>Remote</Link>
         {categories.length > 0 || places.length > 0 ? (
@@ -169,8 +207,11 @@ function Catalogue({ data }: { data?: Overview }) {
       </dl>
       <p className="mt-3 text-center text-xs text-muted-foreground">
         {data?.updated_at
-          ? `Counted ${new Date(data.updated_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}, straight from company career sites.`
+          ? `Counted ${new Date(data.updated_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}${data.sources ? `, from ${n(data.sources)} job platforms` : ''}, straight from company career sites.`
           : 'Counted hourly, straight from company career sites.'}
+      </p>
+      <p className="mx-auto mt-1 max-w-[62ch] text-center text-xs text-muted-foreground">
+        Searching needs no account. If you sign in and add resume text, it is stored with your account to compute matches, never sold, and deleted when you delete the account. <Link to="/privacy" className={a}>Privacy</Link>
       </p>
     </section>
   );

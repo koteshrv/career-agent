@@ -7,6 +7,7 @@ import { useExtensionStatus } from '../lib/useExtensionStatus';
 import { groupFollowUps } from '../lib/followups';
 import { cn } from '../lib/utils';
 import { useAuth } from '../context/AuthContext';
+import { Button } from './ui/button';
 
 // Jobs is the one ranked list (it replaced For you); Profile, Settings and My documents (Drafts) live in the avatar menu.
 export const NAV = [
@@ -64,6 +65,12 @@ export function Header() {
         <div className="flex shrink-0 items-center gap-2 xl:justify-self-end">
           {/* Blog and Help live in the footer. */}
           {/* Only an invitation to install: once the extension is connected, Settings shows its state. */}
+          {/* Signed out, off the jobs pages: Search jobs is the main action, the extension the quieter one beside it. */}
+          {!session && !loading && !pathname.startsWith('/jobs') && (
+            <Button asChild variant="primary" size="sm" className="hidden sm:inline-flex">
+              <Link to="/jobs">Search jobs</Link>
+            </Button>
+          )}
           {extension === false && (
             <>
             <div className="mx-2 hidden sm:block h-4 w-px bg-border" aria-hidden="true" />

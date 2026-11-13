@@ -29,6 +29,7 @@ const InsightPage = lazy(() => import('./pages/Stats').then((m) => ({ default: m
 const InsightsIndex = lazy(() => import('./pages/Stats').then((m) => ({ default: m.InsightsIndex })));
 const ResumeImportDialog = lazy(() => import('./components/ResumeImportDialog').then((m) => ({ default: m.ResumeImportDialog })));
 const Home = lazy(() => import('./pages/Home').then((m) => ({ default: m.Home })));
+const Compare = lazy(() => import('./pages/Compare').then((m) => ({ default: m.Compare })));
 const SkillCity = lazy(() => import('./pages/SkillCity').then((m) => ({ default: m.SkillCity })));
 const Pipeline = lazy(() => import('./pages/Pipeline').then((m) => ({ default: m.Pipeline })));
 const Following = lazy(() => import('./pages/Following').then((m) => ({ default: m.Following })));
@@ -126,6 +127,7 @@ function App() {
                         <Route path="/jobs" element={<Home mode="all" />} />
                         <Route path="/jobs/:id" element={<Home mode="all" />} />
                         <Route path="/jobs/:skill/:city" element={<SkillCity />} />
+                        <Route path="/compare/:slug" element={<Compare />} />
                         <Route path="/companies" element={<Portals />} />
                         <Route path="/companies/:slug" element={<CompanyPage />} />
                         <Route path="/skills" element={<SkillsIndex />} />
