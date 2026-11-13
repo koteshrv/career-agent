@@ -402,6 +402,7 @@ const GROUNDING = 'Use only facts the candidate profile states; it lists only wh
 const DRAFT_ASK: Record<DraftKind, string> = {
   cover_letter: 'Write a cover letter for this job, under 300 words: why this role, then their 2-3 most relevant experiences or skills tied to what the job asks for, then a short close, signed with their name if the profile has it.',
   cold_email: 'Write a cold email to the hiring manager for this job, under 150 words: "Subject: ..." on the first line, then 2-3 sentences on their fit and a one-line ask for a short call, signed with their name if the profile has it.',
+  referral: 'Write a short message (80 to 120 words) the candidate sends to someone who works at this company, asking for a referral for this job. First person, plain and warm, no flattery, no "I hope this finds you well". Mention exactly one concrete fact from the profile that matches what the job asks for, say in one line why this role, then a clear low-pressure ask (a referral, or a pointer to the right person, fine if they would rather not). No subject line, no greeting name placeholder: open with "Hi," and sign with their name if the profile has it.',
   answer: 'Answer the application question below in the first person, under 200 words. If the profile does not hold what it asks (for example notice period or CTC), say so in one sentence instead of guessing.',
 };
 
@@ -496,7 +497,7 @@ export function profileHasSource(profile: unknown): boolean {
 }
 const NO_SOURCE = 'Add your resume or your experience to your profile first: it is what the AI scores and writes from.';
 
-export type DraftKind = 'cover_letter' | 'cold_email' | 'answer';
+export type DraftKind = 'cover_letter' | 'cold_email' | 'referral' | 'answer';
 export interface DraftBody {
   kind: DraftKind;
   job: { title: string; company: string; description?: string };
@@ -940,7 +941,7 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
         type: 'object',
         required: ['kind', 'job', 'profile'],
         properties: {
-          kind: { type: 'string', enum: ['cover_letter', 'cold_email', 'answer'] },
+          kind: { type: 'string', enum: ['cover_letter', 'cold_email', 'referral', 'answer'] },
           job: {
             type: 'object',
             required: ['title', 'company'],

@@ -49,7 +49,7 @@ const draftSchema = {
   required: ['key', 'kind'],
   properties: {
     key: { type: 'string', minLength: 1, maxLength: 400 },
-    kind: { type: 'string', enum: ['resume', 'cover_letter', 'cold_email'] },
+    kind: { type: 'string', enum: ['resume', 'cover_letter', 'cold_email', 'referral'] },
     jobId: s(64), company: s(300), title: s(300), text: s(200_000), changes: strings(20, 500), savedAt: s(40),
     // Only for a draft with nothing to render it again from (a resume typeset before the JSON drafts).
     pdf: { type: ['string', 'null'], maxLength: 1_000_000 },
