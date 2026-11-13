@@ -92,7 +92,9 @@ export function Methodology() {
             <p>
               <span className="text-foreground font-medium">Rank everything:</span> Instead of stopping
               at the nearest 1,000 search results, Rank everything runs skill-overlap match scoring across every single
-              job that passes your filters (often 100,000 to 300,000 postings from our live index).
+              job that passes your filters (often 100,000 to 300,000 postings from our live index). That is Pro. On the free plan,
+              Rank everything scores the best few thousand skill and title matches (about 5,000 jobs, newest first), not the whole index.
+              Neither plan uses an AI reading of each job, and only Pro adds a small profile-similarity bonus.
             </p>
           </div>
 

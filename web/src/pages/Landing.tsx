@@ -335,7 +335,7 @@ export function Landing() {
         titleClassName="text-3xl sm:text-4xl lg:text-[40px] lg:leading-[1.14]"
         intro={
           <>
-            The default feed shows the closest ~1,000 jobs by search. <strong className="font-medium text-foreground">Rank everything</strong> scores every job that passes your filters (often 100k to 300k roles) with deterministic match estimates, surfacing top matches vector search misses. See our <Link to="/methodology" className={a}>ranking methodology</Link>.
+            The default feed shows the closest ~1,000 jobs by search. <strong className="font-medium text-foreground">Rank everything</strong> on Pro scores every job that passes your filters (often 100k to 300k roles) with deterministic match estimates, surfacing top matches vector search misses. Free scores the best few thousand skill and title matches. See our <Link to="/methodology" className={a}>ranking methodology</Link>.
           </>
         }
       >
