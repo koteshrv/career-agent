@@ -6,6 +6,7 @@ import {
   type RankAllStatus,
   rankAllProgressText,
   rankAllProgressPercent,
+  type CountryRank,
 } from '../lib/rankAll';
 
 interface RankAllControlProps {
@@ -13,10 +14,14 @@ interface RankAllControlProps {
   onReady: () => void;
   /** Reports whether every matching job is ranked, so the list header can show the dot. */
   onRanked?: (ranked: boolean) => void;
+  /** The country filter when it is outside the profile's own scope: its on-demand ranking, name and the count the list shows. */
+  country?: CountryRank;
+  countryName?: string;
+  total?: number;
   className?: string;
 }
 
-export function RankAllControl({ mode, onReady, onRanked, className }: RankAllControlProps) {
+export function RankAllControl({ mode, onReady, onRanked, country, countryName, total, className }: RankAllControlProps) {
   const { session } = useAuth();
   const [status, setStatus] = useState<RankAllStatus | null>(null);
 
@@ -98,24 +103,22 @@ export function RankAllControl({ mode, onReady, onRanked, className }: RankAllCo
 
   return (
     <div className={`inline-flex flex-wrap items-center gap-1.5 ${className ?? ''}`}>
-      {status?.state === 'running' ? (
-        <div className="w-56 space-y-1.5 rounded-md border border-border bg-card px-3.5 py-2 text-xs text-muted-foreground" role="status" aria-live="polite">
-          <div className="flex items-center justify-between gap-2">
-            <span className="truncate" title={rankAllProgressText(status.progress)}>{rankAllProgressText(status.progress)}</span>
-          </div>
-          <div
-            className="h-1 w-full overflow-hidden rounded-full bg-muted"
-            role="progressbar"
-            aria-valuenow={rankAllProgressPercent(status.progress)}
-            aria-valuemin={0}
-            aria-valuemax={100}
-          >
-            <div
-              className="h-full bg-primary transition-all duration-500 ease-out"
-              style={{ width: `${rankAllProgressPercent(status.progress)}%` }}
-            />
-          </div>
-        </div>
+      {country && country.state !== 'ready' && country.state !== 'running' ? (
+        <span role="status" className="text-xs text-muted-foreground">
+          {country.state === 'limit'
+            ? `${countryName} is not ranked yet: new countries are ranked 3 a day. Showing ${(total ?? 0).toLocaleString()} from your top 10,000 ranked matches.`
+            : `${countryName} could not be ranked just now. Showing ${(total ?? 0).toLocaleString()} from your top 10,000 ranked matches.`}
+        </span>
+      ) : country?.state === 'running' ? (
+        <Progress label={`Ranking ${countryName}${country.progress?.scanned ? `: ${country.progress.scanned.toLocaleString()}${country.progress.total_estimate ? ` of ~${country.progress.total_estimate.toLocaleString()}` : ''} jobs` : ''}. Saved for next time.`} progress={country.progress} />
+      ) : country ? (
+        <span role="status" className="text-xs text-muted-foreground">
+          {status?.scan === 'candidates'
+            ? <>{countryName}: your best 5,000 matches, ranked. <Link to="/pricing" className="text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">Pro ranks every job</Link></>
+            : `${countryName}: every job ranked`}
+        </span>
+      ) : status?.state === 'running' ? (
+        <Progress label={rankAllProgressText(status.progress)} progress={status.progress} />
       ) : isExact ? (
         <span role="status" className="text-xs text-muted-foreground">
           {status?.scan === 'full'
@@ -125,6 +128,18 @@ export function RankAllControl({ mode, onReady, onRanked, className }: RankAllCo
               : 'Ranked: your best matches'}
         </span>
       ) : null}
+    </div>
+  );
+}
+
+function Progress({ label, progress }: { label: string; progress?: CountryRank['progress'] }) {
+  const pct = rankAllProgressPercent(progress);
+  return (
+    <div className="w-56 space-y-1.5 rounded-md border border-border bg-card px-3.5 py-2 text-xs text-muted-foreground" role="status" aria-live="polite">
+      <div className="flex items-center justify-between gap-2"><span className="truncate" title={label}>{label}</span></div>
+      <div className="h-1 w-full overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+        <div className="h-full bg-primary transition-all duration-500 ease-out" style={{ width: `${pct}%` }} />
+      </div>
     </div>
   );
 }

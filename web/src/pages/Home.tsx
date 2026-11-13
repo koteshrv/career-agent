@@ -9,6 +9,7 @@ import { countText, countUrl, jobsParams, listUrl, pageFilters, profilePlace } f
 import { useProfileReadyForAi, useSearchDefaults, useStoredProfile } from '../lib/profileStorage';
 import type { Job, JobDetailResponse, JobsResponse } from '../lib/api';
 import { defaultCountry } from '../lib/defaultCountry';
+import { countryName } from '../lib/countries';
 import { shownScore, sortByShownScore } from '../lib/shownScore';
 import { fetcher, ApiError, DEFAULT_FEED_URL, defaultFeedFetcher } from '../lib/api';
 import { cachedFetcher, swrFetch } from '../lib/pageCache';
@@ -227,9 +228,20 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   }, [haveRows]);
 
   // The one count: the search response's total. A ranked (candidate) list carries none, so it asks the same search for just the count.
-  const { data: countData } = useSWR<JobsResponse>(fromCand ? countUrl(filters) : null, fetcher, { revalidateOnFocus: false, shouldRetryOnError: false });
-  const countSource = fromCand ? countData : data?.[0];
-  const total = countSource?.total;
+  const storedTotal = fromCand ? candPages?.[0]?.total : undefined;
+  const hasStoredTotal = typeof storedTotal === 'number';
+  const { data: countData } = useSWR<JobsResponse>(fromCand && !hasStoredTotal ? countUrl(filters) : null, fetcher, { revalidateOnFocus: false, shouldRetryOnError: false });
+  const countSource = fromCand ? (hasStoredTotal ? undefined : countData) : data?.[0];
+  // A stored ranked list counts itself (the same rows as the list); the search count stands in for lists that do not.
+  const countryRank = candPages?.[0]?.rank?.country;
+  const total = hasStoredTotal ? storedTotal : countSource?.total;
+  // An extra country being ranked: look again every few seconds until its list is ready.
+  const countryBusy = countryRank?.state === 'running';
+  useEffect(() => {
+    if (!countryBusy) return;
+    const t = setInterval(() => { void candMutate(undefined, { revalidate: true }); }, 5000);
+    return () => clearInterval(t);
+  }, [countryBusy, candMutate]);
   const last = data?.[data.length - 1];
   const isLoadingInitialData = candPending || (!fromCand && !data && !error);
   const isLoadingMore = isLoadingInitialData || (fromCand ? candLoadingMore : size > 0 && data !== undefined && typeof data[size - 1] === 'undefined');
@@ -351,7 +363,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                 {session && hasProfile && (
                   <div className="ml-auto flex items-center gap-1.5">
                   <span className="xl:hidden">{sortMenu}</span>
-                  <RankAllControl mode={candPages?.[0]?.mode} onRanked={setRankedLocal} onReady={() => { void candMutate(undefined, { revalidate: true }); }} />
+                  <RankAllControl country={countryRank} countryName={countryRank ? countryName(countryRank.code) : undefined} total={hasStoredTotal ? storedTotal : undefined} mode={candPages?.[0]?.mode} onRanked={setRankedLocal} onReady={() => { void candMutate(undefined, { revalidate: true }); }} />
                   </div>
                 )}
               </div>

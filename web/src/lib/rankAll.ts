@@ -9,6 +9,14 @@ export interface RankAllProgress {
   total_estimate: number | null;
 }
 
+/** The API's on-demand ranking of a country outside the profile's own scope (rank.country on GET /v1/matches/candidates). */
+export interface CountryRank {
+  code: string;
+  state: 'ready' | 'running' | 'limit' | 'unavailable';
+  ranked: number | null;
+  progress: RankAllProgress | null;
+}
+
 export interface RankAllStatus {
   state: 'idle' | 'running' | 'ready';
   mode?: 'exact' | 'skill_overlap';
@@ -20,6 +28,7 @@ export interface RankAllStatus {
   /** What was scanned: 'full' (every job in the user's location: Pro) or 'candidates' (best 5,000 matches: Free, Plus). */
   scan?: 'full' | 'candidates';
   progress?: RankAllProgress | null;
+  country?: CountryRank;
 }
 
 export interface RankAllFilterInput {
