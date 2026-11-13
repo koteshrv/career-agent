@@ -56,11 +56,19 @@ const loadCities = () => warmCached('cities', CITIES_CACHE_MS, () => timed('citi
   WHERE status = 'active' AND is_flagged = false AND hidden_reason IS NULL AND country_code IS NOT NULL AND cities IS NOT NULL
   GROUP BY country_code, c HAVING COUNT(*) >= 2`).all<CityRow>()).results)), true);
 
+// Jobs with no city at all, per country: the menu's "No city listed" row.
+const loadNoCity = () => warmCached('cities_none', CITIES_CACHE_MS, async () => new Map((await DB.read(`
+  SELECT country_code AS cc, COUNT(*)::int AS n FROM jobs
+  WHERE status = 'active' AND is_flagged = false AND hidden_reason IS NULL AND country_code IS NOT NULL AND cities IS NULL
+  GROUP BY country_code`).all<{ cc: string; n: number }>()).results.map((r) => [r.cc, r.n] as const)), true);
+
 export async function citiesRoutes(app: FastifyInstance) {
   app.get('/v1/cities', async (request, reply) => {
     const cc = String((request.query as any)?.country ?? '').trim().toUpperCase();
     if (!/^[A-Z]{2}$/.test(cc)) return reply.status(400).send({ error: 'country is required (a two-letter code, e.g. IN)' });
     const cities = (await loadCities()).get(cc) ?? [];
+    const none = (await loadNoCity()).get(cc) ?? 0;
+    if (none >= 50) cities.push({ city: 'No city listed', jobs: none });
     return reply.header('Cache-Control', 'public, max-age=3600, s-maxage=3600').send({ success: true, country: cc, cities });
   });
 }

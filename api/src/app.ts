@@ -813,8 +813,11 @@ export function jobFilter(search: JobSearch, hasText: boolean): { where: string;
   const alsoRemote = nlf.remote && !nlf.workplace; // "remote ok": the city OR a remote job
   if (nlf.cities?.length) {
     // Jobs the enrichment has not reached (no cities yet) fall back to the location text, as ?location= does.
-    where += ` AND (cities && ?::text[] OR (cities IS NULL AND location ~* ?)${alsoRemote ? ` OR workplace_type = 'remote'` : ''})`;
-    params.push(nlf.cities, `(${nlf.cities.map((c) => locationPattern(c)).join('|')})`);
+    // "No city listed" (the city menu's last row) is the jobs with no city at all.
+    const noCity = nlf.cities.includes('No city listed');
+    const named = nlf.cities.filter((c) => c !== 'No city listed');
+    where += ` AND (${named.length ? '(cities && ?::text[] OR (cities IS NULL AND location ~* ?))' : 'false'}${noCity ? ' OR cities IS NULL' : ''}${alsoRemote ? ` OR workplace_type = 'remote'` : ''})`;
+    if (named.length) params.push(named, `(${named.map((c) => locationPattern(c)).join('|')})`);
   }
   // Experience: the job's [yoe_min, yoe_max] overlaps the asked range; a job without one side is open on that side.
   if (nlf.yoe_min !== undefined || nlf.yoe_max !== undefined) {
