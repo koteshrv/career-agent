@@ -50,6 +50,9 @@ export const config = {
   // Temporary key for load tests through the public URL (x-api-key). Unset = disabled; set only for the test window.
   shedMax: Number(process.env.SHED_MAX) || 40,
   loadtestApiKey: process.env.LOADTEST_API_KEY || '',
+  // Shared secret the Pages Function sends (x-seo-key) with the crawler's own address (x-seo-ip), so /v1/seo/* counts
+  // each crawler separately instead of the Worker's one egress address. Empty disables it.
+  seoProxyKey: process.env.SEO_PROXY_KEY || '',
   // Shared secret for the cron-only routes (POST /v1/billing/reconcile).
   // Empty leaves them answering 404.
   cronToken: process.env.CRON_TOKEN || '',

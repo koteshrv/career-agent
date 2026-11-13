@@ -53,7 +53,9 @@ export const searchPrincipal = (p: Principal | null): Principal | null =>
  * Googlebot from a claimed one needs a reverse-and-forward DNS check per address; add one if crawls hit the cap.
  */
 export function seoPrincipalFor(request: FastifyRequest): Principal | null {
-  const ip = getTrustedClientIp(request);
+  // The Pages Function proxies crawlers, so every one reaches us from its egress address; it passes the real one.
+  const proxied = config.seoProxyKey && secretEquals(request.headers['x-seo-key'], config.seoProxyKey) ? request.headers['x-seo-ip'] : undefined;
+  const ip = typeof proxied === 'string' && proxied ? proxied : getTrustedClientIp(request);
   if (!ip || isPrivateIp(ip)) return null;
   return { key: `ip:${ipKey(ip)}`, limit: quotaLimits.seoAnon, bucket: 'quota-seo' };
 }
