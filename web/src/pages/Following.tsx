@@ -127,7 +127,7 @@ function FollowedCompanyCard({
 
       <div className="border-t border-border/60 pt-3">
         <div className="flex items-center justify-between gap-2 mb-2">
-          <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Newest roles</span>
+          <span className="text-sm font-medium text-foreground">Newest roles</span>
           <Link
             to={`/jobs?${new URLSearchParams({ company: follow.company })}`}
             onClick={() => onOpenCompany(follow.id, follow.company)}
@@ -155,16 +155,16 @@ function FollowedCompanyCard({
               const loc = locationSummary(job) ?? job.location;
               const age = formatRelativeTime(job.posted_at || job.created_at);
               return (
-                <li key={job.id} className="py-2 first:pt-0 last:pb-0 min-w-0">
+                <li key={job.id} className="py-2.5 first:pt-0 last:pb-0 min-w-0">
                   <Link
                     to={`/jobs/${job.id}`}
                     onClick={handleJobClick}
-                    className="group flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1 text-xs focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foreground rounded-xs"
+                    className="group grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-baseline gap-x-6 gap-y-0.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foreground rounded-xs"
                   >
-                    <span className="font-medium text-foreground group-hover:text-primary-text group-hover:underline truncate min-w-0 sm:max-w-[70%]">
+                    <span className="font-medium text-foreground group-hover:text-primary-text group-hover:underline truncate min-w-0">
                       {job.title}
                     </span>
-                    <span className="shrink-0 text-muted-foreground text-[11px] sm:text-xs">
+                    <span className="shrink-0 text-muted-foreground text-xs tabular-nums sm:text-right">
                       {[loc, age].filter(Boolean).join(' · ')}
                     </span>
                   </Link>
@@ -175,7 +175,7 @@ function FollowedCompanyCard({
         )}
       </div>
 
-      <div className="border-t border-border/60 pt-2 flex items-center justify-between text-xs">
+      <div className="border-t border-border/60 pt-3 flex items-center justify-between text-sm">
         <Link
           to={`/jobs?${new URLSearchParams({ company: follow.company })}`}
           onClick={() => onOpenCompany(follow.id, follow.company)}
@@ -306,7 +306,7 @@ function SavedSearchCard({
 
       <div className="border-t border-border/60 pt-3">
         <div className="flex items-center justify-between gap-2 mb-2">
-          <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Newest matches</span>
+          <span className="text-sm font-medium text-foreground">Newest matches</span>
           {previewData?.total != null && (
             <span className="text-xs text-muted-foreground">
               {countText(previewData.total, previewData.total_capped)} total
@@ -331,11 +331,11 @@ function SavedSearchCard({
               const loc = locationSummary(job) ?? job.location;
               const age = formatRelativeTime(job.posted_at || job.created_at);
               return (
-                <li key={job.id} className="py-2 first:pt-0 last:pb-0 min-w-0">
+                <li key={job.id} className="py-2.5 first:pt-0 last:pb-0 min-w-0">
                   <Link
                     to={`/jobs/${job.id}`}
                     onClick={handleJobClick}
-                    className="group flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1 text-xs focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foreground rounded-xs"
+                    className="group grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-baseline gap-x-6 gap-y-0.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foreground rounded-xs"
                   >
                     <div className="min-w-0 sm:max-w-[70%] truncate">
                       <span className="font-medium text-foreground group-hover:text-primary-text group-hover:underline">
@@ -345,7 +345,7 @@ function SavedSearchCard({
                         at {job.company}
                       </span>
                     </div>
-                    <span className="shrink-0 text-muted-foreground text-[11px] sm:text-xs">
+                    <span className="shrink-0 text-muted-foreground text-xs tabular-nums sm:text-right">
                       {[loc, age].filter(Boolean).join(' · ')}
                     </span>
                   </Link>
@@ -356,7 +356,7 @@ function SavedSearchCard({
         )}
       </div>
 
-      <div className="border-t border-border/60 pt-2 flex items-center justify-between text-xs">
+      <div className="border-t border-border/60 pt-3 flex items-center justify-between text-sm">
         <button
           type="button"
           onClick={() => onOpenAlert(alert.id, alert.params)}
