@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import { EXTENSION_INSTALL_URL } from '../lib/extensionBridge';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import useSWR from 'swr';
 import { Search, Check, X } from 'lucide-react';
 import { Page } from '../components/ui/page';
 import { Button } from '../components/ui/button';
@@ -10,7 +9,7 @@ import { RankingIllustration } from '../components/landing/RankingIllustration';
 import { AutofillDemo } from '../components/AutofillDemo';
 import { CompanyLogo } from '../components/CompanyLogo';
 import { useAuth } from '../context/AuthContext';
-import { fetcher, type CompaniesResponse, type CountriesResponse } from '../lib/api';
+import { countryName } from '../lib/countries';
 import { useOverview } from '../lib/useOverview';
 import { label, type Overview } from '../lib/stats';
 import { cn } from '../lib/utils';
@@ -121,8 +120,8 @@ function Hero({ data, totals }: { data?: Overview; totals?: { active_jobs: numbe
   const name = (k: string) => label(k).replace(/^It /, 'IT '); // "it_support_infra" -> "IT support infra"
   const chip = 'inline-flex h-8 items-center gap-2 rounded-full border border-border bg-card px-3 text-sm text-foreground hover:bg-muted';
   const categories = data?.by_category.slice(0, 6) ?? [];
-  const { data: countryData } = useSWR<CountriesResponse>('/v1/countries', fetcher, { revalidateOnFocus: false, shouldRetryOnError: false });
-  const places = [...(countryData?.countries ?? [])].sort((x, y) => y.count - x.count).slice(0, 6);
+  // From the public stats snapshot: no bot check, so the first paint never sends a visitor to /verify.
+  const places = [...(data?.by_country ?? [])].sort((x, y) => y.count - x.count).slice(0, 6).map((c) => ({ code: c.key, name: countryName(c.key), count: c.count }));
   return (
     <div className="relative">
     <div className="relative mx-auto max-w-[760px] text-center">
@@ -296,10 +295,9 @@ function Band({ id, tag, title, intro, panel, titleClassName, children }: { id: 
 /** The front door for visitors: the latest postings first, then what it costs and how it differs. Signed-in users go straight to the jobs. */
 export function Landing() {
   const { session } = useAuth();
-  // One source for every number on the page: the stats snapshot (the last one seen shows first, then the live one), else the index totals. No number is written in code.
-  const { data: index } = useSWR<CompaniesResponse>('/v1/companies?limit=1', fetcher, { revalidateOnFocus: false, shouldRetryOnError: false });
+  // One source for every number on the page: the stats snapshot (the last one seen shows first, then the live one). No number is written in code, and nothing here needs the bot check.
   const { data: overview } = useOverview(60_000);
-  const totals = overview?.jobs ? { active_jobs: overview.jobs, companies: overview.companies } : index?.totals;
+  const totals = overview?.jobs ? { active_jobs: overview.jobs, companies: overview.companies } : undefined;
   if (session) return <Navigate to="/jobs" replace />;
 
   return (
