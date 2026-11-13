@@ -1,0 +1,50 @@
+% Classic serif resume, written for CareerAgent. License: MIT (this file; use and change it freely).
+% Single column, Times-style text, small caps headings. Content below is SAMPLE TEXT: replace every line with your own.
+\documentclass[letterpaper,11pt]{article}
+\usepackage[margin=0.8in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\input{glyphtounicode}
+\pdfgentounicode=1
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\titleformat{\section}{\scshape\large}{}{0pt}{}[\vspace{-6pt}\rule{\textwidth}{0.4pt}]
+\titlespacing*{\section}{0pt}{10pt}{6pt}
+\setlist[itemize]{leftmargin=1.4em,itemsep=0pt,topsep=2pt,parsep=0pt}
+
+\begin{document}
+
+\begin{center}
+  {\Huge\scshape Your Name}\\[4pt]
+  \small City, Country \textbullet{} 555-010-0100 \textbullet{} \href{mailto:you@example.com}{you@example.com} \textbullet{} \href{https://github.com/yourname}{github.com/yourname}
+\end{center}
+
+\section{Profile}
+Sample: product designer with six years of experience in mobile apps, looking for a lead role.
+
+\section{Experience}
+\textbf{Senior Designer} \hfill Mar 2021 -- Present\\
+\textit{Example Company, City}
+\begin{itemize}
+  \item Sample: led the redesign of the onboarding flow, lifting activation by 18\%
+  \item Sample: built and documented a design system used by four teams
+\end{itemize}
+\vspace{4pt}
+\textbf{Designer} \hfill Jul 2018 -- Feb 2021\\
+\textit{Another Company, City}
+\begin{itemize}
+  \item Sample: ran weekly user tests and turned findings into prioritised fixes
+  \item Sample: shipped 12 features across web and mobile
+\end{itemize}
+
+\section{Education}
+\textbf{Example University} \hfill 2014 -- 2018\\
+B.Des. Interaction Design
+
+\section{Skills}
+Figma, prototyping, user research, accessibility, HTML and CSS
+
+\end{document}
