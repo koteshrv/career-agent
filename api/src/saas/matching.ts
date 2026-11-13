@@ -8,7 +8,7 @@ import { pool } from '../db';
 import { redis } from '../redis';
 import { filtersFromParams } from '../search/nlquery';
 import { escapeLike, INDIA_PLACE_SQL_RE, locationPattern, secretEquals } from '../app';
-import { ensureRank, readRankState, statusBody, type RankState } from './rank-store';
+import { countryProfile, ensureCountryRank, ensureRank, inScope, readRankState, statusBody, type RankState } from './rank-store';
 import { evaluateJobs, geminiClient, payLpa, storeScores, type Job, type ModelClient } from './ai';
 import { accountFor, entitlementsFor, type Account } from './credits';
 import { aiPaused } from './caps';
@@ -582,7 +582,7 @@ export const RANK_ALL_MARGIN = 10;
 export const rankAllBar = (minScore: number, margin = RANK_ALL_MARGIN) => Math.max(minScore - margin, 0);
 
 /** Part of the cache key: bump when the body's order or shape changes, so lists cached by an older build are not served. v2: ordered by the shown score, cut at min_score. */
-const CANDIDATES_VERSION = 3; // 3: group fields, seeder flags, hidden jobs left out
+const CANDIDATES_VERSION = 4; // 4: total in the stored list's body (3: group fields, seeder flags, hidden jobs left out)
 // Concurrent identical requests in this process share one computation (single-flight); settled entries are deleted, so errors are never cached.
 const candidatesInflight = new Map<string, Promise<unknown>>();
 export const candVersionKey = (userId: string) => `cand:ver:${userId}`;
@@ -736,7 +736,7 @@ const CAND_SHORT_CACHE_TTL_MS = 60_000;
  */
 export async function rankedPage(
   userId: string, p: Profile, f: CandidateFilters, offset: number, limit: number, version: number
-): Promise<{ ids: string[]; sims: Map<string, number>; has_more: boolean }> {
+): Promise<{ ids: string[]; sims: Map<string, number>; has_more: boolean; total: number | null }> {
   const minScore = p.min_score ?? DEFAULT_MIN_SCORE;
   const params: unknown[] = [userId];
   const next = (v: unknown) => `$${params.push(v)}`;
@@ -772,11 +772,11 @@ export async function rankedPage(
        SELECT DISTINCT ON (gk) * FROM c WHERE shown IS NOT NULL
        ORDER BY gk, shown DESC, est DESC NULLS LAST, sim DESC NULLS LAST, posted DESC, id
      )
-     SELECT id, sim FROM best ORDER BY shown DESC, est DESC NULLS LAST, sim DESC NULLS LAST, posted DESC, id
+     SELECT id, sim, count(*) OVER ()::int AS n FROM best ORDER BY shown DESC, est DESC NULLS LAST, sim DESC NULLS LAST, posted DESC, id
      OFFSET ${next(offset)} LIMIT ${next(limit + 1)}`, params
   );
   const page = rows.slice(0, limit);
-  return { ids: page.map((r) => r.id), sims: new Map(page.filter((r) => r.sim != null).map((r) => [r.id, Number(r.sim)])), has_more: rows.length > limit };
+  return { ids: page.map((r) => r.id), sims: new Map(page.filter((r) => r.sim != null).map((r) => [r.id, Number(r.sim)])), has_more: rows.length > limit, total: rows.length ? rows[0].n : offset === 0 ? 0 : null };
 }
 
 async function storedCount(userId: string, st: RankState): Promise<number | null> {
@@ -793,8 +793,13 @@ type CandOpts = { limit: number; offset: number; filters: CandidateFilters; belo
 export async function candidatesBody(userId: string, profile: Profile | null, opts: CandOpts, log: FastifyBaseLogger) {
   if (!profile) return { mode: 'keyword' as const, has_more: false, min_score: DEFAULT_MIN_SCORE, hidden_below_min: 0, candidates: [] };
   const st = await ensureRank(userId, profile).catch(() => readRankState(pool, userId).catch(() => null)); // queues the first build / a rebuild after a profile change
-  const body = await candidatesCached(userId, profile, opts, log, st?.version ?? 0);
-  return { ...body, rank: statusBody(st) };
+  // A country outside the profile's own scope: ranked on demand (its own stored rows), the profile's list meanwhile.
+  const cc = opts.filters.country;
+  const extra = st && st.version > 0 && cc && !inScope(profile, cc) ? await ensureCountryRank(userId, profile, cc).catch(() => null) : null;
+  const body = extra?.version
+    ? await candidatesCached(userId, countryProfile(profile, cc!), opts, log, extra.version)
+    : await candidatesCached(userId, profile, opts, log, st?.version ?? 0);
+  return { ...body, rank: { ...statusBody(st), ...(extra ? { country: extra } : {}) } };
 }
 
 async function candidatesCached(userId: string, profile: Profile, opts: CandOpts, log: FastifyBaseLogger, rv: number) {
@@ -812,10 +817,10 @@ async function candidatesCached(userId: string, profile: Profile, opts: CandOpts
 
     // Stored scores (user_rank_scores) once a version is built: Rank all is a read, no scan. Until then, stage 1 below.
     // The below-minimum tail needs stage 1's counts; the stored list only holds the shown list.
-    if (rv > 0 && !opts.belowMin) {
+    if (rv !== 0 && !opts.belowMin) {
       try {
-        const { ids: pageIds, sims, has_more } = await rankedPage(userId, profile, opts.filters, opts.offset, opts.limit, rv);
-        const body = { mode: 'exact' as const, has_more, min_score: minScore, hidden_below_min: 0, candidates: [] as any[] };
+        const { ids: pageIds, sims, has_more, total } = await rankedPage(userId, profile, opts.filters, opts.offset, opts.limit, rv);
+        const body = { mode: 'exact' as const, has_more, total, min_score: minScore, hidden_below_min: 0, candidates: [] as any[] };
         if (pageIds.length > 0) {
           const descCol = `left(coalesce(j.cleaned_description, j.raw_description, ''), 4000)`;
           const metaCol = `jsonb_build_object(${LIST_META_KEYS.map((k) => `'${k}', j.structured_metadata->'${k}'`).join(', ')})`;

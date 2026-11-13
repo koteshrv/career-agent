@@ -46,4 +46,8 @@ The first real full build in production took 3 m 49 s wall, scanned 344,682 jobs
 
 ## Tuning env
 
-`RANK_STORE_FLOOR`, `RANK_STORE_MAX`, `RANK_CANDIDATES`, `RANK_BATCH`, `RANK_DEBOUNCE_S`, `RANK_MIN_GAP_S`, `RANK_DAILY_EDITS`, `RANK_FORCE_COOLDOWN_S`, `RANK_INCR_EVERY_S`, `RANK_ACTIVE_DAYS`, `RANK_LAG_S`, `RANK_TICK_S`.
+## Other countries (migration 0083)
+
+The stored list covers the profile's own scope (its country, or `open_to`). Asking `GET /v1/matches/candidates?country=XX` for a country outside it queues a separate build for that country (`user_rank_country`): the profile's rules with that country replacing country/open_to and without the home cities, written in place under `version = -id` (the base swap and purge never touch negative versions), Pro scanning every job there, Free and Plus the skill/title candidates. The response's `rank.country` is `{code, state: ready|running|limit|unavailable, ranked, progress}`; until `ready` the profile's own list is returned. Rows are served while `built_hash` equals the user's current hash (a profile change deletes and rebuilds them) and refreshed in place after a day. At most `RANK_EXTRA_PER_DAY` (3) new countries a day and `RANK_EXTRA_MAX` (8) in all (`limit`). The stored list's body also carries `total`, the count of the list under the request's filters.
+
+`RANK_EXTRA_PER_DAY`, `RANK_EXTRA_MAX`, `RANK_STORE_FLOOR`, `RANK_STORE_MAX`, `RANK_CANDIDATES`, `RANK_BATCH`, `RANK_DEBOUNCE_S`, `RANK_MIN_GAP_S`, `RANK_DAILY_EDITS`, `RANK_FORCE_COOLDOWN_S`, `RANK_INCR_EVERY_S`, `RANK_ACTIVE_DAYS`, `RANK_LAG_S`, `RANK_TICK_S`.

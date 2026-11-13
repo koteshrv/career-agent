@@ -7,7 +7,7 @@ import { pool } from '../db';
 import { redis } from '../redis';
 import { withRunLock } from './matching';
 import { profileHash, vectorReady } from './embed';
-import { floorFor, rankDepth, rankHash, type Queryable } from './rank-store';
+import { countryProfile, floorFor, rankDepth, rankHash, type Queryable } from './rank-store';
 import { runRankScoring, Superseded, type RankBuildData, type RankWorkerMessage } from './rank-worker';
 import { DEFAULT_MIN_SCORE, getProfile, type Profile } from './profile';
 
@@ -83,7 +83,7 @@ export async function runNextBuild(log: FastifyBaseLogger | null, opts: { inline
     if (st.state !== 'building') {
       // A fresh build: new version beside the served one, leftovers of an abandoned build deleted.
       version = st.build_version + 1;
-      await pool.query('DELETE FROM user_rank_scores WHERE user_id = $1 AND version <> $2', [userId, st.version]);
+      await pool.query('DELETE FROM user_rank_scores WHERE user_id = $1 AND version >= 0 AND version <> $2', [userId, st.version]);
       await pool.query(
         `UPDATE user_rank_state SET profile_hash = $2, state = 'building', build_version = $3, scanned = 0, total_estimate = NULL, started_at = now(),
            scored_through = NULL, scored_through_id = NULL, error = NULL, updated_at = now() WHERE user_id = $1`, [userId, hash, version]
@@ -104,6 +104,49 @@ export async function runNextBuild(log: FastifyBaseLogger | null, opts: { inline
     await pool.query(
       `UPDATE user_rank_state SET state = 'failed', attempts = $2, error = 'build_failed', run_after = now() + make_interval(secs => $3), updated_at = now()
        WHERE user_id = $1 AND state = 'building'`, [userId, attempts, backoffS(attempts)]
+    ).catch(() => undefined);
+  }
+  return true;
+}
+
+/**
+ * Claims and runs the next due extra-country build (one per tick, after the base builds). The country's rows are scored with
+ * the profile's rules under that country (countryProfile) into version -id. A changed profile starts over (rows deleted, not
+ * served); a same-profile refresh keeps serving and only adds and updates.
+ */
+export async function runNextCountry(log: FastifyBaseLogger | null, opts: { inline?: boolean } = {}): Promise<boolean> {
+  const { rows } = await pool.query(
+    `SELECT c.* FROM user_rank_country c JOIN user_rank_state s ON s.user_id = c.user_id AND s.version > 0
+     WHERE c.state IN ('queued', 'building', 'failed') AND c.run_after <= now() ORDER BY c.run_after LIMIT 1`
+  );
+  const c = rows[0];
+  if (!c) return false;
+  const userId = c.user_id as string;
+  const profile = await getProfile(userId);
+  if (!profile) { await pool.query('DELETE FROM user_rank_country WHERE id = $1', [c.id]); return true; }
+  const hash = await rankHash(pool, userId, profile);
+  const version = -Number(c.id);
+  try {
+    if (c.built_hash && c.built_hash !== hash) await pool.query('DELETE FROM user_rank_scores WHERE user_id = $1 AND version = $2', [userId, version]);
+    await pool.query(
+      `UPDATE user_rank_country SET state = 'building', profile_hash = $2, built_hash = CASE WHEN built_hash = $2 THEN built_hash END,
+         scanned = 0, total_estimate = NULL, started_at = now(), error = NULL WHERE id = $1`, [c.id, hash]
+    );
+    const data: RankBuildData = {
+      userId, profile: countryProfile(profile, c.country), databaseUrl: config.databaseUrl, mode: 'build', hash, version, depth: await rankDepth(userId),
+      floor: floorFor(profile.min_score ?? DEFAULT_MIN_SCORE), profileVec: await currentVec(pool, userId, profile), cursor: null, lagS: lagS(), extra: Number(c.id),
+    };
+    const t0 = Date.now();
+    const r = opts.inline ? await runRankScoring(pool, data) : await spawnRankWorker(data);
+    await bumpCandidates(userId);
+    log?.info({ userId, country: c.country, scanned: r.scanned, stored: r.stored, ms: Date.now() - t0 }, 'Rank store built for an extra country');
+  } catch (err) {
+    if (err instanceof Superseded) return true;
+    const attempts = (c.attempts as number) + 1;
+    log?.warn({ userId, country: c.country, attempts, err: (err as Error)?.message?.slice(0, 200) }, 'Extra-country rank build failed');
+    await pool.query(
+      `UPDATE user_rank_country SET state = 'failed', attempts = $2, error = 'build_failed', run_after = now() + make_interval(secs => $3) WHERE id = $1 AND state = 'building'`,
+      [c.id, attempts, backoffS(attempts)]
     ).catch(() => undefined);
   }
   return true;
@@ -145,7 +188,7 @@ export async function purgeDead(): Promise<number> {
     `DELETE FROM user_rank_scores r USING jobs j WHERE j.id = r.job_id AND (j.status <> 'active' OR j.is_flagged OR j.hidden_reason IS NOT NULL)`
   );
   const b = await pool.query(
-    `DELETE FROM user_rank_scores r USING user_rank_state s WHERE s.user_id = r.user_id AND r.version <> s.version AND s.state <> 'building'`
+    `DELETE FROM user_rank_scores r USING user_rank_state s WHERE s.user_id = r.user_id AND r.version >= 0 AND r.version <> s.version AND s.state <> 'building'`
   );
   return (a.rowCount ?? 0) + (b.rowCount ?? 0);
 }
@@ -153,7 +196,7 @@ export async function purgeDead(): Promise<number> {
 /** One scheduler tick under the global lock: a due build, else a due incremental pass, else a due purge. Returns what it did. */
 export async function runRankTick(log: FastifyBaseLogger | null, opts: { inline?: boolean } = {}): Promise<'build' | 'incremental' | 'purge' | 'idle' | 'locked'> {
   const out = await withRunLock(RANK_LOCK, async () => {
-    if (await runNextBuild(log, opts)) return 'build' as const;
+    if (await runNextBuild(log, opts) || await runNextCountry(log, opts)) return 'build' as const;
     if (Date.now() - lastIncr >= incrEveryS() * 1000) { lastIncr = Date.now(); await runIncremental(log); return 'incremental' as const; }
     if (Date.now() - lastPurge >= PURGE_EVERY_MS) { lastPurge = Date.now(); await purgeDead(); return 'purge' as const; }
     return 'idle' as const;

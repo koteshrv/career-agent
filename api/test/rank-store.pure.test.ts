@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { depthOf, finalScore, floorFor, readGate, scoreHash, stageBatch, statusBody, trimRows, baseScore, type StoredRow } from '../src/saas/rank-store';
+import { countryProfile, depthOf, inScope, finalScore, floorFor, readGate, scoreHash, stageBatch, statusBody, trimRows, baseScore, type StoredRow } from '../src/saas/rank-store';
 import { SIM_NEUTRAL, matchScore } from '../src/saas/matchscore';
 import { RANK_ALL_MARGIN, rankAllBar } from '../src/saas/matching';
 import type { Profile } from '../src/saas/profile';
@@ -118,5 +118,20 @@ describe('status body (what the web polls)', () => {
   });
   it('a failed first build reports the error and is not ready', () => {
     expect(statusBody(st({ state: 'failed', error: 'build_failed' }))).toMatchObject({ state: 'idle', ready: false, error: 'build_failed' });
+  });
+});
+
+describe('extra countries', () => {
+  const base = { skills: ['sql'], target_roles: [], excludes: [], preferred_cities: ['Pune'], country: 'IN' } as any;
+  it('inScope follows country, else open_to', () => {
+    expect(inScope(base, 'IN')).toBe(true);
+    expect(inScope(base, 'ES')).toBe(false);
+    expect(inScope({ ...base, country: undefined }, 'ES')).toBe(true);
+    expect(inScope({ ...base, open_to: { india: true, remote: 'none', relocate_countries: ['DE'] } }, 'DE')).toBe(true);
+    expect(inScope({ ...base, open_to: { india: false, remote: 'none', relocate_countries: [] } }, 'IN')).toBe(false);
+  });
+  it('countryProfile swaps the country and drops home cities and open_to', () => {
+    const p = countryProfile({ ...base, open_to: { india: true, remote: 'none', relocate_countries: [] } }, 'ES');
+    expect([p.country, p.open_to, p.preferred_cities]).toEqual(['ES', undefined, []]);
   });
 });

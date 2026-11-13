@@ -213,3 +213,48 @@ export function statusBody(st: RankState | null, ranked: number | null = null) {
     ...(st?.state === 'failed' ? { error: st.error ?? 'build_failed' } : {}),
   };
 }
+
+// ---- Extra countries: ranking one country outside the profile's own scope, on demand (migration 0083) ----
+export const rankExtraPerDay = () => envInt('RANK_EXTRA_PER_DAY', 3);
+export const rankExtraMax = () => envInt('RANK_EXTRA_MAX', 8);
+const REFRESH_AFTER_S = 86400;
+
+/** Whether the profile's own stored list already covers jobs in `country` (open_to's India and relocation countries, else the profile's country; no country means everywhere). */
+export function inScope(p: Profile, country: string): boolean {
+  if (p.open_to) return (p.open_to.india && country === 'IN') || p.open_to.relocate_countries.includes(country);
+  return !p.country || p.country === country;
+}
+/** The profile as scored for an extra country: that country replaces country/open_to, and the home cities (which belong to the home country) are dropped. */
+export const countryProfile = (p: Profile, country: string): Profile => ({ ...p, country, open_to: undefined, preferred_cities: [] });
+
+export interface CountryRank {
+  code: string; state: 'ready' | 'running' | 'limit' | 'unavailable';
+  version: number; // negative while served, 0 when not
+  ranked: number | null; progress: { scanned: number; total_estimate: number | null } | null;
+}
+
+/**
+ * The extra-country list for this request: queues its build when none exists (at most rankExtraPerDay new countries a
+ * day and rankExtraMax in all), or a rebuild when the profile changed or the rows are a day old (served meanwhile when the hash still matches).
+ */
+export async function ensureCountryRank(userId: string, p: Profile, country: string): Promise<CountryRank> {
+  const hash = await rankHash(pool, userId, p);
+  let row = (await pool.query('SELECT * FROM user_rank_country WHERE user_id = $1 AND country = $2', [userId, country])).rows[0];
+  if (!row) {
+    const c = (await pool.query(
+      `SELECT count(*) FILTER (WHERE created_at > now() - interval '1 day')::int AS today, count(*)::int AS total FROM user_rank_country WHERE user_id = $1`, [userId])).rows[0];
+    if (c.today >= rankExtraPerDay() || c.total >= rankExtraMax()) return { code: country, state: 'limit', version: 0, ranked: null, progress: null };
+    row = (await pool.query(
+      `INSERT INTO user_rank_country (user_id, country) VALUES ($1, $2) ON CONFLICT (user_id, country) DO UPDATE SET country = EXCLUDED.country RETURNING *`, [userId, country])).rows[0];
+  } else if (row.state !== 'queued' && row.state !== 'building' && (row.built_hash !== hash || !row.finished_at || Date.now() - new Date(row.finished_at).getTime() > REFRESH_AFTER_S * 1000)) {
+    if (row.state === 'failed' && new Date(row.run_after).getTime() > Date.now()) { /* backing off */ }
+    else row = (await pool.query(`UPDATE user_rank_country SET state = 'queued', run_after = now(), attempts = 0, error = NULL WHERE id = $1 RETURNING *`, [row.id])).rows[0];
+  }
+  const served = row.built_hash === hash;
+  const ranked = served ? (await pool.query('SELECT count(*)::int AS n FROM user_rank_scores WHERE user_id = $1 AND version = $2', [userId, -row.id])).rows[0].n : null;
+  const busy = row.state === 'queued' || row.state === 'building';
+  return {
+    code: country, state: served ? 'ready' : row.state === 'failed' ? 'unavailable' : 'running', version: served ? -row.id : 0, ranked,
+    progress: !served && busy ? { scanned: row.scanned, total_estimate: row.total_estimate } : null,
+  };
+}

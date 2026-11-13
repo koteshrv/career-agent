@@ -1581,7 +1581,7 @@ paths:
     get:
       summary: Status of Stored Ranking
       description: >
-        The state of the signed-in user's stored ranking. Queues the first build when there is none. The same object is returned as `rank` by `GET /v1/matches/candidates`.
+        The state of the signed-in user's stored ranking. Queues the first build when there is none. The same object is returned as `rank` by `GET /v1/matches/candidates`. For a `country` outside the profile's own scope, `GET /v1/matches/candidates` adds `rank.country` (`code`, `state` ready|running|limit|unavailable, `ranked`, `progress`) and ranks that country on demand (docs/RANKING.md).
       security:
         - sessionCookie: []
       responses:

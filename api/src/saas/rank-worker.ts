@@ -27,6 +27,8 @@ export interface RankBuildData {
   /** Jobs this fresh (seconds) are left for a later pass, so a long seeder transaction's rows are not skipped. */
   lagS?: number;
   maxRows?: number; maxMs?: number;
+  /** An extra-country build (user_rank_country.id): scored in place under `version` (= -id), progress and the finish go to that row, no swap. */
+  extra?: number;
 }
 export type RankWorkerMessage =
   | { type: 'progress'; scanned: number; total_estimate: number | null }
@@ -98,12 +100,16 @@ export async function runRankScoring(
       const n = plan.rows?.[0]?.['QUERY PLAN']?.[0]?.Plan?.['Plan Rows'];
       if (typeof n === 'number' && Number.isFinite(n)) total = Math.round(n);
     } catch { /* an estimate only */ }
-    await q.query('UPDATE user_rank_state SET total_estimate = $2 WHERE user_id = $1', [userId, total]);
+    await (data.extra
+      ? q.query('UPDATE user_rank_country SET total_estimate = $2 WHERE id = $1', [data.extra, total])
+      : q.query('UPDATE user_rank_state SET total_estimate = $2 WHERE user_id = $1', [userId, total]));
     onProgress?.(0, total);
   }
 
   /** Moves the cursor (and counts rows in a build); no row updated means the build was superseded or the profile changed. */
-  const advance = (ts: string, id: string, n: number) => mode === 'build'
+  const advance = (ts: string, id: string, n: number) => data.extra
+    ? q.query(`UPDATE user_rank_country SET scanned = scanned + $2 WHERE id = $1 AND state = 'building' AND profile_hash = $3`, [data.extra, n, hash])
+    : mode === 'build'
     ? q.query(
         `UPDATE user_rank_state SET scanned = scanned + $2, scored_through = $3::timestamptz, scored_through_id = $4::uuid, updated_at = now()
          WHERE user_id = $1 AND profile_hash = $5 AND build_version = $6 AND state = 'building'`, [userId, n, ts, id, hash, version])
@@ -161,6 +167,13 @@ export async function runRankScoring(
   }
   await trimStored(q, userId, version, max);
   let swapped = false;
+  if (data.extra) {
+    const r = await q.query(
+      `UPDATE user_rank_country SET state = 'ready', built_hash = profile_hash, finished_at = now(), attempts = 0, error = NULL
+       WHERE id = $1 AND state = 'building' AND profile_hash = $2`, [data.extra, hash]);
+    if (!r.rowCount) throw new Superseded();
+    return { scanned, stored, swapped: true };
+  }
   if (mode === 'build') {
     // Swap: readers move to the new version in one statement; the old rows go afterwards.
     const r = await q.query(
@@ -170,7 +183,7 @@ export async function runRankScoring(
     );
     if (!r.rowCount) throw new Superseded();
     swapped = true;
-    await q.query('DELETE FROM user_rank_scores WHERE user_id = $1 AND version <> $2', [userId, version]);
+    await q.query('DELETE FROM user_rank_scores WHERE user_id = $1 AND version >= 0 AND version <> $2', [userId, version]);
   }
   return { scanned, stored, swapped };
 }
