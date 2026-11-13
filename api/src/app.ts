@@ -1297,9 +1297,10 @@ app.get('/v1/jobs/:id', { preValidation: [(app as any).authenticate] }, async (r
          FROM jobs WHERE group_id = $1 AND status = 'active' AND is_flagged = false
          ORDER BY location NULLS LAST, id LIMIT ${MAX_GROUP_MEMBERS}`, [groupId])).rows
     : [{ id: card.id, location: card.location, country_code: card.country_code, url: card.url, posted_at: card.posted_at }];
-  const groupSize = groupId
-    ? (await readPool.query(`SELECT count(*)::int AS n FROM jobs WHERE group_id = $1 AND status = 'active' AND is_flagged = false`, [groupId])).rows[0].n
-    : 1;
+  const counts = groupId
+    ? (await readPool.query(`SELECT count(*)::int AS n, count(DISTINCT location)::int AS places FROM jobs WHERE group_id = $1 AND status = 'active' AND is_flagged = false`, [groupId])).rows[0]
+    : { n: 1, places: 1 };
+  const groupSize = counts.n;
 
   const signals = listingSignals(card);
   const cardWithSignals = signals.length > 0 ? { ...card, signals } : card;
@@ -1309,7 +1310,7 @@ app.get('/v1/jobs/:id', { preValidation: [(app as any).authenticate] }, async (r
   reply.header('Cache-Control', cacheControlFor(principal));
   return reply.send({
     success: true,
-    job: { ...cardWithSignals, group_size: groupSize, group: members },
+    job: { ...cardWithSignals, group_size: groupSize, group_places: Math.max(counts.places, 1), group: members },
   });
 });
 
