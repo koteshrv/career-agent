@@ -1,11 +1,13 @@
 import { BETA_FREE } from '../../lib/beta';
 import { useState } from 'react';
-import { Download, Pencil, Star, Trash2, Upload } from 'lucide-react';
+import { Download, FileText, Pencil, Star, Trash2, Upload } from 'lucide-react';
 import { ApiError, saas } from '../../lib/saas/client';
 import { useDocuments, useResumes } from '../../lib/saas/hooks';
 import { DOCUMENT_DAYS, DOCUMENT_LIMITS, limitInfo, RESUME_LIMITS } from '../../lib/saas/limits';
 import { BASE_ACCEPT, baseName, baseReady, structureBase, supportsBases, typeLabel, uploadBase } from '../../lib/resumeBases';
 import { getStoredProfile } from '../../lib/profileStorage';
+import { RESUME_TEMPLATES } from '../../lib/resumeTemplates';
+import { Dialog } from '../ui/dialog';
 import { Input } from '../ui/field';
 import { useAuth } from '../../context/AuthContext';
 import { Section } from '../ui/page';
@@ -42,28 +44,36 @@ export function AccountResumes() {
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [limit, setLimit] = useState<{ message: string; upgrade: boolean } | null>(null);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
   if (!data) return null;
   const resumes = data.resumes ?? [];
   const cap = RESUME_LIMITS[plan];
   const named = resumes.some(supportsBases);
 
-  const upload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
+  const add = async (file: File, name?: string) => {
     setLimit(null);
     setBusy('upload');
     try {
-      await uploadBase(file);
+      await uploadBase(file, name);
       await mutate();
-      toast(`Kept ${file.name} in your account`, 'success');
+      toast(`Kept ${name ?? file.name} in your account`, 'success');
+      return true;
     } catch (err) {
       const info = err instanceof ApiError ? limitInfo(err.status, err.body, BETA_FREE ? 'beta' : plan) : null;
       if (info) setLimit(info);
       else toast(say(err), 'error');
+      return false;
     } finally {
       setBusy(null);
     }
+  };
+  const upload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (file) await add(file);
+  };
+  const addTemplate = async (t: (typeof RESUME_TEMPLATES)[number]) => {
+    if (await add(new File([t.tex], `${t.id}-template.tex`, { type: 'application/x-tex' }), `${t.name} template`)) setTemplatesOpen(false);
   };
 
   const act = async (key: string, fn: () => Promise<unknown>, done?: string) => {
@@ -156,7 +166,7 @@ export function AccountResumes() {
         </div>
       )}
 
-      <div className="mt-4">
+      <div className="mt-4 flex flex-wrap gap-2">
         <Button asChild disabled={busy === 'upload'}>
           <label className="cursor-pointer">
             <Upload />
@@ -164,9 +174,35 @@ export function AccountResumes() {
             <input type="file" accept={named || resumes.length === 0 ? BASE_ACCEPT : 'application/pdf,.pdf'} onChange={upload} disabled={busy === 'upload'} className="sr-only" />
           </label>
         </Button>
+        {(named || resumes.length === 0) && (
+          <Button variant="secondary" disabled={busy === 'upload'} onClick={() => setTemplatesOpen(true)}>
+            <FileText />
+            Start from a template
+          </Button>
+        )}
+      </div>
+      <div>
         <p className="mt-1.5 text-xs text-muted-foreground">PDF, Word (.docx), .txt, .md or .tex, up to 2 MB. A .tex is checked: no \input, images or shell commands.</p>
       </div>
       <UpgradeDialog open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />
+      <Dialog open={templatesOpen} onClose={() => setTemplatesOpen(false)} title="Start from a template" description="No LaTeX resume yet? Pick a layout. It is kept as a LaTeX resume with sample text: download it, put your own details in, and upload it again. Tailoring then edits it in place, like any .tex.">
+        <ul className="space-y-2">
+          {RESUME_TEMPLATES.map((t) => (
+            <li key={t.id} className="rounded-md border border-border p-3">
+              <p className="text-sm font-medium text-foreground">{t.name}</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">{t.blurb}</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button size="sm" variant="primary" disabled={busy === 'upload'} onClick={() => addTemplate(t)}>Add to my resumes</Button>
+                <Button size="sm" variant="ghost" onClick={() => saveBlob(new Blob([t.tex], { type: 'application/x-tex' }), `${t.id}-template.tex`)}>
+                  <Download />
+                  Download .tex
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+        {limit && <p role="alert" className="mt-3 text-sm text-foreground">{limit.message}</p>}
+      </Dialog>
     </Section>
   );
 }
