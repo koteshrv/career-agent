@@ -611,3 +611,61 @@ describe('normalizeCompanyKey drops ATS tags', () => {
     expect(normalizeCompanyKey('Acme (India)')).toBe('acme (india)');
   });
 });
+
+import {
+  getLogoUrlOverride,
+  isPlaceholderOrBlankImage,
+  isTenantIdLike,
+  LOGO_URL_OVERRIDES,
+} from '../src/logos';
+
+describe('Tenant ID rejection (isTenantIdLike)', () => {
+  it('detects UUIDs and tenant IDs', () => {
+    expect(isTenantIdLike('5c7e1b2a-0000-4000-8000-000000000001')).toBe(true);
+    expect(isTenantIdLike('00000000-0000-0000-0000-000000000000')).toBe(true);
+    expect(isTenantIdLike('3682592ef7498cb9987654e0e7b2bbb43f397d96ca5fd5022e396f07b78f8167')).toBe(true);
+    expect(isTenantIdLike('tenant_abc12345')).toBe(true);
+    expect(isTenantIdLike('org-12345678')).toBe(true);
+  });
+
+  it('allows valid company names', () => {
+    expect(isTenantIdLike('Google')).toBe(false);
+    expect(isTenantIdLike('Bajaj Finserv')).toBe(false);
+    expect(isTenantIdLike('Larsen & Toubro')).toBe(false);
+    expect(isTenantIdLike("Macy's")).toBe(false);
+    expect(isTenantIdLike('Equitas')).toBe(false);
+  });
+});
+
+describe('Direct logo URL overrides', () => {
+  it('has entries for Bajaj Finserv, Larsen & Toubro, Macy\'s, and Equitas', () => {
+    expect(LOGO_URL_OVERRIDES['bajaj finserv']).toBeDefined();
+    expect(LOGO_URL_OVERRIDES['larsen & toubro']).toBeDefined();
+    expect(LOGO_URL_OVERRIDES["macy's"]).toBeDefined();
+    expect(LOGO_URL_OVERRIDES['equitas']).toBeDefined();
+  });
+
+  it('resolves overrides via getLogoUrlOverride', async () => {
+    expect(await getLogoUrlOverride('Bajaj Finserv')).toContain('wikimedia.org');
+    expect(await getLogoUrlOverride('Larsen & Toubro')).toContain('wikimedia.org');
+    expect(await getLogoUrlOverride("Macy's")).toContain('wikimedia.org');
+    expect(await getLogoUrlOverride('Equitas')).toContain('wikimedia.org');
+  });
+});
+
+describe('Placeholder and blank image rejection (isPlaceholderOrBlankImage)', () => {
+  it('rejects tiny buffers (< 100 bytes)', () => {
+    const tiny = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2d450000000049454e44ae426082', 'hex');
+    expect(isPlaceholderOrBlankImage(tiny, 'image/png').isPlaceholder).toBe(true);
+  });
+
+  it('rejects empty and solid background SVGs', () => {
+    const empty = Buffer.from('<svg width="100" height="100"></svg>');
+    expect(isPlaceholderOrBlankImage(empty, 'image/svg+xml').isPlaceholder).toBe(true);
+  });
+
+  it('accepts valid SVG marks', () => {
+    const valid = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><circle cx="32" cy="32" r="20" fill="blue"/></svg>');
+    expect(isPlaceholderOrBlankImage(valid, 'image/svg+xml').isPlaceholder).toBe(false);
+  });
+});

@@ -31,16 +31,21 @@ import { pool } from '../src/db';
 import {
   decodeHtmlEntities,
   DOMAIN_OVERRIDES,
+  extractDomainFromUrl,
   fetchHomepageMeta,
   fetchLogoForDomain,
   GENERIC_COMPANY_NAMES,
   getImageDimensions,
+  getLogoUrlOverride,
   isAtsOrAggregatorHost,
   isGenericCompanyName,
+  isPlaceholderOrBlankImage,
+  isTenantIdLike,
   isValidImage,
   looselyMatchesCompany,
   normalizeCompanyKey,
   resolveDomainCandidatesDetailed,
+  safeFetchUrl,
   type FetchLogoDiagnostic,
   type FetchLogoOptions,
 } from '../src/logos';
@@ -335,11 +340,31 @@ export async function resolveCompanyLogo(
   fetched?: { contentType: string; bytes: Buffer };
 }> {
   const cleanKey = cleanCompanyName(companyKey);
-  if (isGenericCompanyName(cleanKey)) {
+  if (isGenericCompanyName(cleanKey) || isTenantIdLike(cleanKey)) {
     if (opts.verbose) {
-      console.log(`[${companyKey}] Skipped generic company name: ${cleanKey}`);
+      console.log(`[${companyKey}] Skipped generic/tenant company name: ${cleanKey}`);
     }
     return { success: false, reason: 'generic_name' };
+  }
+
+  // 0. Direct logo URL override
+  const overrideUrl = await getLogoUrlOverride(cleanKey);
+  if (overrideUrl) {
+    const fetched = await safeFetchUrl(overrideUrl, { fetchFn: opts.fetchFn, assertSafeHost: opts.assertSafeHost });
+    if (fetched) {
+      const placeholderCheck = isPlaceholderOrBlankImage(fetched.bytes, fetched.contentType);
+      if (!placeholderCheck.isPlaceholder) {
+        if (opts.verbose) {
+          console.log(`[${cleanKey}] HIT (direct override): ${overrideUrl} (${fetched.contentType}, ${fetched.bytes.length} bytes)`);
+        }
+        return {
+          success: true,
+          domain: extractDomainFromUrl(overrideUrl) || undefined,
+          source: 'direct',
+          fetched: { contentType: fetched.contentType, bytes: fetched.bytes },
+        };
+      }
+    }
   }
 
   const detailedCandidates = resolveDomainCandidatesDetailed(cleanKey, jobRows, seedDomain);
@@ -400,6 +425,15 @@ export async function resolveCompanyLogo(
         continue;
       }
 
+      const placeholderCheck = isPlaceholderOrBlankImage(fetched.bytes, fetched.contentType);
+      if (placeholderCheck.isPlaceholder) {
+        sawNotImage = true;
+        if (opts.verbose) {
+          console.log(`[${cleanKey}] Rejected guessed domain ${item.domain}: placeholder/blank logo (${placeholderCheck.reason})`);
+        }
+        continue;
+      }
+
       // Check shared host safety net
       if (opts.sharedHostTracker) {
         const check = await opts.sharedHostTracker.recordAndCheck(item.domain, cleanKey);
@@ -423,6 +457,14 @@ export async function resolveCompanyLogo(
       // Real job-row domain or seedDomain
       const fetched = await fetchLogoForDomain(item.domain, fetchOpts);
       if (fetched) {
+        const placeholderCheck = isPlaceholderOrBlankImage(fetched.bytes, fetched.contentType);
+        if (placeholderCheck.isPlaceholder) {
+          sawNotImage = true;
+          if (opts.verbose) {
+            console.log(`[${cleanKey}] Rejected job/seed domain ${item.domain}: placeholder/blank logo (${placeholderCheck.reason})`);
+          }
+          continue;
+        }
         // Check shared host safety net
         if (opts.sharedHostTracker) {
           const check = await opts.sharedHostTracker.recordAndCheck(item.domain, cleanKey);
@@ -466,7 +508,7 @@ export async function selectEligibleCompanies(
   offset: number = 0,
   random: boolean = false
 ): Promise<CompanyCandidate[]> {
-  // Select companies with >= 3 active non-flagged jobs, skipping ones already fresh in company_logos (< 30 days)
+  // Select companies with >= 3 active, visible jobs, skipping ones already fresh in company_logos (< 30 days)
   let sql = `
     SELECT company_key(j.company) AS company_key, count(*)::int AS job_count
     FROM jobs j
@@ -474,6 +516,7 @@ export async function selectEligibleCompanies(
       AND cl.fetched_at > NOW() - INTERVAL '30 days'
     WHERE j.status = 'active'
       AND j.is_flagged = false
+      AND j.hidden_reason IS NULL
       AND company_key(j.company) NOT IN ('apply', 'careers', 'jobs', 'empleos', 'nc')
       AND cl.company_key IS NULL
     GROUP BY company_key(j.company)
@@ -483,7 +526,8 @@ export async function selectEligibleCompanies(
   if (random) {
     sql += ` ORDER BY random()`;
   } else {
-    sql += ` ORDER BY job_count DESC`;
+    // Process companies with the most active jobs first (100+ jobs first, then descending)
+    sql += ` ORDER BY (CASE WHEN count(*) >= 100 THEN 0 ELSE 1 END), count(*) DESC, company_key(j.company)`;
   }
 
   const params: any[] = [];
@@ -497,7 +541,7 @@ export async function selectEligibleCompanies(
   }
 
   const { rows } = await pool.query(sql, params);
-  return rows.filter((r) => !isGenericCompanyName(r.company_key));
+  return rows.filter((r) => !isGenericCompanyName(r.company_key) && !isTenantIdLike(r.company_key));
 }
 
 export async function processCompany(
@@ -510,9 +554,26 @@ export async function processCompany(
   }
 ): Promise<{ success: boolean; reason?: FailureReason; domain?: string; source?: 'direct' | 'google' }> {
   const cleanKey = cleanCompanyName(companyKey);
-  if (isGenericCompanyName(cleanKey)) {
-    if (opts.verbose) console.log(`[${companyKey}] Skipped generic company name: ${cleanKey}`);
+  if (isGenericCompanyName(cleanKey) || isTenantIdLike(cleanKey)) {
+    if (opts.verbose) console.log(`[${companyKey}] Skipped generic/tenant company name: ${cleanKey}`);
     return { success: false, reason: 'generic_name' };
+  }
+
+  // Check direct URL override first
+  const overrideUrl = await getLogoUrlOverride(cleanKey);
+  if (overrideUrl) {
+    const fetched = await safeFetchUrl(overrideUrl, { fetchFn: opts.fetchFn });
+    if (fetched && !isPlaceholderOrBlankImage(fetched.bytes, fetched.contentType).isPlaceholder) {
+      if (opts.write) {
+        await pool.query(
+          `INSERT INTO company_logos (company_key, content_type, bytes, fetched_at, not_found)
+           VALUES ($1, $2, $3, NOW(), FALSE)
+           ON CONFLICT (company_key) DO UPDATE SET content_type = EXCLUDED.content_type, bytes = EXCLUDED.bytes, fetched_at = EXCLUDED.fetched_at, not_found = FALSE`,
+          [cleanKey, fetched.contentType, fetched.bytes]
+        ).catch(() => {});
+      }
+      return { success: true, domain: extractDomainFromUrl(overrideUrl) || undefined, source: 'direct' };
+    }
   }
 
   // 1. Check company_domains override first
