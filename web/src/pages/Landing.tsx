@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { EXTENSION_INSTALL_URL } from '../lib/extensionBridge';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { Search, Check, X } from 'lucide-react';
@@ -24,30 +24,13 @@ const a = 'text-foreground underline decoration-border-strong underline-offset-4
 /** Employers whose logo actually loads: the hero's wall of names job seekers know.
  * Excludes companies whose logo 404s (TCS, Goldman Sachs, Paytm, Groww) or is blank/transparent (Airbnb). */
 const WALL = [
-  'Google', 'HCLTech', 'Microsoft', 'Amazon', 'Accenture', 'Flipkart', 'Stripe', 'Wipro', 'Apple', 'Razorpay', 'Deloitte',
-  'Swiggy', 'Atlassian', 'Cognizant', 'Uber', 'Salesforce', 'PhonePe', 'Nvidia', 'Zoho', 'Spotify',
-  'Kotak Mahindra Bank', 'Adobe', 'Databricks', 'Capgemini', 'Oracle', 'CRED', 'Visa',
-  'Netflix', 'Cisco', 'IBM', 'Intel', 'LinkedIn',
+  'Google', 'Microsoft', 'Amazon', 'Accenture', 'Flipkart', 'Stripe', 'Apple', 'Razorpay', 'Deloitte', 'Atlassian', 'Uber', 'Spotify',
 ];
 
 /** The same names as one slow row: decorative, hidden from assistive tech, still when motion is reduced.
  * Only companies whose logo loads are kept; any that fail to load or are near-empty are hidden dynamically. */
 function LogoRow() {
-  const [showDuplicate, setShowDuplicate] = useState(false);
   const [hidden, setHidden] = useState<Set<string>>(() => new Set());
-
-  useEffect(() => {
-    const win = window as unknown as {
-      requestIdleCallback?: (f: () => void) => number;
-      cancelIdleCallback?: (id: number) => void;
-    };
-    if (win.requestIdleCallback) {
-      const handle = win.requestIdleCallback(() => setShowDuplicate(true));
-      return () => win.cancelIdleCallback?.(handle);
-    }
-    const timer = setTimeout(() => setShowDuplicate(true), 1000);
-    return () => clearTimeout(timer);
-  }, []);
 
   const handleHide = (n: string) => {
     setHidden((prev) => {
@@ -59,7 +42,7 @@ function LogoRow() {
   };
 
   const names = WALL.filter((n) => !hidden.has(n));
-  const items = showDuplicate ? [...names, ...names] : names;
+  const items = [...names, ...names]; // 12 distinct logos twice for the loop; same URLs, so the browser requests each once
   return (
     <div aria-hidden="true" className="mt-10 h-[54px] overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_12%,black_88%,transparent)]">
       <ul className="ca-drift-x flex w-max gap-3 pr-3">
@@ -68,7 +51,7 @@ function LogoRow() {
             <CompanyLogo
               name={n}
               size={48}
-              loading={i < 6 ? 'eager' : 'lazy'}
+              loading="eager"
               className="size-12 rounded-xl border border-border p-1.5 shadow-sm"
               hideLetterFallback
               onError={() => handleHide(n)}

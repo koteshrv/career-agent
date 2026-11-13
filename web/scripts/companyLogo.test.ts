@@ -99,3 +99,11 @@ test('isPixelDataNearEmptyOrWhite recognizes legitimate non-empty logos', () => 
   }
   assert.equal(isPixelDataNearEmptyOrWhite(data2, total), false);
 });
+
+test('companyLogoUrl never builds a URL for raw slugs, tenant ids or board words', () => {
+  assert.equal(companyLogoUrl('veralto (veralto) [workday] https://x.myworkdayjobs.com/y'), '');
+  assert.equal(companyLogoUrl('0a1b2c3d4e5f6a7b8c9d'), '');
+  assert.equal(companyLogoUrl('Careers'), '');
+  assert.equal(companyLogoUrl('x'.repeat(81)), '');
+  assert.equal(companyLogoUrl('JP Morgan Chase'), '/v1/logos/JP%20Morgan%20Chase');
+});
