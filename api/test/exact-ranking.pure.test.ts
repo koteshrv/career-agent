@@ -15,12 +15,13 @@ vi.mock("../src/redis", () => ({
   },
 }));
 
-import { exactRankKey, exactSnapKey, EXACT_SNAP_DEPTH, compareCandidates, type CandidateRankItem } from "../src/saas/matching";
+import { compareCandidates, type CandidateRankItem } from "../src/saas/matching";
 import { normalizeProfile, type Profile } from "../src/saas/profile";
 import { matchScore } from "../src/saas/matchscore";
 import { diversify } from "../src/saas/diversify";
 
-describe("exact ranking snapshot and keys", () => {
+const EXACT_SNAP_DEPTH = 1500; // the streaming-trim window the old build used; the equivalence below is about the algorithm
+describe("exact ranking order and streaming trim", () => {
   const baseProfile: Profile = {
     skills: ["Rust", "Postgres", "TypeScript"],
     target_roles: ["Backend Engineer"],
@@ -30,48 +31,6 @@ describe("exact ranking snapshot and keys", () => {
     digest_enabled: false,
     digest_frequency: "weekly",
   };
-
-  it("generates distinct exact rank keys for different filters", () => {
-    const k1 = exactRankKey(baseProfile, {});
-    const k2 = exactRankKey(baseProfile, { country: "IN" });
-    const k3 = exactRankKey(baseProfile, { workplace_type: "remote" });
-
-    expect(k1).not.toBe(k2);
-    expect(k1).not.toBe(k3);
-    expect(k2).not.toBe(k3);
-  });
-
-  it("generates distinct exact rank keys when profile changes", () => {
-    const pModified: Profile = {
-      ...baseProfile,
-      skills: ["Rust", "Postgres", "TypeScript", "Go"],
-    };
-    const k1 = exactRankKey(baseProfile, {});
-    const k2 = exactRankKey(pModified, {});
-    expect(k1).not.toBe(k2);
-  });
-
-  it("invalidates snapKey when candidate version counter is incremented", () => {
-    const keyV0 = exactSnapKey("user-123", "0", baseProfile, {});
-    const keyV1 = exactSnapKey("user-123", "1", baseProfile, {});
-    expect(keyV0).not.toBe(keyV1);
-    expect(keyV0).toContain("exact:snap:user-123:0:");
-    expect(keyV1).toContain("exact:snap:user-123:1:");
-  });
-
-  it("invalidates snapKey when jobsChangedMarker changes (~1 h freshness window)", () => {
-    const marker1 = "2026-11-08T19";
-    const marker2 = "2026-11-08T20";
-    const k1 = exactRankKey(baseProfile, {}, marker1);
-    const k2 = exactRankKey(baseProfile, {}, marker2);
-    expect(k1).not.toBe(k2);
-
-    const s1 = exactSnapKey("user-123", "0", baseProfile, {}, marker1);
-    const s2 = exactSnapKey("user-123", "0", baseProfile, {}, marker2);
-    expect(s1).not.toBe(s2);
-    expect(s1).toContain("2026-11-08T19");
-    expect(s2).toContain("2026-11-08T20");
-  });
 
   it("orders candidates strictly deterministically with compareCandidates", () => {
     const c1: CandidateRankItem = { id: "a", gk: "g1", company: "Co1", similarity: 0.8, match: 80, score: null, shownScore: 80, posted_at: 1000 };

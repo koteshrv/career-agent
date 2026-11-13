@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseCandidateFilters, extraFilterSql, exactRankKey } from '../src/saas/matching';
+import { parseCandidateFilters, extraFilterSql } from '../src/saas/matching';
 
 const sql = (f: any) => { const p: unknown[] = []; return { w: extraFilterSql(f, (v) => `$${p.push(v)}`), p }; };
 
@@ -18,10 +18,5 @@ describe('rank-all city filter', () => {
   it('no extra sql without filters; experience and seniority apply', () => {
     expect(sql({}).w).toBe('');
     expect(sql({ seniority: 'senior', yoe_min: 2 }).w).toContain('j.seniority = ');
-  });
-  it('cache key differs per city', () => {
-    const prof: any = { skills: ['go'], target_roles: [] };
-    const k = (c: string) => exactRankKey(prof, parseCandidateFilters({ country: 'IN', cities: [c] }), 'm');
-    expect(k('Hyderabad')).not.toBe(k('Bengaluru'));
   });
 });

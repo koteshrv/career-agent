@@ -1,250 +1,156 @@
 import { isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { Client } from 'pg';
-import { extraFilterSql, hardFilters, CandidateRankItem, CandidateFilters, compareCandidates, exactPruneCondition, keywordQuery, rankAllBar } from './matching.js';
-import { matchScore, skillParts, skillSpellings, SIM_NEUTRAL } from './matchscore.js';
-import { diversify } from './diversify.js';
-import { escapeLike } from '../app.js';
+import { exactPruneCondition, hardFilters } from './matching.js';
+import { finalScore, rankBatch, rankStoreMax, stageBatch, trimStored, type Queryable } from './rank-store.js';
 import type { Profile } from './profile.js';
 
-export interface RankWorkerData {
-  userId: string;
-  profile: Profile;
-  filters: CandidateFilters;
-  databaseUrl: string;
-  minScore: number;
-  exactSnapDepth: number;
+/**
+ * The scoring half of stored ranking (rank-store.ts has the contract). One function, two modes, both walking jobs in
+ * (created_at, id) order from a cursor in batches of RANK_BATCH:
+ *   build:       a whole corpus pass for a NEW version; progress and the cursor go to user_rank_state each batch (so a crash
+ *                resumes), and at the end the version is swapped in and the old rows deleted.
+ *   incremental: only jobs after the cursor, into the SERVED version, bounded by maxRows/maxMs.
+ * Columns only: a batch is scored in JS on title/skills/years/seniority first (the base gate), and job_embeddings is read
+ * only for the rows that cleared the floor, never joined for the whole corpus.
+ */
+export interface RankBuildData {
+  userId: string; profile: Profile; databaseUrl: string;
+  mode: 'build' | 'incremental';
+  hash: string;           // user_rank_state.profile_hash this run is for (a build stops when it changes)
+  version: number;        // the version written: a new one for a build, the served one for incremental
+  floor: number;          // lowest base score stored
   profileVec: string | null;
-  rankingMode?: 'exact' | 'skill_overlap';
-  /** Points under minScore an estimate-only job may sit and still be listed (see RANK_ALL_MARGIN). Default 0. */
-  gateMargin?: number;
+  cursor: { ts: string; id: string } | null; // null: from the start
+  /** Jobs this fresh (seconds) are left for a later pass, so a long seeder transaction's rows are not skipped. */
+  lagS?: number;
+  maxRows?: number; maxMs?: number;
 }
-
 export type RankWorkerMessage =
   | { type: 'progress'; scanned: number; total_estimate: number | null }
-  | { type: 'done'; rankedIds: string[]; scanned: number; total_estimate: number | null }
+  | { type: 'done'; scanned: number; stored: number; swapped: boolean }
   | { type: 'error'; error: string };
 
-/** Rank all never caps one employer's places: a company with 20 matching jobs gets all 20. Only exact copies are dropped. */
-export const RANK_ALL_PER_COMPANY = Infinity;
+export class Superseded extends Error { constructor() { super('superseded'); } }
 
-/**
- * Keeps the best `keep` candidates in `m`, best first by compareCandidates, with the same rule as the final diversify
- * (exact copies dropped, no per-company cap). Greedy over a sorted list, so later chunks can only push kept rows down,
- * never resurrect a trimmed one.
- */
-export function trimCandidates(m: Map<string, CandidateRankItem>, keep: number): void {
-  const kept = diversify(Array.from(m.values()).sort(compareCandidates), keep, RANK_ALL_PER_COMPANY);
-  m.clear();
-  for (const c of kept) m.set(c.gk, c);
+/** The batch's WHERE (the profile's hard filters, hidden jobs and too-fresh jobs left out, the provable prune, the cursor) and its parameters. */
+export function batchWhere(profile: Profile, userId: string, floor: number, cursor: RankBuildData['cursor'], upper: string) {
+  const params: unknown[] = [userId];
+  const next = (v: unknown) => `$${params.push(v)}`;
+  let where = `${hardFilters(profile, next)} AND j.hidden_reason IS NULL AND j.created_at <= ${next(upper)}::timestamptz`;
+  // Prune against the FLOOR (exactPruneCondition's bar is min_score less the margin, so ask it for floor + margin).
+  const prune = exactPruneCondition({ ...profile, min_score: floor + 10 }, next);
+  if (prune.pruned) where += ` AND ${prune.whereClause}`;
+  // created_at >= first so the created_at index bounds the scan; the row comparison then settles ties on id.
+  if (cursor) where += ` AND j.created_at >= ${next(cursor.ts)}::timestamptz AND (j.created_at, j.id) > (${next(cursor.ts)}::timestamptz, ${next(cursor.id)}::uuid)`;
+  return { where, params, next };
 }
+const FROM = `FROM jobs j LEFT JOIN user_job_scores s ON s.user_id = $1 AND s.job_id = j.id`;
 
-/**
- * One row's score, or null when it is below minScore (an estimate-only row gets `margin` points of slack). Pro (hasVec): a job without an embedding gets the neutral
- * similarity, not +0, so fresh un-embedded jobs are not buried. minScore gates the skill/role score, never the vector
- * bonus (else Pro lets marginal jobs through). Free (no vec): sim is null and this is the old rule exactly.
- */
-export function scoreRow(profile: Profile, job: Parameters<typeof matchScore>[1], rawSim: number | null, score: number | null, hasVec: boolean, minScore: number, margin = 0) {
-  const sim = rawSim ?? (hasVec ? SIM_NEUTRAL : null);
-  const res = matchScore(profile, job, sim);
-  const shownScore = score ?? res.match;
-  const gateScore = score ?? (sim == null ? res.match : matchScore(profile, job, null).match);
-  if (!((shownScore > 0 || (sim != null && sim > 0)) && gateScore >= (score != null ? minScore : rankAllBar(minScore, margin)))) return null;
-  return { sim, res, score, shownScore };
-}
+export async function runRankScoring(
+  q: Queryable, data: RankBuildData, onProgress?: (scanned: number, total: number | null) => void
+): Promise<{ scanned: number; stored: number; swapped: boolean }> {
+  const { userId, profile, mode, hash, version, floor, profileVec } = data;
+  const limit = rankBatch(), lagS = data.lagS ?? 120, max = rankStoreMax();
+  const t0 = Date.now();
+  // One upper bound for the whole run (a job newer than it waits for the next pass), so "scanned to here" is exact.
+  const upper: string = (await q.query(`SELECT (now() - make_interval(secs => $1::int))::text AS up`, [lagS])).rows[0].up;
+  let complete = false;
+  let cursor = data.cursor, scanned = 0, stored = 0, sinceTrim = 0, total: number | null = null;
 
-export async function executeRankBuild(
-  data: RankWorkerData,
-  onProgress?: (scanned: number, total_estimate: number | null) => void
-): Promise<{ rankedIds: string[]; scanned: number; total_estimate: number | null }> {
-  const { userId, profile, filters, databaseUrl, minScore, exactSnapDepth, profileVec, rankingMode, gateMargin = 0 } = data;
-  const client = new Client({ connectionString: databaseUrl });
-  await client.connect();
-
-  const bestByGroup = new Map<string, CandidateRankItem>();
-  let scanned = 0;
-  let totalEstimate: number | null = null;
-
-  try {
-    const params: unknown[] = [userId];
-    const next = (v: unknown) => `$${params.push(v)}`;
-    let where = hardFilters(profile, next);
-
-    if (filters.company) where += ` AND j.company ILIKE ${next(`%${escapeLike(filters.company)}%`)}`;
-    if (filters.country) where += ` AND j.country_code = ${next(filters.country)}`;
-    where += extraFilterSql(filters, next);
-    if (filters.workplace_type) where += ` AND j.workplace_type = ${next(filters.workplace_type)}`;
-    if (!filters.include_hidden) where += ` AND j.hidden_reason IS NULL`;
-    if (filters.posted_within_days) {
-      where += ` AND COALESCE(j.posted_at, j.created_at) >= now() - (INTERVAL '1 day' * ${next(filters.posted_within_days)}::int)`;
-    }
-    if (filters.q?.trim()) {
-      const q = filters.q.trim();
-      const { rows } = await client.query("SELECT numnode(websearch_to_tsquery('english', $1)) AS n", [q]);
-      if (rows[0]?.n > 0) where += ` AND j.search_tsv @@ websearch_to_tsquery('english', ${next(q)})`;
-      else where += ` AND (j.title ILIKE ${next(`%${escapeLike(q)}%`)} OR j.company ILIKE $${params.length})`;
-    }
-
-    if (rankingMode === 'skill_overlap') {
-      const parts = skillParts(profile.skills ?? []).slice(0, 30);
-      const spellings = skillSpellings(parts);
-      const titleQuery = keywordQuery([...(profile.target_roles ?? []), ...parts]);
-      const candidateFetchLimit = Math.max(exactSnapDepth, 3000);
-
-      const pools: string[] = [];
-      if (spellings.length > 0) {
-        const sk = next(spellings);
-        pools.push(`(SELECT j.id FROM jobs j WHERE ${where} AND j.skills && ${sk}::text[] ORDER BY j.created_at DESC LIMIT ${candidateFetchLimit})`);
-      }
-      if (titleQuery) {
-        const tq = next(titleQuery);
-        pools.push(`(SELECT j.id FROM jobs j WHERE ${where} AND to_tsvector('english', coalesce(j.title, '')) @@ websearch_to_tsquery('english', ${tq}) ORDER BY j.created_at DESC LIMIT ${candidateFetchLimit})`);
-      }
-      if (pools.length === 0) {
-        pools.push(`(SELECT j.id FROM jobs j WHERE ${where} ORDER BY j.created_at DESC LIMIT ${candidateFetchLimit})`);
-      }
-
-      const querySql = `
-        WITH top AS (${pools.join(' UNION ')})
-        SELECT j.id, j.company, j.title, COALESCE(j.group_id, j.id::text) AS gk,
-               j.skills, j.yoe_min, j.yoe_max, j.seniority, s.score, s.verdict,
-               COALESCE(j.posted_at, j.created_at) AS posted_at
-        FROM jobs j
-        JOIN top ON top.id = j.id
-        LEFT JOIN user_job_scores s ON s.user_id = $1 AND s.job_id = j.id
-      `;
-
-      const { rows } = await client.query(querySql, params);
-      scanned = rows.length;
-      totalEstimate = rows.length;
-      onProgress?.(scanned, totalEstimate);
-
-      for (const r of rows) {
-        const res = matchScore(
-          profile,
-          { title: r.title, skills: r.skills ?? [], yoe_min: r.yoe_min, yoe_max: r.yoe_max, seniority: r.seniority },
-          null
-        );
-        const score = r.score != null ? Number(r.score) : null;
-        const shownScore = score ?? res.match;
-
-        if (!((shownScore > 0) && shownScore >= (score != null ? minScore : rankAllBar(minScore, gateMargin)))) {
-          continue;
-        }
-
-        const cand: CandidateRankItem = {
-          id: r.id as string,
-          gk: r.gk as string,
-          company: r.company as string,
-          similarity: null,
-          match: res.match,
-          score,
-          shownScore,
-          posted_at: r.posted_at ? new Date(r.posted_at).getTime() : 0,
-        };
-
-        const existing = bestByGroup.get(cand.gk);
-        if (!existing || compareCandidates(cand, existing) < 0) {
-          bestByGroup.set(cand.gk, cand);
-        }
-      }
-    } else {
-      // Provable SQL prune condition
-      const prune = exactPruneCondition(profile, next);
-      if (prune.pruned) {
-        where += ` AND ${prune.whereClause}`;
-      }
-
-      const querySql = `
-        SELECT j.id, j.company, j.title, COALESCE(j.group_id, j.id::text) AS gk,
-               j.skills, j.yoe_min, j.yoe_max, j.seniority, s.score, s.verdict,
-               ${profileVec ? `1 - (e.embedding <=> $${params.length + 1}::vector)` : 'NULL::float'} AS similarity,
-               COALESCE(j.posted_at, j.created_at) AS posted_at
-        FROM jobs j
-        LEFT JOIN user_job_scores s ON s.user_id = $1 AND s.job_id = j.id
-        ${profileVec ? 'LEFT JOIN job_embeddings e ON e.job_id = j.id' : ''}
-        WHERE ${where}
-      `;
-      const queryParams = profileVec ? [...params, profileVec] : params;
-
-      // Fast estimate of total rows using EXPLAIN (takes ~1-5ms)
-      try {
-        const explainRes = await client.query(`EXPLAIN (FORMAT JSON) ${querySql}`, queryParams);
-        const planRows = explainRes.rows?.[0]?.['QUERY PLAN']?.[0]?.Plan?.['Plan Rows'];
-        if (typeof planRows === 'number' && Number.isFinite(planRows)) {
-          totalEstimate = planRows;
-        }
-      } catch {
-        // Non-fatal if EXPLAIN fails
-      }
-
-      onProgress?.(0, totalEstimate);
-
-      await client.query('BEGIN');
-      await client.query("SET LOCAL statement_timeout = '300s'");
-      await client.query(`DECLARE exact_cur NO SCROLL CURSOR FOR ${querySql}`, queryParams);
-
-      while (true) {
-        const { rows } = await client.query('FETCH 5000 FROM exact_cur');
-        if (rows.length === 0) break;
-        scanned += rows.length;
-
-        for (const r of rows) {
-          const sc = scoreRow(profile, { title: r.title, skills: r.skills ?? [], yoe_min: r.yoe_min, yoe_max: r.yoe_max, seniority: r.seniority },
-            r.similarity != null ? Number(r.similarity) : null, r.score != null ? Number(r.score) : null, !!profileVec, minScore, gateMargin);
-          if (!sc) continue;
-          const { sim, res, score, shownScore } = sc;
-
-          const cand: CandidateRankItem = {
-            id: r.id as string,
-            gk: r.gk as string,
-            company: r.company as string,
-            similarity: sim,
-            match: res.match,
-            score,
-            shownScore,
-            posted_at: r.posted_at ? new Date(r.posted_at).getTime() : 0,
-          };
-
-          const existing = bestByGroup.get(cand.gk);
-          if (!existing || compareCandidates(cand, existing) < 0) {
-            bestByGroup.set(cand.gk, cand);
-          }
-        }
-
-        if (bestByGroup.size > 10000) trimCandidates(bestByGroup, exactSnapDepth + 1000);
-
-        onProgress?.(scanned, totalEstimate);
-
-        // Low CPU impact: yield between 5000-row batches
-        await new Promise((resolve) => setTimeout(resolve, 20));
-      }
-
-      await client.query('COMMIT');
-    }
-  } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
-    throw err;
-  } finally {
-    await client.end().catch(() => {});
+  if (mode === 'build') {
+    try {
+      const { where, params } = batchWhere(profile, userId, floor, null, upper);
+      const plan = await q.query(`EXPLAIN (FORMAT JSON) SELECT 1 ${FROM} WHERE ${where}`, params);
+      const n = plan.rows?.[0]?.['QUERY PLAN']?.[0]?.Plan?.['Plan Rows'];
+      if (typeof n === 'number' && Number.isFinite(n)) total = Math.round(n);
+    } catch { /* an estimate only */ }
+    await q.query('UPDATE user_rank_state SET total_estimate = $2 WHERE user_id = $1', [userId, total]);
+    onProgress?.(0, total);
   }
 
-  const allCandidates = Array.from(bestByGroup.values());
-  allCandidates.sort(compareCandidates);
-  const diversified = diversify(allCandidates, exactSnapDepth, RANK_ALL_PER_COMPANY);
-  const rankedIds = diversified.map((c) => c.id);
+  /** Moves the cursor (and counts rows in a build); no row updated means the build was superseded or the profile changed. */
+  const advance = (ts: string, id: string, n: number) => mode === 'build'
+    ? q.query(
+        `UPDATE user_rank_state SET scanned = scanned + $2, scored_through = $3::timestamptz, scored_through_id = $4::uuid, updated_at = now()
+         WHERE user_id = $1 AND profile_hash = $5 AND build_version = $6 AND state = 'building'`, [userId, n, ts, id, hash, version])
+    : q.query(
+        `UPDATE user_rank_state SET scored_through = $3::timestamptz, scored_through_id = $4::uuid, updated_at = now()
+         WHERE user_id = $1 AND state = 'ready' AND version = $2 AND profile_hash = built_hash`, [userId, version, ts, id]);
 
-  return { rankedIds, scanned, total_estimate: totalEstimate };
+  while (true) {
+    const { where, params, next } = batchWhere(profile, userId, floor, cursor, upper);
+    const { rows } = await q.query(
+      `SELECT j.id, j.title, j.skills, j.yoe_min, j.yoe_max, j.seniority, j.created_at::text AS ca ${FROM}
+       WHERE ${where} ORDER BY j.created_at, j.id LIMIT ${next(limit)}`, params
+    );
+    if (rows.length === 0) { complete = true; break; }
+    scanned += rows.length;
+
+    // Base gate in JS first; embeddings only for the survivors.
+    const { survivors, base } = stageBatch(profile, rows, floor);
+    let sims = new Map<string, number>();
+    if (profileVec && survivors.length) {
+      const e = await q.query(
+        `SELECT job_id, 1 - (embedding <=> $1::vector) AS sim FROM job_embeddings WHERE job_id = ANY($2::uuid[])`, [profileVec, survivors.map((r) => r.id)]
+      );
+      sims = new Map(e.rows.map((r) => [r.job_id as string, Number(r.sim)]));
+    }
+    if (survivors.length) {
+      const out = survivors.map((r) => ({ id: r.id, ...finalScore(profile, r, sims.get(r.id) ?? null, !!profileVec) }));
+      await q.query(
+        `INSERT INTO user_rank_scores (user_id, job_id, version, base, sim, score)
+         SELECT $1, t.job_id, $2, t.base, t.sim, t.score FROM unnest($3::uuid[], $4::int[], $5::float4[], $6::int[]) AS t(job_id, base, sim, score)
+         ON CONFLICT (user_id, version, job_id) DO UPDATE SET base = EXCLUDED.base, sim = EXCLUDED.sim, score = EXCLUDED.score`,
+        [userId, version, out.map((r) => r.id), out.map((r) => base.get(r.id) ?? r.base), out.map((r) => r.sim), out.map((r) => r.score)]
+      );
+      stored += out.length; sinceTrim += out.length;
+    }
+    if (sinceTrim > max) { await trimStored(q, userId, version, max); sinceTrim = 0; }
+
+    const last = rows[rows.length - 1];
+    cursor = { ts: last.ca, id: last.id };
+    const ok = await advance(cursor.ts, cursor.id, rows.length);
+    if (!ok.rowCount) throw new Superseded();
+    onProgress?.(scanned, total);
+
+    if (rows.length < limit) { complete = true; break; }
+    if (data.maxRows && scanned >= data.maxRows) break;
+    if (data.maxMs && Date.now() - t0 > data.maxMs) break;
+    await new Promise((r) => setTimeout(r, 20)); // low priority: yield between batches
+  }
+
+  // A pass that reached the end has seen every job up to `upper`, matching or not: move the cursor there so the next
+  // pass does not rescan the rows that did not match. (Nil id: a row exactly at `upper` is simply read again.)
+  if (complete) {
+    const ok = await advance(upper, '00000000-0000-0000-0000-000000000000', 0);
+    if (!ok.rowCount) throw new Superseded();
+  }
+  await trimStored(q, userId, version, max);
+  let swapped = false;
+  if (mode === 'build') {
+    // Swap: readers move to the new version in one statement; the old rows go afterwards.
+    const r = await q.query(
+      `UPDATE user_rank_state SET version = build_version, built_hash = profile_hash, state = 'ready', finished_at = now(), attempts = 0, error = NULL, updated_at = now(),
+         scored_through = COALESCE(scored_through, $4::timestamptz), scored_through_id = COALESCE(scored_through_id, '00000000-0000-0000-0000-000000000000')
+       WHERE user_id = $1 AND profile_hash = $2 AND build_version = $3 AND state = 'building'`, [userId, hash, version, upper]
+    );
+    if (!r.rowCount) throw new Superseded();
+    swapped = true;
+    await q.query('DELETE FROM user_rank_scores WHERE user_id = $1 AND version <> $2', [userId, version]);
+  }
+  return { scanned, stored, swapped };
 }
 
 if (!isMainThread && parentPort) {
-  const data = workerData as RankWorkerData;
-  executeRankBuild(data, (scanned, total_estimate) => {
-    parentPort?.postMessage({ type: 'progress', scanned, total_estimate } satisfies RankWorkerMessage);
-  })
-    .then(({ rankedIds, scanned, total_estimate }) => {
-      parentPort?.postMessage({ type: 'done', rankedIds, scanned, total_estimate } satisfies RankWorkerMessage);
-    })
-    .catch((err) => {
-      parentPort?.postMessage({ type: 'error', error: err?.message || String(err) } satisfies RankWorkerMessage);
-    });
+  const data = workerData as RankBuildData;
+  (async () => {
+    const client = new Client({ connectionString: data.databaseUrl });
+    await client.connect();
+    try {
+      const r = await runRankScoring(client, data, (scanned, total_estimate) => parentPort?.postMessage({ type: 'progress', scanned, total_estimate } satisfies RankWorkerMessage));
+      parentPort?.postMessage({ type: 'done', ...r } satisfies RankWorkerMessage);
+    } finally {
+      await client.end().catch(() => {});
+    }
+  })().catch((err) => parentPort?.postMessage({ type: 'error', error: err instanceof Superseded ? 'superseded' : String(err?.message ?? err).slice(0, 200) } satisfies RankWorkerMessage));
 }

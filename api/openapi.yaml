@@ -1507,11 +1507,14 @@ paths:
 
   /v1/matches/rank-all:
     post:
-      summary: Start On-Demand Full-Set Exact or Skill-Overlap Ranking
+      summary: Queue or Confirm Stored Ranking
       description: >
-        Kicks off a background build of the exact matchScore ranking (for Pro users) or cheap exact skill-overlap
-        ranking (for free and plus users) across all jobs passing hard filters for the signed-in user.
-        Gated by a per-user single build lock, and a per-user daily cooldown (default 50 per 24 hours for Pro, 10 for Free).
+        Rank all is a stored list, the same for free and Pro: every job scoring at least the storage floor against the profile
+        is kept per user and re-scored only when the profile changes or new jobs arrive. This call makes sure the build is queued
+        (the first request queues it at once; a profile change queues a rebuild after about 60 s) and returns the status.
+        The list itself is `GET /v1/matches/candidates`, an instant read once `state` is `ready`. Poll `GET /v1/matches/rank-all/status`
+        while `running`. `force: true` rebuilds now, at most once per 10 minutes per user (429 `rate_limited`, `Retry-After`).
+        The old `filters` body field is ignored: filters apply on read.
       security:
         - sessionCookie: []
       requestBody:
@@ -1521,60 +1524,10 @@ paths:
             schema:
               type: object
               properties:
-                filters:
-                  type: object
-                  description: Optional search and filter criteria.
+                force: { type: boolean }
       responses:
         '202':
-          description: Build started in the background.
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  state:
-                    type: string
-                    enum: [running, ready]
-                  mode:
-                    type: string
-                    enum: [exact, skill_overlap]
-                  started_at:
-                    type: string
-                    format: date-time
-                  finished_at:
-                    type: string
-                    nullable: true
-                  ranked:
-                    type: integer
-                    nullable: true
-                  depth:
-                    type: integer
-                  progress:
-                    type: object
-                    nullable: true
-                    properties:
-                      scanned:
-                        type: integer
-                      total_estimate:
-                        type: integer
-                        nullable: true
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '409':
-          description: A build is already in progress for this user.
-        '429':
-          description: Per-user daily cooldown reached.
-
-  /v1/matches/rank-all/status:
-    get:
-      summary: Status of On-Demand Ranking
-      description: >
-        Returns the current state of the ranking build for the signed-in user.
-      security:
-        - sessionCookie: []
-      responses:
-        '200':
-          description: Current build status.
+          description: The status.
           content:
             application/json:
               schema:
@@ -1583,31 +1536,91 @@ paths:
                   state:
                     type: string
                     enum: [idle, running, ready]
+                    description: ready = a ranked list can be read now (even while a newer one is rebuilding); running = the first build is queued or in progress.
+                  phase:
+                    type: string
+                    enum: [none, queued, building, ready, refreshing, failed]
                   mode:
                     type: string
-                    enum: [exact, skill_overlap]
-                  started_at:
-                    type: string
-                    format: date-time
-                    nullable: true
-                  finished_at:
-                    type: string
-                    format: date-time
-                    nullable: true
+                    enum: [exact]
+                  ready: { type: boolean }
+                  refreshing:
+                    type: boolean
+                    description: The profile changed and a newer list is being built; the previous one is still served.
+                  started_at: { type: string, format: date-time, nullable: true }
+                  finished_at: { type: string, format: date-time, nullable: true }
                   ranked:
                     type: integer
                     nullable: true
+                    description: Jobs in the stored list (before filters). Null until a version is ready.
                   depth:
                     type: integer
+                    description: The most jobs stored per user (RANK_STORE_MAX).
                   progress:
                     type: object
                     nullable: true
+                    description: Only while queued or building.
                     properties:
-                      scanned:
-                        type: integer
-                      total_estimate:
-                        type: integer
-                        nullable: true
+                      scanned: { type: integer }
+                      total_estimate: { type: integer, nullable: true }
+                  error:
+                    type: string
+                    description: build_failed, only after a failed build (it retries with backoff).
+        '400':
+          description: No profile yet.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '429':
+          description: A forced rebuild was already requested within the cooldown.
+
+  /v1/matches/rank-all/status:
+    get:
+      summary: Status of Stored Ranking
+      description: >
+        The state of the signed-in user's stored ranking. Queues the first build when there is none. The same object is returned as `rank` by `GET /v1/matches/candidates`.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Current status.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  state:
+                    type: string
+                    enum: [idle, running, ready]
+                    description: ready = a ranked list can be read now (even while a newer one is rebuilding); running = the first build is queued or in progress.
+                  phase:
+                    type: string
+                    enum: [none, queued, building, ready, refreshing, failed]
+                  mode:
+                    type: string
+                    enum: [exact]
+                  ready: { type: boolean }
+                  refreshing:
+                    type: boolean
+                    description: The profile changed and a newer list is being built; the previous one is still served.
+                  started_at: { type: string, format: date-time, nullable: true }
+                  finished_at: { type: string, format: date-time, nullable: true }
+                  ranked:
+                    type: integer
+                    nullable: true
+                    description: Jobs in the stored list (before filters). Null until a version is ready.
+                  depth:
+                    type: integer
+                    description: The most jobs stored per user (RANK_STORE_MAX).
+                  progress:
+                    type: object
+                    nullable: true
+                    description: Only while queued or building.
+                    properties:
+                      scanned: { type: integer }
+                      total_estimate: { type: integer, nullable: true }
+                  error:
+                    type: string
+                    description: build_failed, only after a failed build (it retries with backoff).
         '401':
           $ref: '#/components/responses/Unauthenticated'
 

@@ -1047,3 +1047,37 @@ CREATE INDEX IF NOT EXISTS idx_jobs_location_trgm ON jobs USING gin (location gi
 -- 0079: visible sort index with country_code (see migrations/0080_search_accuracy_indexes.sql)
 CREATE INDEX IF NOT EXISTS idx_jobs_visible_country_sort ON jobs (country_code, (COALESCE(posted_at, created_at)) DESC NULLS LAST)
   WHERE status = 'active' AND is_flagged = false AND hidden_reason IS NULL;
+
+-- 0081: stored per-user match scores (see migrations/0081_user_rank_scores.sql)
+CREATE TABLE IF NOT EXISTS user_rank_scores (
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    job_id UUID NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+    version INT NOT NULL,
+    base SMALLINT NOT NULL,
+    sim REAL,
+    score SMALLINT NOT NULL,
+    PRIMARY KEY (user_id, version, job_id)
+);
+CREATE INDEX IF NOT EXISTS idx_user_rank_scores_top ON user_rank_scores (user_id, version, score DESC);
+CREATE INDEX IF NOT EXISTS idx_user_rank_scores_job ON user_rank_scores (job_id);
+CREATE TABLE IF NOT EXISTS user_rank_state (
+    user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    profile_hash TEXT NOT NULL,
+    built_hash TEXT,
+    version INT NOT NULL DEFAULT 0,
+    build_version INT NOT NULL DEFAULT 0,
+    state TEXT NOT NULL DEFAULT 'queued' CHECK (state IN ('idle', 'queued', 'building', 'ready', 'failed')),
+    scanned INT NOT NULL DEFAULT 0,
+    total_estimate INT,
+    started_at TIMESTAMP WITH TIME ZONE,
+    finished_at TIMESTAMP WITH TIME ZONE,
+    scored_through TIMESTAMP WITH TIME ZONE,
+    scored_through_id UUID,
+    run_after TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+    attempts INT NOT NULL DEFAULT 0,
+    last_seen_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+    forced_at TIMESTAMP WITH TIME ZONE,
+    error TEXT,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_user_rank_state_run ON user_rank_state (run_after) WHERE state IN ('queued', 'building', 'failed');

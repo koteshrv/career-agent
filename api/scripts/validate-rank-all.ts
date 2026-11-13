@@ -4,7 +4,7 @@
  *   npx tsx scripts/validate-rank-all.ts run   <dir>   score + report; <dir> holds the query results (see docs/ESTIMATE_VALIDATION.md)
  * No DB or network access from this script. The scoring functions are the real ones (matchscore.ts, diversify.ts); the worker's
  * scoreRow/compareCandidates and the stage 1 / worker pool SQL are copied here because importing matching.ts opens Redis/PG.
- * ponytail: copies drift from rank-worker.ts / matching.ts; if those change, re-sync (a test would need the DB).
+ * ponytail: copies drift from rank-store.ts (finalScore) / matching.ts; if those change, re-sync (a test would need the DB).
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { matchScore, jobSkills, jobYears, skillParts, skillSpellings, SIM_NEUTRAL } from "../src/saas/matchscore.ts";
@@ -74,7 +74,7 @@ type Cand = { id: string; gk: string; company: string; title: string; similarity
 // copy of compareCandidates (matching.ts): no AI scores here, so shown === match
 const cmp = (a: Cand, b: Cand) => b.shown - a.shown || b.match - a.match || (b.similarity ?? 0) - (a.similarity ?? 0) || b.at - a.at || a.id.localeCompare(b.id);
 const colScore = (p: any, r: Row, sim: number | null) => matchScore(p, { title: r.title, skills: r.skills ?? [], yoe_min: r.yoe_min, yoe_max: r.yoe_max, seniority: r.seniority }, sim).match; // worker: columns, no description
-// copy of scoreRow (rank-worker.ts); hasVec = the user has a profile embedding
+// copy of the old scoreRow (now finalScore + readGate in rank-store.ts); hasVec = the user has a profile embedding
 function scoreRow(p: any, r: Row, rawSim: number | null, hasVec: boolean): Cand | null {
   const sim = rawSim ?? (hasVec ? SIM_NEUTRAL : null);
   const m = colScore(p, r, sim), gate = sim == null ? m : colScore(p, r, null);

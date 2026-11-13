@@ -1,3 +1,4 @@
+import { startRankScheduler } from './saas/rank-build';
 import app, { bootWarm } from "./app";
 import { config } from "./config";
 import { migrate } from "./migrate";
@@ -27,6 +28,7 @@ async function main() {
   }
   await app.listen({ port: config.port, host: '0.0.0.0' });
   startKeepWarm(app.log, bootWarm);
+  startRankScheduler(app.log);
 }
 
 // `docker stop` sends SIGTERM. app.close() stops accepting connections, lets
