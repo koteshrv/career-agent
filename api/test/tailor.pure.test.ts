@@ -7,6 +7,7 @@ vi.mock('../src/db', () => ({ pool: mockPool, readPool: mockPool, bgPool: mockPo
 vi.mock('../src/redis', () => ({ redis: { on: vi.fn(), status: 'ready' }, checkRateLimit: vi.fn(async () => true) }));
 
 const { applyPlan, keyTerms } = await import('../src/saas/tailor');
+const fxModule = await import('./tailor.fixtures');
 const { normalizeResume, outlineOf, resumeText, withPlan, resumeToLatex, resumeFromProfile } = await import('../src/saas/resume');
 const { applyLatex, latexOutline, latexProblem, latexToText, runPdflatex, LatexError } = await import('../src/saas/latex');
 
@@ -34,7 +35,7 @@ const base = deepFreeze(normalizeResume({
   sections: [{ title: 'Projects', items: ['Open-source rate limiter in Go.'] }],
 }));
 const outline = outlineOf(base);
-const ctx = { source: resumeText(base), jd: 'Payments engineer. TypeScript, Postgres, Kubernetes, microservices, stakeholder management.' };
+const ctx = { source: resumeText(base), jd: 'Payments engineer\nTypeScript, Postgres, Kubernetes, microservices, stakeholder management.' };
 const allBullets = (r: typeof base) => [...r.experience.flatMap((e) => e.bullets), ...r.sections.flatMap((s) => s.items)];
 
 describe('applyPlan: the grounding check', () => {
@@ -271,4 +272,63 @@ describe.skipIf(!pdflatex)('LaTeX: compiling', () => {
   it('a document that does not compile reports the TeX error', async () => {
     await expect(runPdflatex('\\documentclass{article}\\begin{document}\\undefinedmacro\\end{document}')).rejects.toThrow(/Undefined control sequence/);
   }, 30_000);
+});
+
+describe('applyPlan: posting wording the base evidences', () => {
+  const { fixtures, outlineOf: fxOutline, sourceOf } = fxModule;
+  const run = (f: (typeof fixtures)[number]) => applyPlan(fxOutline(f), f.plan, { source: sourceOf(f), jd: f.jd });
+
+  it('accepts every evidenced rewrite on the fixtures and the summary, and rejects every invented one', () => {
+    let applied = 0, proposed = 0;
+    for (const f of fixtures) {
+      const a = run(f);
+      const done = new Set(a.edits.filter((e) => e.kind === 'rewrite').map((e) => e.before));
+      const byId = new Map(fxOutline(f).groups.flatMap((g) => g.units.map((u) => [u.id, u.text] as const)));
+      for (const id of f.good) expect(done.has(byId.get(id)!), `${f.name} ${id}`).toBe(true);
+      for (const id of f.bad) expect(done.has(byId.get(id)!), `${f.name} ${id}`).toBe(false);
+      expect(a.edits.some((e) => e.kind === 'summary'), `${f.name} summary`).toBe(f.summaryOk);
+      applied += done.size;
+      proposed += Object.keys(f.plan.rewrite ?? {}).length;
+    }
+    expect(proposed).toBe(22);
+    expect(applied).toBe(14); // was 1 of 22 (and no summary) when any posting-only word was refused
+  });
+
+  it('REST services -> REST APIs is allowed; an API claim with no REST/endpoint in the base is not', () => {
+    const mk = (text: string) => ({ summary: '', skills: [], groups: [{ id: 'e1', label: 'x', units: [{ id: 'e1.1', text }] }] });
+    const jd = { jd: 'Engineer\nREST APIs' };
+    const ok = applyPlan(mk('Built REST services for billing.'), { rewrite: { 'e1.1': 'Built REST APIs for billing.' } }, { source: 'Built REST services for billing.', ...jd });
+    expect(ok.edits.map((e) => e.after)).toEqual(['Built REST APIs for billing.']);
+    const no = applyPlan(mk('Built billing tools for finance.'), { rewrite: { 'e1.1': 'Built billing APIs for finance.' } }, { source: 'Built billing tools for finance.', ...jd });
+    expect(no.edits).toEqual([]);
+  });
+
+  it('still rejects invented tools (even lowercase), numbers, employers, seniority and soft claims', () => {
+    const f = fixtures[0];
+    const o = fxOutline(f);
+    const ctxf = { source: sourceOf(f), jd: f.jd };
+    for (const text of [
+      'Built REST services in Node.js and Postgres for order processing on kubernetes.', // lowercase tool from the posting
+      'Built REST services in Node.js and Postgres for order processing on Terraform.', // tool nowhere
+      'Built REST services in Node.js and Postgres for order processing at Stripe.', // employer
+      'Built REST services in Node.js and Postgres for 500 orders.', // number
+      'Led stakeholder management while building REST services in Node.js and Postgres.', // soft claim
+    ]) expect(applyPlan(o, { rewrite: { 'e1.1': text } }, ctxf).edits, text).toEqual([]);
+    const sum = (s: string) => applyPlan(o, { summary: s }, ctxf).edits.length;
+    expect(sum('Senior backend engineer building REST APIs in Node.js and Postgres.')).toBe(0); // seniority from the title
+    expect(sum('Backend engineer with 9 years building REST APIs in Node.js.')).toBe(0); // number
+    expect(sum('Backend engineer building REST APIs on AWS and Kubernetes.')).toBe(0); // tools
+    expect(sum('Payments backend engineer building REST APIs in Node.js and Postgres.')).toBe(1); // the title's role word
+  });
+
+  it('keeps the base and every bullet on the fixtures', () => {
+    for (const f of fixtures) {
+      const o = fxOutline(f);
+      const before = JSON.stringify(o);
+      const a = run(f);
+      expect(JSON.stringify(o)).toBe(before);
+      expect(a.groups.flatMap((g) => g.units.map((u) => u.id)).sort()).toEqual(o.groups.flatMap((g) => g.units.map((u) => u.id)).sort());
+      expect(f.skills.every((s) => a.skills.includes(s))).toBe(true);
+    }
+  });
 });

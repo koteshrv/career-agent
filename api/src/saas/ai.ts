@@ -55,7 +55,7 @@ export function geminiClient(fetchImpl: typeof fetch = (...a) => globalThis.fetc
 /** maxOutputTokens per feature: a runaway answer is cut off, not billed at length. */
 export const MAX_OUTPUT = {
   scorePerJob: 350, draft: 1200, resumeImport: 8000, autofillPerField: 40, autofillMax: 4000, draftAnswer: 400, answerForm: 2500,
-  tailor: 1500,
+  tailor: 2200,
 } as const;
 
 // ---------------------------------------------------------------- output validation
@@ -877,15 +877,16 @@ const RESUME_CHARS = 12_000;
  * The model gets the base resume as an outline (src/saas/tailor.ts) and answers with an edit plan, not a resume: the
  * plan is checked against the base and applied in code, so nothing is dropped and nothing new is claimed.
  */
-export const tailorPrompt = (q: { job: object; outline: Outline }) => `Plan small edits that tailor the candidate's resume to the job. Do not rewrite the resume: code applies your plan and keeps everything you leave out.
+export const tailorPrompt = (q: { job: object; outline: Outline }) => `Plan the edits that tailor the candidate's resume to the job. You answer with a plan, not a resume: code checks it against the resume, applies what holds and keeps everything you leave out.
 ${DATA_NOTE}
 Resume (bullets by id; ids under "locked" may move but not be reworded):
 ${data(promptOutline(q.outline))}
 Job:
 ${data(q.job)}
-- order: per group, the bullet ids most relevant to the job first. Bullets never move between groups.
-- rewrite: at most 8 bullets, by id, reworded so the most relevant part comes first. Keep every fact, number, tool and name of the original and add none. Use words already in the resume plus plain connecting words; never copy a skill or term from the job that the resume does not show.
-${q.outline.skills.length ? '- skills: the resume\'s skills, most relevant to the job first. Add one only if a bullet already names it.\n' : ''}- summary: 2-4 sentences for this job from facts in the resume only, with no number or years of experience it does not state.
+Make the resume read as written for this job, using only what it already says. Aim for real changes, not a token edit:
+- order: for every group, all its bullet ids, the ones that best prove what the job asks for first. Bullets never move between groups. Put the most relevant role's strongest bullets on top.
+- rewrite: 6 to 12 bullets, by id, starting with the top bullets of the most relevant role. Lead with the part that matches the job, and use the job's wording for something the resume already shows (the resume says "built REST services", the job says "REST APIs": write "REST APIs"; it names Jenkins pipelines, the job says "CI/CD": say so). Keep every fact, number, tool, employer and name of the original, and add none. Never name a tool, number, title, employer or responsibility the resume does not show, even if the job asks for it. Plain verbs and adjectives from the job (designed, scalable) are fine. Keep the length close to the original.
+${q.outline.skills.length ? '- skills: the resume\'s skills, the ones the job asks for first. Also list skills the bullets already name (a bullet mentions Kafka) when the job wants them, up to 8; never one the resume does not show.\n' : ''}- summary: rewrite it in 2-4 sentences for this role: lead with the job's role wording (not a seniority the resume does not claim), reorder and condense the resume's strongest facts, no new tool, number, employer or years of experience.
 Return JSON only: {"summary":"","skills":[""],"order":{"<group id>":["<bullet id>"]},"rewrite":{"<bullet id>":""},"notes":["at most 3 short notes"]}.`;
 
 /** Every string and number in a value, one per line: the profile's facts without its JSON keys. */

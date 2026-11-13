@@ -7,11 +7,15 @@
  * Plan: {"summary": "...", "skills": ["..."], "order": {"<group id>": ["<unit id>", ...]}, "rewrite": {"<unit id>": "..."}}
  *  - order: a permutation within one group; ids it leaves out keep their place after the ones it names. Groups never move.
  *  - rewrite: same facts, the job's wording. Rejected (the original stays) when it drops or adds a number, drops a
- *    named thing the original had (a tool, an employer, an acronym), names something the base never mentions, or
- *    borrows a word from the posting that the base does not use: the posting's words are what a model pads with.
+ *    named thing the original had (a tool, an employer, an acronym), or names something the base never mentions.
+ *    The posting's wording is allowed where the base evidences the same thing (EVIDENCE: "REST APIs" for "built REST
+ *    services", "CI/CD" for "Jenkins pipelines", "warehouse" for Snowflake), for plain descriptive words (PLAIN: scalable,
+ *    designed, performant; never a title, a leadership claim or a tool), and for near spellings of a base word (Postgres /
+ *    PostgreSQL). Any other posting-only word is still rejected: that is what a model pads with.
  *  - skills: base skills in a new order, plus skills the base already shows elsewhere (a bullet names Kafka). Every
  *    base skill stays.
- *  - summary: replaces the base summary under the same rules as a rewrite, except that it may leave things out.
+ *  - summary: replaces the base summary under the same rules as a rewrite, except that it may leave things out and may
+ *    use the posting title's role wording (Payments Engineer) unless that word is a skill or a seniority.
  */
 
 export interface Unit { id: string; text: string; fixed?: boolean }
@@ -20,6 +24,8 @@ export interface Outline { summary: string; summaryFixed?: boolean; skills: stri
 export interface Edit { kind: 'summary' | 'skills' | 'order' | 'rewrite'; where: string; before: string; after: string }
 export interface Applied { summary: string; skills: string[]; groups: Group[]; edits: Edit[]; rejected: string[] }
 
+import skillsData from './skills.json';
+
 const MAX_SUMMARY = 600;
 const MAX_SURFACED_SKILLS = 8;
 
@@ -27,6 +33,42 @@ const MAX_SURFACED_SKILLS = 8;
 const STOP = new Set(('a an and are as at be been by for from has have in into is it its of on or our over that the their '
   + 'this to via was were we will with within you your across using used use per more most new well while who which '
   + 'also both each other than then them they these those such not all any can may must should would able').split(' '));
+
+// Plain descriptive wording a rewrite may take from the posting without the base using it. No tool, title, seniority,
+// leadership ("led", "owned", "managed") or soft-skill claim ("stakeholders") belongs here. Matched on the word or its stem.
+const PLAIN = new Set(('build built building design designed developed develop implement implemented deliver delivered maintain maintained '
+  + 'improve improved optimize optimized optimise optimised scalable reliable robust performant secure efficient production end-to-end '
+  + 'high-quality maintainable modern collaborate collaborated collaborating collaborative team teams cross-functional web software '
+  + 'application applications system solutions solution features feature product products customers users engineer engineering developer '
+  + 'data backend frontend full-stack automate automated').split(' '));
+
+// What the base must already show before a posting word is allowed: [posting words, base words or phrases (any one)].
+// One-directional on purpose: Postgres evidences "SQL", "SQL" does not evidence Postgres.
+const EVIDENCE: [string[], string[]][] = [
+  [['api', 'apis'], ['rest', 'restful', 'endpoint', 'endpoints', 'graphql', 'grpc', 'swagger', 'openapi']],
+  [['ui', 'uis', 'interface', 'interfaces'], ['react', 'vue', 'angular', 'svelte', 'html', 'css', 'dashboard', 'dashboards', 'frontend', 'front-end', 'ux']],
+  [['services', 'server-side', 'back-end'], ['service', 'services', 'api', 'apis', 'rest', 'endpoint', 'endpoints', 'django', 'flask', 'spring', 'express', 'node.js', 'fastapi', 'server']],
+  [['ci', 'cd', 'cicd', 'pipeline', 'pipelines', 'automation'], ['jenkins', 'pipeline', 'pipelines', 'github actions', 'gitlab', 'circleci', 'workflows', 'travis', 'argo', 'ci', 'cd']],
+  [['etl', 'elt', 'pipelines', 'pipeline'], ['airflow', 'etl', 'elt', 'pipeline', 'pipelines', 'spark', 'dbt', 'kafka']],
+  [['sql', 'database', 'databases', 'relational'], ['postgres', 'postgresql', 'mysql', 'sqlite', 'mariadb', 'oracle', 'mssql', 'snowflake', 'redshift', 'bigquery', 'database']],
+  [['warehouse', 'warehousing'], ['snowflake', 'redshift', 'bigquery']],
+  [['orchestration', 'orchestrate', 'orchestrated', 'orchestrating'], ['airflow', 'dagster', 'prefect', 'kubernetes', 'ecs']],
+  [['observability', 'monitoring', 'alerting'], ['prometheus', 'grafana', 'datadog', 'newrelic', 'cloudwatch', 'alerts', 'monitoring', 'logging']],
+  [['code', 'iac'], ['terraform', 'cloudformation', 'ansible', 'pulumi']],
+  [['cloud'], ['aws', 'azure', 'gcp', 'ec2', 's3', 'lambda', 'ecs', 'eks', 'gke']],
+  [['container', 'containers', 'containerized', 'containerised', 'containerization'], ['docker', 'kubernetes', 'ecs', 'podman']],
+  [['performance', 'optimization', 'optimisation', 'speed'], ['latency', 'load', 'faster', 'throughput', 'cut', 'reduced']],
+  [['component', 'components', 'library', 'libraries'], ['design system', 'storybook', 'component', 'components']],
+  [['quality', 'accuracy', 'reliability'], ['validated', 'validation', 'tests', 'testing', 'cleaned', 'monitoring', 'qa']],
+  [['testing', 'tested'], ['jest', 'pytest', 'cypress', 'junit', 'mocha', 'selenium', 'tests', 'test']],
+  [['agile', 'scrum'], ['sprint', 'sprints', 'scrum', 'agile', 'jira', 'kanban']],
+];
+const EVIDENCE_FOR = new Map<string, string[]>();
+for (const [terms, ev] of EVIDENCE) for (const t of terms) EVIDENCE_FOR.set(t, [...(EVIDENCE_FOR.get(t) ?? []), ...ev]);
+
+// Role words that are claims in a summary even when the posting's title has them.
+const SENIORITY = new Set('senior sr lead principal staff head manager director architect vp chief'.split(' '));
+const SKILL_WORDS = new Set((skillsData as { name: string; aliases?: string[] }[]).flatMap((s) => [s.name, ...(s.aliases ?? [])]).map((a) => a.toLowerCase()));
 
 const TOKEN = /[\p{L}\p{N}](?:[\p{L}\p{N}+#]|[.\-'’](?=[\p{L}\p{N}]))*[+#]*/gu;
 const fold = (s: string) => s.normalize('NFKC').toLowerCase();
@@ -63,8 +105,28 @@ export function keyTerms(s: string): string[] {
   return out;
 }
 
-/** Why `after` may not replace `before`, or null when it may. `strict`: every named thing and number of `before` stays. */
-export function rewriteProblem(before: string, after: string, ctx: { vocab: Set<string>; jd: Set<string>; sourceNumbers: Set<string> }, strict = true): string | null {
+export interface Checks { vocab: Set<string>; jd: Set<string>; sourceNumbers: Set<string>; text?: string; title?: Set<string> }
+
+/** Does the base show what the posting word `t` stands for: the word itself, a one-way synonym, or a near spelling of a base word? */
+function evidenced(t: string, c: Checks): boolean {
+  if (known(c.vocab, t)) return true;
+  const ev = EVIDENCE_FOR.get(t) ?? EVIDENCE_FOR.get(stem(t));
+  if (ev?.some((e) => (e.includes(' ') ? ` ${c.text ?? ''} `.includes(` ${e} `) : known(c.vocab, e)))) return true;
+  if (t.length < 6) return false;
+  for (const v of c.vocab) {
+    if (v.length < 6) continue;
+    let i = 0;
+    while (i < t.length && i < v.length && t[i] === v[i]) i++;
+    if (i >= 6 && i >= 0.7 * Math.min(t.length, v.length)) return true;
+  }
+  return false;
+}
+
+/**
+ * Why `after` may not replace `before`, or null when it may. `strict`: every named thing and number of `before` stays;
+ * not strict (the summary): things may be left out, and the posting title's role wording may be used.
+ */
+export function rewriteProblem(before: string, after: string, ctx: Checks, strict = true): string | null {
   if (!after) return 'empty';
   const nb = numbersIn(before);
   const na = numbersIn(after);
@@ -75,10 +137,11 @@ export function rewriteProblem(before: string, after: string, ctx: { vocab: Set<
     const lost = keyTerms(before).find((t) => !known(afterVocab, t));
     if (lost) return `drops "${lost}"`;
   }
-  const afterTokens = new Set(fold(after).match(TOKEN) ?? []);
-  const invented = keyTerms(after).find((t) => !known(ctx.vocab, t));
+  const roleWord = (t: string) => !strict && !!ctx.title?.has(t) && !SENIORITY.has(t) && !SKILL_WORDS.has(t) && !ctx.vocab.has(t);
+  const invented = keyTerms(after).find((t) => !evidenced(t, ctx) && !roleWord(t));
   if (invented) return `adds "${invented}", which your resume does not mention`;
-  const borrowed = [...afterTokens].find((t) => t.length > 2 && !STOP.has(t) && !known(ctx.vocab, t) && known(ctx.jd, t));
+  const afterTokens = new Set(fold(after).match(TOKEN) ?? []);
+  const borrowed = [...afterTokens].find((t) => t.length > 2 && !STOP.has(t) && !PLAIN.has(t) && !PLAIN.has(stem(t)) && !evidenced(t, ctx) && known(ctx.jd, t) && !roleWord(t));
   if (borrowed) return `adds "${borrowed}" from the posting, which your resume does not mention`;
   return null;
 }
@@ -94,7 +157,10 @@ const phrase = (s: string) => ` ${fold(s).replace(/[^\p{L}\p{N}+#.]+/gu, ' ').tr
 export function applyPlan(outline: Outline, plan: unknown, ctx: { source: string; jd: string }): Applied {
   const p = asRecord(plan);
   const vocab = vocabulary(ctx.source);
-  const checks = { vocab, jd: vocabulary(ctx.jd), sourceNumbers: new Set(numbersIn(ctx.source)) };
+  const checks: Checks = {
+    vocab, jd: vocabulary(ctx.jd), sourceNumbers: new Set(numbersIn(ctx.source)), text: phrase(ctx.source.replace(/\.(?=\s|$)/g, ' ')).trim(),
+    title: new Set(fold(ctx.jd.split('\n')[0]).match(TOKEN) ?? []),
+  };
   const edits: Edit[] = [];
   const rejected: string[] = [];
 
