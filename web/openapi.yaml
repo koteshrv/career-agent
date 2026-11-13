@@ -1574,7 +1574,7 @@ paths:
                   required: [key, kind]
                   properties:
                     key: { type: string, maxLength: 400 }
-                    kind: { type: string, enum: [resume, cover_letter, cold_email] }
+                    kind: { type: string, enum: [resume, cover_letter, cold_email, referral] }
                     jobId: { type: string }
                     company: { type: string }
                     title: { type: string }
@@ -2668,7 +2668,7 @@ paths:
               properties:
                 kind:
                   type: string
-                  enum: [cover_letter, cold_email, answer]
+                  enum: [cover_letter, cold_email, referral, answer]
                 job:
                   type: object
                   required: [title, company]
@@ -2698,7 +2698,7 @@ paths:
                 properties:
                   kind:
                     type: string
-                    enum: [cover_letter, cold_email, answer]
+                    enum: [cover_letter, cold_email, referral, answer]
                   text:
                     type: string
                     description: Plain text. A cold email carries its subject line on the first line.

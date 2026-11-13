@@ -171,7 +171,7 @@ export function AccountResumes() {
   );
 }
 
-const KIND_LABEL: Record<string, string> = { tailored_resume: 'Tailored resume', resume: 'Tailored resume', cover_letter: 'Cover letter', cold_email: 'Cold email' };
+const KIND_LABEL: Record<string, string> = { tailored_resume: 'Tailored resume', resume: 'Tailored resume', cover_letter: 'Cover letter', cold_email: 'Cold email', referral: 'Referral' };
 
 /** Generated PDFs the account keeps for a while. Hidden on an API without /v1/documents. */
 export function AccountDocuments() {

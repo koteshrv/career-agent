@@ -201,7 +201,7 @@ export const hasBrowserCopy = () => {
 };
 
 const STATUSES = ['SAVED', 'APPLIED', 'INTERVIEWING', 'OFFER', 'ARCHIVED'];
-const DRAFT_KINDS = ['resume', 'cover_letter', 'cold_email'];
+const DRAFT_KINDS = ['resume', 'cover_letter', 'cold_email', 'referral'];
 const VERDICTS = ['PASS', 'MARGINAL', 'FAIL'];
 const cut = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : undefined);
 const cutList = (v: unknown, items: number, n: number) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, items).map((x) => x.slice(0, n)) : undefined);

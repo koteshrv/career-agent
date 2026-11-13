@@ -4,7 +4,7 @@ import { lazy, Suspense, useState, useMemo } from 'react';
 const Markdown = lazy(() => import('./Markdown'));
 import { useNavigate } from 'react-router-dom';
 import useSWR from 'swr';
-import { ExternalLink, Copy, Check, Flag, ArrowLeft, FileText, Sparkles, PenLine, EyeOff } from 'lucide-react';
+import { ExternalLink, Copy, Check, Flag, ArrowLeft, FileText, Sparkles, PenLine, EyeOff, Mail, Users } from 'lucide-react';
 import type { Job, JobDetailResponse } from '../lib/api';
 import { ApiError, fetcher } from '../lib/api';
 import { addBlockedCompany } from '../lib/blockedCompanies';
@@ -98,6 +98,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
   // A JSON or LaTeX resume renders to a PDF whenever it is opened; an older draft has only the PDF it was typeset to.
   const resumeReady = Boolean(resumeDraft && (resumeDraft.pdf || parseResumeDraft(resumeDraft.text) || /\\begin\s*\{document\}/.test(resumeDraft.text)));
   const hasLetter = Boolean(drafts[draftKey('cover_letter', current.id, current.company, current.title)]);
+  const hasReferral = Boolean(drafts[draftKey('referral', current.id, current.company, current.title)]);
   const meta = current.structured_metadata;
   const seo = jobMeta(current);
   useDocumentMeta(seo.title, seo.description);
@@ -207,7 +208,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
     return schema;
   }, [current, meta, destinationUrl, description, location, posted, workplace]);
 
-  const openDrafts = (kind: 'resume' | 'cover_letter') => {
+  const openDrafts = (kind: 'resume' | 'cover_letter' | 'referral') => {
     try {
       sessionStorage.setItem('careeragent_draft_context', JSON.stringify({ jobId: current.id, company: current.company, title: current.title, description: description.slice(0, 12_000) }));
     } catch {}
@@ -370,7 +371,31 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
                   <span className="block text-xs text-muted-foreground">{hasLetter ? 'Open the letter you made for this posting.' : 'Three short paragraphs in your voice, ready to edit.'}</span>
                 </span>
               </button>
+              <button
+                type="button"
+                onClick={() => openDrafts('referral')}
+                className="group flex items-start gap-3 rounded-xs border border-border bg-card p-4 text-left transition-colors hover:border-border-strong cursor-pointer"
+              >
+                <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xs bg-muted text-foreground [&_svg]:size-4">
+                  <Mail />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium text-foreground">Draft referral{hasReferral && <span className="ml-2 rounded-full bg-tint-green px-2 py-0.5 text-xs font-medium">Ready</span>}</span>
+                  <span className="block text-xs text-muted-foreground">{hasReferral ? 'Open the message you made for this posting.' : 'A short, low-pressure ask to someone at the company.'}</span>
+                </span>
+              </button>
             </div>
+            {current.company && (
+              <a
+                href={`https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(current.company)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-3 inline-flex items-center gap-1.5 text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+              >
+                <Users className="size-3.5" />
+                Find people at {current.company}
+              </a>
+            )}
           </section>
           {profileReady && (evaluation || estimate) && (() => {
             const bring = evaluation ? evaluation.matches : estimate?.skills_have ?? [];
