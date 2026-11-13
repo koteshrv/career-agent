@@ -83,9 +83,10 @@ export function jobPostingLd(j: SeoJob): Record<string, unknown> | null {
 
 export const SITEMAP_SHARD = 50_000; // protocol limit per file
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-export const urlset = (rows: { id: string; lastmod: Date | string | null }[]) =>
+/** `api` lists the API-hosted /j/:id pages (the public sitemaps); otherwise the SPA's /jobs/:id (the /v1/seo ones). */
+export const urlset = (rows: { id: string; lastmod: Date | string | null }[], api = false) =>
   `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">` +
-  rows.map((r) => `\n  <url><loc>https://careeragent.fyi/jobs/${esc(r.id)}</loc>${r.lastmod ? `<lastmod>${iso(r.lastmod).slice(0, 10)}</lastmod>` : ''}</url>`).join('') +
+  rows.map((r) => `\n  <url><loc>${api ? 'https://api.careeragent.fyi/j/' : 'https://careeragent.fyi/jobs/'}${esc(r.id)}</loc>${r.lastmod ? `<lastmod>${iso(r.lastmod).slice(0, 10)}</lastmod>` : ''}</url>`).join('') +
   `\n</urlset>`;
 export const sitemapIndex = (locs: string[]) =>
   `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">` +

@@ -50,3 +50,9 @@ describe('sitemap xml', () => {
     expect(sitemapIndex(['https://x/a?b=1&c=2'])).toContain('a?b=1&amp;c=2');
   });
 });
+
+describe('public sitemap', () => {
+  it('points at the API-hosted /j/ pages when asked', () => {
+    expect(urlset([{ id: 'a', lastmod: null }], true)).toContain('<loc>https://api.careeragent.fyi/j/a</loc>');
+  });
+});

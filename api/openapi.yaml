@@ -31,6 +31,32 @@ security:
   - nodeApiKey: []
 
 paths:
+  /j/{id}:
+    get:
+      summary: Public job page for crawlers
+      description: Server-rendered HTML (title, excerpt, Open Graph/Twitter, JobPosting JSON-LD), canonical to itself; people are redirected to the web app. No key, no per-address quota; `s-maxage` edge cache. 410 for an expired job.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: HTML page}
+        '410': {description: Job no longer available}
+  /sitemap.xml:
+    get:
+      summary: Sitemap index (lists /sitemap-jobs/*.xml on this host)
+      responses:
+        '200': {description: XML}
+  /sitemap-jobs/{name}:
+    get:
+      summary: Job sitemap (fresh.xml or <n>.xml), URLs point at /j/:id
+      parameters:
+        - {name: name, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: XML}
+  /robots.txt:
+    get:
+      summary: Allows /j/ and the sitemaps, disallows /v1/
+      responses:
+        '200': {description: text/plain}
   /:
     get:
       summary: API Root Information

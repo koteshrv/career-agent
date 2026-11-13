@@ -323,7 +323,10 @@ async function withinBudget(request: FastifyRequest, budget: Budget, amount: num
 }
 
 // The health probe and the payment provider's webhooks (server-to-server, signed) skip the blanket per-IP limit.
-const exemptFromGlobalLimit = (path: string) => path === '/health' || path.startsWith('/v1/billing/webhooks/');
+// The public SEO surface (/j/:id, sitemaps, robots.txt) is read by crawlers from many addresses and fronted by Cloudflare's edge
+// cache (s-maxage); it skips the per-address limit and is bounded by the load shedder above and the edge cache instead.
+const exemptFromGlobalLimit = (path: string) =>
+  path === '/health' || path.startsWith('/v1/billing/webhooks/') || path.startsWith('/j/') || path === '/sitemap.xml' || path.startsWith('/sitemap-jobs/') || path === '/robots.txt';
 
 // Where a request's time went: a Server-Timing header on every response, and a log field on slow ones. First hook, so
 // everything after it runs inside the store. Marks come from src/timing.ts (the caches, stage 1).
@@ -1918,12 +1921,19 @@ export function applyLinkFor(job: { source?: string | null; source_url?: string 
   return /^https?:\/\//i.test(target) ? target : null;
 }
 
-app.get('/v1/seo/jobs/:id', async (request, reply) => {
+const SEO_WEB = 'https://careeragent.fyi';
+const SEO_API = 'https://api.careeragent.fyi';
+
+/**
+ * The job page. `pub` is the public /j/:id: no x-seo-key and no per-address quota (the edge cache and the load shedder bound
+ * it), canonical to itself, and people (not bots) are sent on to the SPA. The /v1/seo path keeps its quota and canonical.
+ */
+async function seoJobPage(request: FastifyRequest, reply: FastifyReply, pub: boolean) {
   const id = (request.params as any)?.id;
   if (!isValidUuid(id)) {
     return reply.status(400).send({ error: 'Invalid job ID' });
   }
-  const principal = seoPrincipalFor(request);
+  const principal = pub ? null : seoPrincipalFor(request);
   if (await quotaExhausted(principal, request.log)) return quotaReached(reply, principal!);
 
   const job = await DB.read(
@@ -1950,7 +1960,8 @@ app.get('/v1/seo/jobs/:id', async (request, reply) => {
   const company = sanitizeText(job.company);
   const desc: string = job.description;
   const excerpt = desc.length > SEO_EXCERPT_CHARS ? `${desc.slice(0, SEO_EXCERPT_CHARS).trimEnd()}…` : desc;
-  const jobUrl = `https://careeragent.fyi/jobs/${job.id}`;
+  const jobUrl = `${SEO_WEB}/jobs/${job.id}`;
+  const selfUrl = pub ? `${SEO_API}/j/${job.id}` : jobUrl;
   const city = sanitizeText(job.city || String(job.location ?? '').split(',')[0]).slice(0, 80);
   const pageTitle = `${title} at ${company}${city ? ` — ${city}` : ''} | CareerAgent`;
   const applyUrl = applyLinkFor({ source: job.source, source_url: job.source_url, url: job.apply_url });
@@ -1976,8 +1987,13 @@ app.get('/v1/seo/jobs/:id', async (request, reply) => {
   <meta property="og:title" content="${pt}">
   <meta property="og:description" content="${t} job opening at ${c}">
   <meta property="og:type" content="website">
-  <meta property="og:url" content="${jobUrl}">
-  <link rel="canonical" href="${jobUrl}">${job.hidden_reason ? '\n  <meta name="robots" content="noindex">' : ''}${withLd ? `
+  <meta property="og:url" content="${selfUrl}">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="${pt}">
+  <meta name="twitter:description" content="${t} job opening at ${c}">
+  <link rel="canonical" href="${selfUrl}">${pub ? `
+  <meta http-equiv="refresh" content="3;url=${jobUrl}">
+  <script>if(!/bot|crawl|spider|slurp|facebookexternalhit|embedly|preview|lighthouse|headless/i.test(navigator.userAgent))location.replace(${JSON.stringify(jobUrl)})</script>` : ''}${job.hidden_reason ? '\n  <meta name="robots" content="noindex">' : ''}${withLd ? `
   <script type="application/ld+json">
     ${ld}
   </script>` : ''}
@@ -1992,7 +2008,9 @@ app.get('/v1/seo/jobs/:id', async (request, reply) => {
   reply.header('Cache-Control', 'public, s-maxage=86400');
   reply.header('Content-Type', 'text/html; charset=utf-8');
   return reply.send(html);
-});
+}
+app.get('/v1/seo/jobs/:id', (request, reply) => seoJobPage(request, reply, false));
+app.get('/j/:id', (request, reply) => seoJobPage(request, reply, true));
 
 // Sitemaps. Visible = what the site shows; hidden/flagged/expired jobs never appear. Shards are keyset ranges over id
 // (stable order, no OFFSET): the shard start ids are the 1st, 50,001st, ... visible ids, cached for SITEMAP_TTL_MS so the
@@ -2006,23 +2024,28 @@ function getShardStarts(): Promise<string[]> {
   ).all<any>()).results.map((r: any) => r.id as string)), true);
 }
 const sendXml = (reply: any, xml: string) => {
-  reply.header('Cache-Control', 'public, s-maxage=43200');
+  reply.header('Cache-Control', 'public, max-age=3600, s-maxage=43200');
   reply.header('Content-Type', 'application/xml');
   return reply.send(xml);
 };
 
 // The index, served by the web app at /sitemap.xml (a sitemap may only list URLs on its own host).
-app.get('/v1/seo/sitemap.xml', async (_request, reply) => {
+const sitemapIndexHandler = async (request: FastifyRequest, reply: FastifyReply) => {
   const n = (await getShardStarts()).length;
-  const base = 'https://careeragent.fyi';
+  // The root /sitemap.xml lists API-hosted files (a sitemap may only list URLs on its own host); the old /v1 one keeps the web hosts.
+  const pub = request.url.split('?')[0] === '/sitemap.xml';
+  const base = pub ? SEO_API : SEO_WEB;
   return sendXml(reply, sitemapIndex([
-    `${base}/sitemap-static.xml`, `${base}/sitemap-jobs/fresh.xml`,
+    ...(pub ? [] : [`${base}/sitemap-static.xml`]), `${base}/sitemap-jobs/fresh.xml`,
     ...Array.from({ length: n }, (_, i) => `${base}/sitemap-jobs/${i}.xml`),
   ]));
-});
+};
+app.get('/v1/seo/sitemap.xml', sitemapIndexHandler);
+app.get('/sitemap.xml', sitemapIndexHandler);
 
 // :name is "fresh.xml" (posted in the last 3 days, newest first) or "<shard>.xml".
-app.get('/v1/seo/sitemap-jobs/:name', async (request, reply) => {
+const sitemapJobsHandler = async (request: FastifyRequest, reply: FastifyReply) => {
+  const pub = !request.url.startsWith('/v1/');
   const name = String((request.params as any)?.name ?? '');
   const lastmod = `COALESCE(last_verified_at, posted_at, created_at)`;
   if (name === 'fresh.xml') {
@@ -2031,7 +2054,7 @@ app.get('/v1/seo/sitemap-jobs/:name', async (request, reply) => {
        WHERE ${VISIBLE} AND COALESCE(posted_at, created_at) > now() - interval '${FRESH_DAYS} days'
        ORDER BY COALESCE(posted_at, created_at) DESC LIMIT ${SITEMAP_SHARD}`
     ).all<any>();
-    return sendXml(reply, urlset(rows.results));
+    return sendXml(reply, urlset(rows.results, pub));
   }
   const m = /^(\d{1,4})\.xml$/.exec(name);
   const starts = await getShardStarts();
@@ -2041,8 +2064,18 @@ app.get('/v1/seo/sitemap-jobs/:name', async (request, reply) => {
   const rows = await DB.read(
     `SELECT id, ${lastmod} AS lastmod FROM jobs WHERE ${VISIBLE} AND id >= ?${end ? ' AND id < ?' : ''} ORDER BY id LIMIT ${SITEMAP_SHARD}`
   ).bind(...(end ? [starts[i], end] : [starts[i]])).all<any>();
-  return sendXml(reply, urlset(rows.results));
+  return sendXml(reply, urlset(rows.results, pub));
+};
+app.get('/v1/seo/sitemap-jobs/:name', sitemapJobsHandler);
+app.get('/sitemap-jobs/:name', sitemapJobsHandler);
+
+// Public robots.txt for the API host: crawlers may read job pages and sitemaps, nothing else.
+app.get('/robots.txt', async (_request, reply) => {
+  reply.header('Cache-Control', 'public, max-age=3600').header('Content-Type', 'text/plain; charset=utf-8');
+  return reply.send(`User-agent: *\nAllow: /j/\nAllow: /sitemap.xml\nAllow: /sitemap-jobs/\nDisallow: /v1/\n\nSitemap: ${SEO_API}/sitemap.xml\n`);
 });
+
+
 
 /**
  * POST /v1/telemetry/autofill

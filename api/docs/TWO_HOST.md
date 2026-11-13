@@ -23,7 +23,7 @@ Ollama needs no Gemini keys, pacing or budget; its `ai_requests` rows cost 0. Sw
 
 `DB.read(...)` / `readPool` only for anonymous-safe reads that no same-request write feeds: `GET /v1/jobs`,
 `/v1/jobs/default`, `/v1/jobs/:id` (job rows and group members), `/v1/companies`, `/v1/countries`, `/v1/stats/*`,
-`/v1/status`, `/v1/seo/*` and sitemaps, the default feed and warm caches.
+`/v1/status`, `/v1/seo/*`, `/j/:id`, `/sitemap*.xml`, `/robots.txt`, the default feed and warm caches.
 Sessions, quotas, users, saves, matches, billing, credits, resumes, drafts, telemetry and cron stay on the primary.
 New read-only public queries may use `DB.read`; anything else must not.
 

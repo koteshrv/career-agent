@@ -179,7 +179,7 @@ Top-level `price`, `list`, `credits`, and `early` describe the 'pro' tier for ol
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | no | Admin alerts to a Telegram chat. Not the alerts bot below. |
 | `JWT_SECRET` | yes | Signs the Turnstile-backed reader token. The container refuses to start without it. |
 | `NODE_API_KEY` | for the seeder | Shared secret trusted server-to-server callers send as `x-api-key` instead of a reader JWT. |
-| `SEO_PROXY_KEY` | optional | Shared secret the website's Pages Function sends as `x-seo-key` with the crawler's address in `x-seo-ip`, so `/v1/seo/*` quota counts each crawler separately. |
+| `SEO_PROXY_KEY` | optional | Shared secret the website's Pages Function sends as `x-seo-key` with the crawler's address in `x-seo-ip`, so `/v1/seo/*` quota counts each crawler separately. Not needed by the public `/j/:id`. |
 | `CRON_TOKEN` | with billing | Shared secret for the cron-only routes (`POST /v1/billing/reconcile`, `/v1/cron/embed`, `/v1/cron/alerts`, `/v1/cron/match`, `/v1/cron/digest`, `/v1/cron/purge-deleted`, see below). Unset leaves them at 404. |
 | `MATCH_MAX_PER_USER` | no | Jobs scored per user per `POST /v1/cron/match` run (default 50). |
 | `MATCH_DAILY_PER_USER` | no | Jobs scored per user per UTC day by background matching, separate from the monthly AI credits (default 40). |
