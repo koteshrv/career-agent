@@ -40,7 +40,7 @@ export function AppliedPrompt({ job }: { job: Job }) {
         <h2 id="applied-prompt-title" className="min-w-0 flex-1 text-sm font-medium text-foreground [overflow-wrap:anywhere]">
           Did you apply to {job.title}?
         </h2>
-        <button type="button" onClick={() => setShow(false)} aria-label="Dismiss" className="-mr-1 -mt-1 p-1 text-muted-foreground hover:text-foreground cursor-pointer">
+        <button type="button" onClick={() => setShow(false)} aria-label="Dismiss" className="relative hit -mr-1 -mt-1 p-1 text-muted-foreground hover:text-foreground cursor-pointer">
           <X className="size-4" />
         </button>
       </div>

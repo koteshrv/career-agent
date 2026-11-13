@@ -45,7 +45,7 @@ export function AccountMenu() {
   return (
     <>
     {!isPro && (
-      <Button asChild variant="secondary" size="sm" className="mr-1">
+      <Button asChild variant="secondary" size="sm" className="mr-1 hidden sm:inline-flex">
         <Link to="/pricing">Upgrade to Pro</Link>
       </Button>
     )}
@@ -60,7 +60,7 @@ export function AccountMenu() {
         aria-expanded={open}
         aria-haspopup="true"
         aria-label={`Account: ${user.name || user.email}`}
-        className="flex size-8 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+        className="relative hit flex size-8 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
       >
         <UserAvatar user={user} />
       </button>
@@ -103,7 +103,7 @@ export function AccountMenu() {
 
 function PricingLink() {
   return (
-    <Link to="/pricing" className="inline-flex h-8 items-center rounded-xs px-2 sm:px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
+    <Link to="/pricing" className="relative hit inline-flex h-8 items-center rounded-xs px-2 sm:px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
       Pricing
     </Link>
   );

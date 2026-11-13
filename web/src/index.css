@@ -3,6 +3,12 @@
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* Touch tap target: on coarse pointers an invisible 44px square centred on the element (add `relative`); the look does not change. */
+@utility hit {
+  @media (pointer: coarse) {
+    &::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
+  }
+}
 
 /*
  * Design tokens. Three radii with meaning (controls 4, panels 8, dialogs 12), two shadows,

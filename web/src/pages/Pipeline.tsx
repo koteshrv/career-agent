@@ -166,7 +166,7 @@ export function Pipeline({ tab }: { tab: Tab }) {
           end
           className={({ isActive }) =>
             cn(
-              'inline-flex h-10 items-center gap-1.5 border-b-2 px-3 text-base font-medium transition-colors',
+              'relative hit inline-flex h-10 items-center gap-1.5 border-b-2 px-3 text-base font-medium transition-colors',
               isActive ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
             )
           }
