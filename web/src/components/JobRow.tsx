@@ -2,15 +2,11 @@ import { memo } from 'react';
 import { useStoredApplications } from '../lib/useStoredApplications';
 import { isApplied, trackedFor } from '../lib/applyFlow';
 import type { Job } from '../lib/api';
-import { EyeOff } from 'lucide-react';
 import { CompanyLogo } from './CompanyLogo';
 import { formatFullDate } from '../lib/utils';
 import { freshness, locationSummary, sourceCredit, hiddenReason } from '../lib/jobFacts';
 import { cn } from '../lib/utils';
 import { SaveButton } from './SaveButton';
-import { IconButton } from './ui/icon-button';
-import { useToast } from './ui/toast';
-import { addBlockedCompany } from '../lib/blockedCompanies';
 import { ScoreBadge } from './MatchEstimate';
 import { scoreReason, type Estimate } from '../lib/matchEstimate';
 import type { JobEvaluation } from '../lib/evaluations';
@@ -40,7 +36,6 @@ interface JobRowProps {
 
 /** One posting as a scannable row: logo, title in the accent, company, location, age. The whole row selects; applying lives in the pane. */
 export const JobRow = memo(function JobRow({ job, selected, onSelect, href, evaluation, estimate, hasProfile, checked, onCheck, selecting }: JobRowProps) {
-  const toast = useToast();
   const meta = job.structured_metadata;
   const location = locationSummary(job) ?? primaryLocation(job);
   const workplace = (job.workplace_type || meta?.remote_policy || '').toLowerCase();
@@ -73,7 +68,7 @@ export const JobRow = memo(function JobRow({ job, selected, onSelect, href, eval
         {onCheck && (
           <input type="checkbox" checked={Boolean(checked)} onChange={(e) => onCheck(job, e.target.checked)}
             aria-label={`Select ${job.title} at ${job.company}`}
-            className={cn('pointer-events-auto relative z-10 -mr-2 mt-3 size-4 shrink-0 cursor-pointer accent-foreground focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100', selecting ? 'opacity-100' : 'opacity-0')} />
+            className={cn('pointer-events-auto relative z-10 -mr-2 size-4 shrink-0 self-center cursor-pointer accent-foreground focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100', selecting ? 'opacity-100' : 'opacity-0')} />
         )}
         <CompanyLogo name={job.company} size={40} className="mt-0.5 shrink-0 rounded-xs" />
         <div className="min-w-0 flex-1">
@@ -93,19 +88,6 @@ export const JobRow = memo(function JobRow({ job, selected, onSelect, href, eval
         </div>
       </div>
       <div className="absolute right-3 top-3 z-10 flex items-center gap-0.5 pointer-events-auto">
-        <IconButton
-          label={`Hide postings from ${job.company}`}
-          size="sm"
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            addBlockedCompany(job.company);
-            toast(`Hidden postings from ${job.company}`, 'info');
-          }}
-          className="[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100 focus-visible:opacity-100 text-muted-foreground hover:text-foreground"
-        >
-          <EyeOff className="size-4" />
-        </IconButton>
         <SaveButton job={job} />
       </div>
     </li>

@@ -13,7 +13,6 @@ import { shownScore, sortByShownScore } from '../lib/shownScore';
 import { fetcher, ApiError, DEFAULT_FEED_URL, defaultFeedFetcher } from '../lib/api';
 import { cachedFetcher, swrFetch } from '../lib/pageCache';
 import { JobRow, JobRowSkeleton } from '../components/JobRow';
-import { useBlockedCompanies, isCompanyBlocked } from '../lib/blockedCompanies';
 import { Onboarding } from '../components/Onboarding';
 import { AiWorking } from '../components/AiWorking';
 import { Skeleton } from '../components/ui/skeleton';
@@ -66,7 +65,6 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const { session } = useAuth();
   const profileReady = useProfileReadyForAi();
   const hasProfile = Boolean(profileReady || profile.skills?.length);
-  const [blockedCompanies] = useBlockedCompanies();
 
   // No country in the URL and the API named none (no Cloudflare header): search everywhere (no country).
   const implicitCountry = '';
@@ -179,11 +177,9 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
 
   const jobs = useMemo(() => {
     const base = fromCand ? candidates.map((c) => c.job) : rawJobs;
-    // Only the companies the user hid are dropped here; every other filter is the API's, so the list is never narrowed behind the count's back.
-    const shown = base.filter((j) => !isCompanyBlocked(j.company, blockedCompanies));
     // Best shown score first (the AI score, else the estimate the row displays); unscored postings follow in the API's order.
-    return fromCand ? shown : sortByShownScore(shown, scoreOf);
-  }, [fromCand, candidates, rawJobs, scoreOf, blockedCompanies]);
+    return fromCand ? base : sortByShownScore(base, scoreOf);
+  }, [fromCand, candidates, rawJobs, scoreOf]);
 
   // AI-review view: the ranked list is sorted and filtered by the server (candFilters); any other list does it over the loaded rows.
   const reviewedCount = useMemo(() => jobs.filter((j) => evaluations[j.id]).length, [jobs, evaluations]);
@@ -296,7 +292,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     shouldRetryOnError: false,
   });
   const candidateJob = selectedJobId ? listed || linkedData?.job || null : jobs[0] ?? null;
-  const selectedJob = candidateJob && isCompanyBlocked(candidateJob.company, blockedCompanies) ? jobs[0] ?? null : candidateJob;
+  const selectedJob = candidateJob;
   const linkGone = !selectedJob && linkedError instanceof ApiError && (linkedError.status === 404 || linkedError.status === 400);
   const detailOpen = Boolean(selectedJobId);
 

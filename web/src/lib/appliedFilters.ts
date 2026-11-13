@@ -2,8 +2,6 @@
 import { countryName } from './countries.ts';
 import { chipsFromParams, removeChip } from './searchFilters.ts';
 
-import { removeBlockedCompany } from './blockedCompanies.ts';
-
 export const WORKPLACE = [{ value: '', label: 'Any workplace' }, { value: 'remote', label: 'Remote' }, { value: 'hybrid', label: 'Hybrid' }, { value: 'onsite', label: 'Onsite' }];
 export const DATES = [{ value: '', label: 'Any time' }, { value: '24h', label: 'Past 24 hours' }, { value: 'week', label: 'Past week' }, { value: 'month', label: 'Past month' }];
 
@@ -12,16 +10,9 @@ export interface AppliedFilter {
   label: string;
   /** Params after the user removes this filter. */
   without: (sp: URLSearchParams) => URLSearchParams;
-  /** Direct removal callback for client-side state (e.g. blocked companies in localStorage). */
-  onRemove?: () => void;
 }
 
 const drop = (k: string) => (sp: URLSearchParams) => { const n = new URLSearchParams(sp); n.delete(k); return n; };
-
-export interface AppliedFiltersOptions {
-  blockedCompanies?: string[];
-  onRemoveBlockedCompany?: (company: string) => void;
-}
 
 /**
  * `implied`: the country the API applied because the request named none (saved profile, else the visitor's IP).
@@ -30,7 +21,6 @@ export interface AppliedFiltersOptions {
 export function appliedFilters(
   sp: URLSearchParams,
   implied?: { country: string; name: string; source: 'profile' | 'ip' | 'request' | null },
-  options?: AppliedFiltersOptions
 ): AppliedFilter[] {
   const out: AppliedFilter[] = [];
   const g = (k: string) => sp.get(k) || '';
@@ -43,19 +33,6 @@ export function appliedFilters(
   if (g('workplace_type')) out.push({ id: 'workplace_type', label: WORKPLACE.find((w) => w.value === g('workplace_type'))?.label ?? g('workplace_type'), without: drop('workplace_type') });
   if (g('date')) out.push({ id: 'date', label: DATES.find((d) => d.value === g('date'))?.label ?? g('date'), without: drop('date') });
   for (const c of chipsFromParams(sp)) out.push({ id: c.keys, label: c.label, without: (p) => removeChip(p, c.keys) });
-  if (options?.blockedCompanies?.length) {
-    for (const company of options.blockedCompanies) {
-      out.push({
-        id: `blocked:${company.toLowerCase()}`,
-        label: `Hidden: ${company}`,
-        without: (p) => p,
-        onRemove: () => {
-          if (options.onRemoveBlockedCompany) options.onRemoveBlockedCompany(company);
-          else removeBlockedCompany(company);
-        },
-      });
-    }
-  }
   return out;
 }
 

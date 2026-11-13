@@ -6,7 +6,6 @@ import { Search, X, SlidersHorizontal } from 'lucide-react';
 import { AllFiltersDialog } from './AllFiltersDialog';
 import { LocationMenu } from './LocationMenu';
 import { appliedFilters } from '../lib/appliedFilters';
-import { useBlockedCompanies } from '../lib/blockedCompanies';
 import { countryName } from '../lib/countries';
 import { cn } from '../lib/utils';
 import { detectBox } from '../lib/nlquery';
@@ -62,10 +61,9 @@ export function JobsToolbar({ action, note, compact, servedCountry, servedSource
   };
   const { mutate: mutateAlerts } = useSearchAlerts();
   const { data: saved, error: savedError, mutate: mutateSaved } = useSWR(session && !compact ? 'saved-searches' : null, () => saas().listSearches(), { revalidateOnFocus: false, shouldRetryOnError: false });
-  const [blockedCompanies] = useBlockedCompanies();
   // Every applied filter is listed in the Filters dialog; the box shows the ones the location menu does not already say.
   const implied = servedCountry ? { country: servedCountry, name: countryName(servedCountry), source: servedSource ?? 'ip' } : undefined;
-  const applied = appliedFilters(searchParams, implied, { blockedCompanies });
+  const applied = appliedFilters(searchParams, implied);
   const chips = applied.filter((f) => f.id !== 'country' && f.id !== 'anywhere' && !f.id.startsWith('cities:'));
   const country = searchParams.get('country') || (searchParams.get('anywhere') === '1' ? '' : servedCountry || implicitCountry || '');
   // How many chips fit: the box's width in characters, measured.
@@ -80,7 +78,6 @@ export function JobsToolbar({ action, note, compact, servedCountry, servedSource
   }, []);
   const { shown, hidden } = fitChips(chips, budget);
   const removeChip = (f: (typeof chips)[number]) => {
-    if (f.onRemove) return f.onRemove();
     const next = f.without(searchParams);
     next.delete('job');
     setSearchParams(next);

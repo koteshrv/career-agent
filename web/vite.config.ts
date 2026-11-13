@@ -42,6 +42,12 @@ export default defineConfig(({ mode }) => {
       },
     },
   ],
+  build: {
+    // Vite 8 splits every icon into its own file (~90 chunks, ~80 requests to open Jobs). Icons go in one chunk.
+    rolldownOptions: { output: { advancedChunks: { groups: [
+      { name: 'icons', test: /node_modules[\\/]lucide-react/ },
+    ] } } },
+  },
   server: {
     proxy: { '/v1': devProxy(jwt, target), '/api': devProxy(jwt, target) },
   },

@@ -4,10 +4,9 @@ import { lazy, Suspense, useState, useMemo } from 'react';
 const Markdown = lazy(() => import('./Markdown'));
 import { useNavigate } from 'react-router-dom';
 import useSWR from 'swr';
-import { ExternalLink, Copy, Check, Flag, ArrowLeft, FileText, Sparkles, PenLine, EyeOff, Mail, Users } from 'lucide-react';
+import { ExternalLink, Copy, Check, Flag, ArrowLeft, FileText, Sparkles, PenLine, Mail, Users } from 'lucide-react';
 import type { Job, JobDetailResponse } from '../lib/api';
 import { ApiError, fetcher } from '../lib/api';
-import { addBlockedCompany } from '../lib/blockedCompanies';
 import { CompanyLogo } from './CompanyLogo';
 import { Button } from './ui/button';
 import { IconButton } from './ui/icon-button';
@@ -237,16 +236,6 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
           <div className="flex items-center gap-0.5">
             <IconButton label={copied ? 'Link copied' : 'Copy link to this job'} size="sm" onClick={handleCopyLink}>
               {copied ? <Check className="text-success" /> : <Copy />}
-            </IconButton>
-            <IconButton
-              label={`Hide postings from ${current.company}`}
-              size="sm"
-              onClick={() => {
-                addBlockedCompany(current.company);
-                toast(`Hidden postings from ${current.company}`, 'info');
-              }}
-            >
-              <EyeOff />
             </IconButton>
             <IconButton label={reported ? 'You reported this posting' : 'Report this posting'} size="sm" tone="danger" disabled={reported} onClick={() => setShowReportModal(true)}>
               <Flag className={reported ? 'fill-current text-success' : ''} />
