@@ -1318,16 +1318,22 @@ export function resetCompanyIndex(): void {
   resetWarm();
 }
 
+const COMPANY_SLUG = `trim(both '-' from regexp_replace(company_key(company), '[^a-z0-9]+', '-', 'g'))`;
+
 export function loadCompanyIndex(): Promise<CompanyIndex> {
-  // The same employer appears with varying case and spacing; they are one
-  // company, shown under its most common spelling. COLLATE "C" breaks a tie the same way under any server locale
+  // The same employer appears with varying case, spacing and punctuation; they are one
+  // company, grouped by canonical slug (same definition as landing/stats count) under its most common spelling.
+  // COLLATE "C" breaks a tie the same way under any server locale
   // (postgres:16-alpine's musl and pgvector/pgvector:pg16's glibc sort case differently): the capitalised spelling.
+  // Only active, visible jobs (hidden_reason IS NULL) are counted so /v1/companies and landing/stats agree.
   return warmCached('companies', COMPANIES_CACHE_MS, () => timed('companies_db', () => DB.read(
-    `SELECT company_base(mode() WITHIN GROUP (ORDER BY TRIM(company) COLLATE "C")) AS name, COUNT(*)::int AS job_count,
-            (COUNT(*) FILTER (WHERE hidden_reason IS NULL))::int AS visible_count
+    `SELECT company_base(mode() WITHIN GROUP (ORDER BY TRIM(company) COLLATE "C")) AS name,
+            COUNT(*)::int AS job_count,
+            COUNT(*)::int AS visible_count
      FROM jobs
-     WHERE is_flagged = false AND status = 'active'
-     GROUP BY company_key(company)
+     WHERE is_flagged = false AND status = 'active' AND hidden_reason IS NULL
+     GROUP BY ${COMPANY_SLUG}
+     HAVING ${COMPANY_SLUG} <> ''
      ORDER BY job_count DESC, name`
   )
     .all<{ name: string; job_count: number; visible_count: number }>()

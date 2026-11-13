@@ -80,7 +80,7 @@ export async function rollupStats(): Promise<{ keys: number }> {
     );
     const q = async (sql: string) => (await client.query(sql)).rows;
     const top = (dim: string, n: number) => q(topSql(DIMS[dim], '(SELECT *, ' + BAND + ' AS band FROM v) x', 'true', n));
-    const [tot] = await q(`SELECT count(*)::int jobs, count(DISTINCT slug)::int companies, count(DISTINCT ats_provider)::int sources, max(last_verified_at) last_pull,
+    const [tot] = await q(`SELECT count(*)::int jobs, count(DISTINCT NULLIF(slug, ''))::int companies, count(DISTINCT ats_provider)::int sources, max(last_verified_at) last_pull,
       count(*) FILTER (WHERE created_at >= now() - interval '24 hours')::int added_24h, count(*) FILTER (WHERE created_at >= now() - interval '1 hour')::int added_1h FROM v`);
     const dims: Record<string, { key: string; count: number }[]> = {};
     for (const d of Object.keys(DIMS)) dims[d] = await top(d, 30);
