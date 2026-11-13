@@ -574,6 +574,16 @@ export async function runMatching(model: ModelClient, log: FastifyBaseLogger) {
 // ---------------------------------------------------------------- the candidates list, cached
 const CANDIDATES_TTL_S = 15 * 60;
 const CANDIDATES_KEEP_S = 12 * 60 * 60; // past the TTL, up to this: served at once while a background job recomputes it (an hour left most first visits of the day cold, about 3 s on prod)
+/**
+ * How far under the profile's min_score a Rank all list still reaches for jobs that only have the estimate (an AI score under the
+ * bar still hides the job). Measured on a real profile (docs/ESTIMATE_VALIDATION.md, "Calibration on a real profile"): a gate of
+ * 70 hid most of the jobs the AI rates 80+; 60 lists about 2.7x as many Pro jobs (the AI rates about 3 in 5 of the extra ones 70+, from a small sample).
+ * They sort after the jobs that clear the bar (same score order), so the top of the list does not change.
+ */
+export const RANK_ALL_MARGIN = 10;
+/** The estimate's bar for a Rank all build: min_score less the margin, never below 0. */
+export const rankAllBar = (minScore: number, margin = RANK_ALL_MARGIN) => Math.max(minScore - margin, 0);
+
 /** Part of the cache key: bump when the body's order or shape changes, so lists cached by an older build are not served. v2: ordered by the shown score, cut at min_score. */
 const CANDIDATES_VERSION = 3; // 3: group fields, seeder flags, hidden jobs left out
 // Concurrent identical requests in this process share one computation (single-flight); settled entries are deleted, so errors are never cached.
@@ -672,7 +682,7 @@ export function exactPruneCondition(
   profile: Profile,
   next: (v: unknown) => string
 ): { whereClause: string; pruned: boolean; reason?: string } {
-  const minScore = profile.min_score ?? DEFAULT_MIN_SCORE;
+  const minScore = rankAllBar(profile.min_score ?? DEFAULT_MIN_SCORE); // the Rank all bar, margin included: prune nothing the list may keep
   const parts = skillParts(profile.skills ?? []).slice(0, 40);
   const roles = profile.target_roles ?? [];
 
@@ -685,7 +695,7 @@ export function exactPruneCondition(
     return {
       whereClause: '',
       pruned: false,
-      reason: `min_score (${minScore}) <= max possible without skill/role match (${maxPossibleWithoutMatch})`,
+      reason: `Rank all bar (${minScore}) <= max possible without skill/role match (${maxPossibleWithoutMatch})`,
     };
   }
 
@@ -1156,6 +1166,7 @@ export async function matchingRoutes(app: FastifyInstance, opts: { model?: Model
           filters,
           databaseUrl: config.databaseUrl,
           minScore: profile.min_score ?? DEFAULT_MIN_SCORE,
+          gateMargin: RANK_ALL_MARGIN,
           exactSnapDepth: EXACT_SNAP_DEPTH,
           profileVec: vec,
           rankingMode,

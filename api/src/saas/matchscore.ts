@@ -36,7 +36,21 @@ const FALLBACK_SKILLS = 8, MAX_LISTED = 8, MAX_PROFILE_SKILLS = 40;
 // A flat cap of 6 gave full marks to anyone with 6 of a job's 21 skills, so a broad profile scored ~100 on almost every job:
 // the bar now grows with the list: all of up to 6 skills, then one more per 4 extra, at most 10.
 export const SKILL_CAP = 10;
-export const skillBar = (total: number) => (total <= 6 ? total : Math.min(SKILL_CAP, 6 + Math.floor((total - 6) / 4)));
+export const skillBar = (total: number, cap = SKILL_CAP) => (total <= 6 ? total : Math.min(cap, 6 + Math.floor((total - 6) / 4)));
+
+/** Every number matchScore tunes, so scripts/calibrate-rank-all.ts can test variants offline; production uses KNOBS as is. */
+export interface Knobs {
+  wSkills: number; wTitle: number; wExperience: number;
+  simBonus: number; simLow: number; simSpan: number;
+  seniorityUp: number; seniorityDown: number; seniorityMax: number;
+  skillCap: number; fallbackSkills: number;
+  /** Seniority words (senior, lead, staff...) do not count towards the title part: the seniority penalty already covers them. */
+  titleIgnoreLevel: boolean;
+}
+export const KNOBS: Knobs = {
+  wSkills: W_SKILLS, wTitle: W_TITLE, wExperience: W_EXPERIENCE, simBonus: SIM_BONUS, simLow: SIM_LOW, simSpan: SIM_SPAN,
+  seniorityUp: SENIORITY_UP, seniorityDown: SENIORITY_DOWN, seniorityMax: SENIORITY_MAX, skillCap: SKILL_CAP, fallbackSkills: FALLBACK_SKILLS, titleIgnoreLevel: false,
+};
 
 interface SkillEntry {
   name: string;
@@ -129,10 +143,11 @@ for (const entry of (skillsData as SkillEntry[])) {
 
 export const skillKey = (s: string) => ALIAS_KEY.get(rawKey(s)) ?? rawKey(s);
 
-const words = (s: string) => {
+const LEVEL_WORDS = new Set(['senior', 'sr', 'junior', 'jr', 'lead', 'staff', 'principal', 'head', 'associate', 'intern', 'trainee', 'entry', 'mid', 'level', 'i', 'ii', 'iii', 'iv']);
+const words = (s: string, ignoreLevel = false) => {
   let t = s.toLowerCase();
   for (const [re, to] of SYNONYMS) t = t.replace(re, to);
-  return t.split(/[^a-z0-9+#.]+/).map((w) => w.replace(/^\.+|\.+$/g, '')).filter((w) => w && !STOP.has(w));
+  return t.split(/[^a-z0-9+#.]+/).map((w) => w.replace(/^\.+|\.+$/g, '')).filter((w) => w && !STOP.has(w) && !(ignoreLevel && LEVEL_WORDS.has(w)));
 };
 
 // One page of For you checks thousands of skill pairs; compiling a RegExp per check took seconds on the Pi.
@@ -262,17 +277,17 @@ export function jobLevel(title: string, seniority?: string | null): number | nul
   return null;
 }
 /** The level a profile's years point at: under 2 entry, 2-4 mid, 5-8 senior, 9-12 lead, more director. */
-const profileLevel = (yoe: number) => (yoe < 2 ? 1 : yoe < 5 ? 2 : yoe < 9 ? 3 : yoe < 13 ? 4 : 5);
+export const profileLevel = (yoe: number) => (yoe < 2 ? 1 : yoe < 5 ? 2 : yoe < 9 ? 3 : yoe < 13 ? 4 : 5);
 /** Points to subtract: above the profile's level SENIORITY_UP per level; below it SENIORITY_DOWN per level, for 5+ years only. */
-export function seniorityPenalty(yoe: number | undefined, title: string, seniority?: string | null): number {
+export function seniorityPenalty(yoe: number | undefined, title: string, seniority?: string | null, k: Knobs = KNOBS): number {
   const job = jobLevel(title, seniority);
   if (yoe === undefined || job === null) return 0;
   const me = profileLevel(yoe), gap = job - me;
-  const pts = gap > 0 ? gap * SENIORITY_UP : me >= 2 && gap < 0 ? -gap * SENIORITY_DOWN : 0;
-  return Math.min(pts, SENIORITY_MAX);
+  const pts = gap > 0 ? gap * k.seniorityUp : me >= 2 && gap < 0 ? -gap * k.seniorityDown : 0;
+  return Math.min(pts, k.seniorityMax);
 }
 
-export function matchScore(p: MatchProfile, job: MatchJob, similarity: number | null): MatchResult {
+export function matchScore(p: MatchProfile, job: MatchJob, similarity: number | null, k: Knobs = KNOBS): MatchResult {
   const title = (job.title ?? '').toLowerCase();
   const hay = `${title} ${(job.description ?? '').toLowerCase()}`;
   const mine = dedupe(p.skills ?? [], MAX_PROFILE_SKILLS);
@@ -292,31 +307,31 @@ export function matchScore(p: MatchProfile, job: MatchJob, similarity: number | 
     };
     const hit = theirs.filter(has);
     have = hit; missing = theirs.filter((s) => !has(s));
-    matched = hit.length; total = theirs.length; skills = Math.min(matched / skillBar(total), 1);
+    matched = hit.length; total = theirs.length; skills = Math.min(matched / skillBar(total, k.skillCap), 1);
   } else if (mine.length) {
     have = mine.filter((s) => spellings(s).some((x) => hasWord(hay, x)));
-    total = Math.min(mine.length, FALLBACK_SKILLS); matched = Math.min(have.length, total);
+    total = Math.min(mine.length, k.fallbackSkills); matched = Math.min(have.length, total);
     skills = matched / total;
   }
 
-  const titleWords = new Set(words(title));
+  const titleWords = new Set(words(title, k.titleIgnoreLevel));
   let role: number | null = null;
   for (const r of p.target_roles ?? []) {
-    const rw = words(r);
+    const rw = words(r, k.titleIgnoreLevel);
     if (!rw.length) continue;
     const v = hasWord(title, r) ? 1 : rw.filter((w) => titleWords.has(w)).length / rw.length;
     role = Math.max(role ?? 0, v);
   }
 
   const parts: [number, number][] = [];
-  if (skills !== null) parts.push([W_SKILLS, skills]);
-  if (role !== null) parts.push([W_TITLE, role]);
+  if (skills !== null) parts.push([k.wSkills, skills]);
+  if (role !== null) parts.push([k.wTitle, role]);
   const exp = experiencePart(p.total_yoe ?? (p.fresher ? 0 : undefined), job.yoe_min, job.yoe_max);
-  if (exp !== null) parts.push([W_EXPERIENCE, exp]);
+  if (exp !== null) parts.push([k.wExperience, exp]);
   const weight = parts.reduce((n, [w]) => n + w, 0);
   const base = weight ? (100 * parts.reduce((n, [w, v]) => n + w * v, 0)) / weight : 0;
-  const bonus = similarity === null ? 0 : Math.min(Math.max((similarity - SIM_LOW) / SIM_SPAN, 0), 1) * SIM_BONUS;
-  const penalty = seniorityPenalty(p.total_yoe ?? (p.fresher ? 0 : undefined), title, job.seniority);
+  const bonus = similarity === null ? 0 : Math.min(Math.max((similarity - k.simLow) / k.simSpan, 0), 1) * k.simBonus;
+  const penalty = seniorityPenalty(p.total_yoe ?? (p.fresher ? 0 : undefined), title, job.seniority, k);
   const match = Math.min(Math.max(Math.round(base + bonus - penalty), 0), 100);
   const match_label = match >= LABELS.strong ? 'strong' : match >= LABELS.good ? 'good' : match >= LABELS.fair ? 'fair' : 'low';
   return {

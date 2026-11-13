@@ -1,6 +1,6 @@
 import { isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { Client } from 'pg';
-import { extraFilterSql, hardFilters, CandidateRankItem, CandidateFilters, compareCandidates, exactPruneCondition, maxPerCompany, keywordQuery } from './matching.js';
+import { extraFilterSql, hardFilters, CandidateRankItem, CandidateFilters, compareCandidates, exactPruneCondition, maxPerCompany, keywordQuery, rankAllBar } from './matching.js';
 import { matchScore, skillParts, skillSpellings, SIM_NEUTRAL } from './matchscore.js';
 import { diversify } from './diversify.js';
 import { escapeLike } from '../app.js';
@@ -15,6 +15,8 @@ export interface RankWorkerData {
   exactSnapDepth: number;
   profileVec: string | null;
   rankingMode?: 'exact' | 'skill_overlap';
+  /** Points under minScore an estimate-only job may sit and still be listed (see RANK_ALL_MARGIN). Default 0. */
+  gateMargin?: number;
 }
 
 export type RankWorkerMessage =
@@ -35,16 +37,16 @@ export function trimCandidates(m: Map<string, CandidateRankItem>, keep: number):
 }
 
 /**
- * One row's score, or null when it is below minScore. Pro (hasVec): a job without an embedding gets the neutral
+ * One row's score, or null when it is below minScore (an estimate-only row gets `margin` points of slack). Pro (hasVec): a job without an embedding gets the neutral
  * similarity, not +0, so fresh un-embedded jobs are not buried. minScore gates the skill/role score, never the vector
  * bonus (else Pro lets marginal jobs through). Free (no vec): sim is null and this is the old rule exactly.
  */
-export function scoreRow(profile: Profile, job: Parameters<typeof matchScore>[1], rawSim: number | null, score: number | null, hasVec: boolean, minScore: number) {
+export function scoreRow(profile: Profile, job: Parameters<typeof matchScore>[1], rawSim: number | null, score: number | null, hasVec: boolean, minScore: number, margin = 0) {
   const sim = rawSim ?? (hasVec ? SIM_NEUTRAL : null);
   const res = matchScore(profile, job, sim);
   const shownScore = score ?? res.match;
   const gateScore = score ?? (sim == null ? res.match : matchScore(profile, job, null).match);
-  if (!((shownScore > 0 || (sim != null && sim > 0)) && gateScore >= minScore)) return null;
+  if (!((shownScore > 0 || (sim != null && sim > 0)) && gateScore >= (score != null ? minScore : rankAllBar(minScore, margin)))) return null;
   return { sim, res, score, shownScore };
 }
 
@@ -52,7 +54,7 @@ export async function executeRankBuild(
   data: RankWorkerData,
   onProgress?: (scanned: number, total_estimate: number | null) => void
 ): Promise<{ rankedIds: string[]; scanned: number; total_estimate: number | null }> {
-  const { userId, profile, filters, databaseUrl, minScore, exactSnapDepth, profileVec, rankingMode } = data;
+  const { userId, profile, filters, databaseUrl, minScore, exactSnapDepth, profileVec, rankingMode, gateMargin = 0 } = data;
   const client = new Client({ connectionString: databaseUrl });
   await client.connect();
 
@@ -123,7 +125,7 @@ export async function executeRankBuild(
         const score = r.score != null ? Number(r.score) : null;
         const shownScore = score ?? res.match;
 
-        if (!((shownScore > 0) && shownScore >= minScore)) {
+        if (!((shownScore > 0) && shownScore >= (score != null ? minScore : rankAllBar(minScore, gateMargin)))) {
           continue;
         }
 
@@ -186,7 +188,7 @@ export async function executeRankBuild(
 
         for (const r of rows) {
           const sc = scoreRow(profile, { title: r.title, skills: r.skills ?? [], yoe_min: r.yoe_min, yoe_max: r.yoe_max, seniority: r.seniority },
-            r.similarity != null ? Number(r.similarity) : null, r.score != null ? Number(r.score) : null, !!profileVec, minScore);
+            r.similarity != null ? Number(r.similarity) : null, r.score != null ? Number(r.score) : null, !!profileVec, minScore, gateMargin);
           if (!sc) continue;
           const { sim, res, score, shownScore } = sc;
 

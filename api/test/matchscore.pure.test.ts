@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { jobSkills, jobYears, matchScore, skillKey, skillParts, skillSpellings } from '../src/saas/matchscore';
+import { jobSkills, jobYears, matchScore, skillKey, skillParts, skillSpellings, KNOBS } from '../src/saas/matchscore';
 
 const me = { skills: ['Python', 'Node.js', 'Go', 'K8s', 'GCP'], target_roles: ['Machine Learning Engineer'], total_yoe: 4 };
 
@@ -219,5 +219,14 @@ describe('matchScore: seniority penalty', () => {
     expect(score(four, 'Head of Engineering', { seniority: 'mid' })).toBe(score(four, 'Backend Engineer'));
     expect(score({ skills }, 'Head of Engineering')).toBe(score({ skills }, 'Backend Engineer'));
     expect(score(four, 'Product Manager')).toBe(score(four, 'Backend Engineer')); // "manager" alone says nothing
+  });
+});
+
+describe('KNOBS', () => {
+  it('the defaults are today\'s constants, and passing them explicitly changes no score', () => {
+    expect(KNOBS).toMatchObject({ wSkills: 0.5, wTitle: 0.3, wExperience: 0.2, simBonus: 10, simLow: 0.6, simSpan: 0.2, seniorityUp: 12, seniorityDown: 10, seniorityMax: 36 });
+    const p = { skills: ['Python', 'Docker', 'AWS'], target_roles: ['Backend Engineer'], experience_years: 5 } as never;
+    const job = { title: 'Senior Backend Engineer', skills: ['Python', 'Go'], yoe_min: 3, yoe_max: 6, seniority: 'senior' } as never;
+    for (const sim of [null, 0.5, 0.8]) expect(matchScore(p, job, sim, { ...KNOBS })).toEqual(matchScore(p, job, sim));
   });
 });

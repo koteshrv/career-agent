@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { exactPruneCondition, startLockHeartbeat } from '../src/saas/matching';
+import { exactPruneCondition, startLockHeartbeat, rankAllBar, RANK_ALL_MARGIN } from '../src/saas/matching';
 import { matchScore, W_SKILLS, W_TITLE, W_EXPERIENCE, SIM_BONUS } from '../src/saas/matchscore';
 import type { Profile } from '../src/saas/profile';
 
@@ -123,7 +123,7 @@ describe('Rank-all Worker: Provable SQL Pruning', () => {
     const profile: Profile = {
       skills: ['Python'],
       target_roles: ['Backend Engineer'],
-      min_score: 25,
+      min_score: 40,
     };
 
     const params: unknown[] = ['user-1'];
@@ -132,7 +132,7 @@ describe('Rank-all Worker: Provable SQL Pruning', () => {
 
     expect(prune.pruned).toBe(false);
     expect(prune.whereClause).toBe('');
-    expect(prune.reason).toContain('min_score (25) <= max possible without skill/role match (30)');
+    expect(prune.reason).toContain('Rank all bar (30) <= max possible without skill/role match (30)');
   });
 
   it('skips pruning when profile has neither skills nor target roles', () => {
@@ -206,5 +206,33 @@ describe('Rank-all Worker: neutral similarity and minScore gate', () => {
     // a stored AI score still decides both gate and display
     expect(scoreRow(profile, j, 0.95, 90, true, 70)?.shownScore).toBe(90);
     expect(scoreRow(profile, j, 0.95, 50, true, 70)).toBeNull();
+  });
+});
+
+describe('Rank all gate margin', () => {
+  const profile: Profile = { skills: ['Python', 'Docker', 'AWS'], target_roles: ['Backend Engineer'], min_score: 70 };
+  const job = { title: 'Backend Engineer', skills: ['Python'], yoe_min: 3, yoe_max: 6, seniority: null };
+
+  it('rankAllBar lowers the bar by the margin and never goes below 0', () => {
+    expect(rankAllBar(70)).toBe(70 - RANK_ALL_MARGIN);
+    expect(rankAllBar(70, 0)).toBe(70);
+    expect(rankAllBar(4)).toBe(0);
+  });
+
+  it('prunes against the lowered bar: min_score 40 no longer prunes, 41 still does', () => {
+    const p = (min_score: number) => exactPruneCondition({ ...profile, min_score }, () => '$1').pruned;
+    expect(p(40)).toBe(false);
+    expect(p(41)).toBe(true);
+  });
+
+  it('scoreRow: an estimate-only row inside the margin is kept, margin 0 is the old rule, an AI score under min_score still hides it', async () => {
+    const { scoreRow } = await import('../src/saas/rank-worker');
+    const m = matchScore(profile, job, null).match;
+    const min = m + 5; // the row sits 5 points under the bar
+    expect(scoreRow(profile, job, null, null, false, min)).toBeNull();
+    expect(scoreRow(profile, job, null, null, false, min, 10)).not.toBeNull();
+    expect(scoreRow(profile, job, null, null, false, m + 20, 10)).toBeNull(); // 20 under: still out
+    expect(scoreRow(profile, job, null, m, false, min, 10)).toBeNull(); // AI-scored under the bar: hidden
+    expect(scoreRow(profile, job, null, m + 10, false, min, 10)).not.toBeNull();
   });
 });
