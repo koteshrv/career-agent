@@ -18,6 +18,8 @@ import { DEFAULT_OPEN_TO, terms, type OpenTo, type SearchDefaults } from '../lib
 import { countries, countryName } from '../lib/countries';
 import { useResumes } from '../lib/saas/hooks';
 import { readResumeText } from '../lib/resumeText';
+import { BASE_ACCEPT, baseName, baseReady, storeBase, typeLabel } from '../lib/resumeBases';
+import { formatDate } from '../components/account/format';
 import { ResumeHint } from '../components/ResumeHint';
 import { Link } from 'react-router-dom';
 
@@ -123,6 +125,7 @@ export function Profile() {
   // Resumes live in the extension: one PDF for uploads, any number of .tex/.md/.txt as drafting bases.
   const [resumes, setResumes] = useState<ResumeMeta[] | null>(null);
   const [resumeNote, setResumeNote] = useState<string | null>(null);
+  const [resumeBusy, setResumeBusy] = useState(false);
   useEffect(() => {
     let alive = true;
     sendExtensionMessage<ResumeMeta[]>({ action: 'list_resumes' }, 4000)
@@ -130,26 +133,34 @@ export function Profile() {
       .catch(() => alive && setResumes(null));
     return () => { alive = false; };
   }, []);
+  // The resume is kept in the account (no extension needed); when the extension is connected it also gets a copy for form uploads.
+  const accountResumes = useResumes();
   const handleResume = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    const kind = resumeKindOf(file);
-    if (!kind) return setResumeNote('Use a .pdf, .tex, .md or .txt file.');
-    if (file.size > 5 * 1024 * 1024) return setResumeNote('Keep the file under 5 MB.');
+    setResumeBusy(true);
+    setResumeNote(null);
     try {
-      const payload = kind === 'pdf' ? { name: file.name, kind, data: await fileToBase64(file) } : { name: file.name, kind, text: await file.text() };
-      const list = await sendExtensionMessage<ResumeMeta[]>({ action: 'add_resume', payload }, 15_000);
-      setResumes(list);
-      if (kind === 'pdf') {
-        change('resumeFileName', file.name);
-        void readResumeText(file).then((t) => { if (t) change('resumeText', t); }).catch(() => {});
+      const text = await readResumeText(file).catch(() => '');
+      if (accountResumes.data) {
+        await storeBase(file, profile);
+        await accountResumes.mutate();
+      } else if (!text.trim()) {
+        throw new Error('No text could be read from that file. Use a text-based PDF, .txt or .md.');
       }
-      if (kind === 'txt' || kind === 'md') change('resumeText', payload.text ?? '');
-      setResumeNote(null);
-      toast(kind === 'pdf' ? 'Resume added' : 'Added as a drafting base', 'success');
-    } catch {
-      setResumeNote('The extension is not connected. Connect it in Settings to store resumes.');
+      change('resumeFileName', file.name);
+      if (text.trim()) change('resumeText', text);
+      const kind = resumeKindOf(file);
+      if (kind && resumes !== null && file.size <= 5 * 1024 * 1024) {
+        const payload = kind === 'pdf' ? { name: file.name, kind, data: await fileToBase64(file) } : { name: file.name, kind, text: await file.text() };
+        sendExtensionMessage<ResumeMeta[]>({ action: 'add_resume', payload }, 15_000).then(setResumes, () => {});
+      }
+      toast('Resume added', 'success');
+    } catch (err) {
+      setResumeNote(err instanceof Error ? err.message : String(err));
+    } finally {
+      setResumeBusy(false);
     }
   };
   const removeResume = async (id: string) => {
@@ -169,7 +180,6 @@ export function Profile() {
     changeOpenTo({ relocate_countries: [...openTo.relocate_countries, code] });
     setCountryQuery('');
   };
-  const accountResumes = useResumes();
   const kindLabel: Record<ResumeKind, string> = { pdf: 'PDF', tex: 'LaTeX', md: 'Markdown', txt: 'Text' };
   const fullName = `${profile.firstName} ${profile.lastName}`.trim();
 
@@ -616,52 +626,66 @@ export function Profile() {
         title="Resumes"
         description={
           <>
-            The PDF marked for uploads is attached when a form asks for a resume. A .tex resume becomes the template the AI rewrites for each job; .md and .txt add facts. Up to 6,000 characters of the resume text are stored with your account profile and used only to compute the matching embedding (also sent to the embedding model provider), deletable by deleting your account.
-            {accountResumes.data && (
-              <>
-                {' '}Your account keeps PDFs too, in{' '}
-                <Link to="/account#resumes" className="text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">Account, Resumes</Link>.
-              </>
-            )}
+            Resumes are kept in your account and work on any browser. A .tex resume becomes the template the AI rewrites for each job; PDF, Word, .md and .txt are read into your profile content first. With the extension connected, a PDF can also be attached when a form asks for a resume. Up to 6,000 characters of the resume text are stored with your account profile and used only to compute the matching embedding (also sent to the embedding model provider), deletable by deleting your account.
           </>
         }
       >
-        <ResumeHint className="mb-3" to="/account#resumes" message="Browser extension not connected. Add your resume to your account or profile." actionLabel="Add resume in Account" />
+        <ResumeHint className="mb-3" to="/documents#resumes" message="Add your resume to get tailored drafts and AI match scores." actionLabel="Add resume" />
         <div className="rounded-md border border-border bg-card">
-          {resumes === null ? (
-            <p className="p-4 text-sm text-muted-foreground">{resumeNote || 'Connect the extension to store resumes.'}</p>
-          ) : resumes.length === 0 ? (
-            <p className="p-4 text-sm text-muted-foreground">{resumeNote || 'No resumes yet.'}</p>
-          ) : (
+          {(accountResumes.data?.resumes ?? []).length > 0 ? (
             <ul className="divide-y divide-border">
-              {resumes.map((r) => (
-                <li key={r.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                  <Chip size="sm">{kindLabel[r.kind]}</Chip>
-                  <span className="min-w-0 flex-1 truncate text-sm text-foreground">{r.name}</span>
-                  <span className="text-xs text-muted-foreground">{(r.size / 1024).toFixed(0)} KB</span>
-                  {r.kind === 'pdf' && (
-                    r.forUploads ? (
-                      <Chip size="sm" tone="good">Used for uploads</Chip>
-                    ) : (
-                      <Button size="sm" variant="ghost" onClick={() => markForUploads(r.id)}>Use for uploads</Button>
-                    )
-                  )}
-                  <IconButton label={`Remove ${r.name}`} size="sm" tone="danger" onClick={() => removeResume(r.id)}>
-                    <Trash2 />
-                  </IconButton>
+              {accountResumes.data!.resumes.map((r) => (
+                <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
+                  <Chip size="sm">{typeLabel(r)}</Chip>
+                  <span className="min-w-0 flex-1 truncate text-sm text-foreground">{baseName(r)}</span>
+                  <span className="text-xs text-muted-foreground">added {formatDate(r.created_at)}</span>
+                  <Chip size="sm" tone={baseReady(r) ? 'good' : undefined}>{baseReady(r) ? 'Parsed' : 'Needs parsing'}</Chip>
+                  {r.is_primary && <Chip size="sm">Default</Chip>}
                 </li>
               ))}
             </ul>
+          ) : (
+            <p className="p-4 text-sm text-muted-foreground">No resumes yet. Add a PDF, Word, .txt, .md or .tex file up to 2 MB.</p>
           )}
-          {resumes !== null && resumeNote && resumes.length > 0 && <p className="px-4 pb-3 text-sm text-destructive">{resumeNote}</p>}
-          <div className="border-t border-border px-4 py-3">
+          {resumeNote && <p role="alert" className="px-4 pb-3 text-sm text-destructive">{resumeNote}</p>}
+          {resumes !== null && resumes.length > 0 && (
+            <div className="border-t border-border">
+              <p className="px-4 pt-3 text-xs text-muted-foreground">Also in the extension, for filling application forms:</p>
+              <ul className="divide-y divide-border">
+                {resumes.map((r) => (
+                  <li key={r.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                    <Chip size="sm">{kindLabel[r.kind]}</Chip>
+                    <span className="min-w-0 flex-1 truncate text-sm text-foreground">{r.name}</span>
+                    <span className="text-xs text-muted-foreground">{(r.size / 1024).toFixed(0)} KB</span>
+                    {r.kind === 'pdf' && (
+                      r.forUploads ? (
+                        <Chip size="sm" tone="good">Used for uploads</Chip>
+                      ) : (
+                        <Button size="sm" variant="ghost" onClick={() => markForUploads(r.id)}>Use for uploads</Button>
+                      )
+                    )}
+                    <IconButton label={`Remove ${r.name} from the extension`} size="sm" tone="danger" onClick={() => removeResume(r.id)}>
+                      <Trash2 />
+                    </IconButton>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border px-4 py-3">
             <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xs border border-border-strong bg-card px-3.5 text-sm font-medium text-foreground hover:bg-muted">
               <Upload className="size-4" />
-              Add resume
-              <input type="file" accept=".pdf,.tex,.md,.txt" onChange={handleResume} className="sr-only" />
+              {resumeBusy ? 'Adding…' : 'Add resume'}
+              <input type="file" accept={BASE_ACCEPT} onChange={handleResume} disabled={resumeBusy} className="sr-only" />
             </label>
+            <Link to="/documents#resumes" className="text-sm text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">Manage resumes in My documents</Link>
           </div>
         </div>
+        {resumes === null && (
+          <p className="mt-3 text-xs text-muted-foreground">
+            Optional: <Link to="/settings" className="underline underline-offset-2">connect the extension</Link> (Chrome or Edge on a computer) to autofill applications.
+          </p>
+        )}
       </Section>
 
       

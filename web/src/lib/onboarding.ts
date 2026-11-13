@@ -12,10 +12,20 @@ export function yearsFromExperience(p: Pick<CandidateProfile, 'experiences'>, no
   return starts.length ? Math.max(0, Math.floor((now.getTime() - Math.min(...starts)) / 3.156e10)) : null;
 }
 
+/** "Platform Engineer Hyderabad" -> "Platform Engineer": drops the profile's own place when the parser left it on the role. */
+export function stripPlace(role: string, location?: string | null): string {
+  let r = role.trim();
+  for (const place of (location ?? '').split(/[,/]/).map((x) => x.trim()).filter(Boolean)) {
+    const at = r.toLowerCase().lastIndexOf(place.toLowerCase());
+    if (at > 0 && at + place.length === r.length && /[\s,|\-–]$/.test(r.slice(0, at))) r = r.slice(0, at).replace(/[\s,|\-–]+$/, '');
+  }
+  return r;
+}
+
 export function draftFrom(p: CandidateProfile): OnboardingDraft {
   const years = p.totalExperienceYears ?? yearsFromExperience(p);
   return {
-    role: p.headline || p.experiences[0]?.role || '',
+    role: stripPlace(p.headline || p.experiences[0]?.role || '', p.currentCity || p.location),
     years: years == null ? '' : String(years),
     skills: p.skills.join(', '),
     cities: (p.preferredCities?.length ? p.preferredCities : list(p.currentCity || p.location || '').slice(0, 1)).join(', '),

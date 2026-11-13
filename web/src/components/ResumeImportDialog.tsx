@@ -15,7 +15,9 @@ import { UpgradeDialog } from './billing/UpgradeDialog';
 import { useAuth } from '../context/AuthContext';
 import { pushServerProfile } from '../lib/serverProfile';
 import { readResumeText } from '../lib/resumeText';
-import { ApiError, saas } from '../lib/saas/client';
+import { ApiError } from '../lib/saas/client';
+import { storeBase } from '../lib/resumeBases';
+import { stripPlace } from '../lib/onboarding';
 import { useResumes } from '../lib/saas/hooks';
 import { limitInfo } from '../lib/saas/limits';
 import { BETA_FREE } from '../lib/beta';
@@ -54,7 +56,7 @@ export function mergeProfile(current: CandidateProfile, incoming: ResumeImport['
  * reviews and can untick them before anything is saved).
  */
 const filtersFrom = (p: ResumeImport['profile']) => ({
-  roles: p.targetRoles?.length ? p.targetRoles.join(', ') : p.headline?.trim() || '',
+  roles: (p.targetRoles?.length ? p.targetRoles : [p.headline?.trim() || '']).map((r) => stripPlace(r, p.location)).filter(Boolean).join(', '),
   keywords: (p.skills ?? []).slice(0, 8).join(', '),
   excludes: '',
   location: p.location?.trim() || '',
@@ -142,13 +144,12 @@ export function ResumeImportDialog() {
     // The matching profile drives server matching and match alerts.
     if (signedIn) pushServerProfile().catch((e) => toast(`Profile saved, but matching did not update: ${e instanceof Error ? e.message : String(e)}`, 'error'));
     const pdf = read.current;
-    if (storesPdf && pdf && /\.pdf$/i.test(pdf.file.name) && pdf.file.size <= 2 * 1024 * 1024) {
-      saas()
-        .uploadResume({ file: pdf.file, text: pdf.text })
+    if (storesPdf && pdf && /\.(pdf|txt|md)$/i.test(pdf.file.name) && pdf.file.size <= 2 * 1024 * 1024) {
+      storeBase(pdf.file, getStoredProfile())
         .then(() => resumes.mutate())
         .catch((e) => {
           const limit = e instanceof ApiError ? limitInfo(e.status, e.body, BETA_FREE ? 'beta' : session?.subscription.plan) : null;
-          toast(limit ? `Profile updated; the PDF was not kept. ${limit.message}` : 'Profile updated; the PDF could not be kept in your account.', 'error');
+          toast(limit ? `Profile updated; the resume was not kept. ${limit.message}` : 'Profile updated; the resume could not be kept in your account.', 'error');
         });
     }
   };
@@ -181,7 +182,7 @@ export function ResumeImportDialog() {
         result
           ? 'Nothing is saved until you apply. Fields you already filled are kept unless you choose to replace them.'
           : storesPdf
-          ? 'The text is read from your resume in this browser and sent to CareerAgent\u2019s AI, which returns your profile fields. When you apply, a PDF up to 2 MB is also kept in your account, under Account, Resumes.'
+          ? 'The text is read from your resume in this browser and sent to CareerAgent\u2019s AI, which returns your profile fields. When you apply, the file (up to 2 MB) is also kept in your account, under My documents, and Drafts can tailor from it.'
           : 'The text is read from your resume in this browser and sent to CareerAgent\u2019s AI, which returns your profile fields. The file itself is never uploaded.'
       }
       size="lg"
@@ -218,8 +219,8 @@ export function ResumeImportDialog() {
           {error && (
             <p role="alert" className="mt-3 rounded-sm border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
               {error}{' '}
-              <Link to="/settings" className="underline underline-offset-2" onClick={() => setOpen(false)}>
-                Open settings
+              <Link to="/profile" className="underline underline-offset-2" onClick={() => setOpen(false)}>
+                Fill your profile by hand
               </Link>
             </p>
           )}

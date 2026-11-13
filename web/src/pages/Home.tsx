@@ -335,7 +335,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
           />
         </div>
         {/* One resume prompt at a time: on a phone the list carries it, from lg up the posting's Draft panel does. */}
-        <ResumeHint className={cn('-mt-2 lg:hidden', detailOpen && 'hidden')} to="/profile#resume" message="Browser extension not connected. Add your resume to get AI match scores." actionLabel="Add resume" onClick={() => window.dispatchEvent(new CustomEvent('open_onboarding_modal'))} />
+        <ResumeHint className={cn('-mt-2 lg:hidden', detailOpen && 'hidden')} to="/profile#resume" message="Add your resume to get AI match scores." actionLabel="Add resume" onClick={() => window.dispatchEvent(new CustomEvent('open_onboarding_modal'))} />
 
         <div className="flex flex-1 min-h-0 gap-8">
             {/* List */}
