@@ -3,7 +3,7 @@ export const onRequestGet: PagesFunction = async (context) => {
   return new Response(JSON.stringify({ country }), {
     headers: {
       'Content-Type': 'application/json',
-      'Cache-Control': 'private, no-cache',
+      'Cache-Control': 'private, max-age=86400',
     },
   });
 };

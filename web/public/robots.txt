@@ -1,6 +1,23 @@
-User-agent: *
+# Search engines and link-preview bots that send visitors are welcome; every other crawler is not.
+User-agent: Googlebot
+User-agent: Googlebot-Image
+User-agent: Google-InspectionTool
+User-agent: Bingbot
+User-agent: DuckDuckBot
+User-agent: Applebot
+User-agent: YandexBot
+User-agent: facebookexternalhit
+User-agent: Twitterbot
+User-agent: LinkedInBot
+User-agent: Slackbot
+User-agent: WhatsApp
+User-agent: TelegramBot
+User-agent: Discordbot
 Allow: /
 Disallow: /api/
 Disallow: /v1/
+
+User-agent: *
+Disallow: /
 
 Sitemap: https://careeragent.fyi/sitemap.xml
