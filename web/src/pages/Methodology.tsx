@@ -146,6 +146,7 @@ export function Methodology() {
             <li><span className="text-foreground">Ordering:</span> rank correlation between the estimate and the AI reading was 0.71 (backend), 0.61 (frontend) and 0.46 (data/ML). That is a moderate match: useful for narrowing thousands of jobs, not a substitute for a review.</li>
             <li><span className="text-foreground">Typical gap:</span> the estimate differs from the AI score by 13 to 17 points on average.</li>
             <li><span className="text-foreground">Top of the list:</span> about 10 to 11 of the AI's top 20 jobs also appear in the estimate's top 20, but only 2 to 5 of the top 10 agree.</li>
+            <li><span className="text-foreground">Rank all:</span> free and Pro rank the same rows about equally well. The best fits are usually in the list but rarely at the very top, so scan further down and run AI review on a handful. Pro's advantage today is covering more of the job pool, not a sharper score.</li>
             <li><span className="text-foreground">Where it errs:</span> it over-rewards keyword overlap (for example React Native for a web profile) and misses deal-breakers such as clearances and seniority. It under-rates plain matches whose descriptions word skills differently.</li>
           </ul>
           <p>
