@@ -801,7 +801,7 @@ export async function candidatesBody(userId: string, profile: Profile | null, op
   const st = await ensureRank(userId, profile).catch(() => readRankState(pool, userId).catch(() => null)); // queues the first build / a rebuild after a profile change
   // A country outside the profile's own scope: ranked on demand (its own stored rows), the profile's list meanwhile.
   const cc = opts.filters.country;
-  const extra = st && st.version > 0 && cc && !inScope(profile, cc) ? await ensureCountryRank(userId, profile, cc).catch(() => null) : null;
+  const extra = st && st.version > 0 && cc && !inScope(profile, cc) ? await ensureCountryRank(userId, profile, cc, (await accountFor(userId)).plan === 'pro').catch(() => null) : null;
   const body = extra?.version
     ? await candidatesCached(userId, countryProfile(profile, cc!), opts, log, extra.version)
     : await candidatesCached(userId, profile, opts, log, st?.version ?? 0);

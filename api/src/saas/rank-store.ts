@@ -215,8 +215,6 @@ export function statusBody(st: RankState | null, ranked: number | null = null) {
 }
 
 // ---- Extra countries: ranking one country outside the profile's own scope, on demand (migration 0083) ----
-export const rankExtraPerDay = () => envInt('RANK_EXTRA_PER_DAY', 3);
-export const rankExtraMax = () => envInt('RANK_EXTRA_MAX', 8);
 const REFRESH_AFTER_S = 86400;
 
 /** Whether the profile's own stored list covers jobs in `country`: open_to's India and relocation countries, else the profile's country. A profile with no country stores the best 10,000 worldwide, which covers no single country in full. */
@@ -234,16 +232,14 @@ export interface CountryRank {
 }
 
 /**
- * The extra-country list for this request: queues its build when none exists (at most rankExtraPerDay new countries a
- * day (the first one is free) and rankExtraMax in all), or a rebuild when the profile changed or the rows are a day old (served meanwhile when the hash still matches).
+ * The extra-country list for this request: queues its build when none exists (Pro only, no other limit; `limit` is the
+ * answer to every other plan), or a rebuild when the profile changed or the rows are a day old (served meanwhile when the hash still matches).
  */
-export async function ensureCountryRank(userId: string, p: Profile, country: string): Promise<CountryRank> {
+export async function ensureCountryRank(userId: string, p: Profile, country: string, pro: boolean): Promise<CountryRank> {
   const hash = await rankHash(pool, userId, p);
   let row = (await pool.query('SELECT * FROM user_rank_country WHERE user_id = $1 AND country = $2', [userId, country])).rows[0];
   if (!row) {
-    const c = (await pool.query(
-      `SELECT count(*) FILTER (WHERE created_at > now() - interval '1 day' AND id > (SELECT min(id) FROM user_rank_country WHERE user_id = $1))::int AS today, count(*)::int AS total FROM user_rank_country WHERE user_id = $1`, [userId])).rows[0];
-    if (c.today >= rankExtraPerDay() || c.total >= rankExtraMax()) return { code: country, state: 'limit', version: 0, ranked: null, progress: null };
+    if (!pro) return { code: country, state: 'limit', version: 0, ranked: null, progress: null };
     row = (await pool.query(
       `INSERT INTO user_rank_country (user_id, country) VALUES ($1, $2) ON CONFLICT (user_id, country) DO UPDATE SET country = EXCLUDED.country RETURNING *`, [userId, country])).rows[0];
   } else if (row.state !== 'queued' && row.state !== 'building' && (row.built_hash !== hash || !row.finished_at || Date.now() - new Date(row.finished_at).getTime() > REFRESH_AFTER_S * 1000)) {

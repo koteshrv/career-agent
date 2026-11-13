@@ -222,7 +222,7 @@ export async function adminRoutes(app: FastifyInstance) {
     );
     if (!rows[0]) throw new SaasError(404, 'not_found', 'No such user.');
     const account = await accountFor(id);
-    const [subscription, usage, resumes, sessions, profile, recent, invoices, bonus, passes, tokens30] = await Promise.all([
+    const [subscription, usage, resumes, sessions, profile, recent, invoices, bonus, passes, tokens30, rankState, rankCountries] = await Promise.all([
       getSubscription(id),
       getUsage(id, account),
       pool.query('SELECT COUNT(*)::int AS n FROM resumes WHERE user_id = $1', [id]),
@@ -249,6 +249,18 @@ export async function adminRoutes(app: FastifyInstance) {
                 COALESCE(SUM(thought_tokens), 0)::float AS thought_tokens, COUNT(*)::int AS requests
          FROM ai_requests WHERE user_id = $1 AND created_at > now() - interval '30 days'`, [id]
       ),
+      // Rank all: the user's stored list (docs/RANKING.md) and each extra country they asked for.
+      pool.query(
+        `SELECT s.state, s.version, s.scanned, s.total_estimate, s.started_at, s.finished_at, s.attempts, s.error, s.last_seen_at,
+                (s.built_hash IS NOT DISTINCT FROM s.profile_hash) AS current,
+                (SELECT count(*)::int FROM user_rank_scores r WHERE r.user_id = s.user_id AND r.version = s.version) AS ranked
+         FROM user_rank_state s WHERE s.user_id = $1`, [id]
+      ),
+      pool.query(
+        `SELECT c.country, c.state, c.scanned, c.total_estimate, c.attempts, c.created_at, c.started_at, c.finished_at, c.error,
+                (SELECT count(*)::int FROM user_rank_scores r WHERE r.user_id = c.user_id AND r.version = -c.id) AS ranked
+         FROM user_rank_country c WHERE c.user_id = $1 ORDER BY c.created_at`, [id]
+      ),
     ]);
     reply.header('Cache-Control', 'no-store');
     return {
@@ -258,6 +270,7 @@ export async function adminRoutes(app: FastifyInstance) {
       last_sign_in: sessions.rows[0].last_sign_in, last_seen: sessions.rows[0].last_seen,
       profile: { exists: profile.rowCount === 1, updated_at: profile.rows[0]?.updated_at ?? null },
       recent_ai_requests: recent.rows, tokens_30d: tokens30.rows[0], invoices: invoices.rows, bonus_credits: bonus.rows, admin_passes: passes.rows,
+      ranking: { list: rankState.rows[0] ?? null, countries: rankCountries.rows },
     };
   });
 
