@@ -21,7 +21,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'What do Plus and Pro include?',
-    a: 'Plus is a 30-day pass with 200 AI credits, on top of everything in Free (search, ranking of about 5,000 best matches, the pipeline and extension autofill): match scores and fit summaries, cover letters, answers, outreach drafts, tailored resumes and reading your resume into your profile. Pro gives 400 AI credits, ranking across every active job in scope, deep AI reviews of postings against your resume, instant Telegram alerts for new job matches, followed companies and saved-search alerts, checked every couple of minutes, plus higher daily ranking limits. Following up to 10 companies and 5 search alerts, with a count of new jobs, is free on every plan. Credits reset when your next pass starts; they do not roll over.',
+    a: 'Plus is a 30-day pass with 200 AI credits, on top of everything in Free (search, ranking of your best 5,000 matches, the pipeline and extension autofill): match scores and fit summaries, cover letters, answers, outreach and referral request drafts, tailored resumes and reading your resume into your profile. Pro gives 400 AI credits, ranking of every job in your location with no cap, deep AI reviews of postings against your resume, instant Telegram alerts for new job matches, followed companies and saved-search alerts, checked every couple of minutes, plus higher daily ranking limits. Following up to 10 companies and 5 search alerts, with a count of new jobs, is free on every plan. Credits reset when your next pass starts; they do not roll over.',
   },
   {
     q: 'Does it renew? Can I get a refund?',
@@ -49,7 +49,7 @@ const PRO_FEATURES: { icon: LucideIcon; tint: string; title: string; body: strin
   { icon: Sparkles, tint: 'bg-tint-yellow', title: 'AI review', body: 'Deep evaluation of full job descriptions against your resume with qualification fit breakdown.' },
   { icon: Target, tint: 'bg-tint-green', title: 'Match scores and fit summaries', body: 'See how a posting fits your resume before you spend time on it.' },
   { icon: FileText, tint: 'bg-tint-lavender', title: 'Tailored resumes', body: 'A resume rewritten for each job you pick, from your own experience.' },
-  { icon: Mail, tint: 'bg-tint-pink', title: 'Cover letters, answers and outreach', body: 'Drafts and extension answers grounded in your profile.' },
+  { icon: Mail, tint: 'bg-tint-pink', title: 'Cover letters, referrals, answers and outreach', body: 'Cover letters, cold emails, referral requests and extension answers, grounded in your profile.' },
   { icon: Send, tint: 'bg-tint-blue', title: 'Instant Telegram alerts', body: 'A message when a new job matches your profile. Matches are checked every couple of minutes.' },
 ];
 
@@ -165,13 +165,13 @@ function TierCard({ tier, days, currency, sessionExists, isCurrent, canUpgrade, 
           <Tick /> {tier.credits.toLocaleString('en-IN')} AI credits a month
         </li>
         <li className="flex items-center gap-2 text-foreground font-medium">
-          <Tick /> {isPlus ? 'Rank about 5,000 best matches' : 'Rank every active job in scope'}
+          <Tick /> {isPlus ? 'Rank your best 5,000 matches' : 'Rank every job in your location, no cap'}
         </li>
         <li className="flex items-center gap-2 text-foreground">
           <Tick /> Match scores and fit summaries
         </li>
         <li className="flex items-center gap-2 text-foreground">
-          <Tick /> Cover letters, answers and outreach drafts
+          <Tick /> Cover letters, referral requests and outreach drafts
         </li>
         <li className="flex items-center gap-2 text-foreground">
           <Tick /> Tailored resumes and resume import
@@ -242,7 +242,7 @@ function PricingPlans() {
     ['Search and filter every indexed job', <Tick key="f-search" />, <Tick key="p-search" />, <Tick key="pr-search" />],
     ['Pipeline and follow-up reminders on every device', <Tick key="f-pipe" />, <Tick key="p-pipe" />, <Tick key="pr-pipe" />],
     ['Autofill in the browser extension', <Tick key="f-auto" />, <Tick key="p-auto" />, <Tick key="pr-auto" />],
-    ['Ranking depth (scored once, stored, instant after)', 'About 5,000 best matches', 'About 5,000 best matches', 'Every active job in scope'],
+    ['Ranking depth (scored once, stored, instant after)', 'Your best 5,000 matches', 'Your best 5,000 matches', 'Every job in your location, no cap'],
     ['AI credits', `${n(planCredits.free)} a month`, `${n(plusTier ? plusTier.credits : planCredits.plus)} for ${days} days`, `${n(total)} for ${days} days`],
     ['Match scores, tailored resumes, drafts and answers', 'Only what your credits cover', 'Across all your credits', 'Across all your credits'],
     ['Instant Telegram alerts for new matches, checked every couple of minutes', <No key="f-alert" />, <No key="p-alert" />, <Tick key="pr-alert" />],
@@ -311,7 +311,7 @@ function PricingPlans() {
                 <Tick /> {n(planCredits.free)} AI credits a month
               </li>
               <li className="flex items-center gap-2 text-foreground">
-                <Tick /> Rank about 5,000 best matches
+                <Tick /> Rank your best 5,000 matches
               </li>
               <li className="flex items-center gap-2 text-muted-foreground">
                 <No /> No instant alerts

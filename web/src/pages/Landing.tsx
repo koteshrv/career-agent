@@ -244,21 +244,6 @@ const FORMS = [
   ['Beyond software', 'Banking, consulting, sales, operations, HR and support roles sit beside engineering.'],
 ] as const;
 
-const RANKING = [
-  [
-    'Deterministic scoring across the whole index',
-    'Uses the same formula as our feed estimates: skills 50%, target title 30%, experience 20%, a resume-match bonus of up to 10 points (ordering only), and seniority penalties. It is not an LLM reading each job.',
-  ],
-  [
-    'Honest build times',
-    'Free and Plus score about 5,000 of the best skill and title matches for your profile, which is fast. Pro scores every active job in scope, which takes longer. You can keep browsing while it runs.',
-  ],
-  [
-    'Scored once, then instant',
-    'The first run shows a progress bar while you browse. After that your list opens instantly, and new jobs are scored as they arrive. Editing your profile re-scores, at most once every 10 minutes.',
-  ],
-] as const;
-
 const FAQ: { q: string; a: React.ReactNode }[] = [
   {
     q: 'Is it free?',
@@ -274,7 +259,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'How does the match score work?',
-    a: <>Each job gets a deterministic estimate from your skills, target roles and experience. Signed-in members get jobs scored against their profile in the background: about 5,000 of the best skill and title matches on Free and Plus, every active job in scope on Pro. For deep inspection, an AI review reads the entire job description against your resume. See our <Link to="/methodology" className={a}>methodology</Link>.</>,
+    a: <>Each job gets a deterministic estimate from your skills, target roles and experience. Signed-in members get jobs scored against their profile in the background: about 5,000 of the best skill and title matches on Free and Plus, every job in your location on Pro. For deep inspection, an AI review reads the entire job description against your resume. See our <Link to="/methodology" className={a}>methodology</Link>.</>,
   },
   {
     q: 'Does it apply to jobs for me?',
@@ -336,26 +321,18 @@ export function Landing() {
             <span className="text-muted-foreground">Rank everything</span>
           </span>
         }
-        title="Don't just see the closest 1,000 jobs. See how the best matches rank for you."
+        title="See how well each job fits you."
         titleClassName="text-3xl sm:text-4xl lg:text-[40px] lg:leading-[1.14]"
         intro={
           <>
-            The default feed shows the closest ~1,000 jobs by search. <strong className="font-medium text-foreground">Rank everything</strong> is on every plan. Free and Plus score about 5,000 of the best skill and title matches for your profile; Pro scores every active job in scope. Everything is scored once in the background and stored, so later views are instant and new jobs are scored as they arrive. See our <Link to="/methodology" className={a}>ranking methodology</Link>.
+            Add your resume and every job gets a score and a reason. Your best matches come first.
           </>
         }
       >
         <RankingIllustration />
 
-        <div className="mx-auto mt-10 grid max-w-[980px] gap-4 sm:grid-cols-3">
-          {RANKING.map(([t, body]) => (
-            <div key={t} className="rounded-xl border border-border bg-card p-5 shadow-xs">
-              <h3 className="text-base font-semibold text-foreground">{t}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{body}</p>
-            </div>
-          ))}
-        </div>
-        <p className="mt-6 text-center text-sm text-muted-foreground">
-          See the scoring formula, wait times, and sample profile tests in our <Link to="/methodology" className={a}>ranking methodology &rarr;</Link>.
+        <p className="mx-auto mt-6 max-w-[680px] text-center text-sm text-muted-foreground">
+          Ranking runs once in the background, then new jobs are added as they arrive. See <Link to="/methodology" className={a}>how ranking works</Link>.
         </p>
       </Band>
 

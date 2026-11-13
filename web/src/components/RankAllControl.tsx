@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { saas, type CandidatesResponse } from '../lib/saas/client';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
   type RankAllStatus,
@@ -116,7 +117,13 @@ export function RankAllControl({ mode, onReady, onRanked, className }: RankAllCo
           </div>
         </div>
       ) : isExact ? (
-        <span role="status" className="sr-only">All matching jobs ranked</span>
+        <span role="status" className="text-xs text-muted-foreground">
+          {status?.scan === 'full'
+            ? 'Ranked: every job in your location'
+            : status?.scan === 'candidates'
+              ? <>Ranked: your best 5,000 matches. <Link to="/pricing" className="text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">Pro ranks every job</Link></>
+              : 'Ranked: your best matches'}
+        </span>
       ) : null}
     </div>
   );
