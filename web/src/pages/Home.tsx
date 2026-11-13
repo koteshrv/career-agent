@@ -81,7 +81,9 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
 
   // The Jobs list uses the server ranking when signed in with a profile, so a reload shows the same order; filters the
   // ranking cannot apply (city, seniority, hidden, anywhere) fall back to the latest-first search.
-  const candFilters = { q: filters.q, company: filters.company, country: filters.country, workplace: filters.workplace, date: filters.date, cities: filters.extra!.get('cities') || '' };
+  // Newest is the server's too: the newest of every ranked match, not of the rows loaded so far.
+  const [sort, setSort] = useState<SortKey>('best');
+  const candFilters = { ...(sort === 'newest' ? { sort: 'newest' as const } : {}), q: filters.q, company: filters.company, country: filters.country, workplace: filters.workplace, date: filters.date, cities: filters.extra!.get('cities') || '' };
   const candQuery = JSON.stringify(candFilters);
   const candActive = Boolean(session) && hasDefaults && (geoDone || Boolean(searchParams.get('country')) || filters.anywhere) && (!extraKeyBeyondCities && !filters.anywhere);
   const { data: candPages, error: candError, size: candSize, setSize: setCandSize, isValidating: candValidating, mutate: candMutate } = useSWRInfinite<CandidatesResponse>(
@@ -195,7 +197,6 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
 
   // AI-review view: only jobs with a stored AI review, optionally best score first (client-side over the loaded list).
   const [aiOnly, setAiOnly] = useState(false);
-  const [sort, setSort] = useState<SortKey>('best');
   const reviewedCount = useMemo(() => jobs.filter((j) => evaluations[j.id]).length, [jobs, evaluations]);
   const shownJobs = useMemo(() => {
     let list = aiOnly ? jobs.filter((j) => evaluations[j.id]) : jobs;
