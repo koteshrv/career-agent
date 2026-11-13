@@ -14,12 +14,13 @@ const FIELDS = [
   ['Expected salary (per year)', '$110,000'],
   ['Notice period (days)', '30'],
   ['Authorized to work in this country?', 'Yes'],
+  ['Why do you want to work at Example Labs?', 'I have spent five years building backend services like the ones your team ships, and I want to work on products at your scale.'],
   ['Resume', 'Alex_Rivera_Resume.pdf'],
 ] as const;
 
 // One sequence: rest empty, cursor comes in, clicks Autofill, fields fill top to bottom, the report holds, rewind.
 // Indexes into FIELDS: the four short ones sit two to a row; one is a yes/no, the last the attached file.
-const HALF = new Set([4, 5, 6, 7]), YES_NO = 7, FILE = FIELDS.length - 1;
+const HALF = new Set([4, 5, 6, 7]), YES_NO = 7, ANSWER = 8, FILE = FIELDS.length - 1;
 const REST = 0, APPROACH = 1, CLICK = 2, FIRST = 3, REPORT = FIRST + FIELDS.length;
 const delay = (step: number) =>
   step === REST ? 1400 : step === APPROACH ? 800 : step === CLICK ? 280 : step === REPORT ? 4200 : 420;
@@ -55,7 +56,7 @@ export function AutofillDemo({ className }: { className?: string }) {
   return (
     <div className={className} onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
       <p className="sr-only">
-        Animation: the CareerAgent extension fills a job application form with a sample profile, from name to resume, then reports 9 of 9 fields filled and leaves Submit for you.
+        Animation: the CareerAgent extension fills a job application form with a sample profile, from name to resume, answers a custom question from the resume, then reports 10 of 10 fields filled and leaves Submit for you.
       </p>
       <div aria-hidden="true" className="select-none overflow-hidden rounded-md border border-border bg-card text-sm">
         <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
@@ -106,6 +107,18 @@ export function AutofillDemo({ className }: { className?: string }) {
                       </span>
                     ))}
                   </div>
+                ) : i === ANSWER ? (
+                  // A custom question: the answer is drafted from the resume and the posting, and types in left to right.
+                  <div className={cn('flex min-h-12 items-start rounded-xs border px-2 py-1.5 transition-[background-color,border-color,box-shadow] duration-500', ring)}>
+                    <span
+                      className={cn(
+                        'min-w-0 text-xs leading-snug text-foreground transition-[clip-path] ease-out',
+                        on ? 'duration-[900ms] [clip-path:inset(0_0_0_0)]' : 'duration-200 [clip-path:inset(0_100%_0_0)]',
+                      )}
+                    >
+                      {value}
+                    </span>
+                  </div>
                 ) : i === FILE ? (
                   // The attached file drops in as a chip, by opacity and transform alone.
                   <div className={cn('flex h-7 items-center rounded-xs border px-1 transition-[background-color,border-color,box-shadow] duration-500', ring)}>
@@ -144,7 +157,7 @@ export function AutofillDemo({ className }: { className?: string }) {
             )}
           >
             <Check className="size-4 shrink-0 text-success" />
-            Fill report: 9 of 9 filled, review and click Submit
+            Fill report: 10 of 10 filled, review and click Submit
           </span>
           <span
             className={cn(
