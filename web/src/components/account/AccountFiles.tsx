@@ -117,7 +117,7 @@ export function AccountResumes() {
                     <button type="button" className="underline hover:text-foreground" disabled={busy !== null} onClick={() => act(`data:${r.id}`, () => structureBase(r.id, 'profile', getStoredProfile()), 'Filled from your profile')}>from your profile</button>{' '}
                     or{' '}
                     <button type="button" className="underline hover:text-foreground" disabled={busy !== null} onClick={() => act(`data:${r.id}`, () => structureBase(r.id, 'ai', getStoredProfile()), 'Read with AI')}>by reading it with AI</button>
-                    {BETA_FREE ? '' : ' (1 credit)'}.{busy === `data:${r.id}` && ' Working…'}
+                    {BETA_FREE ? '' : ' (half a credit)'}.{busy === `data:${r.id}` && ' Working…'}
                   </p>
                 )}
               </div>

@@ -145,7 +145,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
   ].filter(Boolean) as string[];
 
   const handleCopyLink = async () => {
-    const cleanUrl = `${window.location.origin}/jobs/${encodeURIComponent(current.id)}`;
+    const cleanUrl = `https://api.careeragent.fyi/j/${encodeURIComponent(current.id)}`;
     try {
       await navigator.clipboard.writeText(cleanUrl);
       setCopied(true);

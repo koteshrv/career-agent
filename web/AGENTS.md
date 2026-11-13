@@ -5,7 +5,7 @@ CareerAgent web: the React 19 / Vite / Tailwind v4 site at careeragent.fyi (stat
 ## Layout
 - `src/` app: `pages/` routes (router in `App.tsx`; `Stats.tsx` includes `CompanyPage` with CLS-safe About section), `components/`, `lib/` (`saas/` API client + types, `extensionBridge.ts`), `admin/` admin app, `ssr/` build-time prerender helpers.
 - `admin.html` + `vite.admin.config.ts`: admin build, base `/admin/`, output `dist-admin/`.
-- `functions/`: Pages Functions (`api/geo.ts`, `jobs/[id].ts` crawler HTML, `sitemap.xml.ts`, `sitemap-jobs/`).
+- No Pages Functions (zero Workers requests; the free quota was exceeded): crawler job pages and sitemaps are served by the API (`api.careeragent.fyi/j/:id`, `/sitemap.xml`, `/sitemap-jobs/:name`), the visitor's country is learned by the API from `cf-ipcountry`. Shared job links are `https://api.careeragent.fyi/j/:id`; in-app links stay `/jobs/:id`.
 - `public/`: `_headers` (CSP, HSTS), `_redirects` (SPA rewrites; rules beat files, so never cover a built page), `sw.js`, `llms.txt`, sitemaps.
 - `content/` + `scripts/build-content.mjs`: static legal/help/blog pages written after the Vite build.
 - `scripts/*.test.ts`: pure unit tests. `openapi.yaml`: mirror of the API's spec (update when the API contract changes).

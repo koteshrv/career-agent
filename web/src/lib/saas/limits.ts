@@ -20,7 +20,7 @@ export const KIND_OF: Record<string, keyof typeof CREDIT_WEIGHTS> = {
 };
 /** Credits, to the quarter: 0.25, 2, 12.5. */
 export const credits = (n: number) => n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
-/** "1 job evaluation · 1 draft · 2 per tailored resume · 4 extension answers": what one credit buys. */
+/** "2 job evaluations · 2 drafts · 1 per tailored resume · 4 extension answers": what one credit buys. */
 export function creditBuys(w: Partial<typeof CREDIT_WEIGHTS> = CREDIT_WEIGHTS): string {
   const x = { ...CREDIT_WEIGHTS, ...w };
   const per = (weight: number, one: string, many: string) =>

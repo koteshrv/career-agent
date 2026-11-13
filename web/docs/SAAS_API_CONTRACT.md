@@ -268,7 +268,7 @@ Common to all three: auth session, CSRF as 2.3, and in this order:
 
 Credits are reserved before the model call in one conditional upsert (concurrent requests cannot overspend), refunded in full on failure and in part for results the model did not return. Each request writes a content-free `ai_requests` row (feature, model, credits billed, tokens, cost estimate, status). The credit period is monthly, anchored on the subscription's `currentPeriodEnd` (3-month plans get 500 each month); `Session.usage.resetsAt` is the end of that month. `creditsLeft` in every success response is `creditsIncluded - creditsUsed` after the call.
 
-#### `POST /v1/ai/evaluate` — feature `ai_evaluate`, 1 credit per result returned
+#### `POST /v1/ai/evaluate` — feature `ai_evaluate`, 0.5 credit per result returned
 
 ```ts
 // request (≤ 256 KB)
@@ -281,7 +281,7 @@ interface AiJob { id: string; title?: string; company?: string; location?: strin
 
 A job sent without `description` is looked up by `id` in the API's jobs index (ids from `GET /v1/jobs`); unknown ids are skipped and not billed (`404 not_found` if none are left). With fewer credits left than jobs, only the first `remaining` jobs are scored. Results come back in any order; a job the model could not score is missing from `results` and not billed.
 
-#### `POST /v1/ai/draft` — feature `ai_drafts`, 1 credit
+#### `POST /v1/ai/draft` — feature `ai_drafts`, 0.5 credit
 
 ```ts
 // request (≤ 128 KB)

@@ -44,7 +44,7 @@ export async function uploadBase(file: File, name?: string) {
   return res;
 }
 
-/** Fills a stored base's structured content: from the profile (free), or by reading its own text with AI (1 credit). */
+/** Fills a stored base's structured content: from the profile (free), or by reading its own text with AI (0.5 credit). */
 export async function structureBase(id: string, how: 'profile' | 'ai', profile: CandidateProfile) {
   if (how === 'profile') return saas().updateResume(id, { data: profileResume(profile) });
   try {

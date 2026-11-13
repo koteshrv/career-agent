@@ -15,7 +15,7 @@ Optional build variable `VITE_GSC_TOKEN` adds `<meta name="google-site-verificat
 
 - **Google Search Console** (search.google.com/search-console): add a *Domain* property `careeragent.fyi` and verify with the DNS TXT record Google shows (add it in Cloudflare DNS, TXT, name `@`). Or add a URL-prefix property `https://careeragent.fyi/`, copy the content value of the HTML tag, set `VITE_GSC_TOKEN`, redeploy, click Verify.
 - **Bing Webmaster Tools** (bing.com/webmasters): either "Import from Google Search Console" after Google is verified, or add the site and verify with the CNAME/TXT record it shows.
-- Submit these sitemap URLs in both: `https://careeragent.fyi/sitemap.xml` (index, served by `functions/sitemap.xml.ts` from the API: static pages, job shards, fresh jobs). `sitemap-static.xml` is referenced from that index; submit it separately only if the index does not list it. robots.txt carries the `Sitemap:` line.
+- Submit these sitemap URLs in both: `https://api.careeragent.fyi/sitemap.xml` (index served by the API: job shards, fresh jobs; no Pages Function). `https://careeragent.fyi/sitemap-static.xml` (the web pages, a static file) is listed in robots.txt too. robots.txt carries the `Sitemap:` line.
 - Tokens come from the owner's accounts; none are stored in the repo.
 
 ## What the audit found and changed

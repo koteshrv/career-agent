@@ -64,7 +64,7 @@ Extension keys: `careeragent_profile`, `careeragent_applications`, `careeragent_
 
 ## Drafting pipeline
 
-- Cover letters and cold emails: `POST /v1/ai/draft` with the posting and the profile (1 credit).
+- Cover letters and cold emails: `POST /v1/ai/draft` with the posting and the profile (0.5 credit).
 - Tailored resume: `POST /v1/ai/tailor` with the posting and the profile returns structured JSON (summary, skills, experience bullets; name, contact and education copied from the profile). The API drops any employer, title, school, date, skill or number the profile does not contain and lists what it dropped. The Drafts page edits the summary, skills and bullets (`src/components/ResumeEditor.tsx`), previews it as HTML, diffs it against the profile facts (`src/lib/resumeDiff.ts`), and `POST /v1/resume/render` typesets the PDF with Typst on the server (free, rate-limited). The PDF can be saved to the account (`/v1/documents`, kind `tailored_resume`) or handed to the extension for form uploads (`save_resume`). An API without these routes answers 404, and the page says tailoring or PDF download is coming soon; "From my profile" still builds the resume without AI.
 - Drafts persist per posting in the account (`PUT /v1/drafts`, the latest 24); a rendered PDF stays in the tab and is rendered again on demand.
 

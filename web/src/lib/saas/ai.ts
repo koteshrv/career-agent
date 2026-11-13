@@ -63,13 +63,13 @@ export const forPrompt = ({ resumeText: _t, resumeFileName: _f, gender: _g, vete
 /** The server scores 0–100; evaluations are stored on the extension's 0–5 (screens show 0–100, see score100). */
 const toFive = (r: JobEvaluation): JobEvaluation => ({ ...r, score: r.score / 20 });
 
-/** Up to 20 jobs, 1 credit per result returned. Jobs the model could not score come back missing. */
+/** Up to 20 jobs, 0.5 credit per result (evaluate_bulk 2 per call). Jobs the model could not score come back missing. */
 export async function evaluateJobs(jobs: AiJob[], profile: CandidateProfile): Promise<{ results: JobEvaluation[]; creditsLeft: number }> {
   const out = await meter('evaluate', () => saas().evaluate({ jobs, profile: { ...forPrompt(profile), expectedCtcLpa: profile.expectedCtcLpa } }));
   return { ...out, results: out.results.map(toFive) };
 }
 
-/** One cover letter, cold email or application answer. 1 credit. */
+/** One cover letter, cold email or application answer. 0.5 credit (an answer 0.25). */
 export const draftWithAi = (input: { kind: AiDraftKind; job: { title: string; company: string; description?: string }; profile: CandidateProfile; question?: string }) =>
   meter('draft', () => saas().draft({ ...input, profile: forPrompt(input.profile) }));
 
@@ -80,7 +80,7 @@ export const draftWithAi = (input: { kind: AiDraftKind; job: { title: string; co
 export const tailorResume = (input: { job: { title: string; company: string; description: string }; profile: CandidateProfile; resumeId?: string; base?: TailoredResume; tex?: string }, onStage?: (message: string) => void) =>
   meter('draft', () => saas().tailor({ job: input.job, profile: forPrompt(input.profile), resume_id: input.resumeId, base: input.base, tex: input.tex }, onStage));
 
-/** Profile fields from resume text extracted in this browser. 1 credit. */
+/** Profile fields from resume text extracted in this browser. 0.5 credit. */
 export const importResumeText = (resumeText: string): Promise<{ profile: ImportedProfile; creditsLeft: number }> =>
   meter('resume_import', () => saas().resumeImport({ resumeText }));
 
