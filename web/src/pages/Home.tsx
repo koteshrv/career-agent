@@ -254,16 +254,18 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   useEffect(() => {
     const root = scrollRef.current;
     const target = sentinelRef.current;
-    if (!root || !target || isReachingEnd || error || fromCand) return;
+    if (!root || !target || isReachingEnd || error) return;
     const io = new IntersectionObserver(
       (entries) => {
-        if (entries.some((e) => e.isIntersecting) && !isLoadingMore && !isValidating && !stale) setSize((s) => s + 1);
+        if (!entries.some((e) => e.isIntersecting)) return;
+        if (fromCand) { if (!candValidating && !candError) setCandSize((n) => n + 1); }
+        else if (!isLoadingMore && !isValidating && !stale) setSize((s) => s + 1);
       },
       { root, rootMargin: '0px 0px 1600px 0px' }
     );
     io.observe(target);
     return () => io.disconnect();
-  }, [isReachingEnd, isLoadingMore, isValidating, stale, error, setSize, rawJobs.length, fromCand, jobs.length]);
+  }, [isReachingEnd, isLoadingMore, isValidating, stale, error, setSize, setCandSize, candValidating, candError, rawJobs.length, fromCand, jobs.length]);
 
   // Put the list back where this feed was left once enough pages have loaded to reach it, on mount, on a filter change
   // (a different feed, so usually the top) and when a phone closes a posting and the list shows again.
@@ -418,12 +420,10 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                 <div ref={sentinelRef} aria-hidden="true" className="h-px" />
 
                 {fromCand && candLast?.has_more && (
-                  <div className={candLoadingMore ? undefined : 'flex justify-center p-3'}>
-                    {candLoadingMore ? <ul><LoadingMore /></ul> : (
-                      <Button size="sm" onClick={() => (candError ? candMutate() : setCandSize((n) => n + 1))} disabled={candValidating}>
-                        {candError ? 'Try again' : 'Load more'}
-                      </Button>
-                    )}
+                  <div className={candError ? 'flex justify-center p-3' : undefined}>
+                    {candError ? (
+                      <Button size="sm" onClick={() => candMutate()} disabled={candValidating}>Try again</Button>
+                    ) : <ul><LoadingMore /></ul>}
                   </div>
                 )}
 

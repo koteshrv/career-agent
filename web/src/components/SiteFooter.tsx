@@ -21,7 +21,6 @@ function FooterLinks() {
       {hosted && <Link to="/blog" className={item}>Blog</Link>}
       {LEGAL.map((l) => <Link key={l.to} to={l.to} className={item}>{l.label}</Link>)}
       <Link to="/status" className={item}>Status</Link>
-      {hosted && <Link to="/report" className={item}>Report a problem</Link>}
     </>
   );
 }

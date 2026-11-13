@@ -1,4 +1,5 @@
 import { NavLink, Link, useLocation } from 'react-router-dom';
+import { Flag } from 'lucide-react';
 import { EXTENSION_INSTALL_URL } from '../lib/extensionBridge';
 import { Logo } from './Logo';
 import { AccountMenu } from './account/AccountMenu';
@@ -89,6 +90,11 @@ export function Header() {
               <span className="hidden whitespace-nowrap sm:max-lg:inline xl:inline">Install extension</span>
             </a>
             </>
+          )}
+          {import.meta.env.VITE_APP_MODE !== 'selfhosted' && (
+            <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex text-muted-foreground">
+              <Link to={`/report?from=${encodeURIComponent(window.location.href)}`}><Flag aria-hidden="true" />Report a problem</Link>
+            </Button>
           )}
           <AccountMenu />
         </div>

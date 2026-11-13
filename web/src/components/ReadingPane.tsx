@@ -248,11 +248,6 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
             <IconButton label={reported ? 'You reported this posting' : 'Report this posting'} size="sm" tone="danger" disabled={reported} onClick={() => setShowReportModal(true)}>
               <Flag className={reported ? 'fill-current text-success' : ''} />
             </IconButton>
-            {import.meta.env.VITE_APP_MODE !== 'selfhosted' && (
-              <Link to={`/report?kind=job&job=${encodeURIComponent(current.id)}&from=${encodeURIComponent(window.location.href)}`} className="ml-1 hidden text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground sm:inline">
-                Report a problem
-              </Link>
-            )}
           </div>
         </div>
 
