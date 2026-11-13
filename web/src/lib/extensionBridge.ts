@@ -43,7 +43,7 @@ export function resumeKindOf(file: File): ResumeKind | null {
   return null;
 }
 
-export type MaterialKind = 'resume' | 'cover_letter' | 'cold_email';
+export type MaterialKind = 'resume' | 'cover_letter' | 'cold_email' | 'referral';
 
 export interface ResumeFilters {
   roles: string;

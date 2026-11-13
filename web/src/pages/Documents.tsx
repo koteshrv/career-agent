@@ -12,7 +12,7 @@ import { deleteDraft, useDrafts, type SavedDraft } from '../lib/drafts';
 import { saas } from '../lib/saas/client';
 import { parseResumeDraft } from '../lib/tailoredResume';
 
-const KIND_LABEL: Record<string, string> = { resume: 'Tailored resume', cover_letter: 'Cover letter', cold_email: 'Cold email' };
+const KIND_LABEL: Record<string, string> = { resume: 'Tailored resume', cover_letter: 'Cover letter', cold_email: 'Cold email', referral: 'Referral' };
 const say = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const isTex = (t: string) => /\\begin\s*\{document\}/.test(t);
 const stem = (d: SavedDraft) => [d.kind === 'resume' ? 'resume' : d.kind, d.company, d.title].filter(Boolean).join('-').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'draft';

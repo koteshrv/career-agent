@@ -177,7 +177,7 @@ export interface TailorResult {
 export interface StoredDocument {
   id: string;
   filename: string;
-  kind?: 'tailored_resume' | 'cover_letter' | 'cold_email' | string;
+  kind?: 'tailored_resume' | 'cover_letter' | 'cold_email' | 'referral' | string;
   size: number;
   company?: string | null;
   title?: string | null;
@@ -258,7 +258,7 @@ export type AiProfile = Omit<CandidateProfile, 'resumeText' | 'resumeFileName' |
 
 /** A job to score: full text, or just an id from the jobs index (the server fills it in). */
 export interface AiJob { id: string; title?: string; company?: string; location?: string; description?: string }
-export type AiDraftKind = 'cover_letter' | 'cold_email' | 'answer';
+export type AiDraftKind = 'cover_letter' | 'cold_email' | 'referral' | 'answer';
 export interface AiDraftInput {
   kind: AiDraftKind;
   job: { title: string; company: string; description?: string };

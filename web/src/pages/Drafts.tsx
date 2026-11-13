@@ -30,6 +30,7 @@ const KINDS: Array<{ value: MaterialKind; label: string; title: string }> = [
   { value: 'resume', label: 'Tailored resume', title: 'Resume for this job' },
   { value: 'cover_letter', label: 'Cover letter', title: 'Cover letter' },
   { value: 'cold_email', label: 'Cold email', title: 'Cold email' },
+  { value: 'referral', label: 'Referral', title: 'Referral request' },
 ];
 
 function readContext(): { jobId?: string; company: string; title: string; description: string } | null {
@@ -488,7 +489,7 @@ export function Drafts() {
         <div className="flex min-h-[420px] min-w-0 flex-col rounded-md border border-border bg-card">
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-2.5">
             <h2 className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-base font-semibold text-foreground">
-              {kind === 'cold_email' ? <Mail className="size-4 text-muted-foreground" /> : <FileText className="size-4 text-muted-foreground" />}
+              {kind === 'cold_email' || kind === 'referral' ? <Mail className="size-4 text-muted-foreground" /> : <FileText className="size-4 text-muted-foreground" />}
               {current.title}
               {savedAt && <span className="whitespace-nowrap text-xs font-normal text-muted-foreground">saved {new Date(savedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</span>}
             </h2>
@@ -635,7 +636,7 @@ export function Drafts() {
             <Textarea aria-label="Draft text" value={output} onChange={(e) => setOutput(e.target.value)} className="min-h-[380px] flex-1 rounded-none border-0 font-sans text-[15px] leading-relaxed focus:ring-0" />
           ) : (
             <p className="m-auto max-w-xs p-6 text-center text-sm text-muted-foreground">
-              {isResume ? 'A copy of your resume with the most relevant experience first, in one of eight ATS-friendly templates or your own LaTeX. Every section stays.' : kind === 'cover_letter' ? 'A short, specific letter that names what in the posting matches your experience.' : 'A four-line note to a recruiter or hiring manager.'}
+              {isResume ? 'A copy of your resume with the most relevant experience first, in one of eight ATS-friendly templates or your own LaTeX. Every section stays.' : kind === 'cover_letter' ? 'A short, specific letter that names what in the posting matches your experience.' : kind === 'referral' ? 'A short message to someone at the company asking for a referral, in your voice.' : 'A four-line note to a recruiter or hiring manager.'}
             </p>
           )}
         </div>

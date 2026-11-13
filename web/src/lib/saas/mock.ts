@@ -358,7 +358,9 @@ export const mockClient: SaasClient = {
       const text =
         kind === 'cold_email'
           ? `Subject: ${job.title} at ${job.company}\n\nHi,\n\n${name} here (mock draft). I would love to talk about the ${job.title} role.\n\nThanks,\n${name}`
-          : kind === 'answer'
+          : kind === 'referral'
+            ? `Hi,\n\nI am ${name}, applying for the ${job.title} role at ${job.company} (mock draft). Would you be open to referring me?\n\nThanks,\n${name}`
+            : kind === 'answer'
             ? `Mock answer to "${question ?? ''}" for ${job.title} at ${job.company}.`
             : `Dear ${job.company} hiring team,\n\nThis is a mock cover letter from ${name} for the ${job.title} role.\n\nSincerely,\n${name}`;
       return { kind, text, creditsLeft };
