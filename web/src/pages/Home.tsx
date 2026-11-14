@@ -349,6 +349,9 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
         {/* One resume prompt at a time: on a phone the list carries it, from lg up the posting's Draft panel does. */}
         <ResumeHint className={cn('-mt-2 lg:hidden', detailOpen && 'hidden')} to="/profile#resume" message="Add your resume to get AI match scores." actionLabel="Add resume" onClick={() => window.dispatchEvent(new CustomEvent('open_onboarding_modal'))} />
 
+        {session && hasProfile && !allJobs && (
+          <RankAllControl className="empty:hidden" country={countryRank} countryName={countryRank ? countryName(countryRank.code) : undefined} total={hasStoredTotal ? storedTotal : undefined} mode={candPages?.[0]?.mode} onRanked={setRankedLocal} onReady={() => { void candMutate(undefined, { revalidate: true }); }} />
+        )}
         <div className="flex flex-1 min-h-0 gap-8">
             {/* List */}
             <section aria-label="Job postings" className={cn('min-h-0 w-full flex-col lg:flex lg:w-[400px] xl:w-[440px] lg:shrink-0', detailOpen ? 'hidden' : 'flex')}>
@@ -364,7 +367,6 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                 {session && hasProfile && !allJobs && (
                   <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
                   <span className="xl:hidden">{sortMenu}</span>
-                  <RankAllControl country={countryRank} countryName={countryRank ? countryName(countryRank.code) : undefined} total={hasStoredTotal ? storedTotal : undefined} mode={candPages?.[0]?.mode} onRanked={setRankedLocal} onReady={() => { void candMutate(undefined, { revalidate: true }); }} />
                   </div>
                 )}
               </div>

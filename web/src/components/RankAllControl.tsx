@@ -102,7 +102,7 @@ export function RankAllControl({ mode, onReady, onRanked, country, countryName, 
   useEffect(() => { onRanked?.(isExact); }, [isExact, onRanked]);
 
   return (
-    <div className={`inline-flex flex-wrap items-center gap-1.5 ${className ?? ''}`}>
+    <div className={`flex flex-wrap items-center gap-1.5 ${className ?? ''}`}>
       {country && country.state !== 'ready' && country.state !== 'running' ? (
         <span role="status" className="text-xs text-muted-foreground">
           {country.state === 'limit'
@@ -135,7 +135,7 @@ export function RankAllControl({ mode, onReady, onRanked, country, countryName, 
 function Progress({ label, progress }: { label: string; progress?: CountryRank['progress'] }) {
   const pct = rankAllProgressPercent(progress);
   return (
-    <div className="w-full max-w-sm space-y-1.5 rounded-md border border-border bg-card px-3.5 py-2 text-xs text-muted-foreground" role="status" aria-live="polite">
+    <div className="w-full max-w-xl space-y-1.5 rounded-md border border-border bg-card px-3.5 py-2 text-xs text-muted-foreground" role="status" aria-live="polite">
       <div className="flex items-center justify-between gap-2"><span title={label}>{label}</span></div>
       <div className="h-1 w-full overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
         <div className="h-full bg-primary transition-all duration-500 ease-out" style={{ width: `${pct}%` }} />
