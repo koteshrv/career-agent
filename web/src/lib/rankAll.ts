@@ -64,9 +64,9 @@ export function rankAllProgressText(progress?: RankAllProgress | null): string {
   }
   const n = progress.scanned.toLocaleString();
   if (typeof progress.total_estimate === 'number' && progress.total_estimate > 0) {
-    return `Ranking ${n} of ~${progress.total_estimate.toLocaleString()} jobs. This happens once; keep browsing.`;
+    return `Ranking ${n} of ~${progress.total_estimate.toLocaleString()} jobs. Keep browsing.`;
   }
-  return `Ranking ${n} jobs. This happens once; keep browsing.`;
+  return `Ranking ${n} jobs. Keep browsing.`;
 }
 
 /** Computes percentage (5..100) for the thin progress bar. */

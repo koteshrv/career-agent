@@ -118,7 +118,7 @@ export function RankAllControl({ mode, onReady, onRanked, country, countryName, 
             : `${countryName}: every job ranked`}
         </span>
       ) : status?.state === 'running' || status?.refreshing ? (
-        <Progress label={status.refreshing ? `Updating your ranking for your new profile or plan${status.progress?.scanned ? `: ${status.progress.scanned.toLocaleString()}${status.progress.total_estimate ? ` of ~${status.progress.total_estimate.toLocaleString()}` : ''} jobs` : ''}. Keep browsing.` : rankAllProgressText(status.progress)} progress={status.progress} />
+        <Progress label={status.refreshing ? `Updating your ranking${status.progress?.scanned ? `: ${status.progress.scanned.toLocaleString()}${status.progress.total_estimate ? ` of ~${status.progress.total_estimate.toLocaleString()}` : ''} jobs` : ''}` : rankAllProgressText(status.progress)} progress={status.progress} />
       ) : isExact ? (
         <span role="status" className="text-xs text-muted-foreground">
           {status?.scan === 'full'
@@ -135,9 +135,9 @@ export function RankAllControl({ mode, onReady, onRanked, country, countryName, 
 function Progress({ label, progress }: { label: string; progress?: CountryRank['progress'] }) {
   const pct = rankAllProgressPercent(progress);
   return (
-    <div className="w-full max-w-xl space-y-1.5 rounded-md border border-border bg-card px-3.5 py-2 text-xs text-muted-foreground" role="status" aria-live="polite">
-      <div className="flex items-center justify-between gap-2"><span title={label}>{label}</span></div>
-      <div className="h-1 w-full overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+    <div className="w-full text-xs text-muted-foreground" role="status" aria-live="polite" title={label}>
+      <div className="flex items-center justify-between gap-2 pb-1"><span className="truncate">{label}</span></div>
+      <div className="h-0.5 w-full overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
         <div className="h-full bg-primary transition-all duration-500 ease-out" style={{ width: `${pct}%` }} />
       </div>
     </div>

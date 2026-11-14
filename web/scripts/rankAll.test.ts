@@ -44,11 +44,11 @@ test('rankAllProgressText produces readable progress lines', () => {
   );
   assert.equal(
     rankAllProgressText({ scanned: 450, total_estimate: 2400 }),
-    'Ranking 450 of ~2,400 jobs. This happens once; keep browsing.'
+    'Ranking 450 of ~2,400 jobs. Keep browsing.'
   );
   assert.equal(
     rankAllProgressText({ scanned: 1250, total_estimate: null }),
-    'Ranking 1,250 jobs. This happens once; keep browsing.'
+    'Ranking 1,250 jobs. Keep browsing.'
   );
 });
 
