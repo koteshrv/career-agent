@@ -20,11 +20,11 @@ const envInt = (name: string, fallback: number) => {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 };
 export const quotaLimits = {
-  anon: envInt('QUOTA_ROWS_ANON', 100),
-  free: envInt('QUOTA_ROWS_FREE', 3000),
-  paid: envInt('QUOTA_ROWS_PAID', 6000),
+  anon: envInt('QUOTA_ROWS_ANON', 500),
+  free: envInt('QUOTA_ROWS_FREE', 5000),
+  paid: envInt('QUOTA_ROWS_PAID', 15000),
   seoAnon: envInt('QUOTA_SEO_ANON', 3000),
-  anonSearches: envInt('QUOTA_ANON_SEARCHES_DAY', 15),
+  anonSearches: envInt('QUOTA_ANON_SEARCHES_DAY', 30),
 };
 
 /**
@@ -33,8 +33,8 @@ export const quotaLimits = {
  */
 export const resultCaps = {
   anon: envInt('QUOTA_ANON_RESULTS', 20),
-  free: envInt('QUOTA_FREE_RESULTS', 200),
-  pro: envInt('QUOTA_PRO_RESULTS', 400),
+  free: envInt('QUOTA_FREE_RESULTS', 300),
+  pro: envInt('QUOTA_PRO_RESULTS', 500),
 };
 
 export type Tier = 'anon' | 'free' | 'pro';

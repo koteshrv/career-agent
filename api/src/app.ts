@@ -273,6 +273,7 @@ const BUDGETS = {
   report: { bucket: 'report', max: 10, windowSecs: 60 },
   heartbeat: { bucket: 'heartbeat', max: 10, windowSecs: 60 },
   funnel: { bucket: 'funnel', max: 30, windowSecs: 60 },
+  anonSearch: { bucket: 'anon-search', max: 5, windowSecs: 60 },
   discover: { bucket: 'discover', max: 30, windowSecs: 60 },
   autofill: { bucket: 'autofill', max: 30, windowSecs: 60 },
 } satisfies Record<string, Budget>;
@@ -609,7 +610,9 @@ function quotaReached(reply: FastifyReply, principal: Principal) {
   const n = principal.limit.toLocaleString('en-US');
   const error = principal.bucket === 'quota-searches'
     ? `Daily search limit reached (${n} searches a day without an account). Sign in to keep searching, or wait for midnight UTC.`
-    : `Daily search limit reached (${n} postings a day). It resets at midnight UTC.`;
+    : principal.tier === 'anon'
+      ? `Daily limit reached (${n} postings a day without an account). Sign in to keep browsing, or wait for midnight UTC.`
+      : `Daily search limit reached (${n} postings a day). It resets at midnight UTC.`;
   return reply.status(429).header('Retry-After', secondsToUtcMidnight()).send({
     error,
     code: 'daily_quota',
@@ -1181,6 +1184,10 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
 
   const principal = await principalFor(request);
   if (await userRateLimited(reply, principal, USER_BUDGETS.search)) return reply;
+  // Signed-out visitors: 5 searches a minute per address (people type slower; scrapers do not).
+  if (principal?.tier === 'anon' && !(await withinBudget(request, BUDGETS.anonSearch))) {
+    return reply.status(429).header('Retry-After', 60).send({ error: 'Too many searches in a minute. Wait a moment, or sign in.', code: 'rate_limited', reason: 'sign_in' });
+  }
   const charged = searchPrincipal(principal);
   if (await quotaExhausted(charged, request.log)) return quotaReached(reply, charged!);
 
