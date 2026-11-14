@@ -1204,7 +1204,7 @@ describe('GET /v1/jobs - result caps, daily quotas and per-account rate limits',
 
   it('defaults: 100 results per search for everyone; 1,000 / 5,000 / 10,000 rows a day signed out / Free / Pro', () => {
     expect(capDefaults).toEqual({ anon: 100, free: 100, pro: 100 });
-    expect(defaults).toEqual({ anon: 1000, free: 5000, paid: 10000, seoAnon: 3000 });
+    expect(defaults).toEqual({ anon: 1000, free: 5000, paid: 10000, seoAnon: 3000, anonIp: 10000 });
   });
 
   it('serves the default feed publicly: no reader token, edge-cacheable, the same for everyone, never counted', async () => {
@@ -1264,7 +1264,7 @@ describe('GET /v1/jobs - result caps, daily quotas and per-account rate limits',
     const over = await search(ip);
     expect(over.statusCode).toBe(429);
     expect(over.json()).toMatchObject({ code: 'daily_quota', reason: 'sign_in' });
-    expect(over.json().error).toContain('1 postings a day');
+    expect(over.json().error).toContain('Sign in to keep going');
     expect(Math.abs(Number(over.headers['retry-after']) - secondsToUtcMidnight())).toBeLessThanOrEqual(2);
     const ttl = await redis.ttl('ratelimit:quota-rows:ip:198.51.100.83');
     expect(ttl).toBeGreaterThan(0);

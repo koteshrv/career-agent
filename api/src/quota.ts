@@ -23,6 +23,7 @@ export const quotaLimits = {
   free: envInt('QUOTA_ROWS_FREE', 5000),
   paid: envInt('QUOTA_ROWS_PAID', 10000),
   seoAnon: envInt('QUOTA_SEO_ANON', 3000),
+  anonIp: envInt('QUOTA_ROWS_ANON_IP', 10000),
 };
 
 /**
@@ -40,7 +41,11 @@ export type Tier = 'anon' | 'free' | 'pro';
 export const CAP_REASON = { anon: 'sign_in', free: 'upgrade', pro: 'narrow' } as const;
 
 const BUCKET = 'quota-rows';
-export type Principal = { key: string; limit: number; bucket?: string; tier?: Tier; userId?: string };
+export type Principal = { key: string; limit: number; bucket?: string; tier?: Tier; userId?: string; also?: Principal };
+
+/** A hash of what the browser sends about itself, so people behind one shared address (mobile carrier, college, office) get a day each. */
+const browserHash = (r: FastifyRequest) =>
+  sha256(['user-agent', 'accept-language', 'sec-ch-ua', 'sec-ch-ua-platform', 'sec-ch-ua-mobile'].map((h) => String(r.headers[h] ?? '')).join('|')).slice(0, 16);
 
 /**
  * /v1/seo/*: every client by address, against seoAnon. ponytail: crawlers are not exempted, since telling a real
@@ -92,14 +97,19 @@ export async function principalFor(request: FastifyRequest): Promise<Principal |
   }
   const ip = getTrustedClientIp(request);
   if (!ip || isPrivateIp(ip)) return null;
-  return { key: `ip:${ipKey(ip)}`, limit: quotaLimits.anon, tier: 'anon' };
+  // Per address and browser, under a looser per-address ceiling: sending a different User-Agent each time resets the first, not the second.
+  return {
+    key: `ip:${ipKey(ip)}:${browserHash(request)}`, limit: quotaLimits.anon, tier: 'anon',
+    also: { key: `ip:${ipKey(ip)}`, limit: quotaLimits.anonIp, tier: 'anon' },
+  };
 }
 
 /** True when the principal has used its whole day. Redis down: false (fail open). */
 export async function quotaExhausted(p: Principal | null, log: FastifyBaseLogger): Promise<boolean> {
   if (!p) return false;
   try {
-    return Number(await redis.get(`ratelimit:${p.bucket ?? BUCKET}:${p.key}`)) >= p.limit;
+    for (const q of [p, p.also]) if (q && Number(await redis.get(`ratelimit:${q.bucket ?? BUCKET}:${q.key}`)) >= q.limit) return true;
+    return false;
   } catch (err) {
     log.warn({ err }, 'Quota store unavailable, allowing search');
     return false;
@@ -113,6 +123,7 @@ export async function quotaExhausted(p: Principal | null, log: FastifyBaseLogger
  */
 export async function chargeQuota(p: Principal | null, rows: number, log: FastifyBaseLogger): Promise<void> {
   if (!p || rows <= 0) return;
+  if (p.also) await chargeQuota(p.also, rows, log);
   try {
     const used = await incrementCounter(p.key, secondsToUtcMidnight(), p.bucket ?? BUCKET, rows);
     const mark = Math.ceil(p.limit * 0.8);

@@ -607,10 +607,9 @@ const FEED_CACHE_MS = 5 * 60_000;
 
 /** 429 for a principal that has used its whole daily quota (src/quota.ts). */
 function quotaReached(reply: FastifyReply, principal: Principal) {
-  const n = principal.limit.toLocaleString('en-US');
   const error = principal.tier === 'anon'
-    ? `Daily limit reached (${n} postings a day without an account). Sign in to keep browsing, or wait for midnight UTC.`
-    : `Daily search limit reached (${n} postings a day). It resets at midnight UTC.`;
+    ? 'Daily limit reached. We cap browsing to keep bots out. Sign in to keep going, or wait for midnight UTC.'
+    : 'Daily limit reached. We cap browsing to keep bots out. It resets at midnight UTC.';
   return reply.status(429).header('Retry-After', secondsToUtcMidnight()).send({
     error,
     code: 'daily_quota',
