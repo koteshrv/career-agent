@@ -241,7 +241,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'How does the match score work?',
-    a: <>Each job gets a deterministic estimate from your skills, target roles and experience. Signed-in members get jobs scored against their profile in the background: about 5,000 of the best skill and title matches on Free and Plus, every job in your location on Pro. For deep inspection, an AI review reads the entire job description against your resume. See our <Link to="/methodology" className={a}>methodology</Link>.</>,
+    a: <>Each job gets a deterministic estimate from your skills, target roles and experience. Signed-in members get jobs scored against their profile in the background: the best 1,000 skill and title matches on Free, the best 5,000 on Plus, every job in your location on Pro. For deep inspection, an AI review reads the entire job description against your resume. See our <Link to="/methodology" className={a}>methodology</Link>.</>,
   },
   {
     q: 'Does it apply to jobs for me?',

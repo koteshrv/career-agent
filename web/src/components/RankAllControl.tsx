@@ -113,8 +113,8 @@ export function RankAllControl({ mode, onReady, onRanked, country, countryName, 
         <Progress label={`Ranking ${countryName}${country.progress?.scanned ? `: ${country.progress.scanned.toLocaleString()}${country.progress.total_estimate ? ` of ~${country.progress.total_estimate.toLocaleString()}` : ''} jobs` : ''}. Saved for next time.`} progress={country.progress} />
       ) : country ? (
         <span role="status" className="text-xs text-muted-foreground">
-          {status?.scan === 'candidates'
-            ? <>{countryName}: your best 5,000 matches, ranked. <Link to="/pricing" className="text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">Pro ranks every job</Link></>
+          {status?.scan === 'candidates' || status?.scan === 'basic'
+            ? <>{countryName}: your best {status.scan === 'basic' ? '1,000' : '5,000'} matches, ranked. <Link to="/pricing" className="text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">Pro ranks every job</Link></>
             : `${countryName}: every job ranked`}
         </span>
       ) : status?.state === 'running' || status?.refreshing ? (
@@ -123,8 +123,8 @@ export function RankAllControl({ mode, onReady, onRanked, country, countryName, 
         <span role="status" className="text-xs text-muted-foreground">
           {status?.scan === 'full'
             ? 'Ranked: every job in your location'
-            : status?.scan === 'candidates'
-              ? <>Ranked: your best 5,000 matches. <Link to="/pricing" className="text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">Pro ranks every job</Link></>
+            : status?.scan === 'candidates' || status?.scan === 'basic'
+              ? <>Ranked: your best {status.scan === 'basic' ? '1,000' : '5,000'} matches. <Link to="/pricing" className="text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">Pro ranks every job</Link></>
               : 'Ranked: your best matches'}
         </span>
       ) : null}

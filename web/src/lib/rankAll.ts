@@ -23,10 +23,10 @@ export interface RankAllStatus {
   started_at?: string | null;
   finished_at?: string | null;
   ranked?: number | null;
-  /** Number today; the API will also send 'candidates' (about 5,000 best skill and title matches: Free, Plus) or 'full' (every job in your location (no cap): Pro). Optional, nothing depends on it. */
+  /** Number today; the API will also send 'basic' (best 1,000 skill and title matches: Free), 'candidates' (best 5,000: Plus) or 'full' (every job in your location (no cap): Pro). Optional, nothing depends on it. */
   depth?: number | 'full' | 'candidates';
-  /** What was scanned: 'full' (every job in the user's location: Pro) or 'candidates' (best 5,000 matches: Free, Plus). */
-  scan?: 'full' | 'candidates';
+  /** What was scanned: 'full' (every job in the user's location: Pro) 'candidates' (best 5,000 matches: Plus) or 'basic' (best 1,000: Free). */
+  scan?: 'full' | 'candidates' | 'basic';
   progress?: RankAllProgress | null;
   /** The served list is older than the profile or plan: a new one is being built while this one is shown. */
   refreshing?: boolean;

@@ -6,7 +6,7 @@ import { cn } from '../../lib/utils';
 const ROW_HEIGHT = 36;
 
 /**
- * Sample jobs re-sorting by match score: Free and Plus rank the best 5,000 matches, Pro every job in the user's location.
+ * Sample jobs re-sorting by match score: Free ranks the best 1,000 matches, Plus 5,000, Pro every job in the user's location.
  *
  * Respects prefers-reduced-motion: renders static sorted state without animation.
  * Triggers re-sort animation once when scrolled into view using IntersectionObserver.
@@ -149,7 +149,8 @@ export function RankingIllustration() {
       </div>
 
       <figcaption className="mt-4 grid gap-1.5 text-sm text-muted-foreground">
-        <p><span className="font-medium text-foreground">Free and Plus:</span> your best 5,000 matches, ranked.</p>
+        <p><span className="font-medium text-foreground">Free:</span> your best 1,000 matches, ranked.</p>
+        <p><span className="font-medium text-foreground">Plus:</span> your best 5,000 matches, ranked.</p>
         <p><span className="font-medium text-foreground">Pro:</span> every job in your location, ranked. No cap.</p>
       </figcaption>
     </figure>
