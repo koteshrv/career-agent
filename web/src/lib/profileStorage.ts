@@ -137,7 +137,9 @@ let detailsTimer: ReturnType<typeof setTimeout> | undefined;
 const draftTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 /** On sign-in (and with null on sign-out): moves this browser's old copy into the account once, then loads it. */
-export async function loadAccount(id: string | null): Promise<void> {
+let accountEmail = '';
+export async function loadAccount(id: string | null, email?: string): Promise<void> {
+  accountEmail = (email ?? '').trim().toLowerCase();
   if (id !== userId) {
     clearTimeout(detailsTimer);
     detailsTimer = undefined;
@@ -436,6 +438,10 @@ export async function hydrateFromExtension(): Promise<boolean> {
   }
   const id = userId;
   if (!id || !writable()) return true;
+  // The extension's copy belongs to whoever filled it: another account's profile and pipeline must not flow into this one.
+  // Its profile names an email that is not this account's: treat it as empty, so this account's data replaces it instead.
+  const theirs = (remote.profile?.email ?? '').trim().toLowerCase();
+  if (theirs && accountEmail && theirs !== accountEmail) remote = { ...remote, profile: undefined, applications: [] } as unknown as ExtensionState;
   const key = `careeragent_extension_synced_at:${id}`;
   let since = 0;
   try { since = Number(localStorage.getItem(key)) || 0; } catch { /* storage blocked: as if never synced */ }

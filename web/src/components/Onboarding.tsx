@@ -15,12 +15,14 @@ import { mergeProfile } from './ResumeImportDialog';
 import { storeBase } from '../lib/resumeBases';
 import { useResumes } from '../lib/saas/hooks';
 
-const FLAG = 'careeragent_onboarded';
-const seen = () => {
-  try { return localStorage.getItem(FLAG) === 'true'; } catch { return false; }
+// Per account: a flag shared by the whole browser hid the flow from every later signup on it (and from a re-created account).
+const flag = (id?: string) => `careeragent_onboarded:${id ?? ''}`;
+const seen = (id?: string) => {
+  try { return localStorage.getItem(flag(id)) === 'true'; } catch { return false; }
 };
-const markSeen = () => {
-  try { localStorage.setItem(FLAG, 'true'); } catch { /* private window: it may show again next visit */ }
+const markSeen = (id?: string) => {
+  if (!id) return;
+  try { localStorage.setItem(flag(id), 'true'); } catch { /* private window: it may show again next visit */ }
 };
 
 /**
@@ -41,17 +43,18 @@ export function Onboarding() {
   const resumes = useResumes();
   const navigate = useNavigate();
   const toast = useToast();
-  const [wasSeen] = useState(seen);
+  const uid = session?.user.id;
+  const wasSeen = seen(uid);
 
   useEffect(() => {
-    if (profileReady) markSeen();
-  }, [profileReady]);
+    if (profileReady) markSeen(uid);
+  }, [profileReady, uid]);
 
   const open = Boolean(session) && status === 'ready' && !profileReady && !wasSeen && !dismissed;
   if (!open) return null;
 
   const skip = () => {
-    markSeen();
+    markSeen(uid);
     setDismissed(true);
   };
 
@@ -88,7 +91,7 @@ export function Onboarding() {
     if (kept && resumes.data && kept.size <= 2 * 1024 * 1024) {
       storeBase(kept, profile).then(() => resumes.mutate()).catch(() => toast('Profile saved; the resume file could not be kept in your account. Add it under My documents.', 'error'));
     }
-    markSeen();
+    markSeen(uid);
     setDismissed(true);
     pushServerProfile().catch(() => toast('Profile saved, but matching did not update. Try again from your profile.', 'error'));
     navigate('/jobs');

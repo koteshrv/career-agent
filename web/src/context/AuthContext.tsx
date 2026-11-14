@@ -91,7 +91,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const email = session?.user.email;
   useEffect(() => {
     if (loading) return;
-    void loadAccount(userId ?? null).then(() => { if (userId) void pullServerProfile(); });
+    void loadAccount(userId ?? null, email).then(() => { if (userId) void pullServerProfile(); });
     if (!userId || !email) return;
     void renewExtensionToken(email);
     const onVisible = () => { if (document.visibilityState === 'visible') void renewExtensionToken(email); };
