@@ -125,6 +125,19 @@ async function runTask(task: string, log: FastifyBaseLogger): Promise<Record<str
   return { status: await startMatchRun(geminiClient(undefined, log), log) }; // match: minutes long, continues in the background
 }
 
+// Whole-table counts over ~1.1M jobs outlast the statement timeout while the pipeline writes, so the overview never waits on them:
+// it serves the last good value and refreshes in the background (a minute stale at most; 0 until the first count lands).
+const slowCache = new Map<string, { v: number | null; at: number; busy: boolean }>();
+function slow(key: string, fn: () => Promise<number | null>): number | null {
+  const c = slowCache.get(key) ?? { v: null, at: 0, busy: false };
+  slowCache.set(key, c);
+  if (!c.busy && Date.now() - c.at > 60_000) {
+    c.busy = true;
+    fn().then((v) => { c.v = v; c.at = Date.now(); }).catch(() => { c.at = Date.now() - 50_000; }).finally(() => { c.busy = false; });
+  }
+  return c.v;
+}
+
 export async function adminRoutes(app: FastifyInstance) {
   app.get('/v1/admin/overview', async (request, reply) => {
     await requireAdmin(request);
@@ -150,19 +163,19 @@ export async function adminRoutes(app: FastifyInstance) {
         `SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE status = 'ok')::int AS ok,
                 COALESCE(SUM(cost_usd), 0)::float AS cost_usd FROM ai_requests WHERE created_at >= ${DAY_START}`
       ),
-      count('SELECT COUNT(*)::int AS n FROM jobs'),
-      count(`SELECT COUNT(*)::int AS n FROM jobs WHERE status = 'active'`),
-      count(`SELECT COUNT(*)::int AS n FROM jobs WHERE status = 'active' AND is_flagged = false AND hidden_reason IS NULL`),
-      vector ? count('SELECT COUNT(*)::int AS n FROM job_embeddings').catch(() => null) : null,
+      slow('jobs', () => count('SELECT COUNT(*)::int AS n FROM jobs')) ?? 0,
+      slow('active', () => count(`SELECT COUNT(*)::int AS n FROM jobs WHERE status = 'active'`)) ?? 0,
+      slow('visible', () => count(`SELECT COUNT(*)::int AS n FROM jobs WHERE status = 'active' AND is_flagged = false AND hidden_reason IS NULL`)) ?? 0,
+      vector ? slow('embedded', () => count('SELECT COUNT(*)::int AS n FROM job_embeddings')) : null,
       vector
-        ? (async () => {
+        ? slow('needed', async () => {
             const params: unknown[] = [];
             const scope = await countryScope((v) => `$${params.push(v)}`);
             return count(
               `SELECT COUNT(*)::int AS n FROM jobs j LEFT JOIN job_embeddings e ON e.job_id = j.id
                WHERE j.status = 'active' AND j.is_flagged = false AND j.hidden_reason IS NULL AND ${scope} AND e.job_id IS NULL`, params
             );
-          })().catch(() => null)
+          })
         : null,
       reportCounts(),
       pool.query(
