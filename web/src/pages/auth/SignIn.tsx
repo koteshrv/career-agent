@@ -9,7 +9,7 @@ import { useAuth } from '../../context/AuthContext';
 import { saas, SAAS_MOCK, ApiError } from '../../lib/saas/client';
 import { safeNext } from '../../components/auth/next';
 import { usePlanCredits } from '../../lib/saas/hooks';
-import { RESULT_LIMITS } from '../../lib/saas/limits';
+import { DAILY_LIMITS } from '../../lib/saas/limits';
 import { pendingRefOffer } from '../../lib/referralLink';
 import { Wordmark } from '../../components/Logo';
 
@@ -242,8 +242,7 @@ export function SignIn() {
         )}
 
         <p className="mt-10 border-t border-border pt-6 text-sm text-muted-foreground">
-          <span className="text-foreground">Why sign in?</span> A free account gets you up to {RESULT_LIMITS.free} results per search
-          ({RESULT_LIMITS.anon} without one), {BETA_FREE ? 'AI match scores and drafts' : <>{freeCredits.toLocaleString('en-IN')} <Link to="/help/ai-credits" className={a}>AI credits</Link> a
+          <span className="text-foreground">Why sign in?</span> A free account raises your daily browsing from {DAILY_LIMITS.anon.toLocaleString('en-IN')} to {DAILY_LIMITS.free.toLocaleString('en-IN')} postings, {BETA_FREE ? 'AI match scores and drafts' : <>{freeCredits.toLocaleString('en-IN')} <Link to="/help/ai-credits" className={a}>AI credits</Link> a
           month for match scores and drafts</>}, a stored resume, and AI help in the browser extension. No card needed.
         </p>
       </div>

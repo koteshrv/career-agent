@@ -92,9 +92,9 @@ export const DOCUMENT_DAYS = 90;
  * Results one search can show, by who is asking (career-agent-api src/quota.ts resultCaps). The server enforces it
  * and sends the caller's own `cap`; this is for copy only, such as the next plan's number.
  */
-export const RESULT_LIMITS = { anon: 20, free: 300, plus: 500, pro: 500 } as const;
-/** Daily safety nets (src/quota.ts): searches a day without an account, postings a day signed in. Copy only. */
-export const DAILY_LIMITS = { anonSearches: 30, free: 5_000, plus: 15_000, pro: 15_000 } as const;
+export const RESULT_LIMITS = { anon: 100, free: 100, plus: 100, pro: 100 } as const;
+/** Daily safety nets (src/quota.ts): postings a day (search results plus jobs opened), signed out and signed in. Copy only. */
+export const DAILY_LIMITS = { anon: 1_000, free: 5_000, plus: 10_000, pro: 10_000 } as const;
 
 export interface CapNotice { title: string; body: string; action: 'sign_in' | 'upgrade' | null }
 const count = (v: number) => v.toLocaleString('en-US');
@@ -104,8 +104,8 @@ export function capNotice(reason: unknown, cap: unknown): CapNotice {
   const n = typeof cap === 'number' && cap > 0 ? cap : null;
   if (reason === 'sign_in') {
     return {
-      title: 'Sign in to see all results',
-      body: `Without an account, a search shows its first ${count(n ?? RESULT_LIMITS.anon)} results. A free account shows up to ${count(RESULT_LIMITS.free)}.`,
+      title: 'Narrow your search',
+      body: `A search shows its first ${count(n ?? RESULT_LIMITS.anon)} results. A keyword, a city or a date filter brings the rest into view. A free account also raises your daily browsing from ${count(DAILY_LIMITS.anon)} to ${count(DAILY_LIMITS.free)} postings.`,
       action: 'sign_in',
     };
   }

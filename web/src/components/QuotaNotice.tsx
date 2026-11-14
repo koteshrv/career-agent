@@ -2,7 +2,7 @@ import { BETA_FREE } from '../lib/beta';
 import { Link, useLocation } from 'react-router-dom';
 import { Button } from './ui/button';
 import { useAuth } from '../context/AuthContext';
-import { capNotice, DAILY_LIMIT_NOTICE, DAILY_LIMITS, RESULT_LIMITS, resetPhrase, isPaidPlan } from '../lib/saas/limits';
+import { capNotice, DAILY_LIMIT_NOTICE, DAILY_LIMITS, resetPhrase, isPaidPlan } from '../lib/saas/limits';
 import { cn } from '../lib/utils';
 
 const n = (v: number) => v.toLocaleString('en-US');
@@ -41,7 +41,7 @@ export function QuotaNotice({ className }: { className?: string }) {
       ? null
       : plan === 'free' && !BETA_FREE
         ? (paidPass ? null : 'Pro adds the AI that scores and drafts each application. Browsing limits are the same on every plan.')
-        : `Create a free account to keep searching, with up to ${n(RESULT_LIMITS.free)} results per search.`;
+        : `Create a free account to keep browsing, with ${n(DAILY_LIMITS.free)} postings a day.`;
 
   return (
     <div role="status" className={cn('bg-card px-4 py-4 sm:px-5', className)}>

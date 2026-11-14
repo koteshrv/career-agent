@@ -247,7 +247,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const loadSteps = allJobs ? ['Fetching fresh postings', 'Applying your filters'] : ['Fetching fresh postings', profileReady ? 'Reading your resume and skills' : 'Reading your preferences', profileReady ? 'Matching and ranking for you' : 'Matching with your preferences'];
   const isEmpty = !isLoadingInitialData && !error && jobs.length === 0;
   const isReachingEnd = isEmpty || (fromCand ? candLast?.has_more !== true : last?.has_more === false);
-  // The API stopped this search at the caller's result cap (20 signed out, 300 Free, 500 Plus and Pro).
+  // The API stopped this search at the caller's result cap (100 for everyone).
   const capped = !fromCand && last?.capped ? last : null;
   const dailyLimit = error instanceof ApiError && error.daily;
   // How the words matched (the API's `search`): only for the search on screen, not a page kept from the previous one.

@@ -98,12 +98,11 @@ test("allowanceLeft: the feature's own allowance, or the older API's shared cred
   assert.equal(allowanceLeft({ creditsIncluded: 500, creditsUsed: 13 }, 'ai_drafts'), 487);
 });
 
-test('capNotice: sign in past 20, upgrade or narrow past 200, narrow past 400', () => {
-  assert.deepEqual(capNotice('sign_in', 20), {
-    title: 'Sign in to see all results',
-    body: 'Without an account, a search shows its first 20 results. A free account shows up to 200.',
-    action: 'sign_in',
-  });
+test('capNotice: every cap says narrow; signed out also mentions the higher daily limit', () => {
+  const anon = capNotice('sign_in', 100);
+  assert.equal(anon.title, 'Narrow your search');
+  assert.match(anon.body, /first 100 results.*from 1,000 to 5,000 postings/);
+  assert.equal(anon.action, 'sign_in');
   const free = capNotice('upgrade', 200);
   assert.equal(free.title, 'Narrow your search');
   assert.match(free.body, /first 200 results/);
