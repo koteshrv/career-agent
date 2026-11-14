@@ -92,9 +92,9 @@ export const DOCUMENT_DAYS = 90;
  * Results one search can show, by who is asking (career-agent-api src/quota.ts resultCaps). The server enforces it
  * and sends the caller's own `cap`; this is for copy only, such as the next plan's number.
  */
-export const RESULT_LIMITS = { anon: 20, free: 200, plus: 400, pro: 400 } as const;
+export const RESULT_LIMITS = { anon: 20, free: 300, plus: 500, pro: 500 } as const;
 /** Daily safety nets (src/quota.ts): searches a day without an account, postings a day signed in. Copy only. */
-export const DAILY_LIMITS = { anonSearches: 15, free: 3_000, plus: 6_000, pro: 6_000 } as const;
+export const DAILY_LIMITS = { anonSearches: 30, free: 5_000, plus: 15_000, pro: 15_000 } as const;
 
 export interface CapNotice { title: string; body: string; action: 'sign_in' | 'upgrade' | null }
 const count = (v: number) => v.toLocaleString('en-US');
