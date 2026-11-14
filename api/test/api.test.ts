@@ -980,9 +980,9 @@ describe('GET /v1/jobs - feed cache', () => {
 
     const ip = { 'x-trusted-client-ip': '198.51.100.71' };
     await titles('/v1/jobs', ip);
-    expect(await redis.get('ratelimit:quota-searches:ip:198.51.100.71')).toBeNull();
+    expect(await redis.get('ratelimit:quota-rows:ip:198.51.100.71')).toBeNull();
     await titles('/v1/jobs?country=IN', ip);
-    expect(Number(await redis.get('ratelimit:quota-searches:ip:198.51.100.71'))).toBe(1);
+    expect(Number(await redis.get('ratelimit:quota-rows:ip:198.51.100.71'))).toBe(1);
 
     resetCompanyIndex();
     expect((await titles('/v1/jobs')).sort()).toEqual(['First', 'Second']);
@@ -1202,9 +1202,9 @@ describe('GET /v1/jobs - result caps, daily quotas and per-account rate limits',
     for (let i = 0; i < 5; i++) await seedJob({ title: `Role ${i}` });
   });
 
-  it('defaults: 20 / 200 / 400 results per search; 15 signed-out searches, 100 signed-out opens, 3,000 / 6,000 rows a day', () => {
-    expect(capDefaults).toEqual({ anon: 20, free: 200, pro: 400 });
-    expect(defaults).toEqual({ anon: 100, free: 3000, paid: 6000, seoAnon: 3000, anonSearches: 15 });
+  it('defaults: 100 results per search for everyone; 1,000 / 5,000 / 10,000 rows a day signed out / Free / Pro', () => {
+    expect(capDefaults).toEqual({ anon: 100, free: 100, pro: 100 });
+    expect(defaults).toEqual({ anon: 1000, free: 5000, paid: 10000, seoAnon: 3000 });
   });
 
   it('serves the default feed publicly: no reader token, edge-cacheable, the same for everyone, never counted', async () => {
@@ -1257,16 +1257,16 @@ describe('GET /v1/jobs - result caps, daily quotas and per-account rate limits',
     expect((await search({}, '/v1/jobs?company=Seed&limit=50')).json().capped).toBeUndefined();
   });
 
-  it('allows 15 signed-out searches per address a day, then 429 daily_quota with reason sign_in', async () => {
-    quotaLimits.anonSearches = 3;
+  it('stops a signed-out address once its day of rows is used, then 429 daily_quota with reason sign_in', async () => {
+    quotaLimits.anon = 1;
     const ip = { 'x-trusted-client-ip': '198.51.100.83' };
-    for (let i = 0; i < 3; i++) expect((await search(ip)).statusCode).toBe(200);
+    expect((await search(ip)).statusCode).toBe(200);
     const over = await search(ip);
     expect(over.statusCode).toBe(429);
     expect(over.json()).toMatchObject({ code: 'daily_quota', reason: 'sign_in' });
-    expect(over.json().error).toContain('3 searches a day');
+    expect(over.json().error).toContain('1 postings a day');
     expect(Math.abs(Number(over.headers['retry-after']) - secondsToUtcMidnight())).toBeLessThanOrEqual(2);
-    const ttl = await redis.ttl('ratelimit:quota-searches:ip:198.51.100.83');
+    const ttl = await redis.ttl('ratelimit:quota-rows:ip:198.51.100.83');
     expect(ttl).toBeGreaterThan(0);
     expect(ttl).toBeLessThanOrEqual(86_400);
     // The default feed still loads; another address is unaffected; signing in uses the account's own day.
@@ -1349,7 +1349,7 @@ describe('GET /v1/jobs - result caps, daily quotas and per-account rate limits',
   });
 
   it('exempts the NODE_API_KEY caller and clients with no trusted public address', async () => {
-    quotaLimits.anonSearches = 1;
+    quotaLimits.anon = 1;
     const ip = { 'x-trusted-client-ip': '198.51.100.31' };
     await search(ip);
     expect((await search(ip)).statusCode).toBe(429);
@@ -1367,7 +1367,7 @@ describe('GET /v1/jobs - result caps, daily quotas and per-account rate limits',
   });
 
   it('counts a signed-in user by rows served, at the plan quota', async () => {
-    quotaLimits.anonSearches = 1;
+    quotaLimits.anon = 1;
     quotaLimits.free = 3;
     quotaLimits.paid = 100;
     const ip = { 'x-trusted-client-ip': '198.51.100.41' };
@@ -1426,7 +1426,7 @@ describe('GET /v1/jobs - result caps, daily quotas and per-account rate limits',
   });
 
   it('fails open when Redis is down', async () => {
-    quotaLimits.anonSearches = 1;
+    quotaLimits.anon = 1;
     const ip = { 'x-trusted-client-ip': '198.51.100.52' };
     await search(ip);
     expect((await search(ip)).statusCode).toBe(429);

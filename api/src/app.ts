@@ -25,7 +25,7 @@ import { payCond, noticeCond } from './search/pay';
 import { filtersFromParams, parseQuery, type NlFilters } from './search/nlquery';
 import { buildPlan, cheapPlan, flagsSql, isFull, rankRows, rarity, strongestUnits, suggestions, textCond, windowHits, windowSize, windowTier, type Cand, type Frag, type Plan } from './search/rank';
 import {
-  CAP_REASON, cacheControlFor, chargeQuota, principalFor, quotaExhausted, resultCaps, searchPrincipal, secondsToUtcMidnight, seoPrincipalFor,
+  CAP_REASON, cacheControlFor, chargeQuota, principalFor, quotaExhausted, resultCaps, secondsToUtcMidnight, seoPrincipalFor,
   type Principal,
 } from './quota';
 import { verifyNodeToken } from './saas/nodeTokens';
@@ -230,8 +230,8 @@ const REPORTS_TO_FLAG_JOB = 3;
 const MAX_FIELD_LENGTH = 512;
 const MAX_URL_LENGTH = 2048;
 const MAX_METADATA_LENGTH = 16 * 1024; // 16 KB
-// The default feed (no filters): the newest posting of each company, the same 100 for everyone, public and not counted.
-const DEFAULT_FEED_SIZE = 100;
+// The default feed (no filters): the newest posting of each company, the same 200 for everyone, public and not counted.
+const DEFAULT_FEED_SIZE = 200;
 const MAX_SEARCH_DEPTH = DEFAULT_FEED_SIZE; // offset + limit, unfiltered feed
 // A filtered search can page much deeper: a candidate matching 2-3% of the index needs every match, while
 // rebuilding the whole index this way means enumerating filter combinations, which is slow and shows up in
@@ -273,7 +273,7 @@ const BUDGETS = {
   report: { bucket: 'report', max: 10, windowSecs: 60 },
   heartbeat: { bucket: 'heartbeat', max: 10, windowSecs: 60 },
   funnel: { bucket: 'funnel', max: 30, windowSecs: 60 },
-  anonSearch: { bucket: 'anon-search', max: 5, windowSecs: 60 },
+  anonSearch: { bucket: 'anon-search', max: 20, windowSecs: 60 },
   discover: { bucket: 'discover', max: 30, windowSecs: 60 },
   autofill: { bucket: 'autofill', max: 30, windowSecs: 60 },
 } satisfies Record<string, Budget>;
@@ -608,11 +608,9 @@ const FEED_CACHE_MS = 5 * 60_000;
 /** 429 for a principal that has used its whole daily quota (src/quota.ts). */
 function quotaReached(reply: FastifyReply, principal: Principal) {
   const n = principal.limit.toLocaleString('en-US');
-  const error = principal.bucket === 'quota-searches'
-    ? `Daily search limit reached (${n} searches a day without an account). Sign in to keep searching, or wait for midnight UTC.`
-    : principal.tier === 'anon'
-      ? `Daily limit reached (${n} postings a day without an account). Sign in to keep browsing, or wait for midnight UTC.`
-      : `Daily search limit reached (${n} postings a day). It resets at midnight UTC.`;
+  const error = principal.tier === 'anon'
+    ? `Daily limit reached (${n} postings a day without an account). Sign in to keep browsing, or wait for midnight UTC.`
+    : `Daily search limit reached (${n} postings a day). It resets at midnight UTC.`;
   return reply.status(429).header('Retry-After', secondsToUtcMidnight()).send({
     error,
     code: 'daily_quota',
@@ -1184,11 +1182,11 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
 
   const principal = await principalFor(request);
   if (await userRateLimited(reply, principal, USER_BUDGETS.search)) return reply;
-  // Signed-out visitors: 5 searches a minute per address (people type slower; scrapers do not).
+  // Signed-out visitors: 20 searches a minute per address (people type slower; scrapers do not).
   if (principal?.tier === 'anon' && !(await withinBudget(request, BUDGETS.anonSearch))) {
     return reply.status(429).header('Retry-After', 60).send({ error: 'Too many searches in a minute. Wait a moment, or sign in.', code: 'rate_limited', reason: 'sign_in' });
   }
-  const charged = searchPrincipal(principal);
+  const charged = principal;
   if (await quotaExhausted(charged, request.log)) return quotaReached(reply, charged!);
 
   // How far this caller may page into one search. Past it: no more rows, and the flag that says why.
@@ -1225,7 +1223,7 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
   const hasMore = more && !capped && offset + pageLimit < depthMax;
   const toReturn = candidates.slice(0, pageLimit);
   // Signed out, one search; signed in, the rows served.
-  await chargeQuota(charged, charged?.bucket === 'quota-searches' ? 1 : toReturn.length, request.log);
+  await chargeQuota(charged, toReturn.length, request.log);
   const total = counted ?? undefined;
 
   // Searches repeat a lot (same defaults, same pages). Five minutes at the edge and in the browser absorbs that; the

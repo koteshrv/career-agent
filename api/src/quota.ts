@@ -9,8 +9,7 @@ import { getSubscription } from './saas/billing';
 /**
  * Daily safety nets for GET /v1/jobs and GET /v1/jobs/:id, per principal per UTC day, far above what a person reads:
  *   - signed in: rows served (search rows plus one per detail), QUOTA_ROWS_FREE / QUOTA_ROWS_PAID;
- *   - signed out: searches per address, QUOTA_ANON_SEARCHES_DAY (each search shows at most QUOTA_ANON_RESULTS), and
- *     detail opens per address, QUOTA_ROWS_ANON.
+ *   - signed out: the same, per address, QUOTA_ROWS_ANON (each search shows at most QUOTA_ANON_RESULTS).
  * The default feed (GET /v1/jobs/default, and /v1/jobs with no filters) is public and not counted. /v1/seo/* has its
  * own, larger, per-address allowance (seoAnon): crawlers fetch many pages, and those pages only carry an excerpt.
  * Mutable for the tests.
@@ -20,11 +19,10 @@ const envInt = (name: string, fallback: number) => {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 };
 export const quotaLimits = {
-  anon: envInt('QUOTA_ROWS_ANON', 500),
+  anon: envInt('QUOTA_ROWS_ANON', 1000),
   free: envInt('QUOTA_ROWS_FREE', 5000),
-  paid: envInt('QUOTA_ROWS_PAID', 15000),
+  paid: envInt('QUOTA_ROWS_PAID', 10000),
   seoAnon: envInt('QUOTA_SEO_ANON', 3000),
-  anonSearches: envInt('QUOTA_ANON_SEARCHES_DAY', 30),
 };
 
 /**
@@ -32,9 +30,9 @@ export const quotaLimits = {
  * `capped: true`. Callers that are not counted at all (principalFor null) are not capped either. Mutable for the tests.
  */
 export const resultCaps = {
-  anon: envInt('QUOTA_ANON_RESULTS', 20),
-  free: envInt('QUOTA_FREE_RESULTS', 300),
-  pro: envInt('QUOTA_PRO_RESULTS', 500),
+  anon: envInt('QUOTA_ANON_RESULTS', 100),
+  free: envInt('QUOTA_FREE_RESULTS', 100),
+  pro: envInt('QUOTA_PRO_RESULTS', 100),
 };
 
 export type Tier = 'anon' | 'free' | 'pro';
@@ -43,10 +41,6 @@ export const CAP_REASON = { anon: 'sign_in', free: 'upgrade', pro: 'narrow' } as
 
 const BUCKET = 'quota-rows';
 export type Principal = { key: string; limit: number; bucket?: string; tier?: Tier; userId?: string };
-
-/** A signed-out search counts one search against the address's daily searches, not rows. */
-export const searchPrincipal = (p: Principal | null): Principal | null =>
-  p?.tier === 'anon' ? { ...p, limit: quotaLimits.anonSearches, bucket: 'quota-searches' } : p;
 
 /**
  * /v1/seo/*: every client by address, against seoAnon. ponytail: crawlers are not exempted, since telling a real
