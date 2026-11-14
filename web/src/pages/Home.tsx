@@ -155,7 +155,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     keepPreviousData: true,
   });
   // Not tied to isValidating: that flips a render late, and the old count would show for that moment.
-  const stale = Boolean(data?.[0]) && data![0]._k !== feedKey && !error;
+  // The ranked list fetches no plain-feed page, so pages left over from the plain feed are not 'loading' then.
+  const stale = !fromCand && Boolean(data?.[0]) && data![0]._k !== feedKey && !error;
 
   const handleRetry = async () => {
     setIsRetrying(true);
