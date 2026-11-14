@@ -61,6 +61,22 @@ class PgStatement {
    * than the GIN index (measured: 750 ms against 50 ms on 39,000 jobs).
    * SET LOCAL lasts only until the transaction ends.
    */
+  /** Like all(), but this one query may run up to `timeoutMs` instead of the pool's 10 s: for a background refresh of a big aggregate. */
+  async allSlow<T = any>(timeoutMs: number): Promise<{ results: T[] }> {
+    const client = await this.db.connect();
+    try {
+      await client.query(`BEGIN; SET LOCAL statement_timeout = ${Math.floor(timeoutMs)}`);
+      const res = await client.query(this.queryText, this.params);
+      await client.query('COMMIT');
+      return { results: res.rows as T[] };
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw e;
+    } finally {
+      client.release();
+    }
+  }
+
   async allUsingIndex<T = any>(opts: { timeoutMs?: number; bitmapOnly?: boolean } = {}): Promise<{ results: T[] }> {
     const client = await this.db.connect();
     try {

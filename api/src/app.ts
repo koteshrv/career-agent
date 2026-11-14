@@ -1351,7 +1351,7 @@ export function loadCompanyIndex(): Promise<CompanyIndex> {
      HAVING ${COMPANY_SLUG} <> ''
      ORDER BY job_count DESC, name`
   )
-    .all<{ name: string; job_count: number; visible_count: number }>()
+    .allSlow<{ name: string; job_count: number; visible_count: number }>(60_000) // ~10 s on the Pi: over the pool's limit, so it never cached
     .then(({ results }) => ({ companies: results, activeJobs: results.reduce((sum, c) => sum + c.job_count, 0) }))), true);
 }
 
