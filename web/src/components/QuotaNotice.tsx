@@ -2,10 +2,8 @@ import { BETA_FREE } from '../lib/beta';
 import { Link, useLocation } from 'react-router-dom';
 import { Button } from './ui/button';
 import { useAuth } from '../context/AuthContext';
-import { capNotice, DAILY_LIMIT_NOTICE, DAILY_LIMITS, resetPhrase, isPaidPlan } from '../lib/saas/limits';
+import { capNotice, resetPhrase } from '../lib/saas/limits';
 import { cn } from '../lib/utils';
-
-const n = (v: number) => v.toLocaleString('en-US');
 
 /** "Resets at midnight UTC, at 5:30 AM your time." The local time only where it differs from UTC. */
 function resetLine(now = new Date()) {
@@ -26,29 +24,19 @@ function Cta({ action }: { action: 'sign_in' | 'upgrade' }) {
 }
 
 /**
- * The daily safety net is used up (429 daily_quota). Shown beside what is already loaded, never instead of it:
- * signed out it offers a free account, Free offers Pro, Pro just says when it resets.
+ * The daily browsing cap is used up (429 daily_quota). Shown beside what is already loaded, never instead of it.
+ * No numbers: the cap is there to keep bots out, not to sell plans.
  */
 export function QuotaNotice({ className }: { className?: string }) {
   const { session } = useAuth();
-  // Paid passes (basic, plus, pro) browse as Free does, and have no higher plan to offer.
-  const paidPass = isPaidPlan(session?.subscription.plan);
-  const plan: 'free' | 'pro' | null = session ? (paidPass ? 'pro' : 'free') : null;
-
-  const title = BETA_FREE && plan ? DAILY_LIMIT_NOTICE : plan ? `You’ve browsed today’s ${n(DAILY_LIMITS[plan])} postings.` : 'You’ve reached today’s limit without an account.';
-  const body =
-    plan === 'pro' || (BETA_FREE && plan)
-      ? null
-      : plan === 'free' && !BETA_FREE
-        ? (paidPass ? null : 'Pro adds the AI that scores and drafts each application. Browsing limits are the same on every plan.')
-        : `Create a free account to keep browsing, with ${n(DAILY_LIMITS.free)} postings a day.`;
-
   return (
     <div role="status" className={cn('bg-card px-4 py-4 sm:px-5', className)}>
-      <p className="text-sm font-medium text-foreground">{title}</p>
-      {body && <p className="mt-1 text-sm text-muted-foreground">{body}</p>}
-      {plan !== 'pro' && !paidPass && !(BETA_FREE && plan) && <Cta action={plan ? 'upgrade' : 'sign_in'} />}
-      {!(BETA_FREE && plan) && <p className="mt-2 text-xs text-muted-foreground">{resetLine()}</p>}
+      <p className="text-sm font-medium text-foreground">You’ve reached today’s browsing limit.</p>
+      <p className="mt-1 text-sm text-muted-foreground">
+        We cap browsing to keep bots out.{session ? '' : ' A free account gets more room.'}
+      </p>
+      {!session && <Cta action="sign_in" />}
+      <p className="mt-2 text-xs text-muted-foreground">{resetLine()}</p>
     </div>
   );
 }

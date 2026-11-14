@@ -101,7 +101,7 @@ test("allowanceLeft: the feature's own allowance, or the older API's shared cred
 test('capNotice: every cap says narrow; signed out also mentions the higher daily limit', () => {
   const anon = capNotice('sign_in', 100);
   assert.equal(anon.title, 'Narrow your search');
-  assert.match(anon.body, /first 100 results.*from 1,000 to 5,000 postings/);
+  assert.match(anon.body, /first 100 results.*keep bots out/);
   assert.equal(anon.action, 'sign_in');
   const free = capNotice('upgrade', 200);
   assert.equal(free.title, 'Narrow your search');

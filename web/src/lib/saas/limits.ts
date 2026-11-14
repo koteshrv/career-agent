@@ -93,8 +93,6 @@ export const DOCUMENT_DAYS = 90;
  * and sends the caller's own `cap`; this is for copy only, such as the next plan's number.
  */
 export const RESULT_LIMITS = { anon: 100, free: 100, plus: 100, pro: 100 } as const;
-/** Daily safety nets (src/quota.ts): postings a day (search results plus jobs opened), signed out and signed in. Copy only. */
-export const DAILY_LIMITS = { anon: 1_000, free: 5_000, plus: 10_000, pro: 10_000 } as const;
 
 export interface CapNotice { title: string; body: string; action: 'sign_in' | 'upgrade' | null }
 const count = (v: number) => v.toLocaleString('en-US');
@@ -105,7 +103,7 @@ export function capNotice(reason: unknown, cap: unknown): CapNotice {
   if (reason === 'sign_in') {
     return {
       title: 'Narrow your search',
-      body: `A search shows its first ${count(n ?? RESULT_LIMITS.anon)} results. A keyword, a city or a date filter brings the rest into view. A free account also raises your daily browsing from ${count(DAILY_LIMITS.anon)} to ${count(DAILY_LIMITS.free)} postings.`,
+      body: `A search shows its first ${count(n ?? RESULT_LIMITS.anon)} results. A keyword, a city or a date filter brings the rest into view. We cap results to keep bots out. A free account gets more room.`,
       action: 'sign_in',
     };
   }
