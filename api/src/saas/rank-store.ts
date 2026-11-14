@@ -31,7 +31,7 @@ export const rankDebounceS = () => envInt('RANK_DEBOUNCE_S', 60);
 export const rankMinGapS = () => envInt('RANK_MIN_GAP_S', 600);
 export const rankDailyEdits = () => envInt('RANK_DAILY_EDITS', 10);
 export const rankForceCooldownS = () => envInt('RANK_FORCE_COOLDOWN_S', 600);
-/** Free/Plus candidate pool: the newest N skill-overlap jobs plus the newest N title matches (about 5,000 after the union). */
+/** Plus candidate pool: the newest N skill-overlap jobs plus the newest N title matches (about 5,000 after the union); Free draws a fifth of that. */
 export const rankCandidates = () => Math.max(envInt('RANK_CANDIDATES', 3000), 1);
 export const rankBatch = () => Math.max(envInt('RANK_BATCH', 5000), 100);
 /** Bump when matchScore or the stored columns change meaning, so every stored list rebuilds. */
@@ -40,9 +40,11 @@ export const RANK_SCORE_VERSION = 2; // 2: experience-fit penalty, scores spread
 const MARGIN = 10;
 const bar = (minScore: number) => Math.max(minScore - MARGIN, 0);
 
-/** How much of the corpus a user's build scans: Pro every job in scope ('full'), Free and Plus the skill/title candidates ('candidates'). */
-export type Depth = 'full' | 'candidates';
-export const depthOf = (plan: string): Depth => (plan === 'pro' ? 'full' : 'candidates');
+/** How much of the corpus a user's build scans: Pro every job in scope ('full'), Plus the best 5,000 skill/title candidates ('candidates'), Free the best 1,000 ('basic'). */
+export type Depth = 'full' | 'candidates' | 'basic';
+export const depthOf = (plan: string): Depth => (plan === 'pro' ? 'full' : plan === 'plus' ? 'candidates' : 'basic');
+/** The best jobs kept per plan: Free 1,000, Plus 5,000, Pro every job (up to the storage cap). */
+export const depthCap = (d: Depth): number => (d === 'full' ? rankStoreMax() : Math.min(d === 'candidates' ? 5000 : 1000, rankStoreMax()));
 export const rankDepth = async (userId: string): Promise<Depth> => depthOf((await getSubscription(userId)).plan);
 
 /** The lowest base score worth storing for this profile: the env floor, or lower when min_score's own bar is lower. */
@@ -209,7 +211,7 @@ export function statusBody(st: RankState | null, ranked: number | null = null) {
     state, phase, mode: 'exact' as const, ready: served, refreshing: phase === 'refreshing',
     started_at: st?.started_at ? new Date(st.started_at).toISOString() : null,
     finished_at: st?.finished_at ? new Date(st.finished_at).toISOString() : null,
-    ranked, depth: rankStoreMax(), scan: (st?.depth ?? 'full') as Depth, progress,
+    ranked, depth: depthCap((st?.depth ?? 'full') as Depth), scan: (st?.depth ?? 'full') as Depth, progress,
     ...(st?.state === 'failed' ? { error: st.error ?? 'build_failed' } : {}),
   };
 }

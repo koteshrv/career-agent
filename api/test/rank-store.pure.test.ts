@@ -46,8 +46,9 @@ describe('scoreHash (what makes a stored list rebuild)', () => {
   });
   it('differs by scan depth, so a plan change rebuilds', () => {
     expect(scoreHash(profile, 'n', 55, 'full')).not.toBe(scoreHash(profile, 'n', 55, 'candidates'));
+    expect(scoreHash(profile, 'n', 55, 'basic')).not.toBe(scoreHash(profile, 'n', 55, 'candidates'));
     expect(scoreHash(profile, 'n', 55)).toBe(scoreHash(profile, 'n', 55, 'full'));
-    expect([depthOf('pro'), depthOf('plus'), depthOf('free')]).toEqual(['full', 'candidates', 'candidates']);
+    expect([depthOf('pro'), depthOf('plus'), depthOf('free')]).toEqual(['full', 'candidates', 'basic']);
   });
   it('ignores fields that do not change a score', () => {
     const a = h(profile);

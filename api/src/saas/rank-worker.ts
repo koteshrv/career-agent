@@ -2,7 +2,7 @@ import { isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { Client } from 'pg';
 import { exactPruneCondition, hardFilters, keywordQuery } from './matching.js';
 import { skillParts, skillSpellings } from './matchscore.js';
-import { finalScore, rankBatch, rankCandidates, rankStoreMax, stageBatch, trimStored, type Depth, type Queryable } from './rank-store.js';
+import { depthCap, finalScore, rankBatch, rankCandidates, stageBatch, trimStored, type Depth, type Queryable } from './rank-store.js';
 import type { Profile } from './profile.js';
 
 /**
@@ -67,11 +67,11 @@ export function batchWhere(profile: Profile, userId: string, floor: number, curs
 }
 
 /** The 'candidates' pool of a build: the newest RANK_CANDIDATES skill-overlap jobs plus the newest RANK_CANDIDATES title matches in scope (the newest overall when the profile has neither). */
-export async function candidateIds(q: Queryable, profile: Profile, upper: string): Promise<string[]> {
+export async function candidateIds(q: Queryable, profile: Profile, upper: string, depth: Depth = 'candidates'): Promise<string[]> {
   const params: unknown[] = [];
   const next = (v: unknown) => `$${params.push(v)}`;
   const where = `${hardFilters(profile, next)} AND j.hidden_reason IS NULL AND j.created_at <= ${next(upper)}::timestamptz`;
-  const n = rankCandidates();
+  const n = depth === 'basic' ? Math.ceil(rankCandidates() / 5) : rankCandidates();
   const conds = candidateConds(profile, next);
   const pools = (conds.length ? conds : ['TRUE']).map((c) => `(SELECT j.id FROM jobs j WHERE ${where} AND ${c} ORDER BY j.created_at DESC LIMIT ${n})`);
   return (await q.query(pools.join(' UNION '), params)).rows.map((r) => r.id as string);
@@ -82,7 +82,7 @@ export async function runRankScoring(
   q: Queryable, data: RankBuildData, onProgress?: (scanned: number, total: number | null) => void
 ): Promise<{ scanned: number; stored: number; swapped: boolean }> {
   const { userId, profile, mode, hash, version, floor, profileVec } = data;
-  const limit = rankBatch(), lagS = data.lagS ?? 120, max = rankStoreMax();
+  const limit = rankBatch(), lagS = data.lagS ?? 120, max = depthCap(data.depth ?? 'full');
   const t0 = Date.now();
   // One upper bound for the whole run (a job newer than it waits for the next pass), so "scanned to here" is exact.
   const upper: string = (await q.query(`SELECT (now() - make_interval(secs => $1::int))::text AS up`, [lagS])).rows[0].up;
@@ -90,7 +90,7 @@ export async function runRankScoring(
   let cursor = data.cursor, scanned = 0, stored = 0, sinceTrim = 0, total: number | null = null;
 
   // 'candidates': a build fixes its pool once; an incremental pass matches skills/title itself (few rows after the cursor).
-  const restrict: Restrict = (data.depth ?? 'full') === 'full' ? null : mode === 'build' ? { ids: await candidateIds(q, profile, upper) } : 'incremental';
+  const restrict: Restrict = (data.depth ?? 'full') === 'full' ? null : mode === 'build' ? { ids: await candidateIds(q, profile, upper, data.depth) } : 'incremental';
 
   if (mode === 'build') {
     if (restrict && restrict !== 'incremental') total = restrict.ids.length; // exact

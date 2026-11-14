@@ -12,7 +12,8 @@ Each signed-in user has one stored list of jobs scored against their profile. `G
 
 | Plan | Depth (`scan`) | What is scored |
 |---|---|---|
-| Free, Plus | `candidates` | The newest `RANK_CANDIDATES` (3,000) jobs in scope whose skills overlap the profile's, plus the newest 3,000 whose title matches the target roles or skills: about 5,000 jobs after the union. The old `skill_overlap` mode, same SQL conditions. |
+| Plus | `candidates` | The newest `RANK_CANDIDATES` (3,000) jobs in scope whose skills overlap the profile's, plus the newest 3,000 whose title matches the target roles or skills (about 5,000 after the union); the best 5,000 by score are kept. The old `skill_overlap` mode, same SQL conditions. |
+| Free | `basic` | The same pools at a fifth of the size (600 each); the best 1,000 by score are kept (`depthCap`). |
 | Pro | `full` | Every active job in scope (about 350,000 on the live corpus), walked in `(created_at, id)` batches of `RANK_BATCH` (5,000). |
 
 The scorer is the same for both (`matchScore` on title, skills, years, seniority). The embedding-similarity bonus (up to +10 points) is on for every plan; it only orders rows that already cleared the base score and never gates one.
@@ -25,7 +26,7 @@ Per user and version, one row per job with base score (no similarity) at least `
 
 ## What triggers a rebuild
 
-`scoreHash` over: skills (in order), target roles, excludes, preferred cities, work mode, country, years, `open_to`, the storage floor, the **depth** (`full`/`candidates`), the score version, and the profile-embedding hash (a re-embedded resume rescores). Headline, summary, pay, notice, digest and alert settings are not in it. A plan change therefore rebuilds on the next request that checks the user's rank state (upgrade: a full scan; downgrade: back to candidates).
+`scoreHash` over: skills (in order), target roles, excludes, preferred cities, work mode, country, years, `open_to`, the storage floor, the **depth** (`full`/`candidates`/`basic`), the score version, and the profile-embedding hash (a re-embedded resume rescores). Headline, summary, pay, notice, digest and alert settings are not in it. A plan change therefore rebuilds on the next request that checks the user's rank state (upgrade: a full scan; downgrade: back to candidates).
 
 Pacing: a changed hash is debounced `RANK_DEBOUNCE_S` (60 s) and never starts sooner than `RANK_MIN_GAP_S` (600 s) after the previous build started. After `RANK_DAILY_EDITS` (10) hash changes in a UTC day the gap is one hour. Edits in between fold into the one queued build. The first build runs at once. `force: true` is limited by `RANK_FORCE_COOLDOWN_S`.
 
