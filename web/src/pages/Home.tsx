@@ -314,8 +314,6 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     ? 'Searching'
     : failedEmpty
     ? dailyLimit ? 'Daily limit reached' : 'Feed unavailable'
-    : total !== undefined && capped?.cap && total > capped.cap
-    ? `${countText(total, countSource?.total_capped)} ${allJobs ? 'jobs' : 'matches'}, first ${capped.cap.toLocaleString()} shown`
     : total !== undefined
     ? allJobs ? `${countText(total, countSource?.total_capped)} ${total === 1 ? 'job' : 'jobs'}, newest first` : `${countText(total, countSource?.total_capped)} ${total === 1 ? 'match' : 'matches'}`
     : allJobs
