@@ -12395,5 +12395,49 @@
     "sector": "Sector 3: Indian Education (Universities, IIT/IIM/IISER, Ed-tech, School Chains)",
     "jobs_seen": 1,
     "notes": "Verified Oracle Cloud HCM portal with 1 job seen"
+  },
+  {
+    "company": "Tata Consultancy Services",
+    "provider": "tcs",
+    "careers_url": "https://ibegin.tcsapps.com",
+    "tcs": {
+      "region": "en-IN"
+    },
+    "domain": "it-services",
+    "jobs_seen": 1450,
+    "notes": "Verified TCS iBegin candidate API endpoint returning 1,450 jobs seen in bridge test pull"
+  },
+  {
+    "company": "Ford Motor",
+    "provider": "oraclecloud",
+    "careers_url": "https://efds.fa.em5.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs",
+    "domain": "manufacturing-auto",
+    "jobs_seen": 873,
+    "notes": "Verified Oracle Recruiting Cloud REST API (efds.fa.em5.oraclecloud.com/CX_1) returning 873 jobs seen in bridge test pull"
+  },
+  {
+    "company": "Airtel",
+    "provider": "darwinbox",
+    "careers_url": "https://airtel.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser",
+    "domain": "telecom",
+    "jobs_seen": 59,
+    "notes": "Verified Airtel Darwinbox candidatev2 portal returning 59 jobs seen in bridge test pull"
+  },
+  {
+    "company": "Cleartrip",
+    "provider": "turbohire",
+    "careers_url": "https://flipkart.turbohire.co/careerpage/4d757ba0-3d57-448a-b82c-238ed87ac90f",
+    "domain": "travel-hospitality",
+    "jobs_seen": 19,
+    "notes": "Verified TurboHire API for Flipkart Group/Cleartrip (careers.cleartrip.com links here) returning 19 jobs seen in bridge test pull"
+  },
+  {
+    "company": "VMware (Broadcom)",
+    "provider": "workday",
+    "careers_url": "https://broadcom.wd1.myworkdayjobs.com/External_Career",
+    "domain": "semiconductor",
+    "jobs_seen": null,
+    "notes": "Verified Workday portal (VMware roles merged into Broadcom External_Career); Workday weekly Saturday outage active during test pull"
   }
 ]

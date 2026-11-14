@@ -1,0 +1,156 @@
+[
+  {
+    "company": "Tata Consultancy Services",
+    "provider": "tcs",
+    "careers_url": "https://ibegin.tcsapps.com",
+    "tcs": {
+      "region": "en-IN"
+    },
+    "domain": "it-services",
+    "jobs_seen": 1450,
+    "notes": "Verified TCS iBegin candidate API endpoint returning 1,450 jobs seen in bridge test pull"
+  },
+  {
+    "company": "Ford Motor",
+    "provider": "oraclecloud",
+    "careers_url": "https://efds.fa.em5.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs",
+    "domain": "manufacturing-auto",
+    "jobs_seen": 873,
+    "notes": "Verified Oracle Recruiting Cloud REST API (efds.fa.em5.oraclecloud.com/CX_1) returning 873 jobs seen in bridge test pull"
+  },
+  {
+    "company": "Airtel",
+    "provider": "darwinbox",
+    "careers_url": "https://airtel.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser",
+    "domain": "telecom",
+    "jobs_seen": 59,
+    "notes": "Verified Airtel Darwinbox candidatev2 portal returning 59 jobs seen in bridge test pull"
+  },
+  {
+    "company": "Dropbox",
+    "provider": "greenhouse",
+    "careers_url": "https://jobs.dropbox.com",
+    "api": "https://boards-api.greenhouse.io/v1/boards/dropbox/jobs?content=true",
+    "domain": "enterprise-saas",
+    "jobs_seen": 44,
+    "notes": "Verified Greenhouse public boards-api endpoint returning 44 jobs seen in bridge test pull"
+  },
+  {
+    "company": "Cleartrip",
+    "provider": "turbohire",
+    "careers_url": "https://flipkart.turbohire.co/careerpage/4d757ba0-3d57-448a-b82c-238ed87ac90f",
+    "domain": "travel-hospitality",
+    "jobs_seen": 19,
+    "notes": "Verified TurboHire API for Flipkart Group/Cleartrip (careers.cleartrip.com links here) returning 19 jobs seen in bridge test pull"
+  },
+  {
+    "company": "State Bank of India",
+    "provider": "sbi",
+    "careers_url": "https://sbi.bank.in/web/careers/current-openings",
+    "domain": "banking-finance",
+    "jobs_seen": 7,
+    "notes": "Verified SBI Central Recruitment & Promotion Department (CRPD) portal returning 7 tech-relevant open posts in bridge test pull"
+  },
+  {
+    "company": "Dream Sports",
+    "provider": "trakstar",
+    "careers_url": "https://dream11.hire.trakstar.com/",
+    "domain": "ecommerce-retail",
+    "jobs_seen": 4,
+    "notes": "Verified Trakstar board (dream11.hire.trakstar.com) returning 4 jobs seen in bridge test pull across Dream Sports/Dream11"
+  },
+  {
+    "company": "Juspay",
+    "provider": "juspay",
+    "careers_url": "https://juspay.io/careers",
+    "domain": "fintech-payments",
+    "jobs_seen": 2,
+    "notes": "Verified Juspay public joinus API endpoint returning 2 jobs seen in bridge test pull"
+  },
+  {
+    "company": "Chargebee",
+    "provider": "successfactors",
+    "careers_url": "https://jobs.chargebee.com",
+    "domain": "enterprise-saas",
+    "jobs_seen": 1,
+    "notes": "Verified SAP SuccessFactors Career Site Builder endpoint returning 1 job seen in bridge test pull"
+  },
+  {
+    "company": "VMware (Broadcom)",
+    "provider": "workday",
+    "careers_url": "https://broadcom.wd1.myworkdayjobs.com/External_Career",
+    "domain": "semiconductor",
+    "jobs_seen": null,
+    "notes": "Verified Workday portal (VMware roles merged into Broadcom External_Career); Workday weekly Saturday outage active during test pull"
+  },
+  {
+    "company": "General Motors",
+    "provider": "workday",
+    "careers_url": "https://generalmotors.wd5.myworkdayjobs.com/Careers_GM",
+    "domain": "manufacturing-auto",
+    "jobs_seen": null,
+    "notes": "Verified Workday portal (Careers_GM); Workday weekly Saturday outage active during test pull"
+  },
+  {
+    "company": "Nykaa",
+    "provider": "skima",
+    "careers_url": "https://careers.nykaa.com",
+    "domain": "ecommerce-retail",
+    "jobs_seen": 0,
+    "notes": "Verified Skima AI portal on Nykaa CNAME; currently reports 0 active job postings in bridge test pull"
+  },
+  {
+    "company": "Yellow.ai",
+    "provider": "zohorecruit",
+    "careers_url": "https://careers.yellow.ai/jobs/Careers",
+    "domain": "enterprise-saas",
+    "jobs_seen": 0,
+    "notes": "Verified Zoho Recruit portal; embedded input contains 1 closed requisition (Publish: false) correctly returning 0 active jobs in bridge test pull"
+  },
+  {
+    "company": "upGrad",
+    "provider": "darwinbox",
+    "careers_url": "https://upgrad.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser",
+    "domain": "ecommerce-retail",
+    "jobs_seen": 0,
+    "notes": "Verified Darwinbox candidatev2 portal; currently reports 0 active job postings in bridge test pull"
+  },
+  {
+    "company": "Rapido",
+    "provider": "darwinbox",
+    "careers_url": "https://rapido.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser",
+    "domain": "ecommerce-retail",
+    "jobs_seen": 0,
+    "notes": "Verified Darwinbox candidatev2 portal; currently reports 0 active job postings in bridge test pull"
+  },
+  {
+    "company": "BharatPe",
+    "provider": "darwinbox",
+    "careers_url": "https://bharatpe.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser",
+    "domain": "fintech-payments",
+    "jobs_seen": 0,
+    "notes": "Verified Darwinbox candidatev2 portal; currently reports 0 active job postings in bridge test pull"
+  },
+  {
+    "company": "Gupshup",
+    "provider": "darwinbox",
+    "careers_url": "https://gupshup.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser",
+    "domain": "enterprise-saas",
+    "jobs_seen": 0,
+    "notes": "Verified Darwinbox candidatev2 portal; currently reports 0 active job postings in bridge test pull"
+  },
+  {
+    "company": "OYO",
+    "provider": "darwinbox",
+    "careers_url": "https://oyo.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser",
+    "domain": "travel-hospitality",
+    "jobs_seen": 0,
+    "notes": "Verified Darwinbox candidatev2 portal; currently reports 0 active job postings in bridge test pull"
+  }
+]
