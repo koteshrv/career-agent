@@ -1,0 +1,43 @@
+{
+  "statusCode": "200",
+  "statusMessage": "Document Found!",
+  "isCache": true,
+  "data": [
+    {
+      "id": "1997jbnok58mxwixyntdm",
+      "headline": "Identity Verification (IV) for the candidates shortlisted in FRTA of Combined Hindi Translators Examination, 2025 - reg.",
+      "contentType": "notice-boards",
+      "startDate": null,
+      "endDate": "2026-11-20T23:59:59.000Z",
+      "language": "english",
+      "createdAt": "2026-11-07T15:35:11.515Z",
+      "attachments": [
+        {
+          "id": "f2ynfvj0a3adns71soukt",
+          "fileName": "CHT 2025 FRTA notice 07112026.pdf",
+          "type": "application/pdf",
+          "size": 322952,
+          "path": "uploads\\masterData\\NoticeBoards\\CHT 2025 FRTA notice 07112026.pdf"
+        }
+      ]
+    },
+    {
+      "id": "46l1ioei1wmu889jygtld",
+      "headline": "Recruitment to 120 Posts of Junior Engineer (Civil, Mechanical, Electrical) Examination 2026",
+      "contentType": "notice-boards",
+      "startDate": "2026-11-01T00:00:00.000Z",
+      "endDate": "2026-11-30T23:59:59.000Z",
+      "language": "english",
+      "createdAt": "2026-11-06T11:26:21.544Z",
+      "attachments": [
+        {
+          "id": "sjwug729w5qa372wvxmkf",
+          "fileName": "JE_Notice_2026.pdf",
+          "type": "application/pdf",
+          "size": 450000,
+          "path": "uploads\\masterData\\NoticeBoards\\JE_Notice_2026.pdf"
+        }
+      ]
+    }
+  ]
+}

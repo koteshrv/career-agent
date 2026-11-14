@@ -1,0 +1,48 @@
+[
+  {
+    "company": "Employment News",
+    "provider": "employmentnews",
+    "careers_url": "https://employmentnews.gov.in/NewEmp/MoreContentS.aspx?n=WebAdvertisement",
+    "domain": "government",
+    "transport": "http",
+    "max_notices": 50,
+    "notes": "Central government weekly recruitment publication (Ministry of I&B); scans and notices across all central ministries and PSUs."
+  },
+  {
+    "company": "Staff Selection Commission",
+    "provider": "ssc-notices",
+    "careers_url": "https://ssc.gov.in/portal/notice-board",
+    "api": "https://ssc.gov.in/api/general-website/portal/notice-boards",
+    "domain": "government",
+    "transport": "http",
+    "max_notices": 50,
+    "notes": "Government of India central staff recruitment commission; public REST API with downloadable official notice PDFs."
+  },
+  {
+    "company": "Institute of Banking Personnel Selection",
+    "provider": "ibps-notices",
+    "careers_url": "https://www.ibps.in/crp-updates/",
+    "domain": "banking",
+    "transport": "http",
+    "max_notices": 50,
+    "notes": "Official autonomous recruitment body for public sector commercial banks in India (CRP PO/MT, Clerk, Specialist Officer, RRB)."
+  },
+  {
+    "company": "State Bank of India (CRPD)",
+    "provider": "sbi-notices",
+    "careers_url": "https://sbi.bank.in/web/careers/current-openings",
+    "domain": "banking",
+    "transport": "http",
+    "max_notices": 50,
+    "notes": "SBI Central Recruitment & Promotion Department; detailed multi-page advertisement PDFs extracted with pdftotext."
+  },
+  {
+    "company": "Council of Scientific & Industrial Research",
+    "provider": "csir-notices",
+    "careers_url": "https://www.csir.res.in/en/career-opportunities/recruitment",
+    "domain": "research-government",
+    "transport": "http",
+    "max_notices": 50,
+    "notes": "Central government scientific research network (37 national laboratories); official recruitment table with notice PDFs."
+  }
+]

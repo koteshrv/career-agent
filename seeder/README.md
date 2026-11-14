@@ -6,7 +6,7 @@ Autonomous, rate-limited, multi-worker job discovery and extraction engine for C
 
 ## 🌟 Key Features
 
-1. **Unfiltered Multi-ATS Discovery**: Two tiers of targets — 1,909 curated employer boards in `providers.json` (Lever, Greenhouse, SmartRecruiters, Workday, Jobsoid, Paylocity, Manatal, Dover, TCS, Infosys, Tech Mahindra, the Muse/Remotive/Jobicy/RemoteOK/Arbeitnow aggregators, etc.) plus 2,596 mechanically discovered public boards in `providers-enumerated.json`. `--tier curated|enumerated|all` picks which set a run uses.
+1. **Unfiltered Multi-ATS Discovery**: Two tiers of targets — 1,914 curated employer boards in `providers.json` (Lever, Greenhouse, SmartRecruiters, Workday, Jobsoid, Paylocity, Manatal, Dover, TCS, Infosys, Tech Mahindra, the Muse/Remotive/Jobicy/RemoteOK/Arbeitnow aggregators, etc.) plus 2,596 mechanically discovered public boards in `providers-enumerated.json`. `--tier curated|enumerated|all` picks which set a run uses.
 2. **3-Stage Quality-Gated Content Retriever** (`fetcher/jd_fetcher.py`):
    - **Stage 1 (Platform detail fetcher)**: Per-platform job-detail endpoints return the real JD without rendering a page. Each site is a rule file in `config/jd_rules/` (25 today: SuccessFactors, Phenom, Radancy, Eightfold, Oracle Cloud, Greenhouse, Lever, SmartRecruiters, Darwinbox, TCS, Infosys, Google, ...) run by `sources/detail/_rules.mjs` — see [JD rules](#-jd-rules-adding-or-fixing-a-site).
    - **Stage 2 (Fast HTTP)**: Fetches static job postings in < 150ms.
