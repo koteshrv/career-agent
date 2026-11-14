@@ -66,7 +66,7 @@ export const JobRow = memo(function JobRow({ job, selected, onSelect, href, eval
       />
       <div className="pointer-events-none relative flex gap-4 px-5 py-5 sm:px-6">
         {onCheck && (
-          <label className="pointer-events-auto relative z-10 -mr-2 flex shrink-0 cursor-pointer self-start mt-3.5 [@media(pointer:coarse)]:mt-0 [@media(pointer:coarse)]:-mb-3.5 [@media(pointer:coarse)]:-ml-3.5 [@media(pointer:coarse)]:-mr-[22px] [@media(pointer:coarse)]:p-3.5">
+          <label className="pointer-events-auto relative z-10 -ml-3 mr-1 flex shrink-0 cursor-pointer self-start mt-3.5 [@media(pointer:coarse)]:mt-0 [@media(pointer:coarse)]:-mb-3.5 [@media(pointer:coarse)]:-ml-3.5 [@media(pointer:coarse)]:-mr-[22px] [@media(pointer:coarse)]:p-3.5">
             <input type="checkbox" checked={Boolean(checked)} onChange={(e) => onCheck(job, e.target.checked)}
               aria-label={`Select ${job.title} at ${job.company}`}
               className={cn('size-4 cursor-pointer accent-foreground focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100', selecting ? 'opacity-100' : 'opacity-0')} />

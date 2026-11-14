@@ -333,8 +333,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   return (
     <div className="flex-1 min-h-0 flex flex-col">
       <Onboarding />
-      <div className="mx-auto flex w-full max-w-[1760px] flex-1 min-h-0 flex-col gap-6 px-4 pt-6 pb-4 sm:px-6 xl:px-10 md:pb-8">
-        <div className={cn(detailOpen && 'hidden lg:block')}>
+      <div className="mx-auto flex w-full max-w-[1760px] flex-1 min-h-0 flex-col gap-6 px-4 pt-6 pb-4 sm:px-6 md:pt-8 md:pb-8 xl:px-10">
+        <div className={cn("empty:hidden", detailOpen && "hidden lg:block")}>
           <JobsToolbar
             servedCountry={searchParams.get('country') ? undefined : (data?.[0]?.country || implicitCountry || undefined)}
             servedSource={data?.[0]?.country ? data[0].country_source : (place.country ? 'profile' : implicitCountry ? 'ip' : 'ip')}
