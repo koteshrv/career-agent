@@ -28,6 +28,8 @@ export interface RankAllStatus {
   /** What was scanned: 'full' (every job in the user's location: Pro) or 'candidates' (best 5,000 matches: Free, Plus). */
   scan?: 'full' | 'candidates';
   progress?: RankAllProgress | null;
+  /** The served list is older than the profile or plan: a new one is being built while this one is shown. */
+  refreshing?: boolean;
   country?: CountryRank;
 }
 
@@ -57,8 +59,8 @@ export function toCandidateFilters(f: RankAllFilterInput): Record<string, string
 
 /** Formats progress into the user-facing line: "Ranking N of ~M jobs. This takes a few minutes; you can keep browsing." */
 export function rankAllProgressText(progress?: RankAllProgress | null): string {
-  if (!progress || typeof progress.scanned !== 'number') {
-    return 'Ranking all jobs for you. This happens once; keep browsing.';
+  if (!progress || typeof progress.scanned !== 'number' || progress.scanned === 0) {
+    return 'Ranking is queued and starts shortly. Keep browsing.';
   }
   const n = progress.scanned.toLocaleString();
   if (typeof progress.total_estimate === 'number' && progress.total_estimate > 0) {

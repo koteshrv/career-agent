@@ -92,13 +92,11 @@ export function isExtensionApiAvailable(): boolean {
   return Boolean((globalThis as { chrome?: { runtime?: ChromeRuntime } }).chrome?.runtime?.sendMessage);
 }
 
-export function sendExtensionMessage<T = unknown>(request: BridgeRequest, timeoutMs = 15_000): Promise<T> {
-  const runtime = (globalThis as { chrome?: { runtime?: ChromeRuntime } }).chrome?.runtime;
-  const extensionId = getExtensionId();
-  if (!runtime?.sendMessage || !extensionId) {
-    return Promise.reject(new Error('EXTENSION_NOT_INSTALLED'));
-  }
+/** The id of an unpacked/dev build (the manifest's pinned key); the Web Store build has its own. Either may be what is installed. */
+export const DEV_EXTENSION_ID = 'plkniphjimejobodnkckdjndalimcicp';
+let answeringId: string | null = null;
 
+function sendTo<T>(runtime: ChromeRuntime, extensionId: string, request: BridgeRequest, timeoutMs: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('EXTENSION_TIMEOUT')), timeoutMs);
     try {
@@ -116,6 +114,25 @@ export function sendExtensionMessage<T = unknown>(request: BridgeRequest, timeou
       reject(new Error('EXTENSION_NOT_INSTALLED'));
     }
   });
+}
+
+/** Tries the id that answered last, then the configured one, then the dev build's: whichever is installed is used. */
+export async function sendExtensionMessage<T = unknown>(request: BridgeRequest, timeoutMs = 15_000): Promise<T> {
+  const runtime = (globalThis as { chrome?: { runtime?: ChromeRuntime } }).chrome?.runtime;
+  if (!runtime?.sendMessage) throw new Error('EXTENSION_NOT_INSTALLED');
+  const ids = [...new Set([answeringId, getExtensionId(), DEV_EXTENSION_ID].filter((x): x is string => Boolean(x)))];
+  let last: unknown = new Error('EXTENSION_NOT_INSTALLED');
+  for (const id of ids) {
+    try {
+      const out = await sendTo<T>(runtime, id, request, timeoutMs);
+      answeringId = id;
+      return out;
+    } catch (e) {
+      last = e;
+      if ((e as Error).message !== 'EXTENSION_NOT_INSTALLED') throw e; // it answered, with an error
+    }
+  }
+  throw last;
 }
 
 /** Where the extension stands with careeragent.fyi (ping's `hosted`): expiresAt is null when it holds no live token. */

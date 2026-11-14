@@ -1,6 +1,6 @@
 import { NavLink, Link, useLocation } from 'react-router-dom';
 import { useState } from 'react';
-import { Flag, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { EXTENSION_INSTALL_URL } from '../lib/extensionBridge';
 import { Logo } from './Logo';
 import { AccountMenu } from './account/AccountMenu';
@@ -10,7 +10,6 @@ import { canInstallExtension, INSTALL_DISMISSED_KEY } from '../lib/extensionInst
 import { groupFollowUps } from '../lib/followups';
 import { cn } from '../lib/utils';
 import { useAuth } from '../context/AuthContext';
-import { Button } from './ui/button';
 
 // Jobs is the one ranked list (it replaced For you); Profile, Settings and My documents (Drafts) live in the avatar menu.
 export const NAV = [
@@ -98,11 +97,6 @@ export function Header() {
               <X className="size-3.5" aria-hidden="true" />
             </button>
             </>
-          )}
-          {import.meta.env.VITE_APP_MODE !== 'selfhosted' && session && (
-            <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex text-muted-foreground">
-              <Link to={`/report?from=${encodeURIComponent(window.location.href)}`}><Flag aria-hidden="true" />Report a problem</Link>
-            </Button>
           )}
           <AccountMenu />
         </div>

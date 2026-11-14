@@ -4,7 +4,7 @@ import { lazy, Suspense, useState, useMemo } from 'react';
 const Markdown = lazy(() => import('./Markdown'));
 import { useNavigate } from 'react-router-dom';
 import useSWR from 'swr';
-import { ExternalLink, Copy, Check, Flag, ArrowLeft, FileText, Sparkles, PenLine, Mail, Users } from 'lucide-react';
+import { ExternalLink, Copy, Check, Flag, Bug, ArrowLeft, FileText, Sparkles, PenLine, Mail, Users } from 'lucide-react';
 import type { Job, JobDetailResponse } from '../lib/api';
 import { ApiError, fetcher } from '../lib/api';
 import { CompanyLogo } from './CompanyLogo';
@@ -237,6 +237,11 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
             <IconButton label={copied ? 'Link copied' : 'Copy link to this job'} size="sm" onClick={handleCopyLink}>
               {copied ? <Check className="text-success" /> : <Copy />}
             </IconButton>
+            {import.meta.env.VITE_APP_MODE !== 'selfhosted' && (
+              <IconButton label="Report a problem with the site" size="sm" onClick={() => navigate(`/report?from=${encodeURIComponent(window.location.href)}`)}>
+                <Bug />
+              </IconButton>
+            )}
             <IconButton label={reported ? 'You reported this posting' : 'Report this posting'} size="sm" tone="danger" disabled={reported} onClick={() => setShowReportModal(true)}>
               <Flag className={reported ? 'fill-current text-success' : ''} />
             </IconButton>

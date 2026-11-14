@@ -40,7 +40,7 @@ test('toCandidateFilters maps toolbar filters to API candidateParams', () => {
 test('rankAllProgressText produces readable progress lines', () => {
   assert.equal(
     rankAllProgressText(null),
-    'Ranking all jobs for you. This happens once; keep browsing.'
+    'Ranking is queued and starts shortly. Keep browsing.'
   );
   assert.equal(
     rankAllProgressText({ scanned: 450, total_estimate: 2400 }),

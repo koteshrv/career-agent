@@ -61,7 +61,7 @@ export function RankAllControl({ mode, onReady, onRanked, country, countryName, 
 
   // Polling loop when state is 'running': every 5s with backoff on errors
   useEffect(() => {
-    if (status?.state !== 'running') return;
+    if (status?.state !== 'running' && !status?.refreshing) return;
 
     let active = true;
 
@@ -71,7 +71,7 @@ export function RankAllControl({ mode, onReady, onRanked, country, countryName, 
         if (!active) return;
         retryCountRef.current = 0;
         setStatus(next);
-        if (next.state === 'ready') {
+        if (next.state === 'ready' && !next.refreshing) {
           onReady();
           return;
         }
@@ -96,7 +96,7 @@ export function RankAllControl({ mode, onReady, onRanked, country, countryName, 
         timerRef.current = null;
       }
     };
-  }, [status?.state, onReady]);
+  }, [status?.state, status?.refreshing, onReady]);
 
   const isExact = mode === 'exact' || mode === 'skill_overlap' || status?.state === 'ready';
   useEffect(() => { onRanked?.(isExact); }, [isExact, onRanked]);
@@ -117,8 +117,8 @@ export function RankAllControl({ mode, onReady, onRanked, country, countryName, 
             ? <>{countryName}: your best 5,000 matches, ranked. <Link to="/pricing" className="text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">Pro ranks every job</Link></>
             : `${countryName}: every job ranked`}
         </span>
-      ) : status?.state === 'running' ? (
-        <Progress label={rankAllProgressText(status.progress)} progress={status.progress} />
+      ) : status?.state === 'running' || status?.refreshing ? (
+        <Progress label={status.refreshing ? `Updating your ranking for your new profile or plan${status.progress?.scanned ? `: ${status.progress.scanned.toLocaleString()}${status.progress.total_estimate ? ` of ~${status.progress.total_estimate.toLocaleString()}` : ''} jobs` : ''}. Keep browsing.` : rankAllProgressText(status.progress)} progress={status.progress} />
       ) : isExact ? (
         <span role="status" className="text-xs text-muted-foreground">
           {status?.scan === 'full'
@@ -135,8 +135,8 @@ export function RankAllControl({ mode, onReady, onRanked, country, countryName, 
 function Progress({ label, progress }: { label: string; progress?: CountryRank['progress'] }) {
   const pct = rankAllProgressPercent(progress);
   return (
-    <div className="w-56 space-y-1.5 rounded-md border border-border bg-card px-3.5 py-2 text-xs text-muted-foreground" role="status" aria-live="polite">
-      <div className="flex items-center justify-between gap-2"><span className="truncate" title={label}>{label}</span></div>
+    <div className="w-full max-w-sm space-y-1.5 rounded-md border border-border bg-card px-3.5 py-2 text-xs text-muted-foreground" role="status" aria-live="polite">
+      <div className="flex items-center justify-between gap-2"><span title={label}>{label}</span></div>
       <div className="h-1 w-full overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
         <div className="h-full bg-primary transition-all duration-500 ease-out" style={{ width: `${pct}%` }} />
       </div>
