@@ -350,7 +350,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
         <ResumeHint className={cn('-mt-2 lg:hidden', detailOpen && 'hidden')} to="/profile#resume" message="Add your resume to get AI match scores." actionLabel="Add resume" onClick={() => window.dispatchEvent(new CustomEvent('open_onboarding_modal'))} />
 
         {session && hasProfile && !allJobs && (
-          <RankAllControl className="empty:hidden" country={countryRank} countryName={countryRank ? countryName(countryRank.code) : undefined} total={hasStoredTotal ? storedTotal : undefined} mode={candPages?.[0]?.mode} onRanked={setRankedLocal} onReady={() => { void candMutate(undefined, { revalidate: true }); }} />
+          <RankAllControl className="empty:hidden -mt-6 -mb-3 text-xs" country={countryRank} countryName={countryRank ? countryName(countryRank.code) : undefined} total={hasStoredTotal ? storedTotal : undefined} mode={candPages?.[0]?.mode} onRanked={setRankedLocal} onReady={() => { void candMutate(undefined, { revalidate: true }); }} />
         )}
         <div className="flex flex-1 min-h-0 gap-8">
             {/* List */}
