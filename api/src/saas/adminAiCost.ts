@@ -135,7 +135,7 @@ export async function adminAiCostRoutes(app: FastifyInstance) {
       .sort((x, y) => (y.unpriced ? 0 : y.cost) - (x.unpriced ? 0 : x.cost) || y.requests - x.requests)
       .slice(0, limit)
       .map((a) => ({
-        user_id: a.key, email: a.email, scope: 'user' as const, requests: a.requests, in: a.in, out: a.out, thought: a.thought,
+        user_id: a.key, email: a.email, scope: 'user' as const, requests: a.requests, in: a.in, out: a.out, thought: a.thought, total: a.in + a.out + a.thought,
         cost_usd: a.unpriced ? null : round6(a.cost),
       }));
   });

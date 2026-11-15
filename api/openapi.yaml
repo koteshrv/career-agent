@@ -2268,7 +2268,7 @@ paths:
               schema:
                 type: object
                 properties:
-                  window: { type: string, example: 5m }
+                  window: { type: integer, example: 5, description: Minutes (5, 30 or 60); same as window_min. }
                   window_min: { type: integer }
                   active_users: { type: integer }
                   sessions: { type: integer, description: Live sessions seen in the window. }
@@ -2298,7 +2298,7 @@ paths:
         - { name: before, in: query, schema: { type: string } }
         - { name: types, in: query, schema: { type: string }, description: 'Comma list: event, ai, pipeline, application or event names.' }
         - { name: user, in: query, schema: { type: string }, description: Email or user id substring. }
-        - { name: status, in: query, schema: { type: string }, description: Exact row status, case-insensitive (event HTTP status, AI status, pipeline status). }
+        - { name: status, in: query, schema: { type: string }, description: "`ok` and `failed` match across AI requests and events (failed = AI status other than ok, or HTTP status >= 400, ai_fail, api_error, client_error); anything else (429, 500, an application status) is an exact case-insensitive match." }
         - { name: system, in: query, schema: { type: string, enum: ['0', '1'], default: '0' }, description: '1 also shows system rows (AI calls with no user, embeddings, enrichment).' }
         - { name: since, in: query, schema: { type: string, format: date-time } }
         - { name: until, in: query, schema: { type: string, format: date-time } }
@@ -2527,6 +2527,7 @@ paths:
                     in: { type: number }
                     out: { type: number }
                     thought: { type: number }
+                    total: { type: number, description: in + out + thought tokens. }
                     cost_usd: { type: number, nullable: true }
         '401': { description: Not an admin (code unauthenticated). }
 

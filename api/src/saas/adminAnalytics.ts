@@ -291,7 +291,7 @@ export async function adminAnalyticsRoutes(app: FastifyInstance) {
     const t = totals.rows[0] ?? {};
     reply.header('Cache-Control', 'no-store');
     return {
-      window: `${w}m`,
+      window: w,
       window_min: w,
       active_users: t.active_users ?? 0,
       sessions: t.sessions ?? 0,
@@ -329,12 +329,20 @@ export async function adminAnalyticsRoutes(app: FastifyInstance) {
     const p = (v: unknown) => `$${params.push(v)}`;
     // Shared filters, applied inside each branch so the per-branch LIMIT still sees the right rows.
     const userP = q.user ? p(`%${q.user.trim().replace(/[%_\\]/g, '\\$&')}%`) : null;
-    const statusP = q.status ? p(q.status.trim().toLowerCase()) : null;
+    const statusWord = (q.status ?? '').trim().toLowerCase();
+    const statusP = statusWord && statusWord !== 'ok' && statusWord !== 'failed' ? p(statusWord) : null;
     const sinceP = q.since ? p(new Date(q.since)) : null;
     const untilP = q.until ? p(new Date(q.until)) : null;
-    const common = (at: string, uid: string, status: string) => [
+    // status: ok | failed | any literal (429, 500, an application status). ok/failed read the AI status and the event HTTP status.
+    const EVENT_FAIL = `(e.status >= 400 OR e.name IN ('ai_fail', 'api_error', 'client_error'))`;
+    const statusSql = (kind: 'event' | 'ai' | 'other', status: string) => {
+      if (statusWord === 'ok') return kind === 'ai' ? `AND ${status} = 'ok'` : kind === 'event' ? `AND NOT ${EVENT_FAIL}` : 'AND FALSE';
+      if (statusWord === 'failed') return kind === 'ai' ? `AND ${status} <> 'ok'` : kind === 'event' ? `AND ${EVENT_FAIL}` : 'AND FALSE';
+      return statusP ? `AND lower(${status}) = ${statusP}` : '';
+    };
+    const common = (at: string, uid: string, status: string, kind: 'event' | 'ai' | 'other') => [
       userP && `AND (u.email ILIKE ${userP} OR ${uid}::text ILIKE ${userP})`,
-      statusP && `AND lower(${status}) = ${statusP}`,
+      statusSql(kind, status),
       sinceP && `AND ${at} >= ${sinceP}`,
       untilP && `AND ${at} <= ${untilP}`,
     ].filter(Boolean).join(' ');
@@ -374,7 +382,7 @@ export async function adminAnalyticsRoutes(app: FastifyInstance) {
          FROM product_events e
          LEFT JOIN users u ON u.id = e.user_id
          WHERE ($1::timestamptz IS NULL OR (e.at, ('event:' || e.id::text) COLLATE "C") < ($1::timestamptz, $2::text COLLATE "C"))
-           ${eventNameFilter} ${common('e.at', 'e.user_id', "COALESCE(e.status::text, '')")}
+           ${eventNameFilter} ${common('e.at', 'e.user_id', "COALESCE(e.status::text, '')", 'event')}
          ORDER BY e.at DESC, e.id DESC
          LIMIT $3)
       `);
@@ -395,7 +403,7 @@ export async function adminAnalyticsRoutes(app: FastifyInstance) {
          FROM ai_requests r
          LEFT JOIN users u ON u.id = r.user_id
          WHERE ($1::timestamptz IS NULL OR (r.created_at, ('ai:' || r.id::text) COLLATE "C") < ($1::timestamptz, $2::text COLLATE "C"))
-           ${showSystem ? '' : `AND ${SCOPE_SQL} = 'user'`} ${common('r.created_at', 'r.user_id', 'r.status')}
+           ${showSystem ? '' : `AND ${SCOPE_SQL} = 'user'`} ${common('r.created_at', 'r.user_id', 'r.status', 'ai')}
          ORDER BY r.created_at DESC, r.id DESC
          LIMIT $3)
       `);
@@ -417,7 +425,7 @@ export async function adminAnalyticsRoutes(app: FastifyInstance) {
          JOIN users u ON u.id = p.user_id
          LEFT JOIN jobs j ON j.id = p.job_id
          WHERE ($1::timestamptz IS NULL OR (p.updated_at, ('pipe:' || p.user_id::text || ':' || p.id) COLLATE "C") < ($1::timestamptz, $2::text COLLATE "C"))
-           ${common('p.updated_at', 'p.user_id', 'p.status')}
+           ${common('p.updated_at', 'p.user_id', 'p.status', 'other')}
          ORDER BY p.updated_at DESC, p.id DESC
          LIMIT $3)
       `);
