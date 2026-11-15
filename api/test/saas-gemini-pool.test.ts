@@ -36,6 +36,20 @@ beforeEach(async () => {
 });
 
 describe('Gemini slot pool', () => {
+  it('runs one more round after a pause when every slot answers 5xx, and not after that', async () => {
+    process.env.GEMINI_API_KEY = 'k';
+    process.env.GEMINI_RETRY_PAUSE_MS = '1';
+    let n = 0;
+    reply = () => (++n <= 2 ? new Response('overloaded', { status: 503 }) : undefined); // both models fail in round one
+    expect((await run()).text).toBe('{"ok":1}');
+    expect(calls.length).toBe(3);
+    n = -100;
+    calls = [];
+    await expect(run()).rejects.toThrow('every Gemini slot');
+    expect(calls.length).toBe(4); // two rounds of two, then it gives up
+    delete process.env.GEMINI_RETRY_PAUSE_MS;
+  });
+
   it('defaults to the 3.5 / 3.1 Flash-Lite chain and the Gemma 4 answer chain, on the single GEMINI_API_KEY', async () => {
     expect(DEFAULT_MODELS).toEqual(['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite']);
     expect(DEFAULT_ANSWER_MODELS).toEqual(['gemma-4-26b-a4b-it', 'gemma-4-31b-it']);

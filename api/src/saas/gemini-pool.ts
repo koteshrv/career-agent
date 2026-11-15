@@ -19,7 +19,7 @@ import { redis } from '../redis';
  *                     feature; unset: the feature's chain above (EVALUATE/DRAFT/TAILOR/IMPORT: GEMINI_MODELS;
  *                     AUTOFILL/ANSWER: GEMINI_MODELS_ANSWER). Slots of different chains share Redis exhaustion by key+model.
  *
- * Picking: the first model in the chain with a live slot, round-robin across that model's keys. On 429/5xx the slot
+ * Picking: the first model in the chain with a live slot, round-robin across that model's keys. On a 429 the slot
  * cools down for Retry-After (header or the body's RetryInfo, default 20 s); a per-day quota ("PerDay" in the body)
  * exhausts it until midnight Pacific, when Gemini's RPD resets; MAX_429_STRIKES 429s in a row exhaust it for an hour.
  * Exhaustion lives in Redis (a key per slot hash with a TTL), so restarts and other workers skip the slot too. A
@@ -231,6 +231,23 @@ export async function generateOnPool(
   if (!geminiKeys(chain).length) throw new Error('GEMINI_API_KEY is not set');
   const started = Date.now();
   const deadline = started + deadlineMs();
+  try {
+    return await poolRound(prompt, maxOutputTokens, chain, fetchImpl, log, feature, started, deadline);
+  } catch (err: any) {
+    // A provider blip (every slot answered 5xx or dropped) burns a round in seconds: pause once, then one more round.
+    const pause = envNum('GEMINI_RETRY_PAUSE_MS', 2000);
+    const blip = err instanceof UpstreamFailed && /^(5xx|network)$/.test(err.info?.code ?? '');
+    if (!blip || deadline - Date.now() < pause + MIN_ATTEMPT_MS) throw err;
+    log?.warn({ pauseMs: pause }, 'Every Gemini slot failed with a server error, retrying the chain once');
+    await new Promise((r) => setTimeout(r, pause));
+    return poolRound(prompt, maxOutputTokens, chain, fetchImpl, log, feature, started, deadline);
+  }
+}
+
+async function poolRound(
+  prompt: string, maxOutputTokens: number, chain: Chain, fetchImpl: typeof fetch, log: FastifyBaseLogger | undefined,
+  feature: ModelFeature | undefined, started: number, deadline: number
+): Promise<GeminiResult> {
   const perAttempt = attemptTimeoutMs(feature);
   const all = await liveSlots(chain, feature);
   const models = new Set(all.map((s) => s.model));
@@ -296,7 +313,7 @@ export async function generateOnPool(
       fail(slot.model, res.status === 429 ? '429' : '5xx');
       if (res.status === 429 && text.includes('PerDay')) await exhaust(slot, secondsToPacificMidnight(), 'daily quota', log);
       else if (st.strikes >= MAX_429_STRIKES) await exhaust(slot, 3600, `${st.strikes} consecutive 429s`, log);
-      else {
+      else if (res.status === 429) { // a 5xx has no cooldown: the breaker handles a flaky model, and the retry round needs the slot
         const wait = retryAfterSeconds(res, text);
         st.cooldownUntil = Date.now() + wait * 1000;
         log?.warn({ model: slot.model, key: maskKey(slot.key), status: res.status, wait }, 'Gemini slot cooling down');
