@@ -6,7 +6,10 @@ import { statusRoutes } from './status';
 
 import { adminExtraRoutes } from './adminExtras';
 import { adminAnalyticsRoutes } from './adminAnalytics';
+import { adminAiCostRoutes } from './adminAiCost';
 import { adminObsRoutes } from './adminObs';
+import { adminCostSettingsRoutes } from './costSettings';
+import { adminCostSummaryRoutes } from './adminCostSummary';
 import { aiRoutes } from './ai';
 import { alertsRoutes } from './alerts';
 import { autofillReportRoutes } from './autofillReports';
@@ -142,7 +145,10 @@ export async function saasPlugin(app: FastifyInstance) {
   await app.register(adminApiMetricsRoutes);
   await app.register(eventRoutes);
   await app.register(adminAnalyticsRoutes);
+  await app.register(adminAiCostRoutes);
   await app.register(adminObsRoutes);
+  await app.register(adminCostSettingsRoutes);
+  await app.register(adminCostSummaryRoutes);
   await app.register(searchRoutes);
   await app.register(followRoutes);
   await app.register(referralLinkRoutes);

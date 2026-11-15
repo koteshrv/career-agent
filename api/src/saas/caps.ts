@@ -41,7 +41,7 @@ export function limitsFor(plan: PlanId) {
  * USD per 1M tokens [in, out], text, paid tier standard (https://ai.google.dev/gemini-api/docs/pricing, October 2026).
  * Gemma has no paid tier: free of charge. Unknown models are priced as the dearest listed, so the budget errs safe.
  */
-const PRICES: Record<string, [number, number]> = {
+export const PRICES: Record<string, [number, number]> = {
   'gemini-3.5-flash-lite': [0.3, 2.5],
   'gemini-3.1-flash-lite': [0.25, 1.5],
   'gemini-3-flash-preview': [0.5, 3],

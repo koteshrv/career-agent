@@ -5,6 +5,7 @@ import { pool } from '../db';
 import { earlyLimit, earlyTaken } from './pricing';
 import { deleteAccount } from './auth';
 import { geminiClient } from './ai';
+import { featureLabel } from './aiPricing';
 import { DAY_START } from './caps';
 import { accountFor, getUsage } from './credits';
 import { getSubscription, type PaidPlan } from './billing';
@@ -254,8 +255,11 @@ export async function adminRoutes(app: FastifyInstance) {
         `SELECT quarters, used_quarters, reason, expires_at FROM ai_bonus_credits WHERE user_id = $1 ORDER BY created_at DESC LIMIT 10`, [id]
       ),
       pool.query(
-        `SELECT id, plan, current_period_end FROM subscriptions
-         WHERE user_id = $1 AND provider = 'admin' AND status = 'active' AND current_period_end > now() ORDER BY current_period_end DESC`, [id]
+        // pass_source: a pass a referral redemption created is 'referral' (both use the 'admin' provider), any other is 'admin_grant'.
+        `SELECT s.id, s.plan, s.current_period_end,
+                CASE WHEN EXISTS (SELECT 1 FROM referral_redemptions rr WHERE rr.subscription_id = s.id) THEN 'referral' ELSE 'admin_grant' END AS pass_source
+         FROM subscriptions s
+         WHERE s.user_id = $1 AND s.provider = 'admin' AND s.status = 'active' AND s.current_period_end > now() ORDER BY s.current_period_end DESC`, [id]
       ),
       pool.query(
         `SELECT COALESCE(SUM(tokens_in), 0)::float AS tokens_in, COALESCE(SUM(tokens_out), 0)::float AS tokens_out,
@@ -278,11 +282,13 @@ export async function adminRoutes(app: FastifyInstance) {
     reply.header('Cache-Control', 'no-store');
     return {
       user: { ...rows[0], is_admin: adminEmails().includes(rows[0].email) },
-      subscription, usage,
+      // provider 'admin' = a pass: from a referral redemption, an admin grant, or (an expired one no longer listed) 'other'
+      subscription: (subscription.provider as string | null) === 'admin' ? { ...subscription, pass_source: passes.rows[0]?.pass_source ?? 'other' } : subscription,
+      usage,
       resumes: resumes.rows[0].n,
       last_sign_in: sessions.rows[0].last_sign_in, last_seen: sessions.rows[0].last_seen,
       profile: { exists: profile.rowCount === 1, updated_at: profile.rows[0]?.updated_at ?? null },
-      recent_ai_requests: recent.rows, tokens_30d: tokens30.rows[0], invoices: invoices.rows, bonus_credits: bonus.rows, admin_passes: passes.rows,
+      recent_ai_requests: recent.rows.map((r) => ({ ...r, feature_label: featureLabel(r.feature) })), tokens_30d: tokens30.rows[0], invoices: invoices.rows, bonus_credits: bonus.rows, admin_passes: passes.rows,
       ranking: { list: rankState.rows[0] ?? null, countries: rankCountries.rows },
     };
   });

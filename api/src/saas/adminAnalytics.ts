@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { pool } from '../db';
+import { featureLabel, SCOPE_SQL } from './aiPricing';
 import { requireAdmin } from './admin';
 import { SaasError } from './session';
 
@@ -247,82 +248,55 @@ async function computeProductMetrics(hasEvents: boolean): Promise<ProductMetrics
 }
 
 export async function adminAnalyticsRoutes(app: FastifyInstance) {
-  // Live now strip
+  // Live now strip: a user is active when ANY signal lands in the window, from the product events (src/events.ts) or from
+  // server-side facts that do not depend on the browser reporting (AI calls, pipeline saves/moves, session heartbeat, sign-ins).
   app.get('/v1/admin/live', async (request, reply) => {
     await requireAdmin(request);
     const q = request.query as Record<string, string | undefined>;
-    const w = q.window !== undefined && q.window !== '' ? Number(q.window) : 5;
+    const w = q.window !== undefined && q.window !== '' ? Number(q.window.replace(/m$/, '')) : 5;
     if (![5, 30, 60].includes(w)) {
       throw new SaasError(400, 'invalid_input', '`window` must be 5, 30, or 60.');
     }
 
     const hasEvents = await hasProductEvents();
-    const eventsCte = hasEvents
-      ? `SELECT DISTINCT ON (user_id) user_id, at AS last_event_at, name AS last_event
-         FROM product_events
-         WHERE user_id IS NOT NULL AND at > now() - ($1 || ' minutes')::interval
-         ORDER BY user_id, at DESC`
-      : `SELECT NULL::uuid AS user_id, NULL::timestamptz AS last_event_at, NULL::text AS last_event WHERE false`;
+    const events = hasEvents
+      ? `SELECT user_id, at, name AS what, 'events' AS src FROM product_events WHERE user_id IS NOT NULL AND at > now() - make_interval(mins => $1)`
+      : `SELECT NULL::uuid, NULL::timestamptz, NULL::text, NULL::text WHERE false`;
+    const signals = `
+      ${events}
+      UNION ALL SELECT user_id, created_at, 'ai: ' || feature, 'server' FROM ai_requests WHERE user_id IS NOT NULL AND created_at > now() - make_interval(mins => $1)
+      UNION ALL SELECT user_id, updated_at, 'pipeline: ' || lower(status), 'server' FROM user_pipeline WHERE updated_at > now() - make_interval(mins => $1)
+      UNION ALL SELECT user_id, last_seen_at, 'session', 'server' FROM sessions WHERE last_seen_at > now() - make_interval(mins => $1) AND expires_at > now()
+      UNION ALL SELECT user_id, created_at, 'sign-in', 'server' FROM sessions WHERE created_at > now() - make_interval(mins => $1)`;
 
-    const [usersResult, sessionsResult, countResult] = await Promise.all([
+    const [usersResult, totals] = await Promise.all([
       pool.query(
-        `WITH active_sessions AS (
-           SELECT user_id, max(last_seen_at) AS last_seen
-           FROM sessions
-           WHERE last_seen_at > now() - ($1 || ' minutes')::interval AND expires_at > now()
-           GROUP BY user_id
-         ),
-         active_events AS (
-           ${eventsCte}
-         ),
-         combined AS (
-           SELECT
-             u.id,
-             u.email,
-             to_char(GREATEST(s.last_seen, e.last_event_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS last_seen_at,
-             GREATEST(s.last_seen, e.last_event_at) AS sort_at,
-             e.last_event,
-             to_char(e.last_event_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS last_event_at
-           FROM users u
-           LEFT JOIN active_sessions s ON s.user_id = u.id
-           LEFT JOIN active_events e ON e.user_id = u.id
-           WHERE u.deleted_at IS NULL AND (s.user_id IS NOT NULL OR e.user_id IS NOT NULL)
-         )
-         SELECT id, email, last_seen_at, last_event, last_event_at
-         FROM combined
-         ORDER BY sort_at DESC
-         LIMIT 100`,
+        `WITH sig AS (${signals}),
+         latest AS (SELECT DISTINCT ON (user_id) user_id, at, what FROM sig ORDER BY user_id, at DESC)
+         SELECT u.id, u.email, to_char(l.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS last_at, l.what AS last_what
+         FROM latest l JOIN users u ON u.id = l.user_id AND u.deleted_at IS NULL
+         ORDER BY l.at DESC LIMIT 100`,
         [w]
       ),
       pool.query(
-        `SELECT COUNT(*)::int AS signed_in_sessions
-         FROM sessions
-         WHERE last_seen_at > now() - ($1 || ' minutes')::interval AND expires_at > now()`,
-        [w]
-      ),
-      pool.query(
-        `WITH active_sessions AS (
-           SELECT user_id FROM sessions
-           WHERE last_seen_at > now() - ($1 || ' minutes')::interval AND expires_at > now()
-         ),
-         active_events AS (
-           ${hasEvents ? `SELECT user_id FROM product_events WHERE user_id IS NOT NULL AND at > now() - ($1 || ' minutes')::interval` : `SELECT NULL::uuid AS user_id WHERE false`}
-         )
-         SELECT COUNT(DISTINCT user_id)::int AS active_users
-         FROM (
-           SELECT user_id FROM active_sessions
-           UNION
-           SELECT user_id FROM active_events
-         ) act JOIN users u ON u.id = act.user_id AND u.deleted_at IS NULL`,
+        `WITH sig AS (${signals})
+         SELECT (SELECT count(DISTINCT s.user_id)::int FROM sig s JOIN users u ON u.id = s.user_id AND u.deleted_at IS NULL) AS active_users,
+                (SELECT count(DISTINCT s.user_id)::int FROM sig s JOIN users u ON u.id = s.user_id AND u.deleted_at IS NULL WHERE s.src = 'events') AS events,
+                (SELECT count(DISTINCT s.user_id)::int FROM sig s JOIN users u ON u.id = s.user_id AND u.deleted_at IS NULL WHERE s.src = 'server') AS server,
+                (SELECT count(*)::int FROM sessions WHERE last_seen_at > now() - make_interval(mins => $1) AND expires_at > now()) AS sessions`,
         [w]
       ),
     ]);
 
+    const t = totals.rows[0] ?? {};
     reply.header('Cache-Control', 'no-store');
     return {
+      window: `${w}m`,
       window_min: w,
-      active_users: countResult.rows[0]?.active_users ?? 0,
-      signed_in_sessions: sessionsResult.rows[0]?.signed_in_sessions ?? 0,
+      active_users: t.active_users ?? 0,
+      sessions: t.sessions ?? 0,
+      signed_in_sessions: t.sessions ?? 0, // old name, kept for the current dashboard
+      by_source: { events: t.events ?? 0, server: t.server ?? 0 },
       users: usersResult.rows,
     };
   });
@@ -330,8 +304,12 @@ export async function adminAnalyticsRoutes(app: FastifyInstance) {
   // Cross-user activity feed
   app.get('/v1/admin/activity-feed', async (request, reply) => {
     await requireAdmin(request);
-    const q = request.query as { before?: string; types?: string; limit?: string };
+    const q = request.query as { before?: string; types?: string; limit?: string; user?: string; status?: string; system?: string; since?: string; until?: string };
     const limit = Math.min(Math.max(parseInt(q.limit ?? '', 10) || 50, 1), 100);
+    for (const k of ['since', 'until'] as const) {
+      if (q[k] && Number.isNaN(Date.parse(q[k]!))) throw new SaasError(400, 'invalid_input', `\`${k}\` must be an ISO time.`);
+    }
+    const showSystem = q.system === '1' || q.system === 'true';
 
     let ts: string | null = null;
     let key: string | null = null;
@@ -348,6 +326,18 @@ export async function adminAnalyticsRoutes(app: FastifyInstance) {
     const hasEvents = await hasProductEvents();
     const branches: string[] = [];
     const params: unknown[] = [ts, key, limit + 1];
+    const p = (v: unknown) => `$${params.push(v)}`;
+    // Shared filters, applied inside each branch so the per-branch LIMIT still sees the right rows.
+    const userP = q.user ? p(`%${q.user.trim().replace(/[%_\\]/g, '\\$&')}%`) : null;
+    const statusP = q.status ? p(q.status.trim().toLowerCase()) : null;
+    const sinceP = q.since ? p(new Date(q.since)) : null;
+    const untilP = q.until ? p(new Date(q.until)) : null;
+    const common = (at: string, uid: string, status: string) => [
+      userP && `AND (u.email ILIKE ${userP} OR ${uid}::text ILIKE ${userP})`,
+      statusP && `AND lower(${status}) = ${statusP}`,
+      sinceP && `AND ${at} >= ${sinceP}`,
+      untilP && `AND ${at} <= ${untilP}`,
+    ].filter(Boolean).join(' ');
 
     const includeEvents = typeFilter.length === 0 || typeFilter.includes('event') || typeFilter.some((t) =>
       ['signup', 'login', 'search', 'job_view', 'apply_click', 'job_save', 'resume_build', 'ai_call', 'ai_fail',
@@ -378,11 +368,13 @@ export async function adminAnalyticsRoutes(app: FastifyInstance) {
              WHEN e.name = 'api_error' THEN 'API error: ' || COALESCE(e.route, '') || ' (' || COALESCE(e.status::text, '') || ')'
              ELSE 'Event: ' || e.name
            END AS summary,
-           e.status::text AS status
+           e.status::text AS status,
+           CASE WHEN e.user_id IS NULL THEN 'visitor' ELSE 'user' END AS actor,
+           NULL::text AS feature
          FROM product_events e
          LEFT JOIN users u ON u.id = e.user_id
          WHERE ($1::timestamptz IS NULL OR (e.at, ('event:' || e.id::text) COLLATE "C") < ($1::timestamptz, $2::text COLLATE "C"))
-           ${eventNameFilter}
+           ${eventNameFilter} ${common('e.at', 'e.user_id', "COALESCE(e.status::text, '')")}
          ORDER BY e.at DESC, e.id DESC
          LIMIT $3)
       `);
@@ -397,10 +389,13 @@ export async function adminAnalyticsRoutes(app: FastifyInstance) {
            u.email,
            'ai' AS type,
            'AI: ' || r.feature AS summary,
-           r.status AS status
+           r.status AS status,
+           ${SCOPE_SQL} AS actor,
+           r.feature AS feature
          FROM ai_requests r
          LEFT JOIN users u ON u.id = r.user_id
          WHERE ($1::timestamptz IS NULL OR (r.created_at, ('ai:' || r.id::text) COLLATE "C") < ($1::timestamptz, $2::text COLLATE "C"))
+           ${showSystem ? '' : `AND ${SCOPE_SQL} = 'user'`} ${common('r.created_at', 'r.user_id', 'r.status')}
          ORDER BY r.created_at DESC, r.id DESC
          LIMIT $3)
       `);
@@ -415,11 +410,14 @@ export async function adminAnalyticsRoutes(app: FastifyInstance) {
            u.email,
            'application' AS type,
            'Application: ' || p.status || COALESCE(' - ' || j.company, '') AS summary,
-           p.status AS status
+           p.status AS status,
+           'user' AS actor,
+           NULL::text AS feature
          FROM user_pipeline p
          JOIN users u ON u.id = p.user_id
          LEFT JOIN jobs j ON j.id = p.job_id
          WHERE ($1::timestamptz IS NULL OR (p.updated_at, ('pipe:' || p.user_id::text || ':' || p.id) COLLATE "C") < ($1::timestamptz, $2::text COLLATE "C"))
+           ${common('p.updated_at', 'p.user_id', 'p.status')}
          ORDER BY p.updated_at DESC, p.id DESC
          LIMIT $3)
       `);
@@ -438,6 +436,8 @@ export async function adminAnalyticsRoutes(app: FastifyInstance) {
         type,
         summary,
         status,
+        actor,
+        feature,
         k
       FROM (${branches.join(' UNION ALL ')}) unified
       ORDER BY at DESC, k COLLATE "C" DESC
@@ -450,13 +450,15 @@ export async function adminAnalyticsRoutes(app: FastifyInstance) {
 
     reply.header('Cache-Control', 'no-store');
     return {
-      items: items.map(({ at, user_id, email, type, summary, status }) => ({
+      items: items.map(({ at, user_id, email, type, summary, status, actor, feature }) => ({
         at,
         user_id,
         email,
+        actor,
         type,
         summary,
         status,
+        ...(feature ? { feature_label: featureLabel(feature) } : {}),
       })),
       next: nextCursor,
     };

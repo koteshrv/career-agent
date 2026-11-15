@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { isValidUuid } from '../app';
+import { featureLabel } from './aiPricing';
 import { pool } from '../db';
 import { audit, requireAdmin } from './admin';
 import { getSubscription } from './billing';
@@ -61,7 +62,9 @@ export async function adminExtraRoutes(app: FastifyInstance) {
       [from, to, limit]
     );
     reply.header('Cache-Control', 'no-store');
-    return { from, to, group: q.group ?? 'user', groups: rows, open_breakers: openBreakers() };
+    // `group=feature` rows also carry the display name (background_match is "Ranking (background)")
+    const groups = q.group === 'feature' ? rows.map((r) => ({ ...r, feature_label: featureLabel(r.group) })) : rows;
+    return { from, to, group: q.group ?? 'user', groups, open_breakers: openBreakers() };
   });
 
   // One user's AI requests, filtered and paged, for the admin user page.
@@ -90,7 +93,7 @@ export async function adminExtraRoutes(app: FastifyInstance) {
       [id, q.status || null, q.feature || null, limit + 1, offset]
     );
     reply.header('Cache-Control', 'no-store');
-    return { requests: rows.slice(0, limit), has_more: rows.length > limit };
+    return { requests: rows.slice(0, limit).map((r) => ({ ...r, feature_label: featureLabel(r.feature) })), has_more: rows.length > limit };
   });
 
   app.get('/v1/admin/growth', async (request, reply) => {
