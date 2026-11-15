@@ -8,6 +8,8 @@
 # - There are no Pages Functions: crawler job pages (/j/:id) and the sitemaps live on api.careeragent.fyi.
 # www is attached to this project as a custom domain; send it to the apex.
 https://www.careeragent.fyi/* https://careeragent.fyi/:splat 301
+# The default pages.dev address cannot be switched off (the custom domains' CNAMEs point at it); never serve the site from it.
+https://career-agent-web.pages.dev/* https://careeragent.fyi/:splat 301
 /signup /signin 301
 /jobs / 200
 /jobs/:id / 200
