@@ -834,7 +834,8 @@ export async function billingRoutes(app: FastifyInstance) {
   // Public: the pricing page reads it signed out. A web client that gets 404 (an older API) offers monthly only.
   // credits: each plan's AI credits a month; weights: what one call of each kind spends. free_credits: Free's
   // credits again, for older web builds.
-  app.get('/v1/billing/plans', async () => {
+  app.get('/v1/billing/plans', async (_request, reply) => {
+    reply.header('Cache-Control', 'public, max-age=300'); // the catalogue changes by admin edit, not by the minute
     const plans = await currentCatalogue();
     return {
       plans,
