@@ -19,6 +19,7 @@ import { UpgradeDialog } from '../billing/UpgradeDialog';
 import { ResumeHint } from '../ResumeHint';
 import { formatDate } from './format';
 import type { PlanId } from '../../lib/saas/types';
+import { track } from '../../lib/track';
 
 const say = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const kb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
@@ -73,7 +74,10 @@ export function AccountResumes() {
     if (file) await add(file);
   };
   const addTemplate = async (t: (typeof RESUME_TEMPLATES)[number]) => {
-    if (await add(new File([t.tex], `${t.id}-template.tex`, { type: 'application/x-tex' }), `${t.name} template`)) setTemplatesOpen(false);
+    if (await add(new File([t.tex], `${t.id}-template.tex`, { type: 'application/x-tex' }), `${t.name} template`)) {
+      track('resume_build', { action: 'template' });
+      setTemplatesOpen(false);
+    }
   };
 
   const act = async (key: string, fn: () => Promise<unknown>, done?: string) => {

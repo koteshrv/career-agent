@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { track } from '../../lib/track';
 import { Check, FileText, Gift, Mail, MessageSquareText, Receipt, Send, ShieldCheck, Sparkles, Target, X, type LucideIcon } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Page, PageHeader, Section } from '../../components/ui/page';
@@ -554,6 +555,9 @@ function PricingPlans() {
 
 /** During the beta the page says only that it is free (see BETA_FREE); the full plans page above returns when the flag is false. */
 export function Pricing() {
+  useEffect(() => {
+    track('upgrade_view', { source: 'pricing' });
+  }, []);
   const [searchParams] = useSearchParams();
   const reason = searchParams.get('reason');
   if (!BETA_FREE) return <PricingPlans />;

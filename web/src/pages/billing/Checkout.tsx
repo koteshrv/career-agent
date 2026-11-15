@@ -12,6 +12,7 @@ import { usePlanCatalogue, usePlanCredits } from '../../lib/saas/hooks';
 import { cannotRecur } from '../../lib/saas/limits';
 import type { BillingInterval, Currency, PaidPlan, Session } from '../../lib/saas/types';
 import { getInitialCurrency } from '../../lib/geoPricing';
+import { track } from '../../lib/track';
 
 const RAZORPAY_JS = 'https://checkout.razorpay.com/v1/checkout.js';
 
@@ -139,6 +140,7 @@ export function Checkout() {
   const pay = async (wantOnce = once) => {
     const payOnce = wantOnce && !downgrade; // a switch at renewal is always a subscription
     setOnce(payOnce);
+    track('payment_start', { plan, interval, currency, mode: payOnce ? 'once' : 'subscription' });
     setStep({ kind: 'working', message: 'Creating your order…' });
     let order: CheckoutOrder;
     try {

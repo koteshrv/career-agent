@@ -17,6 +17,7 @@ import { ApiError, saas } from '../lib/saas/client';
 import { useSearchAlerts } from '../lib/saas/hooks';
 import { LIMIT_MESSAGES } from '../lib/alerts';
 import { useToast } from './ui/toast';
+import { track } from '../lib/track';
 
 interface JobsToolbarProps {
   resultSummary: React.ReactNode;
@@ -101,6 +102,7 @@ export function JobsToolbar({ action, note, compact, servedCountry, servedSource
     }
     if (found.filters.country) next.delete('anywhere');
     if (q) next.set('q', q); else next.delete('q');
+    track('search', { has_query: Boolean(q) });
     next.delete('job');
     setInput(q);
     setSearchParams(next);

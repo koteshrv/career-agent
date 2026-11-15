@@ -2,12 +2,14 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import './lib/install' // listens for beforeinstallprompt before any page mounts
+import { initErrorTracking } from './lib/track'
 import { captureRef } from './lib/referral'
 import App from './App.tsx'
 import { applyPalette, getPalette } from './lib/palette'
 import { pruneCache } from './lib/pageCache'
 import { setSaasClient } from './lib/saas/client'
 
+initErrorTracking()
 applyPalette(getPalette())
 captureRef() // ?ref=<invite code> on any page, before the router reads the URL
 pruneCache()
