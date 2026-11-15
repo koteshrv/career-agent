@@ -214,7 +214,10 @@ app.decorate('authenticate', async (request: FastifyRequest, reply: any) => {
   // Self-hosted installs: a per-user token from POST /v1/account/node-tokens.
   if (request.headers['x-node-token'] && (await verifyNodeToken(request.headers['x-node-token']))) return;
   try {
-    await request.jwtVerify();
+    const p = await request.jwtVerify<{ ip?: string }>();
+    // The token belongs to the network it was issued on: a copy used from another address is as good as none.
+    const ip = getTrustedClientIp(request);
+    if (p.ip && ip && p.ip !== hashClientIp(ip)) throw new Error('token issued to another address');
   } catch (err) {
     return reply.status(401).send({ error: 'Unauthorized: Missing or invalid session token' });
   }
@@ -279,6 +282,7 @@ const BUDGETS = {
   anonSearch: { bucket: 'anon-search', max: 20, windowSecs: 60 },
   discover: { bucket: 'discover', max: 30, windowSecs: 60 },
   autofill: { bucket: 'autofill', max: 30, windowSecs: 60 },
+  session: { bucket: 'session', max: 20, windowSecs: 3600 }, // reader tokens minted per client: a person needs one a day
 } satisfies Record<string, Budget>;
 
 // Per signed-in account, on top of the per-IP limits: a person types far slower than this.
@@ -1833,7 +1837,7 @@ app.get('/', async (request, reply) => {
  * POST /v1/auth/session
  * Validates a Turnstile token and issues a long-lived JWT for the extension.
  */
-app.post('/v1/auth/session', async (request, reply) => {
+app.post('/v1/auth/session', { config: { budget: BUDGETS.session } }, async (request, reply) => {
   const body = request.body as any;
   const token = body?.token;
   if (!token) return reply.status(400).send({ error: 'Missing turnstile token' });
@@ -1860,13 +1864,18 @@ app.post('/v1/auth/session', async (request, reply) => {
     if (!result.success) {
       return reply.status(403).send({ error: 'Invalid turnstile token', codes: result['error-codes'] });
     }
+    // A token solved on some other site (the widget's domain list is the only other guard) is not ours. Cloudflare's test
+    // secrets report example.com, so local runs skip this.
+    if (!/^[123]x0000/.test(secret) && !['careeragent.fyi', 'localhost', '127.0.0.1'].includes(result.hostname)) {
+      return reply.status(403).send({ error: 'Invalid turnstile token', codes: ['hostname-mismatch'] });
+    }
   } catch (err) {
     app.log.error(err);
     return reply.status(403).send({ error: 'Verification failed' });
   }
 
-  // Token is valid! Issue a JWT that expires in 7 days
-  const jwt = app.jwt.sign({ human: true, ip: hashClientIp(rawIp) }, { expiresIn: '7d' });
+  // Token is valid! Issue a JWT for 24 hours, bound to this network
+  const jwt = app.jwt.sign({ human: true, ip: hashClientIp(rawIp) }, { expiresIn: '24h' });
   return reply.send({ success: true, session_token: jwt });
 });
 
