@@ -30,6 +30,8 @@ const RANGES = [
 ] as const;
 const STATUSES = [{ id: '', label: 'Any' }, { id: 'ok', label: 'OK' }, { id: 'failed', label: 'Failed' }, { id: '429', label: '429' }, { id: '500', label: '500' }] as const;
 
+const DEFAULT_RANGE = 15;
+
 const BAD = new Set(['ai_fail', 'client_error', 'api_error', 'out_of_credits']);
 const OK = new Set(['signup', 'payment_ok', 'apply_click', 'extension_apply']);
 const tone = (type: string, status?: string | number | null) =>
@@ -41,7 +43,8 @@ export function AdminActivityFeed() {
   const [status, setStatus] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [rangeMin, setRangeMin] = useState(0);
+  const [rangeMin, setRangeMin] = useState(DEFAULT_RANGE);
+  const [open, setOpen] = useState(false);
   const [system, setSystem] = useState(false); // system rows (our own embed/enrichment jobs) are hidden unless asked for
   const [items, setItems] = useState<AdminActivityFeedItem[]>([]);
   const [next, setNext] = useState<string | null>(null);
@@ -89,11 +92,21 @@ export function AdminActivityFeed() {
   }, [load, next, busy, loadingMore, filter]);
 
   const toggleType = (t: string) => setTypes((cur) => (cur.includes(t) ? cur.filter((x) => x !== t) : [...cur, t]));
-  const filtered = types.length > 0 || userQ || status || from || to || system || rangeMin;
+  const activeCount = (types.length ? 1 : 0) + (userQ ? 1 : 0) + (status ? 1 : 0) + (from || to ? 1 : 0) + (system ? 1 : 0) + (!from && !to && rangeMin !== DEFAULT_RANGE ? 1 : 0);
+  const summary = from || to ? `${from || '…'} to ${to || 'now'}` : (RANGES.find((r) => r.min === rangeMin)?.label ?? '');
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-3 text-sm">
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        <Button size="sm" aria-expanded={open} onClick={() => setOpen((o) => !o)}>Filters{activeCount > 0 ? ` (${activeCount})` : ''} {open ? '▴' : '▾'}</Button>
+        <span className="text-xs text-muted-foreground">{summary}{status ? ` · ${status}` : ''}{types.length ? ` · ${types.length} type${types.length > 1 ? 's' : ''}` : ''}{userQ ? ` · ${userQ}` : ''}{system ? ' · incl. system' : ''}</span>
+        <Button size="sm" onClick={() => void load(filter)} loading={busy && items.length === 0}>Refresh</Button>
+        {activeCount > 0 && <Button size="sm" variant="ghost" onClick={() => { setTypes([]); setUserQ(''); setStatus(''); setFrom(''); setTo(''); setRangeMin(DEFAULT_RANGE); setSystem(false); }}>Reset</Button>}
+      </div>
+
+      {open && (
+        <div className="space-y-3 rounded-lg border border-border bg-muted/30 p-3 text-sm">
+          <div className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-xs text-muted-foreground">User
           <Input type="search" className="w-56" placeholder="email or id" value={userQ} onChange={(e) => setUserQ(e.target.value)} />
         </label>
@@ -106,10 +119,7 @@ export function AdminActivityFeed() {
         <label className="flex h-9 items-center gap-2 text-sm">
           <input type="checkbox" checked={system} onChange={(e) => setSystem(e.target.checked)} /> Show system events
         </label>
-        <Button size="sm" onClick={() => void load(filter)} loading={busy && items.length === 0}>Refresh</Button>
-        {filtered && <Button size="sm" variant="ghost" onClick={() => { setTypes([]); setUserQ(''); setStatus(''); setFrom(''); setTo(''); setRangeMin(0); setSystem(false); }}>Clear</Button>}
-      </div>
-
+          </div>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-muted-foreground">
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Time window">
           <span className="mr-1">Period</span>
@@ -125,6 +135,8 @@ export function AdminActivityFeed() {
         <Chip on={types.length === 0} onClick={() => setTypes([])}>All</Chip>
         {FILTER_TYPES.map(({ id, label }) => <Chip key={id} on={types.includes(id)} onClick={() => toggleType(id)}>{label}</Chip>)}
       </div>
+        </div>
+      )}
 
       <Err>{error}</Err>
 

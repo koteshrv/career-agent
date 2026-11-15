@@ -77,7 +77,7 @@ function AdminHeader({ updated, every, visible, onEvery }: { updated: Date | nul
         <span>{email}</span>
         <span className="text-muted-foreground" role="status">updated {hms(updated)}{every > 0 && !visible ? ', paused' : ''}</span>
         <label className="flex items-center gap-1.5">refresh every
-          <select aria-label="Auto-refresh" value={every} onChange={(e) => onEvery(Number(e.target.value))} className="h-8 rounded-lg border border-border-strong bg-background px-2">
+          <select aria-label="Auto-refresh" value={every} onChange={(e) => onEvery(Number(e.target.value))} className="h-8 rounded-[8px] border border-border-strong bg-background px-2">
             {REFRESH_CHOICES.map((n) => <option key={n} value={n}>{n ? `${n} s` : 'Off'}</option>)}
           </select>
         </label>
