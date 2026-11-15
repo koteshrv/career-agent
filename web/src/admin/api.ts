@@ -223,7 +223,7 @@ export interface AdminActivityFeed {
   items: AdminActivityFeedItem[];
   next: string | null;
 }
-export interface ActivityFilter { user?: string; types?: string[]; status?: string; system?: boolean; since?: string; until?: string }
+export interface ActivityFilter { user?: string; types?: string[]; status?: string; system?: boolean; since?: string; until?: string; rangeMin?: number /** sliding window: last N minutes, recomputed on every request */ }
 /** GET /v1/admin/activity-feed?before=&limit=50&types=&user=&status=&system=0|1&since=&until= (all filtering is server side). */
 export const adminActivityFeed = (f: ActivityFilter = {}, before?: string, limit = 50) => {
   const p = new URLSearchParams({ limit: String(limit) });
@@ -231,7 +231,8 @@ export const adminActivityFeed = (f: ActivityFilter = {}, before?: string, limit
   if (f.user) p.set('user', f.user);
   if (f.status) p.set('status', f.status);
   p.set('system', f.system ? '1' : '0');
-  if (f.since) p.set('since', f.since);
+  if (f.rangeMin) p.set('since', new Date(Date.now() - f.rangeMin * 60_000).toISOString());
+  else if (f.since) p.set('since', f.since);
   if (f.until) p.set('until', f.until);
   if (before) p.set('before', before);
   return call<AdminActivityFeed>(`/v1/admin/activity-feed?${p}`);

@@ -24,6 +24,12 @@ const FILTER_TYPES = [
   { id: 'extension_autofill', label: 'Extension autofill' },
 ] as const;
 
+const RANGES = [
+  { min: 0, label: 'Any time' }, { min: 5, label: '5 min' }, { min: 15, label: '15 min' },
+  { min: 60, label: '1 hour' }, { min: 360, label: '6 hours' }, { min: 1440, label: '24 hours' },
+] as const;
+const STATUSES = [{ id: '', label: 'Any' }, { id: 'ok', label: 'OK' }, { id: 'failed', label: 'Failed' }, { id: '429', label: '429' }, { id: '500', label: '500' }] as const;
+
 const BAD = new Set(['ai_fail', 'client_error', 'api_error', 'out_of_credits']);
 const OK = new Set(['signup', 'payment_ok', 'apply_click', 'extension_apply']);
 const tone = (type: string, status?: string | number | null) =>
@@ -35,6 +41,7 @@ export function AdminActivityFeed() {
   const [status, setStatus] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+  const [rangeMin, setRangeMin] = useState(0);
   const [system, setSystem] = useState(false); // system rows (our own embed/enrichment jobs) are hidden unless asked for
   const [items, setItems] = useState<AdminActivityFeedItem[]>([]);
   const [next, setNext] = useState<string | null>(null);
@@ -46,10 +53,10 @@ export function AdminActivityFeed() {
   // Text inputs apply a moment after typing stops, so each keystroke is not a request.
   const [filter, setFilter] = useState<ActivityFilter>({ types: [], user: '', status: '', system: false });
   useEffect(() => {
-    const next: ActivityFilter = { types, user: userQ.trim(), status: status.trim(), system, ...dayRange(from, to) };
+    const next: ActivityFilter = { types, user: userQ.trim(), status: status.trim(), system, ...(rangeMin ? { rangeMin } : dayRange(from, to)) };
     const t = setTimeout(() => setFilter((cur) => (JSON.stringify(cur) === JSON.stringify(next) ? cur : next)), 350);
     return () => clearTimeout(t);
-  }, [types, userQ, status, system, from, to]);
+  }, [types, userQ, status, system, from, to, rangeMin]);
 
   const load = useCallback(async (f: ActivityFilter, before?: string) => {
     if (before) setLoadingMore(true); else setBusy(true);
@@ -82,7 +89,7 @@ export function AdminActivityFeed() {
   }, [load, next, busy, loadingMore, filter]);
 
   const toggleType = (t: string) => setTypes((cur) => (cur.includes(t) ? cur.filter((x) => x !== t) : [...cur, t]));
-  const filtered = types.length > 0 || userQ || status || from || to || system;
+  const filtered = types.length > 0 || userQ || status || from || to || system || rangeMin;
 
   return (
     <div className="space-y-4">
@@ -90,21 +97,28 @@ export function AdminActivityFeed() {
         <label className="flex flex-col gap-1 text-xs text-muted-foreground">User
           <Input type="search" className="w-56" placeholder="email or id" value={userQ} onChange={(e) => setUserQ(e.target.value)} />
         </label>
-        <label className="flex flex-col gap-1 text-xs text-muted-foreground">Status
-          <Input list="activity-status" className="w-32" placeholder="any" value={status} onChange={(e) => setStatus(e.target.value)} />
-          <datalist id="activity-status"><option value="ok" /><option value="failed" /><option value="429" /><option value="500" /></datalist>
-        </label>
         <label className="flex flex-col gap-1 text-xs text-muted-foreground">From
-          <Input type="date" className="w-40" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} />
+          <Input type="date" className="w-40" value={from} max={to || undefined} onChange={(e) => { setFrom(e.target.value); setRangeMin(0); }} />
         </label>
         <label className="flex flex-col gap-1 text-xs text-muted-foreground">To
-          <Input type="date" className="w-40" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
+          <Input type="date" className="w-40" value={to} min={from || undefined} onChange={(e) => { setTo(e.target.value); setRangeMin(0); }} />
         </label>
         <label className="flex h-9 items-center gap-2 text-sm">
           <input type="checkbox" checked={system} onChange={(e) => setSystem(e.target.checked)} /> Show system events
         </label>
         <Button size="sm" onClick={() => void load(filter)} loading={busy && items.length === 0}>Refresh</Button>
-        {filtered && <Button size="sm" variant="ghost" onClick={() => { setTypes([]); setUserQ(''); setStatus(''); setFrom(''); setTo(''); setSystem(false); }}>Clear</Button>}
+        {filtered && <Button size="sm" variant="ghost" onClick={() => { setTypes([]); setUserQ(''); setStatus(''); setFrom(''); setTo(''); setRangeMin(0); setSystem(false); }}>Clear</Button>}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Time window">
+          <span className="mr-1">Period</span>
+          {RANGES.map((r) => <Chip key={r.min} on={rangeMin === r.min && (r.min > 0 || (!from && !to))} onClick={() => { setRangeMin(r.min); if (r.min) { setFrom(''); setTo(''); } }}>{r.label}</Chip>)}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Status">
+          <span className="mr-1">Status</span>
+          {STATUSES.map((st) => <Chip key={st.id} on={status === st.id} onClick={() => setStatus(st.id)}>{st.label}</Chip>)}
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter activity by type">

@@ -56,11 +56,11 @@ export function AdminLiveStrip() {
           ) : (
             <>
               <div className="flex items-baseline gap-1.5">
-                <span className="text-xs text-muted-foreground">Active users in {windowMin}m:</span>
+                <span className="text-xs text-muted-foreground" title="Distinct signed-in people who did something in the last window: a tracked event (search, view, save...), an AI call, a save, or a sign-in. One person counts once.">Active users in {windowMin}m:</span>
                 <span className="font-semibold tabular-nums text-foreground">{data ? num(data.active_users) : busy ? '…' : '-'}</span>
               </div>
               <div className="flex items-baseline gap-1.5">
-                <span className="text-xs text-muted-foreground">Sessions:</span>
+                <span className="text-xs text-muted-foreground" title="Sign-in sessions (one per browser/device login) that were used in the window. One person on two devices is two sessions but one active user.">Sessions:</span>
                 <span className="font-semibold tabular-nums text-foreground">{data ? num(data.sessions) : busy ? '…' : '-'}</span>
               </div>
               {data?.by_source && (
