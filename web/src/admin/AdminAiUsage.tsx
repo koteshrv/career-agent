@@ -30,7 +30,7 @@ export function AdminAiUsage() {
       <Table head={[group[0].toUpperCase() + group.slice(1), 'Requests', 'OK', 'Failed', 'Tokens in', 'Tokens out', 'Thought', 'Credits', 'Cost USD', 'p50', 'p95', 'Fallback']}>
         {(data?.groups ?? []).map((g) => (
           <tr key={g.group} className="hover:bg-muted/50">
-            <Td>{g.group}</Td>
+            <Td>{group === 'feature' && g.feature_label ? g.feature_label : g.group}</Td>
             {[num(g.requests), num(g.ok), num(g.failed), num(g.tokens_in), num(g.tokens_out), num(g.thought_tokens), String(g.credits), g.cost_usd.toFixed(4), ms(g.p50_latency_ms), ms(g.p95_latency_ms), `${Math.round(g.fallback_rate * 100)}%`]
               .map((v, i) => <Td key={i} className="tabular-nums">{v}</Td>)}
           </tr>

@@ -16,6 +16,14 @@ const TABS = [['activity', 'Activity'], ['ai', 'AI requests'], ['payments', 'Pay
 type Tab = (typeof TABS)[number][0];
 
 /** /users/:id under /admin/: one user, a full page (the Users list keeps its filters in its URL, so Back restores them). */
+/** 'Pro pass (referral|admin grant) until <date>' for a granted pass; other providers keep "<provider> until <date>". */
+function passLabel(sub: AdminUserDetail['subscription'], source: AdminUserDetail['pass_source']) {
+  if (sub.plan === 'free') return '-';
+  const until = when(sub.currentPeriodEnd);
+  if ((sub.provider as string | null) === 'admin' || source) return `Pro pass (${source === 'referral' ? 'referral' : source === 'other' ? 'other' : 'admin grant'}) until ${until}`;
+  return `${sub.provider ?? ''} until ${until}`;
+}
+
 export function AdminUserPage() {
   const { id = '' } = useParams();
   const nav = useNavigate();
@@ -64,7 +72,7 @@ function Detail({ d, reload, onDeleted }: { d: AdminUserDetail; reload: () => vo
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-md border border-border p-3 sm:grid-cols-3 lg:grid-cols-5">
           {([
             ['Plan', sub.plan],
-            ['Pass', sub.plan === 'free' ? '-' : `${sub.provider ?? ''} until ${when(sub.currentPeriodEnd)}`],
+            ['Pass', passLabel(sub, d.pass_source)],
             ['Credits', usage.credits ? `${usage.credits.used} / ${usage.credits.limit} (+${usage.credits.bonus ?? 0} bonus)` : '-'],
             ['Resumes', d.resumes],
             ['Tokens, 30 days', t ? `${num(t.tokens_in)} in / ${num(t.tokens_out)} out / ${num(t.thought_tokens)} thought (${t.requests} req)` : '-'],
@@ -222,7 +230,7 @@ function AiRequests({ userId }: { userId: string }) {
       <Table head={['When', 'Feature', 'Model', 'Credits', 'Tokens in', 'Tokens out', 'Thought', 'Latency', 'Attempts', 'Status']}>
         {rows.map((r, i) => (
           <tr key={i}>
-            <Td>{when(r.created_at)}</Td><Td>{r.feature}</Td><Td>{r.model ?? '-'}</Td>
+            <Td>{when(r.created_at)}</Td><Td>{r.feature_label ?? r.feature}</Td><Td>{r.model ?? '-'}</Td>
             <Td className="tabular-nums">{r.credits_q != null ? r.credits_q / 4 : r.credits}</Td>
             <Td className="tabular-nums">{num(r.tokens_in)}</Td><Td className="tabular-nums">{num(r.tokens_out)}</Td><Td className="tabular-nums">{num(r.thought_tokens)}</Td>
             <Td className="tabular-nums">{ms(r.latency_ms)}</Td>
