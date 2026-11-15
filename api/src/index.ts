@@ -3,6 +3,7 @@ import app, { bootWarm } from "./app";
 import { config } from "./config";
 import { migrate } from "./migrate";
 import { startKeepWarm } from "./warm";
+import { startRetention } from './retention';
 
 /**
  * Process entry point: brings the database schema up to date, then boots the
@@ -29,6 +30,7 @@ async function main() {
   await app.listen({ port: config.port, host: '0.0.0.0' });
   startKeepWarm(app.log, bootWarm);
   startRankScheduler(app.log);
+  startRetention(app.log);
 }
 
 // `docker stop` sends SIGTERM. app.close() stops accepting connections, lets

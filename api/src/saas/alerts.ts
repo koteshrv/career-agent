@@ -5,6 +5,7 @@ import { DEFAULT_MIN_SCORE, type Profile } from './profile';
 import { stage1, cronAuthorized, withRunLock, type Candidate } from './matching';
 import { matchesUrl, matchPushText, pushToUser, type NewMatch } from './push';
 import { sendFollowAlerts, sendInstantAlerts, type AlertJob } from './telegram';
+import { recordCron, setCronStage, noteCronError } from '../cronRuns';
 import { type AlertGroup, sinceFor, TICK_JOB_LIMIT } from './followAlerts';
 import { newJobsSince, type Source } from './follows';
 
@@ -22,6 +23,7 @@ interface AlertUserRow {
  * keeps those with match score >= min_score, and sends via Telegram / Web Push (at most 10 jobs per user per run).
  */
 export async function runAlerts(log: FastifyBaseLogger): Promise<{ users: number; alerted: number; jobs: number }> {
+  setCronStage('alerts.select_users');
   const { rows } = await pool.query<AlertUserRow>(
     `SELECT p.user_id, p.profile, p.last_alert_at
      FROM user_profiles p
@@ -47,6 +49,7 @@ export async function runAlerts(log: FastifyBaseLogger): Promise<{ users: number
 
       const profile = row.profile;
       const minScore = profile.min_score ?? DEFAULT_MIN_SCORE;
+      setCronStage('alerts.stage1');
       const s1 = await stage1(row.user_id, profile, { limit: 100, unscored: false, minScore }, log);
 
       const since = row.last_alert_at ? new Date(row.last_alert_at) : new Date(Date.now() - 24 * 3600 * 1000);
@@ -54,6 +57,7 @@ export async function runAlerts(log: FastifyBaseLogger): Promise<{ users: number
       let toAlert: Candidate[] = [];
       if (s1.jobs.length > 0) {
         const candidateIds = s1.jobs.map((j) => j.id);
+        setCronStage('alerts.fresh_jobs');
         const { rows: freshJobs } = await pool.query<{ id: string; created_at: Date }>(
           `SELECT id, created_at FROM jobs
            WHERE id = ANY($1::uuid[]) AND created_at > $2 AND status = 'active' AND is_flagged = false
@@ -73,6 +77,7 @@ export async function runAlerts(log: FastifyBaseLogger): Promise<{ users: number
       }
 
       if (toAlert.length > 0) {
+        setCronStage('alerts.send');
         alerted++;
         totalJobs += toAlert.length;
 
@@ -104,6 +109,7 @@ export async function runAlerts(log: FastifyBaseLogger): Promise<{ users: number
 
       await pool.query('UPDATE user_profiles SET last_alert_at = now() WHERE user_id = $1', [row.user_id]);
     } catch (err) {
+      noteCronError(err);
       log.error({ err, userId: row.user_id }, 'Alerts pass failed for a user');
     }
   }
@@ -125,6 +131,7 @@ const MAX_FOLLOW_ROWS = 5000; // ponytail: 10 follows + 5 searches per Pro user;
  */
 export async function runFollowAlerts(log: FastifyBaseLogger): Promise<{ users: number; groups: number; jobs: number }> {
   const startedAt = new Date();
+  setCronStage('alerts.follow_select');
   const { rows } = await pool.query<FollowRow>(
     `SELECT * FROM (
        SELECT f.user_id, f.id::text, 'company' AS kind, f.company_name AS label, f.company_key AS key, NULL::jsonb AS params, f.last_checked_at
@@ -151,6 +158,8 @@ export async function runFollowAlerts(log: FastifyBaseLogger): Promise<{ users: 
         try {
           built.push({ id: r.id, kind: r.kind, label: r.label, jobs: await newJobsSince(src, sinceFor(new Date(r.last_checked_at), startedAt), TICK_JOB_LIMIT) });
         } catch (err) {
+          noteCronError(err);
+          setCronStage('alerts.follow_lookup');
           log.warn({ err, userId, kind: r.kind }, 'Follow alert lookup failed'); // this source keeps its watermark
         }
       }
@@ -161,6 +170,7 @@ export async function runFollowAlerts(log: FastifyBaseLogger): Promise<{ users: 
         if (ids.length) await pool.query(`UPDATE ${table} SET last_checked_at = $2 WHERE user_id = $1 AND id = ANY($3::uuid[])`, [userId, startedAt, ids]);
       }
     } catch (err) {
+      noteCronError(err);
       log.error({ err, userId }, 'Follow alerts pass failed for a user');
     }
   }
@@ -169,7 +179,7 @@ export async function runFollowAlerts(log: FastifyBaseLogger): Promise<{ users: 
 }
 
 export const runAlertsLocked = (log: FastifyBaseLogger) =>
-  withRunLock(ALERTS_LOCK, async () => ({ ...(await runAlerts(log)), follow: await runFollowAlerts(log).catch((err) => { log.error({ err }, 'Follow alerts failed'); return null; }) }));
+  withRunLock(ALERTS_LOCK, () => recordCron('alerts', async () => ({ ...(await runAlerts(log)), follow: await runFollowAlerts(log).catch((err) => { noteCronError(err); log.error({ err }, 'Follow alerts failed'); return null; }) })));
 
 export async function alertsRoutes(app: FastifyInstance) {
   await app.register(async (cron) => {

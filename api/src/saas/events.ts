@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { hashClientIp } from '../app';
 import { EVENT_NAMES, emit, scrub } from '../events';
+import { logError } from '../errorLog';
 import { checkRateLimit } from '../redis';
 import { clientIp, requireUser } from './session';
 
@@ -39,8 +40,13 @@ export async function eventRoutes(app: FastifyInstance) {
     const b = (request.body ?? {}) as Record<string, unknown>;
     const message = str(b.message, 300);
     if (message && await allowed(hashClientIp(clientIp(request)), ERRORS_PER_MIN, 'client-errors')) {
+      const userId = await who(request);
+      logError({
+        source: 'client', method: 'CLIENT', route: typeof b.route === 'string' ? scrub(b.route, 120) : null, user_id: userId, message,
+        stack: str(b.stack, 4000), ua: request.headers['user-agent'], req_id: request.id,
+      });
       emit({
-        name: 'client_error', userId: await who(request), route: b.route, maxBytes: 2400, maxStr: 1500,
+        name: 'client_error', userId, route: b.route, maxBytes: 2400, maxStr: 1500,
         props: { message, source: str(b.source, 200), line: int(b.line), col: int(b.col), stack: str(b.stack, 1500) },
       });
     }

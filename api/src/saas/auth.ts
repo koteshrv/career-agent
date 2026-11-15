@@ -8,6 +8,7 @@ import { ipKey, isPrivateIp, getTrustedClientIp } from '../app';
 import { cancelAllForUser } from './billing';
 import { maskEmail, sendSignInCode } from './email';
 import { cronAuthorized } from './matching';
+import { recordCron } from '../cronRuns';
 import { deleteUserFiles, encrypt } from './storage';
 import {
   EXT_TOKEN_PREFIX,
@@ -393,7 +394,7 @@ export async function authRoutes(app: FastifyInstance) {
     cron.addContentTypeParser('*', { parseAs: 'buffer' }, (_req, body, done) => done(null, body));
     cron.post('/v1/cron/purge-deleted', async (request, reply) => {
       if (!cronAuthorized(request, reply)) return reply;
-      return purgeDeletedAccounts(request.log);
+      return recordCron('purge-deleted', () => purgeDeletedAccounts(request.log));
     });
   });
 }

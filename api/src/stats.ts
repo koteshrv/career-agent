@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import { config } from './config';
 import { pool, readPool, bgPool } from './db';
 import { cronAuthorized } from './saas/matching';
+import { recordCron } from './cronRuns';
 import { redis } from './redis';
 import { buildCompanyAbout, toCompanySlug } from './companyAbout';
 import { companyBase } from './companyName';
@@ -499,7 +500,7 @@ export async function statsRoutes(app: FastifyInstance) {
   app.post('/v1/cron/rollup-stats', async (request, reply) => {
     if (!cronAuthorized(request, reply)) return reply;
     try {
-      return await rollupStats();
+      return await recordCron('rollup-stats', () => rollupStats());
     } catch (err) {
       request.log.error({ err }, 'Stats rollup failed');
       return reply.status(500).send({ error: 'Rollup failed' });

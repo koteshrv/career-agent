@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { pool, readPool } from './db';
 import { countryCondition, locationPattern, DIVERSE_MEMBER_ORDER, DIVERSE_PAGE_ORDER, rankedCtes } from './app';
 import { cronAuthorized, withRunLock } from './saas/matching';
+import { recordCron } from './cronRuns';
 import { GROUP_KEY } from './groups';
 import { warmCached } from './warm';
 
@@ -111,7 +112,7 @@ export async function refreshKey(key: string, depth = SNAP_DEPTH): Promise<numbe
 export const FEED_SNAPSHOT_LOCK = 7_204_064;
 export function refreshFeedSnapshots(opts: { budgetMs?: number; minAgeMs?: number; depth?: number } = {}) {
   const { budgetMs = 50_000, minAgeMs = 4 * 60_000, depth = SNAP_DEPTH } = opts;
-  return withRunLock(FEED_SNAPSHOT_LOCK, async () => {
+  return withRunLock(FEED_SNAPSHOT_LOCK, () => recordCron('feed-snapshots', async () => {
     const t0 = Date.now();
     const { rows } = await pool.query('SELECT key, built_at FROM feed_snapshot_meta');
     const built = new Map<string, number>(rows.map((r: any) => [r.key, new Date(r.built_at).getTime()]));
@@ -123,7 +124,7 @@ export function refreshFeedSnapshots(opts: { budgetMs?: number; minAgeMs?: numbe
       try { if ((await refreshKey(key, depth)) !== null) rewritten++; refreshed++; } catch { failed++; }
     }
     return { keys: allSnapKeys().length, due: due.length, refreshed, rewritten, failed, remaining: due.length - refreshed - failed, ms: Date.now() - t0 };
-  });
+  }));
 }
 
 export async function feedSnapshotRoutes(app: FastifyInstance) {

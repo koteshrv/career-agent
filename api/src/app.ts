@@ -22,7 +22,8 @@ import { recordResponse } from './apiMetrics';
 import { emit, flushEvents } from './events';
 import { rankByShownScore } from './saas/matching';
 import { getProfile } from './saas/profile';
-import { readCookie, sha256, SESSION_COOKIE } from './saas/session';
+import { peekUser, readCookie, sha256, SESSION_COOKIE } from './saas/session';
+import { logRequestError } from './errorLog';
 import { payCond, noticeCond } from './search/pay';
 import { filtersFromParams, parseQuery, type NlFilters } from './search/nlquery';
 import { buildPlan, cheapPlan, flagsSql, isFull, rankRows, rarity, strongestUnits, suggestions, textCond, windowHits, windowSize, windowTier, type Cand, type Frag, type Plan } from './search/rank';
@@ -350,6 +351,8 @@ app.addHook('onResponse', async (request, reply) => {
     lastApiErrorEmit = Date.now(); // at most one api_error row a second: a failing dependency must not flood the table
     emit({ name: 'api_error', route: `${request.method} ${route}`, status: reply.statusCode });
   }
+  // A 5xx sent without throwing (the error handlers log the thrown ones). Load-shed 503s carry Retry-After and are not errors.
+  if (reply.statusCode >= 500 && route !== '/health' && !reply.getHeader('retry-after')) logRequestError(request, reply.statusCode, null, peekUser);
 });
 
 // Load shedding: the Pi serves about 15 requests a second. Past SHED_MAX requests in flight, signed-out visitors get a quick
@@ -1896,13 +1899,15 @@ function isConnectionError(error: FastifyError): boolean {
 app.setErrorHandler((error: FastifyError, request, reply) => {
   if (isConnectionError(error)) {
     request.log.error(error);
+    logRequestError(request, 503, error, peekUser);
     return reply.status(503).header('Retry-After', '30')
-      .send({ error: 'read_only', message: 'Writes are temporarily unavailable, please retry shortly' });
+      .send({ error: 'read_only', message: 'Writes are temporarily unavailable, please retry shortly', request_id: request.id });
   }
   // A query that ran out of time (57014): the database is busy, not broken. Same answer as load shedding, so clients retry.
   if (error.code === '57014') {
     request.log.warn({ url: request.url.split('?')[0] }, 'Query timed out');
-    return reply.status(503).header('Retry-After', '5').send({ error: 'Busy right now, try again in a few seconds', code: 'busy' });
+    logRequestError(request, 503, error, peekUser);
+    return reply.status(503).header('Retry-After', '5').send({ error: 'Busy right now, try again in a few seconds', code: 'busy', request_id: request.id });
   }
   const badInput = PG_BAD_INPUT_CODES.has(error.code);
   const statusCode = badInput
@@ -1912,6 +1917,7 @@ app.setErrorHandler((error: FastifyError, request, reply) => {
       : 500;
   if (statusCode >= 500) {
     request.log.error(error);
+    logRequestError(request, statusCode, error, peekUser);
   } else {
     request.log.info({ err: error }, 'Request rejected');
   }
@@ -1920,7 +1926,7 @@ app.setErrorHandler((error: FastifyError, request, reply) => {
     : statusCode < 500
       ? error.message
       : 'Internal server error';
-  return reply.status(statusCode).send({ error: message, requestId: request.id });
+  return reply.status(statusCode).send({ error: message, requestId: request.id, ...(statusCode >= 500 ? { request_id: request.id } : {}) });
 });
 
 // An error on an idle pooled connection (Postgres restarting, a dropped

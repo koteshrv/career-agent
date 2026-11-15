@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { pool, readPool } from '../db';
 import { redis } from '../redis';
 import { cronAuthorized } from './matching';
+import { recordCron } from '../cronRuns';
 import { geminiKeys } from './gemini-pool';
 import { requireAdmin } from './admin';
 import { SaasError } from './session';
@@ -131,9 +132,11 @@ export async function statusRoutes(app: FastifyInstance) {
 
   app.post('/v1/cron/status-check', async (request, reply) => {
     if (!cronAuthorized(request, reply)) return reply;
-    const checks = await runChecks();
-    await recordChecks(checks);
-    return { recorded: checks.length };
+    return recordCron('status-check', async () => {
+      const checks = await runChecks();
+      await recordChecks(checks);
+      return { recorded: checks.length };
+    });
   });
 
   app.post('/v1/admin/incidents', {

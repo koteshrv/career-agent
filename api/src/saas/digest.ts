@@ -9,6 +9,7 @@ import { cleanReason } from './ai';
 import { accountFor, entitlementsFor } from './credits';
 import { sendEmail } from './email';
 import { cronAuthorized, minScoreSql, withRunLock } from './matching';
+import { recordCron } from '../cronRuns';
 
 /**
  * The match digest (Pro only, opt-in): POST /v1/cron/digest, run once a day, emails each Pro user with
@@ -98,7 +99,7 @@ async function withinEmailBudget(log: FastifyBaseLogger): Promise<boolean> {
 
 /** `weekday`: today's, 0 = Sunday (UTC); weekly digests whose day it is go out. */
 /** One digest run at a time (the cron route and the admin Tasks tab); null when another is running. */
-export const runDigestLocked = (log: FastifyBaseLogger) => withRunLock(DIGEST_LOCK, () => runDigest(log));
+export const runDigestLocked = (log: FastifyBaseLogger) => withRunLock(DIGEST_LOCK, () => recordCron('digest', () => runDigest(log)));
 
 export async function runDigest(log: FastifyBaseLogger, weekday = new Date().getUTCDay()) {
   // Every unemailed score, not just the last day's: a user a capped run deferred keeps their matches. Old ones are

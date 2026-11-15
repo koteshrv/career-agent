@@ -1,3 +1,4 @@
+import { recordCron, noteCronError, setCronStage, withStage } from '../cronRuns';
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { singleFlight } from './singleflight';
 import { mark, timed } from '../timing';
@@ -290,13 +291,13 @@ export async function stage1(
       // A stemmed broad word matches most of the corpus (160k jobs for "accountant"): the newest KEYWORD_POOL whose TITLE
       // matches (GIN) first, the newest body matches only when those are fewer. Only the pooled ids are ranked.
       const titleWhere = where.replace(searchClause, searchClause.replace('j.search_tsv', "to_tsvector('english', coalesce(j.title, ''))"));
-      const { rows } = await pool.query(
+      const { rows } = await withStage('stage1.keyword_search', pool.query(
         `WITH tt AS (SELECT j.id ${from} WHERE ${titleWhere} ORDER BY j.created_at DESC LIMIT ${KEYWORD_POOL}),
          bb AS (SELECT j.id ${from} WHERE ${where} AND (SELECT count(*) FROM tt) < ${KEYWORD_POOL} ORDER BY j.created_at DESC LIMIT ${KEYWORD_POOL}),
          kw AS (SELECT j.id, ts_rank_cd(j.search_tsv, ${t}, 33) AS kw_rank FROM (SELECT id FROM tt UNION SELECT id FROM bb) c JOIN jobs j ON j.id = c.id),
          top AS (SELECT id, kw_rank FROM kw ORDER BY kw_rank DESC, id LIMIT ${nextK(fetch)})
          ${select} ${from} JOIN top ON top.id = j.id ORDER BY top.kw_rank DESC, j.id`, kp
-      );
+      ));
       return rows;
     }
     // The profile's roles OR skills against search_tsv matched most of the corpus and read each row's whole-description
@@ -323,10 +324,10 @@ export async function stage1(
           WHERE ${where} AND to_tsvector('english', coalesce(j.title, '')) @@ websearch_to_tsquery('english', ${nextK(titleQuery)})
           ORDER BY j.created_at DESC LIMIT ${nextK(fetch)})`);
     }
-    const { rows } = await pool.query(
+    const { rows } = await withStage('stage1.keyword_pools', pool.query(
       `WITH top AS (${pools.join(' UNION ')})
        ${select} ${from} JOIN top ON top.id = j.id ORDER BY ${overlap} DESC, j.created_at DESC, j.id`, kp
-    );
+    ));
     return rows;
   };
   const vector = async (): Promise<any[] | null> => {
@@ -538,6 +539,7 @@ async function pruneScores(log: FastifyBaseLogger): Promise<void> {
 
 /** One pass over every paid user with a profile (every user with MATCH_ALL_USERS), CONCURRENCY users at a time. */
 export async function runMatching(model: ModelClient, log: FastifyBaseLogger) {
+  setCronStage('match.select_users');
   const { rows } = await pool.query(
     `SELECT p.user_id, p.profile FROM user_profiles p JOIN users u ON u.id = p.user_id
      WHERE u.deleted_at IS NULL
@@ -554,6 +556,7 @@ export async function runMatching(model: ModelClient, log: FastifyBaseLogger) {
         const account = await accountFor(row.user_id);
         if (account.plan !== 'pro' && !matchAllUsers()) continue;
         users++;
+        setCronStage('match.user'); // ponytail: shared by the concurrent users, so it names the stage, not the user
         const n = await matchUser(model, row.user_id, account, row.profile, log, alerts);
         scored += n;
         // The scores just stored busted this user's cached list; compute the default view now so their next visit is instant.
@@ -561,6 +564,7 @@ export async function runMatching(model: ModelClient, log: FastifyBaseLogger) {
         if (n === 0) skipped++;
       } catch (err) {
         skipped++;
+        noteCronError(err);
         log.error({ err, userId: row.user_id }, 'Matching failed for a user');
       }
     }
@@ -960,7 +964,7 @@ export async function listMatches(userId: string, limit: number, before: Date | 
 }
 
 /** One embedding run at a time (the cron route and the admin Tasks tab); null when another is running. */
-export const runEmbeddingLocked = (log: FastifyBaseLogger) => withRunLock(EMBED_LOCK, () => runEmbedding(log));
+export const runEmbeddingLocked = (log: FastifyBaseLogger) => withRunLock(EMBED_LOCK, () => recordCron('embed', () => runEmbedding(log)));
 
 /**
  * Starts a background matching run. 'started' at once; the run (minutes) continues in the background. A Redis NX lock
@@ -971,7 +975,7 @@ export async function startMatchRun(model: ModelClient, log: FastifyBaseLogger):
   const got = await redis.set(MATCH_REDIS_LOCK, '1', 'EX', MATCH_LOCK_TTL_S, 'NX').catch(() => 'OK'); // Redis down: fall back to the advisory lock
   if (got !== 'OK') return 'already_running';
   log.info('Matching run started');
-  lastMatchRun = withRunLock(MATCH_LOCK, () => runMatching(model, log))
+  lastMatchRun = withRunLock(MATCH_LOCK, () => recordCron('match', () => runMatching(model, log)))
     .then((r) => { log.info({ ...(r ?? {}), skippedLocked: !r }, 'Matching run finished (cron)'); return r; })
     .catch((err) => log.error({ err }, 'Matching run failed'))
     .finally(() => redis.del(MATCH_REDIS_LOCK).catch(() => undefined));

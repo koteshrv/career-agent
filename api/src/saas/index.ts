@@ -6,6 +6,7 @@ import { statusRoutes } from './status';
 
 import { adminExtraRoutes } from './adminExtras';
 import { adminAnalyticsRoutes } from './adminAnalytics';
+import { adminObsRoutes } from './adminObs';
 import { aiRoutes } from './ai';
 import { alertsRoutes } from './alerts';
 import { autofillReportRoutes } from './autofillReports';
@@ -20,7 +21,8 @@ import { nodeTokenRoutes } from './nodeTokens';
 import { profileRoutes } from './profile';
 import { pushRoutes } from './push';
 import { referralLinkRoutes } from './referralLinks';
-import { SaasError, applySessionRefresh, extensionBearer, proxyAdmin } from './session';
+import { SaasError, applySessionRefresh, extensionBearer, peekUser, proxyAdmin } from './session';
+import { logRequestError } from '../errorLog';
 import { followRoutes } from './follows';
 import { searchRoutes } from './searches';
 import { storageRoutes } from './storage';
@@ -91,7 +93,7 @@ export async function saasPlugin(app: FastifyInstance) {
 
   app.setErrorHandler((error: FastifyError & { retryAfter?: number }, request, reply) => {
     const status = typeof error.statusCode === 'number' && error.statusCode >= 400 && error.statusCode < 600 ? error.statusCode : 500;
-    if (status >= 500) request.log.error(error);
+    if (status >= 500) { request.log.error(error); logRequestError(request, status, error, peekUser); }
     else request.log.info({ err: error }, 'Request rejected');
     // Our own errors carry a snake_case code and a user-facing message;
     // anything else (Fastify, Postgres) gets a generic one.
@@ -103,7 +105,7 @@ export async function saasPlugin(app: FastifyInstance) {
         ? 'Something went wrong on our side. Please try again.'
         : 'The request was not valid.';
     if (error.retryAfter) reply.header('Retry-After', error.retryAfter);
-    return reply.status(status).send({ error: message, code });
+    return reply.status(status).send({ error: message, code, ...(status >= 500 ? { request_id: request.id } : {}) });
   });
 
   await app.register(authRoutes);
@@ -140,6 +142,7 @@ export async function saasPlugin(app: FastifyInstance) {
   await app.register(adminApiMetricsRoutes);
   await app.register(eventRoutes);
   await app.register(adminAnalyticsRoutes);
+  await app.register(adminObsRoutes);
   await app.register(searchRoutes);
   await app.register(followRoutes);
   await app.register(referralLinkRoutes);

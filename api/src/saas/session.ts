@@ -114,6 +114,8 @@ export function setCookie(reply: FastifyReply, name: string, value: string, maxA
 // Per-request state: the resolved user, and a sliding refresh whose cookie
 // the onSend hook in index.ts re-sets.
 const resolved = new WeakMap<FastifyRequest, { id: string; email: string }>();
+/** The user a request already resolved (requireUser), without a lookup: for error logs. */
+export const peekUser = (request: FastifyRequest): string | null => resolved.get(request)?.id ?? null;
 const refreshed = new WeakMap<FastifyRequest, { token: string; maxAge: number }>();
 
 /** Starts a new session for `userId`, ending the one the request came with (no fixation). */

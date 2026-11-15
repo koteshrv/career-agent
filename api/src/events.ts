@@ -8,6 +8,7 @@ import { pool } from './db';
 export const EVENT_NAMES = new Set([
   'signup', 'login', 'search', 'job_view', 'apply_click', 'job_save', 'resume_build', 'ai_call', 'ai_fail',
   'out_of_credits', 'upgrade_view', 'payment_start', 'payment_ok', 'client_error', 'api_error',
+  'extension_seen', 'extension_apply', 'extension_autofill',
 ]);
 const MAX_QUEUE = 2000, FLUSH_AT = 50, FLUSH_MS = 2000, MAX_PROPS_BYTES = 1024;
 
