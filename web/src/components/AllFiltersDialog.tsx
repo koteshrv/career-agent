@@ -21,8 +21,6 @@ import type { SavedSearch } from '../lib/saas/client';
 
 export const ANYWHERE = '__any';
 export { WORKPLACE, DATES };
-// value is "min-max" in years; either side may be empty.
-const EXPERIENCE = [{ value: '0-1', label: 'Fresher (0–1)' }, { value: '1-3', label: '1–3 yrs' }, { value: '3-5', label: '3–5 yrs' }, { value: '5-8', label: '5–8 yrs' }, { value: '8-', label: '8+ yrs' }];
 const LPA = [3, 6, 10, 15, 25, 40].map((n) => ({ value: String(n), label: `₹${n}+ LPA` }));
 const NOTICE = [{ value: '0', label: 'Immediate' }, ...[15, 30, 60, 90].map((n) => ({ value: String(n), label: `Up to ${n} days` }))];
 const entries = (o: Record<string, string>) => Object.entries(o).map(([value, label]) => ({ value, label }));
@@ -99,7 +97,13 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
 
   // A fresh draft each time the modal opens.
   useEffect(() => {
-    if (open) { setDraft(new URLSearchParams(params)); setSkillInput(''); }
+    if (open) {
+      const d = new URLSearchParams(params);
+      // Experience starts one year either side of the profile's years, visible in the boxes; clearing them removes it.
+      const n = profile?.totalExperienceYears;
+      if (typeof n === 'number' && n >= 0 && !d.get('yoe_min') && !d.get('yoe_max')) { d.set('yoe_min', String(Math.max(0, n - 1))); d.set('yoe_max', String(n + 1)); }
+      setDraft(d); setSkillInput('');
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -144,7 +148,7 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
     return n;
   });
   const g = (k: string) => draft.get(k) || '';
-  const list = (k: string) => g(k).split(',').filter(Boolean);
+  const list = (k: string) => g(k).split(',').map((x) => x.trim()).filter(Boolean);
   const toggleList = (k: string, v: string) => { const cur = list(k); set({ [k]: (cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v]).join(',') || null }); };
   const pickOne = (k: string, v: string) => set({ [k]: g(k) === v ? null : v });
 
@@ -200,7 +204,7 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
   const apply = () => { const n = new URLSearchParams(draft); n.delete('job'); onApply(n); onClose(); };
   // Clears the filters; the words in the search box stay.
   const clear = () => setDraft(new URLSearchParams(g('q') ? { q: g('q') } : {}));
-  const yoe = g('yoe_min') || g('yoe_max') ? `${g('yoe_min')}-${g('yoe_max')}` : '';
+  const years = profile?.totalExperienceYears;
   const countryValue = g('country') || (g('anywhere') === '1' || !servedCountry ? ANYWHERE : servedCountry);
   // Countries and cities come from the live job data, most jobs first: the country list from the stats snapshot, the cities of
   // the chosen country from its facet (the same request and cache as the location menu). Anywhere lists the biggest cities overall.
@@ -269,9 +273,17 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
             )}
 
             <Section id="role" title="Role & seniority">
-              <div><Sub>Field</Sub><Chips label="Field" options={entries(CATEGORIES)} value={[g('job_category')]} onPick={(v) => pickOne('job_category', v)} counts={counts('category')} /></div>
-              <div><Sub>Seniority</Sub><Chips label="Seniority" options={entries(SENIORITY)} value={[g('seniority')]} onPick={(v) => pickOne('seniority', v)} counts={counts('seniority')} /></div>
-              <div><Sub>Experience</Sub><Chips label="Experience" options={EXPERIENCE} value={[yoe]} onPick={(v) => (yoe === v ? set({ yoe_min: null, yoe_max: null }) : set({ yoe_min: v.split('-')[0] || null, yoe_max: v.split('-')[1] || null }))} /></div>
+              <div><Sub>Field</Sub><Chips label="Field" options={entries(CATEGORIES)} value={list('job_category')} onPick={(v) => toggleList('job_category', v)} counts={counts('category')} /></div>
+              <div><Sub>Seniority</Sub><Chips label="Seniority" options={entries(SENIORITY)} value={list('seniority')} onPick={(v) => toggleList('seniority', v)} counts={counts('seniority')} /></div>
+              <div>
+                <Sub>Experience (years)</Sub>
+                <div className="flex max-w-xs items-center gap-2">
+                  <input type="number" min={0} step={0.5} aria-label="Minimum years" placeholder="Min" value={g('yoe_min')} onChange={(e) => set({ yoe_min: e.target.value })} className={select + ' px-3 outline-none focus:border-foreground'} />
+                  <span className="text-muted-foreground">to</span>
+                  <input type="number" min={0} step={0.5} aria-label="Maximum years" placeholder="Max" value={g('yoe_max')} onChange={(e) => set({ yoe_max: e.target.value })} className={select + ' px-3 outline-none focus:border-foreground'} />
+                </div>
+                {typeof years === 'number' && <p className="mt-1.5 text-xs text-muted-foreground">Around your {years} years. Change or clear it anytime.</p>}
+              </div>
             </Section>
 
             <Section id="location" title="Location">

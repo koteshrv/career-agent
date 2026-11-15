@@ -42,25 +42,25 @@ export interface FilterChip { keys: string; label: string }
 export function chipsFromParams(sp: URLSearchParams): FilterChip[] {
   const g = (k: string) => sp.get(k) || '';
   const out: FilterChip[] = [];
-  const list = (k: string) => g(k).split(',').filter(Boolean);
+  const list = (k: string) => g(k).split(',').map((s) => s.trim()).filter(Boolean);
   list('cities').forEach((c) => out.push({ keys: 'cities:' + c, label: c }));
   list('must_skills').forEach((c) => out.push({ keys: 'must_skills:' + c, label: `Must have ${c}` }));
   if (g('yoe_min') || g('yoe_max')) out.push({ keys: 'yoe_min,yoe_max', label: g('yoe_min') && g('yoe_max') ? (g('yoe_min') === g('yoe_max') ? `${g('yoe_min')} yrs` : `${g('yoe_min')}–${g('yoe_max')} yrs`) : g('yoe_min') ? `${g('yoe_min')}+ yrs` : `Up to ${g('yoe_max')} yrs` });
   if (g('salary_lpa_min') || g('salary_lpa_max')) out.push({ keys: 'salary_lpa_min,salary_lpa_max', label: g('salary_lpa_min') && g('salary_lpa_max') ? `₹${g('salary_lpa_min')}–${g('salary_lpa_max')} LPA` : g('salary_lpa_min') ? `₹${g('salary_lpa_min')}+ LPA` : `Up to ₹${g('salary_lpa_max')} LPA` });
   if (g('notice_max_days')) out.push({ keys: 'notice_max_days', label: g('notice_max_days') === '0' ? 'Immediate joiners' : `Notice up to ${g('notice_max_days')} days` });
-  if (g('seniority')) out.push({ keys: 'seniority', label: SENIORITY[g('seniority')] ?? g('seniority') });
-  if (g('job_category')) out.push({ keys: 'job_category', label: CATEGORIES[g('job_category')] ?? g('job_category') });
+  list('seniority').forEach((s) => out.push({ keys: 'seniority:' + s, label: SENIORITY[s] ?? s }));
+  list('job_category').forEach((c) => out.push({ keys: 'job_category:' + c, label: CATEGORIES[c] ?? c }));
   if (g('company_type')) out.push({ keys: 'company_type', label: COMPANY_TYPES[g('company_type')] ?? g('company_type') });
   if (g('employment_type')) out.push({ keys: 'employment_type', label: EMPLOYMENT[g('employment_type')] ?? g('employment_type') });
   return out;
 }
 
-/** Removes a chip: a `cities:Pune` key takes one entry out of its list, anything else drops the params. */
+/** Removes a chip: a `cities:Pune`, `seniority:senior` or `job_category:data_ai` key takes one entry out of its list, anything else drops the params. */
 export function removeChip(sp: URLSearchParams, keys: string): URLSearchParams {
   const [k, v] = keys.split(':');
   if (v === undefined) return dropParams(sp, keys);
   const n = new URLSearchParams(sp);
-  const rest = (sp.get(k) || '').split(',').filter((x) => x && x !== v);
+  const rest = (sp.get(k) || '').split(',').map((x) => x.trim()).filter((x) => x && x !== v);
   if (rest.length) n.set(k, rest.join(',')); else n.delete(k);
   return n;
 }
