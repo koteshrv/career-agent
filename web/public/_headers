@@ -7,3 +7,10 @@
 
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+
+# Hosts that must never be indexed: the default pages.dev address (it cannot be switched off) and www (no redirect
+# rule yet). Every page's canonical already points at https://careeragent.fyi.
+https://career-agent-web.pages.dev/*
+  X-Robots-Tag: noindex
+https://www.careeragent.fyi/*
+  X-Robots-Tag: noindex
