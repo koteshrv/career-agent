@@ -17,9 +17,12 @@ import { AdminAnnouncement } from './AdminAnnouncement';
 import { AdminReferrals } from './AdminReferrals';
 import { System } from './AdminSystem';
 import { NotFound } from './NotFound';
+import { AdminLiveStrip } from './AdminLiveStrip';
+import { AdminActivityFeed } from './AdminActivityFeed';
+import { AdminProduct } from './AdminProduct';
 
 const TABS = [
-  ['overview', 'Overview'], ['users', 'Users'], ['ai-usage', 'AI usage'], ['jobs', 'Jobs'], ['payments', 'Payments'], ['referrals', 'Referrals'],
+  ['overview', 'Overview'], ['activity', 'Activity'], ['product', 'Product'], ['users', 'Users'], ['ai-usage', 'AI usage'], ['jobs', 'Jobs'], ['payments', 'Payments'], ['referrals', 'Referrals'],
   ['reports', 'Reports'], ['announcement', 'Announcement'], ['tasks', 'Tasks'], ['system', 'System'], ['audit', 'Audit log'],
 ] as const;
 
@@ -71,6 +74,8 @@ export function Admin() {
         }
       />
       {current === 'overview' && <Overview o={overview.data} reload={overview.reload} />}
+      {current === 'activity' && <AdminActivityFeed />}
+      {current === 'product' && <AdminProduct />}
       {current === 'users' && <AdminUsers />}
       {current === 'ai-usage' && <AdminAiUsage />}
       {current === 'jobs' && <AdminJobs />}
@@ -90,6 +95,7 @@ function Overview({ o, reload }: { o: AdminOverview; reload: () => void }) {
     ? Math.round((100 * o.embeddings.done) / (o.embeddings.done + o.embeddings.needed)) : null;
   return (
     <>
+      <AdminLiveStrip />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
         <Stat label="Users" value={num(o.users.total)} sub={`+${o.users.signups_24h} in 24h · +${o.users.signups_7d} in 7d`} />
         <Stat label="By plan" value={`${num(o.users.by_plan.free)} free`} sub={`Pro 149 pass ${num(o.users.by_plan.basic)} · Pro full ${num(o.users.by_plan.pro)}`} />
