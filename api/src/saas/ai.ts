@@ -1,3 +1,4 @@
+import { emit } from '../events';
 import { PassThrough } from 'node:stream';
 import { createHash, randomUUID } from 'node:crypto';
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -596,6 +597,7 @@ export async function meter<T>(
   const kind = kindOverride ?? KIND_OF[feature];
   const q = quarters(kind, credits);
   const r = q > 0 ? await reserve(g.userId, q, g.account) : null;
+  if (q > 0 && !r) emit({ name: 'out_of_credits', userId: g.userId, props: { feature } });
   if (q > 0 && !r) return { ok: false, code: 'out_of_credits', neededQ: q, leftQ: await leftQuarters(g.userId, g.account) };
   let reserved = q;
   let result: ModelResult | undefined;
@@ -607,6 +609,7 @@ export async function meter<T>(
     if (used < credits && r) await refund(g.userId, q - quarters(kind, used), g.account, r);
     reserved = 0;
     await logRequest({ id, userId: g.userId, feature, credits: used, status: 'ok', result, creditsQ: quarters(kind, used), latencyMs: Date.now() - t0 });
+    emit({ name: 'ai_call', userId: g.userId, props: { feature, credits: used, ms: Date.now() - t0 } });
     return { ok: true, parsed, creditsLeft: (await leftQuarters(g.userId, g.account)) / 4 };
   } catch (err) {
     if (reserved > 0 && r) await refund(g.userId, reserved, g.account, r);
@@ -614,6 +617,7 @@ export async function meter<T>(
     const info = (err as any)?.info as (Partial<CallInfo> & { code: string }) | undefined;
     const errorCode = err instanceof BadOutput ? 'parse' : info?.code ?? 'error';
     await logRequest({ id, userId: g.userId, feature, credits: 0, status, result, creditsQ: 0, latencyMs: Date.now() - t0, errorCode, info });
+    emit({ name: 'ai_fail', userId: g.userId, props: { feature, status, code: errorCode } });
     log?.warn({ feature, status, errorCode, attempts: info?.attempts ?? result?.attempts, ms: Date.now() - t0, err: (err as Error).message }, 'ai request failed');
     return { ok: false, code: err instanceof AiUnavailable ? 'unavailable' : 'upstream' };
   }

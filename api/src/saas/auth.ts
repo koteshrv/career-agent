@@ -1,3 +1,4 @@
+import { emit } from '../events';
 import crypto from 'node:crypto';
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { config } from '../config';
@@ -81,8 +82,9 @@ async function upsertUser(
     `INSERT INTO users (email, name, avatar_url, email_verified, sign_in_method) VALUES (?, ?, ?, TRUE, ?)
      ON CONFLICT (email) DO UPDATE SET email_verified = TRUE, sign_in_method = EXCLUDED.sign_in_method,
        name = COALESCE(users.name, EXCLUDED.name), avatar_url = COALESCE(users.avatar_url, EXCLUDED.avatar_url)
-     RETURNING id`
-  ).bind(email, profile.name ?? null, profile.avatarUrl ?? null, method).first<{ id: string }>();
+     RETURNING id, (xmax = 0) AS inserted`
+  ).bind(email, profile.name ?? null, profile.avatarUrl ?? null, method).first<{ id: string; inserted: boolean }>();
+  if (row!.inserted) emit({ name: 'signup', userId: row!.id, props: { method } });
   return row!.id;
 }
 

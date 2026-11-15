@@ -154,3 +154,17 @@ CREATE INDEX IF NOT EXISTS idx_user_rank_state_run ON user_rank_state (run_after
 -- 0082: listed jobs without cities, for the city filter's "No city listed" arm (cities IS NULL)
 CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_jobs_visible_nocity ON jobs (country_code)
   WHERE cities IS NULL AND status = 'active' AND is_flagged = false AND hidden_reason IS NULL;
+
+-- 0084: product_events (apply on the Pi first; add to the publication only if the admin reads need the replica)
+CREATE TABLE IF NOT EXISTS product_events (
+    id BIGSERIAL PRIMARY KEY,
+    at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+    user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    name TEXT NOT NULL,
+    props JSONB NOT NULL DEFAULT '{}',
+    route TEXT,
+    status INT
+);
+CREATE INDEX IF NOT EXISTS idx_product_events_at ON product_events (at DESC);
+CREATE INDEX IF NOT EXISTS idx_product_events_user ON product_events (user_id, at DESC);
+CREATE INDEX IF NOT EXISTS idx_product_events_name ON product_events (name, at DESC);
