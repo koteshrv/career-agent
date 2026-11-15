@@ -26,6 +26,8 @@ import { storageRoutes } from './storage';
 import { syncRoutes } from './sync';
 import { telegramRoutes } from './telegram';
 import { resumeRoutes } from './resume';
+import { eventRoutes } from './events';
+import { adminApiMetricsRoutes } from './adminApiMetrics';
 
 const DEFAULT_CODES: Record<number, string> = {
   400: 'invalid_input', 401: 'unauthenticated', 403: 'csrf', 404: 'not_found',
@@ -134,6 +136,8 @@ export async function saasPlugin(app: FastifyInstance) {
   await app.register(statusRoutes);
 
   await app.register(adminExtraRoutes);
+  await app.register(adminApiMetricsRoutes);
+  await app.register(eventRoutes);
   await app.register(searchRoutes);
   await app.register(followRoutes);
   await app.register(referralLinkRoutes);

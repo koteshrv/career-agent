@@ -18,6 +18,8 @@ import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import fastifyJwt from '@fastify/jwt';
 import { saasPlugin } from './saas';
+import { recordResponse } from './apiMetrics';
+import { emit, flushEvents } from './events';
 import { rankByShownScore } from './saas/matching';
 import { getProfile } from './saas/profile';
 import { readCookie, sha256, SESSION_COOKIE } from './saas/session';
@@ -333,6 +335,7 @@ const exemptFromGlobalLimit = (path: string) =>
 // Where a request's time went: a Server-Timing header on every response, and a log field on slow ones. First hook, so
 // everything after it runs inside the store. Marks come from src/timing.ts (the caches, stage 1).
 const SLOW_REQUEST_MS = 500;
+let lastApiErrorEmit = 0;
 app.addHook('onRequest', (_request, _reply, done) => { timingStore.run({ start: performance.now(), marks: [] }, () => done()); });
 app.addHook('onSend', async (_request, reply, payload) => {
   const timing = timingHeader();
@@ -341,6 +344,12 @@ app.addHook('onSend', async (_request, reply, payload) => {
 });
 app.addHook('onResponse', async (request, reply) => {
   if (reply.elapsedTime >= SLOW_REQUEST_MS) request.log.info({ timing: reply.getHeader('Server-Timing') }, 'Slow request');
+  const route = request.routeOptions?.url ?? '(unmatched)';
+  recordResponse(route, reply.statusCode, reply.elapsedTime);
+  if (reply.statusCode >= 500 && route !== '/health' && Date.now() - lastApiErrorEmit > 1000) {
+    lastApiErrorEmit = Date.now(); // at most one api_error row a second: a failing dependency must not flood the table
+    emit({ name: 'api_error', route: `${request.method} ${route}`, status: reply.statusCode });
+  }
 });
 
 // Load shedding: the Pi serves about 15 requests a second. Past SHED_MAX requests in flight, signed-out visitors get a quick
@@ -2122,6 +2131,7 @@ export const bootWarm = {
 };
 
 app.addHook('onClose', async () => {
+  await flushEvents();
   await Promise.all([...new Set([pool, readPool])].map((p) => p.end()));
   redis.disconnect();
 });

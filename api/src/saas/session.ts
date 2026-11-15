@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { config } from '../config';
 import { DB } from '../db';
+import { emit } from '../events';
 import { hashClientIp, getTrustedClientIp, isValidUuid, secretEquals } from '../app';
 import { getSubscription } from './billing';
 import { accountFor, entitlementsFor, getUsage, type CreditKind } from './credits';
@@ -126,6 +127,7 @@ export async function createSession(request: FastifyRequest, reply: FastifyReply
     `INSERT INTO sessions (id, user_id, expires_at, user_agent, ip_hash) VALUES (?, ?, NOW() + INTERVAL '30 days', ?, ?)`
   ).bind(sha256(token), userId, typeof ua === 'string' ? ua.slice(0, 256) : null, hashClientIp(clientIp(request))).run();
   setCookie(reply, SESSION_COOKIE, token, SESSION_SECS);
+  emit({ name: 'login', userId });
 }
 
 /** Deletes the request's session row (if any) and clears the cookie. */

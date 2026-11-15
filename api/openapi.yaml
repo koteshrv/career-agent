@@ -2122,6 +2122,97 @@ paths:
         '403': { description: Missing or foreign Origin (code csrf). }
         '429': { description: 'Too many reports (code rate_limited, Retry-After).' }
 
+  /v1/events:
+    post:
+      summary: Product analytics events (first party, no cookies)
+      description: >
+        Optional session cookie (attaches the user id). Needs an allowlisted Origin and a JSON body (use fetch keepalive or a
+        sendBeacon Blob of type application/json). 1 to 20 events; unknown names (and the server-only client_error / api_error)
+        are dropped; props keep at most 10 short scalar values (1 KB), emails, query strings and token-like runs are scrubbed;
+        120 events a minute per client and per user. Always 204, so a tracker can never break a page. Allowed names: signup,
+        login, search, job_view, apply_click, job_save, resume_build, ai_call, ai_fail, out_of_credits, upgrade_view,
+        payment_start, payment_ok. Stored in product_events (migration 0084), no IP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [events]
+              properties:
+                events:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    type: object
+                    required: [name]
+                    properties:
+                      name: { type: string }
+                      props: { type: object, additionalProperties: true }
+                      route: { type: string, maxLength: 120 }
+      responses:
+        '204': { description: Accepted or silently dropped. }
+        '403': { description: Missing or foreign Origin (code csrf). }
+
+  /v1/client-errors:
+    post:
+      summary: Browser error report
+      description: >
+        Stored as a client_error event (props message, source, line, col, stack) with emails, query strings and tokens
+        stripped; message is cut to 300 characters, stack to 1500. 20 a minute per client. Always 204.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                message: { type: string, maxLength: 300 }
+                source: { type: string }
+                line: { type: integer }
+                col: { type: integer }
+                route: { type: string }
+                stack: { type: string, maxLength: 1500 }
+      responses:
+        '204': { description: Accepted or silently dropped. }
+        '403': { description: Missing or foreign Origin (code csrf). }
+
+  /v1/admin/api-metrics:
+    get:
+      summary: In-process API health (admin)
+      description: >
+        Per route template over the last 15, 60 or 1440 minutes (default 60), from a 24 h ring of 5-minute buckets kept in
+        memory (reset on restart; `since` is the real start). p50/p95 are histogram bucket upper bounds in ms. Admin proxy only.
+      parameters:
+        - { name: window, in: query, schema: { type: integer, enum: [15, 60, 1440] } }
+      responses:
+        '200':
+          description: Metrics.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  window: { type: integer }
+                  routes:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        route: { type: string }
+                        count: { type: integer }
+                        errors4xx: { type: integer }
+                        errors5xx: { type: integer }
+                        p50_ms: { type: integer }
+                        p95_ms: { type: integer }
+                  totals:
+                    type: object
+                    properties: { count: { type: integer }, errors5xx: { type: integer }, p95_ms: { type: integer } }
+                  since: { type: string, format: date-time }
+        '401': { description: Not the admin proxy (code unauthenticated). }
+
   /v1/admin/reports:
     get:
       summary: The owner's inbox (feedback and job reports)

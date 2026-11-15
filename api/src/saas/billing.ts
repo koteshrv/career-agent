@@ -1,3 +1,4 @@
+import { emit } from '../events';
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { pool } from '../db';
 import { checkRateLimit } from '../redis';
@@ -456,7 +457,7 @@ async function confirm(request: FastifyRequest, reply: FastifyReply) {
       );
       if (!payment) return reply;
       if (paysFor(row, payment)) {
-        if (await grantOnce(pool, row, payment)) await cancelOtherSubscriptions(user.id, row.id, request.log);
+        if (await grantOnce(pool, row, payment)) { emit({ name: 'payment_ok', userId: user.id, props: { plan: row.plan } }); await cancelOtherSubscriptions(user.id, row.id, request.log); }
       } else if (payment.status === 'captured') {
         request.log.error({ orderId, paymentId, amount: payment.amount }, 'A one-time payment does not match its order');
       }
@@ -697,6 +698,7 @@ async function razorpayWebhook(request: FastifyRequest, reply: FastifyReply) {
   const log = request.log;
   if (activated) {
     const { user_id, id } = activated;
+    emit({ name: 'payment_ok', userId: user_id });
     void cancelOtherSubscriptions(user_id, id, log).catch((err) => log.error({ err, userId: user_id }, 'Could not cancel other subscriptions'));
   }
   if (refunded && !refunded.once) {
