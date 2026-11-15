@@ -20,5 +20,5 @@ Disallow: /v1/
 User-agent: *
 Disallow: /
 
+Sitemap: https://careeragent.fyi/sitemap.xml
 Sitemap: https://api.careeragent.fyi/sitemap.xml
-Sitemap: https://careeragent.fyi/sitemap-static.xml
