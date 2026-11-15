@@ -6,7 +6,7 @@ import { statusAfterReply, updateReplyEntry, deleteReplyEntry, parseReplies } fr
 import type { JobEvaluation } from './evaluations';
 import type { SavedDraft } from './drafts';
 import type { SearchDefaults } from './jobQuery';
-import { sendExtensionMessage, type ExtensionState } from './extensionBridge';
+import { markExtensionSeen, sendExtensionMessage, trackExtensionApplications, type ExtensionState } from './extensionBridge.ts';
 import { saas, type AccountImport, type ServerScore } from './saas/client';
 
 /**
@@ -436,6 +436,7 @@ export async function hydrateFromExtension(): Promise<boolean> {
   } catch {
     return false;
   }
+  markExtensionSeen();
   const id = userId;
   if (!id || !writable()) return true;
   // The extension's copy belongs to whoever filled it: another account's profile and pipeline must not flow into this one.
@@ -459,13 +460,14 @@ export async function hydrateFromExtension(): Promise<boolean> {
 
   const local = new Map(data.applications.map((a) => [a.id, a]));
   const remoteIds = new Set<string>();
+  const fresh: TrackedApplication[] = []; // saved in the extension since the last sync (not on the first sync: that is history)
   let next = data.applications;
   for (const r of remote.applications ?? []) {
     remoteIds.add(r.id);
     const l = local.get(r.id);
     const touched = ts(r.updatedAt) > since;
     if (!l) {
-      if (touched) next = [r, ...next];
+      if (touched) { next = [r, ...next]; if (since > 0) fresh.push(r); }
       else extension({ action: 'delete_application', payload: { id: r.id } });
     } else if (since > 0 && touched && ts(r.updatedAt) > ts(l.updatedAt)) {
       next = next.map((a) => (a.id === r.id ? r : a));
@@ -475,6 +477,7 @@ export async function hydrateFromExtension(): Promise<boolean> {
   }
   for (const l of data.applications) if (!remoteIds.has(l.id)) extension({ action: 'upsert_application', payload: l });
   if (next !== data.applications) saveStoredApplications([...next].sort((a, b) => ts(b.appliedDate) - ts(a.appliedDate)));
+  trackExtensionApplications(fresh);
   try { localStorage.setItem(key, String(startedAt)); } catch { /* storage blocked */ }
   return true;
 }

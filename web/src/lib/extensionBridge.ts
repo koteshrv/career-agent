@@ -1,5 +1,6 @@
 import type { CandidateProfile } from '../types/profile';
 import type { TrackedApplication } from '../types/tracker';
+import { track } from './track.ts';
 
 /**
  * Bridge to the companion extension over chrome.runtime.sendMessage(extensionId, ...).
@@ -193,10 +194,40 @@ export const EXTENSION_STATE_EVENT = 'careeragent_extension_state';
 
 export async function pingExtension(): Promise<boolean> {
   try {
-    const res = await sendExtensionMessage<{ status: string }>({ action: 'ping' }, 1500);
+    const res = await sendExtensionMessage<{ status: string; version?: string }>({ action: 'ping' }, 1500);
+    if (res?.status === 'ok') markExtensionSeen(res.version);
     return res?.status === 'ok';
   } catch {
     return false;
+  }
+}
+
+const SEEN_KEY = 'careeragent_ext_seen';
+let seen = false;
+/**
+ * `extension_seen` once per browser session (a sessionStorage flag, no id) the first time the extension answers; `version` only when it reports one.
+ * Privacy as everywhere in track.ts: no account data, nothing the extension holds beyond its version.
+ */
+export function markExtensionSeen(version?: unknown): void {
+  if (seen) return;
+  seen = true;
+  try {
+    if (sessionStorage.getItem(SEEN_KEY)) return;
+    sessionStorage.setItem(SEEN_KEY, '1');
+  } catch { /* storage blocked: once per page load */ }
+  track('extension_seen', typeof version === 'string' ? { version } : undefined);
+}
+export const resetExtensionSeenForTest = () => { seen = false; };
+
+/**
+ * Applications the extension saved since the last sync: an APPLIED one is `extension_apply`, one with a detected form platform is `extension_autofill`.
+ * Only the platform name (greenhouse, lever, ...) goes out, never the company, title or URL. The web only learns of these when it syncs with the extension.
+ */
+export function trackExtensionApplications(apps: Pick<TrackedApplication, 'status' | 'atsProvider'>[]): void {
+  for (const a of apps) {
+    const props = a.atsProvider ? { ats: a.atsProvider } : undefined;
+    if (a.status === 'APPLIED') track('extension_apply', props);
+    if (a.atsProvider) track('extension_autofill', props);
   }
 }
 
