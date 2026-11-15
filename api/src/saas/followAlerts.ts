@@ -127,10 +127,19 @@ export function searchWhere(params: Record<string, unknown>, start = 1): { sql: 
   const cities = list(params.cities).length ? list(params.cities) : f.cities ?? [];
   if (cities.length) conds.push(`cities && ${p(cities.slice(0, 20))}::text[]`);
 
-  const category = str(params.job_category).toLowerCase().replace(/[ -]/g, '_') || f.job_category || '';
-  if (category) conds.push(`job_category = ${p(category)}`);
-  const seniority = str(params.seniority).toLowerCase() || f.seniority || '';
-  if (seniority) conds.push(`seniority = ${p(seniority)}`);
+  const toList = (v: unknown): string[] => {
+    if (!v) return [];
+    if (Array.isArray(v)) return v.map(str).filter(Boolean);
+    return str(v).split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+  };
+
+  const rawCategories = list(params.job_category).length ? list(params.job_category) : toList(f.job_category);
+  const categories = [...new Set(rawCategories.map((c) => c.trim().toLowerCase().replace(/[ -]/g, '_')).filter((c) => /^[a-z_]{1,32}$/.test(c)))].slice(0, 8).sort();
+  if (categories.length) conds.push(`job_category = ANY(${p(categories)}::text[])`);
+
+  const rawSeniorities = list(params.seniority).length ? list(params.seniority) : toList(f.seniority);
+  const seniorities = [...new Set(rawSeniorities.map((s) => s.trim().toLowerCase()).filter((s) => /^[a-z_]{1,32}$/.test(s)))].slice(0, 8).sort();
+  if (seniorities.length) conds.push(`seniority = ANY(${p(seniorities)}::text[])`);
   const employment = str(params.employment_type).toLowerCase() || f.employment_type || '';
   if (employment) conds.push(`employment_type = ${p(employment)}`);
   if (str(params.ats_provider)) conds.push(`ats_provider = ${p(str(params.ats_provider).toLowerCase())}`);

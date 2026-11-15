@@ -306,7 +306,14 @@ describe('seeder flags and aggregator credit (0035)', () => {
     const res = await post(ok);
     expect(res.statusCode).toBe(201);
     expect(res.json().params).toEqual(ok);
-    for (const bad of [{ yoe_min: 'three' }, { yoe_max: 99 }, { cities: [] }, { cities: ['Pune', 3] }, { skills: [{ a: 1 }] },
+    const okList = {
+      seniority: ['mid', 'senior'],
+      job_category: ['data_ai', 'software_engineering'],
+    };
+    const resList = await post(okList);
+    expect(resList.statusCode).toBe(201);
+    expect(resList.json().params).toEqual(okList);
+    for (const bad of [{ yoe_min: 'three' }, { yoe_max: 99 }, { cities: [] }, { seniority: [] }, { job_category: [] }, { cities: ['Pune', 3] }, { skills: [{ a: 1 }] },
       { q: ['a', 'b'] }, { include_hidden: 'yes' }, { company_type: '<script>' }, { salary_lpa_min: -1 }]) {
       expect((await post(bad)).statusCode, JSON.stringify(bad)).toBe(400);
     }

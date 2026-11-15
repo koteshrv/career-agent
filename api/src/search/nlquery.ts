@@ -21,9 +21,9 @@
 
 export interface NlFilters {
   cities?: string[]; country?: 'IN'; remote?: boolean; workplace?: 'remote' | 'hybrid' | 'onsite';
-  yoe_min?: number; yoe_max?: number; fresher?: boolean; seniority?: string;
+  yoe_min?: number; yoe_max?: number; fresher?: boolean; seniority?: string | string[];
   salary_lpa_min?: number; salary_lpa_max?: number; notice_max_days?: number;
-  skills?: string[]; job_category?: string; company_type?: string;
+  skills?: string[]; job_category?: string | string[]; company_type?: string;
   employment_type?: 'full_time' | 'internship' | 'contract' | 'part_time';
 }
 const EMPLOYMENT_TYPES = new Set(['full_time', 'internship', 'contract', 'part_time']);
@@ -34,7 +34,12 @@ const EMPLOYMENT_TYPES = new Set(['full_time', 'internship', 'contract', 'part_t
  */
 export function filtersFromParams(q: Record<string, unknown>): NlFilters {
   const f: NlFilters = {};
-  const text = (k: string) => (typeof q[k] === 'string' ? (q[k] as string).replace(/\0/g, '').trim() : '');
+  const text = (k: string) => {
+    const v = q[k];
+    if (typeof v === 'string') return v.replace(/\0/g, '').trim();
+    if (Array.isArray(v)) return v.filter((x): x is string => typeof x === 'string').join(',').replace(/\0/g, '').trim();
+    return '';
+  };
   const cities = [...new Set(text('cities').split(',').map((c) => c.trim()).filter(Boolean).map((c) => CITY_LOOKUP.get(c.toLowerCase()) ?? c))].slice(0, 20);
   if (cities.length) f.cities = cities;
   for (const k of ['yoe_min', 'yoe_max'] as const) {
@@ -47,10 +52,10 @@ export function filtersFromParams(q: Record<string, unknown>): NlFilters {
   }
   const notice = text('notice_max_days'), nd = Number(notice);
   if (notice !== '' && Number.isFinite(nd) && nd >= 0 && nd <= 365) f.notice_max_days = Math.round(nd);
-  const seniority = text('seniority').toLowerCase();
-  if (/^[a-z_]{1,32}$/.test(seniority)) f.seniority = seniority;
-  const category = text('job_category').toLowerCase().replace(/[ -]/g, '_');
-  if (/^[a-z_]{1,48}$/.test(category)) f.job_category = category;
+  const seniorities = [...new Set(text('seniority').split(',').map((s) => s.trim().toLowerCase()).filter((s) => /^[a-z_]{1,32}$/.test(s)))].slice(0, 8).sort();
+  if (seniorities.length) f.seniority = seniorities;
+  const categories = [...new Set(text('job_category').split(',').map((c) => c.trim().toLowerCase().replace(/[ -]/g, '_')).filter((c) => /^[a-z_]{1,32}$/.test(c)))].slice(0, 8).sort();
+  if (categories.length) f.job_category = categories;
   const employment = text('employment_type').toLowerCase().replace(/[ -]/g, '_');
   if (EMPLOYMENT_TYPES.has(employment)) f.employment_type = employment as NlFilters['employment_type'];
   return f;

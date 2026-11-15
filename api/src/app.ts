@@ -833,14 +833,21 @@ export function jobFilter(search: JobSearch, hasText: boolean): { where: string;
     params.push(nlf.yoe_max ?? 1000, nlf.yoe_min ?? 0);
   }
   if (nlf.fresher) where += ` AND (yoe_min IS NULL OR yoe_min <= 1 OR seniority IN ('intern', 'entry'))`;
-  if (nlf.seniority) { where += ` AND seniority = ?`; params.push(nlf.seniority); }
+  const toList = (v: string | string[] | undefined): string[] => {
+    if (!v) return [];
+    if (Array.isArray(v)) return v;
+    return v.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+  };
+  const seniorities = toList(nlf.seniority);
+  if (seniorities.length) { where += ` AND seniority = ANY(?::text[])`; params.push(seniorities); }
   // must_skills: every one required. An unenriched job (skills NULL) must name all of them in its text.
   if (mustSkills.length) {
     where += ` AND (skills @> ?::text[] OR (skills IS NULL AND search_tsv @@ (${mustSkills.map(() => `phraseto_tsquery('english', ?)`).join(' && ')})))`;
     params.push(mustSkills, ...mustSkills);
   }
   // Unenriched jobs (category NULL) pass when keyword terms are left to match their text; with none they would all pass.
-  if (nlf.job_category) { where += ` AND (job_category = ?${hasText ? ' OR job_category IS NULL' : ''})`; params.push(nlf.job_category); }
+  const categories = toList(nlf.job_category);
+  if (categories.length) { where += ` AND (job_category = ANY(?::text[])${hasText ? ' OR job_category IS NULL' : ''})`; params.push(categories); }
   if (nlf.employment_type) { where += ` AND employment_type = ?`; params.push(nlf.employment_type); }
   // Pay (LPA) and notice live in structured_metadata (src/search/pay.ts); a job that does not say passes.
   if (nlf.salary_lpa_min !== undefined || nlf.salary_lpa_max !== undefined) {

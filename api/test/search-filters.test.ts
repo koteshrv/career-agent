@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import app, { computeJobFingerprint, resetCompanyIndex } from '../src/app';
+import { filtersFromParams } from '../src/search/nlquery';
 import { pool } from '../src/db';
 import { resetWarm } from '../src/warm';
 
@@ -69,7 +70,9 @@ const CASES: [string, string, (j: J) => boolean][] = [
   ['yoe_max', 'yoe_max=1', (j) => j.yoe[0] === null || j.yoe[0] <= 1],
   ['yoe range', 'yoe_min=3&yoe_max=5', (j) => (j.yoe[0] === null || j.yoe[0] <= 5) && (j.yoe[1] === null || j.yoe[1] >= 3)],
   ['seniority', 'seniority=senior', (j) => j.sen === 'senior'],
+  ['seniority list', 'seniority=mid,senior', (j) => ['mid', 'senior'].includes(j.sen)],
   ['job_category', 'job_category=data_ai', (j) => j.cat === 'data_ai'],
+  ['job_category list', 'job_category=data_ai,qa_testing', (j) => j.cat !== null && ['data_ai', 'qa_testing'].includes(j.cat)],
   ['employment_type', 'employment_type=contract', (j) => j.emp === 'contract'],
   ['must_skills', 'must_skills=python,spark', (j) => !!j.skills?.includes('python') && j.skills.includes('spark')],
   ['company', 'company=alpha', (j) => j.company.toLowerCase().includes('alpha')],
@@ -89,7 +92,7 @@ describe('every filter applies to the list and the count alike', () => {
       const want = all.filter((j) => keep(j) && (!withText || /engineer/i.test(j.title)) &&
         // job_category with text: an unenriched job (no category) passes (its text decides)
         (name !== 'job_category' || true)).map((j) => j.company);
-      const wantWithNull = name === 'job_category' && withText ? [...want, ...all.filter((j) => j.cat === null && /engineer/i.test(j.title)).map((j) => j.company)] : want;
+      const wantWithNull = name.startsWith('job_category') && withText ? [...want, ...all.filter((j) => j.cat === null && /engineer/i.test(j.title)).map((j) => j.company)] : want;
       const got = res.jobs.map((j: any) => j.company);
       expect([...got].sort(), name).toEqual([...new Set(wantWithNull)].sort());
       expect(res.total, `${name} total`).toBe(got.length);
@@ -119,5 +122,51 @@ describe('every filter applies to the list and the count alike', () => {
   it('explicit params win over the same filter in nl=', async () => {
     const res = await get('nl=senior%20engineer&seniority=intern');
     expect(res.jobs.map((j: any) => j.company)).toEqual(['Delta']);
+  });
+
+  it('seniority: single value still works', async () => {
+    const res = await get('seniority=senior');
+    expect(res.jobs.map((j: any) => j.company)).toEqual(['Beta']);
+  });
+
+  it('seniority: two values return the union', async () => {
+    const res = await get('seniority=senior,intern');
+    expect(res.jobs.map((j: any) => j.company).sort()).toEqual(['Beta', 'Delta']);
+  });
+
+  it('seniority: invalid value ignored, filter dropped if none valid', async () => {
+    const res1 = await get('seniority=senior,invalid!@#');
+    expect(res1.jobs.map((j: any) => j.company)).toEqual(['Beta']);
+    const res2 = await get('seniority=invalid!@#');
+    expect(res2.jobs.length).toBe(all.length);
+  });
+
+  it('job_category: single value still works', async () => {
+    const res = await get('job_category=data_ai');
+    expect(res.jobs.map((j: any) => j.company)).toEqual(['Gamma']);
+  });
+
+  it('job_category: two values return the union', async () => {
+    const res = await get('job_category=data_ai,qa_testing');
+    expect(res.jobs.map((j: any) => j.company).sort()).toEqual(['Eta', 'Gamma']);
+  });
+
+  it('job_category: invalid value ignored, filter dropped if none valid', async () => {
+    const res1 = await get('job_category=data_ai,invalid!@#');
+    expect(res1.jobs.map((j: any) => j.company)).toEqual(['Gamma']);
+    const res2 = await get('job_category=invalid!@#');
+    expect(res2.jobs.length).toBe(all.length);
+  });
+
+  it('list in cache key: cache keys differ for different lists and are order-insensitive', async () => {
+    const resA = await get('seniority=intern,senior');
+    const resB = await get('seniority=senior,intern');
+    expect(resA.jobs).toEqual(resB.jobs);
+
+    const nlfA = filtersFromParams({ seniority: 'intern,senior' });
+    const nlfB = filtersFromParams({ seniority: 'senior,intern' });
+    const nlfC = filtersFromParams({ seniority: 'senior' });
+    expect(JSON.stringify(nlfA)).toBe(JSON.stringify(nlfB));
+    expect(JSON.stringify(nlfA)).not.toBe(JSON.stringify(nlfC));
   });
 });

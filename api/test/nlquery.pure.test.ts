@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseQuery, SKILL_COUNT } from '../src/search/nlquery.js';
+import { parseQuery, filtersFromParams, SKILL_COUNT } from '../src/search/nlquery.js';
 
 const f = (q: string) => parseQuery(q).filters;
 const t = (q: string) => parseQuery(q).text;
@@ -287,5 +287,43 @@ describe('multi-word queries', () => {
     const r = parseQuery('react native');
     expect(r.filters.skills).toEqual(['react native']);
     expect(r.text).toBe('');
+  });
+});
+
+describe('filtersFromParams seniority and job_category lists', () => {
+  it('parses single values into arrays', () => {
+    expect(filtersFromParams({ seniority: 'senior' }).seniority).toEqual(['senior']);
+    expect(filtersFromParams({ job_category: 'data_ai' }).job_category).toEqual(['data_ai']);
+  });
+
+  it('parses comma-separated values into sorted, trimmed, lower-case, deduplicated arrays', () => {
+    expect(filtersFromParams({ seniority: ' Senior , mid , senior ' }).seniority).toEqual(['mid', 'senior']);
+    expect(filtersFromParams({ job_category: 'software-engineering, Data AI' }).job_category).toEqual(['data_ai', 'software_engineering']);
+  });
+
+  it('caps at max 8 values', () => {
+    const sen = 'intern,entry,mid,senior,lead,director,executive,staff_level,ninth_value';
+    const parsed = filtersFromParams({ seniority: sen }).seniority;
+    expect(parsed).toHaveLength(8);
+  });
+
+  it('silently ignores invalid values matching /^[a-z_]{1,32}$/', () => {
+    expect(filtersFromParams({ seniority: 'senior,123bad!,mid' }).seniority).toEqual(['mid', 'senior']);
+    expect(filtersFromParams({ seniority: '123bad!' }).seniority).toBeUndefined();
+    expect(filtersFromParams({ job_category: 'data_ai,@bad!' }).job_category).toEqual(['data_ai']);
+    expect(filtersFromParams({ job_category: 'super_long_invalid_category_name_that_exceeds_thirty_two_chars' }).job_category).toBeUndefined();
+  });
+
+  it('is order-insensitive and produces sorted arrays for stable cache keys', () => {
+    const a = filtersFromParams({ seniority: 'mid,senior', job_category: 'software_engineering,data_ai' });
+    const b = filtersFromParams({ seniority: 'senior,mid', job_category: 'data_ai,software_engineering' });
+    expect(a.seniority).toEqual(b.seniority);
+    expect(a.job_category).toEqual(b.job_category);
+    expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+  });
+
+  it('handles array inputs gracefully', () => {
+    expect(filtersFromParams({ seniority: ['mid', 'senior'] }).seniority).toEqual(['mid', 'senior']);
+    expect(filtersFromParams({ job_category: ['software_engineering', 'data_ai'] }).job_category).toEqual(['data_ai', 'software_engineering']);
   });
 });

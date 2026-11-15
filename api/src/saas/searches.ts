@@ -11,14 +11,14 @@ import { requireUser, SaasError } from './session';
  */
 export const MAX_SAVED = 20;
 const TEXT_KEYS = ['q', 'nl', 'company', 'country', 'location', 'workplace_type', 'posted_within_days', 'exclude', 'match', 'ats_provider', 'sort'];
-/** Filter values: a word or two, lower case (job_category "data_science", seniority "senior", company_type "gcc"). */
-const WORD_KEYS = ['job_category', 'company_type', 'seniority', 'employment_type'];
+/** Filter values: a word or two, lower case (company_type "gcc"). */
+const WORD_KEYS = ['company_type', 'employment_type'];
 /** Numeric filters and their ranges. */
 const NUM_KEYS: Record<string, [number, number]> = {
   yoe_min: [0, 50], yoe_max: [0, 50], salary_lpa_min: [0, 1000], salary_lpa_max: [0, 1000], notice_max_days: [0, 365],
 };
 const FLAG_KEYS = ['include_hidden', 'anywhere'];
-const LIST_KEYS = ['cities', 'skills'];
+const LIST_KEYS = ['cities', 'skills', 'seniority', 'job_category'];
 const KEYS = [...TEXT_KEYS, ...WORD_KEYS, ...Object.keys(NUM_KEYS), ...FLAG_KEYS, ...LIST_KEYS];
 const MAX_LIST = 20;
 

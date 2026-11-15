@@ -167,7 +167,7 @@ export interface CandidateFilters {
   include_hidden?: boolean;
   /** Canonical city names (as GET /v1/jobs?cities=); a job matches any, by its `cities`, else its location text. */
   cities?: string[];
-  yoe_min?: number; yoe_max?: number; seniority?: string;
+  yoe_min?: number; yoe_max?: number; seniority?: string[]; job_category?: string[];
   /** `newest`: the stored ranked list by posting date instead of score (only the stored list; stage 1 ignores it). */
   sort?: 'newest' | 'ai';
   /** Only jobs with a stored AI review (the stored list only). */
@@ -183,7 +183,15 @@ export function extraFilterSql(f: CandidateFilters, next: (v: unknown) => string
   if (f.yoe_min !== undefined || f.yoe_max !== undefined) {
     w += ` AND (j.yoe_min IS NULL OR j.yoe_min <= ${next(f.yoe_max ?? 1000)}) AND (j.yoe_max IS NULL OR j.yoe_max >= ${next(f.yoe_min ?? 0)})`;
   }
-  if (f.seniority) w += ` AND j.seniority = ${next(f.seniority)}`;
+  const toList = (v: string | string[] | undefined): string[] => {
+    if (!v) return [];
+    if (Array.isArray(v)) return v;
+    return v.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+  };
+  const seniorities = toList(f.seniority);
+  if (seniorities.length) w += ` AND j.seniority = ANY(${next(seniorities)}::text[])`;
+  const categories = toList(f.job_category);
+  if (categories.length) w += ` AND j.job_category = ANY(${next(categories)}::text[])`;
   return w;
 }
 
@@ -627,11 +635,20 @@ export function parseCandidateFilters(raw: Record<string, unknown>): CandidateFi
     if (!(d >= 1) || d > 3650) throw new SaasError(400, 'invalid_input', '`posted_within_days` must be a positive integer.');
     filters.posted_within_days = d;
   }
-  // cities may be an array (JSON body) or comma-separated (query string); same parser as GET /v1/jobs.
+  // cities/seniority/job_category may be an array (JSON body) or comma-separated (query string); same parser as GET /v1/jobs.
   const rawCities = (raw as Record<string, unknown>)?.cities;
-  const x = filtersFromParams({ ...q, cities: Array.isArray(rawCities) ? rawCities.join(',') : q.cities });
+  const rawSeniority = (raw as Record<string, unknown>)?.seniority;
+  const rawJobCategory = (raw as Record<string, unknown>)?.job_category;
+  const x = filtersFromParams({
+    ...q,
+    cities: Array.isArray(rawCities) ? rawCities.join(',') : q.cities,
+    seniority: Array.isArray(rawSeniority) ? rawSeniority.join(',') : q.seniority,
+    job_category: Array.isArray(rawJobCategory) ? rawJobCategory.join(',') : q.job_category,
+  });
   if (x.cities) filters.cities = x.cities;
-  for (const k of ['yoe_min', 'yoe_max', 'seniority'] as const) if (x[k] !== undefined) (filters as any)[k] = x[k];
+  if (x.seniority) filters.seniority = Array.isArray(x.seniority) ? x.seniority : [x.seniority];
+  if (x.job_category) filters.job_category = Array.isArray(x.job_category) ? x.job_category : [x.job_category];
+  for (const k of ['yoe_min', 'yoe_max'] as const) if (x[k] !== undefined) (filters as any)[k] = x[k];
   if (q.sort === 'newest' || q.sort === 'ai') filters.sort = q.sort;
   if (q.ai_only === '1') filters.ai_only = true;
   if (q.include_hidden === '1' || q.include_hidden === 'true') filters.include_hidden = true;
