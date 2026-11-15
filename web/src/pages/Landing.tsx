@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { EXTENSION_INSTALL_URL } from '../lib/extensionBridge';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { Search, Check, X } from 'lucide-react';
+import { Search, Check, X, Gift } from 'lucide-react';
+import { pendingRefLink, pendingRefOffer } from '../lib/referralLink';
 import { Page } from '../components/ui/page';
 import { Button } from '../components/ui/button';
 import { Bento } from '../components/landing/Bento';
@@ -276,6 +277,25 @@ function Band({ id, tag, title, intro, panel, titleClassName, children }: { id: 
 }
 
 /** The front door for visitors: the latest postings first, then what it costs and how it differs. Signed-in users go straight to the jobs. */
+/** An owner pass link (/r/<code>) lands here: what it offers, and a way in that redeems it after sign-in. */
+function InviteBanner() {
+  const [offer] = useState(pendingRefOffer);
+  const [code] = useState(pendingRefLink);
+  if (!offer || !code) return null;
+  return (
+    <div className="sticky top-2 z-20 mx-auto mb-6 flex max-w-[760px] items-center gap-3 rounded-lg border border-border-strong bg-card px-4 py-3.5">
+      <Gift className="size-5 shrink-0 text-primary-text" aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <p className="text-base font-medium text-foreground">
+          {offer.friend ? `A friend invited you: ${offer.credits} free AI credits` : `${offer.days} days of full AI access, free`}
+        </p>
+        <p className="mt-0.5 text-sm text-muted-foreground">Create an account and it starts right away. No card needed.</p>
+      </div>
+      <Button size="sm" asChild><Link to={`/signin?next=${encodeURIComponent(`/r/${code}`)}`}>Claim it</Link></Button>
+    </div>
+  );
+}
+
 export function Landing() {
   const { session } = useAuth();
   // One source for every number on the page: the stats snapshot (the last one seen shows first, then the live one). No number is written in code, and nothing here needs the bot check.
@@ -285,6 +305,7 @@ export function Landing() {
 
   return (
     <Page width="full">
+      <InviteBanner />
       <div className="pt-2 sm:pt-8">
         <Hero data={overview} totals={totals} />
         <Catalogue data={overview} />

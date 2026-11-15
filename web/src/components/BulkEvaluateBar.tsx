@@ -24,7 +24,7 @@ export function BulkEvaluateBar({ picked, page, onPick, onClear }: { picked: Job
         title={`Reads ${todo.length} postings against your profile for ${cost} credits`}
         onClick={() => void startRun(new URLSearchParams(), todo.length, todo, () => true).then(onClear)}>
         <Sparkles className="size-3.5" aria-hidden="true" />Evaluate
-        <span className="text-xs text-muted-foreground">· {cost} credits{todo.length < picked.length ? ` (${picked.length - todo.length} already reviewed)` : ''}</span>
+        <span className="text-xs text-muted-foreground">· {cost} credits</span>
       </Button>
     </div>
   );

@@ -58,8 +58,8 @@ export function Referral() {
     })();
   }, [code, session, loading, refresh]);
 
-  // Signed out: the sign-in page carries the offer (stored above); a dead link gets the normal page with a note.
-  if (state.s === 'invite') return <Navigate to={`/signin?next=${encodeURIComponent(`/r/${code}`)}`} replace />;
+  // Signed out: the landing page carries the offer (stored above, shown as a banner); a dead link gets the sign-in page with a note.
+  if (state.s === 'invite') return <Navigate to="/" replace />;
   if (state.s === 'invalid' && !session) return <Navigate to="/signin?invite=invalid" replace />;
   if (state.s === 'loading' || state.s === 'redeeming') return <PageSkeleton label="Loading your invite" />;
   return (

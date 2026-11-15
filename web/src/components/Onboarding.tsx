@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Upload, FileText } from 'lucide-react';
+import { Upload } from 'lucide-react';
+import { WorkingMark } from './AiWorking';
 import { Dialog } from './ui/dialog';
 import { Button } from './ui/button';
 import { Field, Input } from './ui/field';
@@ -116,7 +117,7 @@ export function Onboarding() {
       {step === 1 || !draft ? (
         <>
           <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-md border border-dashed border-border-strong bg-card p-8 text-center hover:bg-muted">
-            {busy ? <FileText className="size-7 text-muted-foreground" aria-hidden="true" /> : <Upload className="size-7 text-muted-foreground" aria-hidden="true" />}
+            {busy ? <WorkingMark className="size-7" /> : <Upload className="size-7 text-muted-foreground" aria-hidden="true" />}
             <span className="text-base font-medium text-foreground">{busy ? 'Reading your resume' : 'Choose your resume'}</span>
             <span className="text-sm text-muted-foreground">{busy ? 'This usually takes 15 to 45 seconds.' : 'PDF, .txt or .md, up to 5 MB. We read it in your browser and send the text to the AI.'}</span>
             <input type="file" accept=".pdf,.txt,.md,.markdown" onChange={onFile} disabled={busy} className="sr-only" />

@@ -23,6 +23,9 @@ export function Dialog({ open, onClose, title, description, size = 'md', dismiss
   const panelRef = React.useRef<HTMLDivElement>(null);
   const titleId = React.useId();
   const descId = React.useId();
+  // Read through a ref so a parent passing a fresh onClose every render does not re-run the effect (it re-focuses the first control).
+  const onCloseRef = React.useRef(onClose);
+  onCloseRef.current = onClose;
 
   React.useEffect(() => {
     if (!open) return;
@@ -36,7 +39,7 @@ export function Dialog({ open, onClose, title, description, size = 'md', dismiss
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && dismissible) {
         e.stopPropagation();
-        onClose();
+        onCloseRef.current();
       }
       if (e.key === 'Tab' && panel) {
         const items = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE));
@@ -58,7 +61,7 @@ export function Dialog({ open, onClose, title, description, size = 'md', dismiss
       document.body.style.overflow = overflow;
       previouslyFocused?.focus?.();
     };
-  }, [open, onClose, dismissible]);
+  }, [open, dismissible]);
 
   if (!open) return null;
 
