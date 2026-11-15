@@ -190,3 +190,103 @@ export interface ActivityItem { at: string; k: string; type: string; title: stri
 export interface AdminActivity { items: ActivityItem[]; next: string | null; pipeline?: Record<string, { count: number; extension: number }> }
 export const adminActivity = (id: string, types: string[], before?: string) =>
   call<AdminActivity>(`/v1/admin/users/${id}/activity?limit=40${types.length ? `&types=${types.join(',')}` : ''}${before ? `&before=${enc(before)}` : ''}`);
+
+// --- Product Analytics & System API Metrics ---
+
+export interface AdminLiveUser {
+  id: string;
+  email: string | null;
+  last_seen_at: string;
+  last_event: string | null;
+  last_event_at: string | null;
+}
+export interface AdminLive {
+  window_min: number;
+  active_users: number;
+  signed_in_sessions: number;
+  users: AdminLiveUser[];
+}
+/** GET /v1/admin/live?window=5|30|60 */
+export const adminLive = (window: 5 | 30 | 60 = 5) =>
+  call<AdminLive>(`/v1/admin/live?window=${window}`);
+
+export interface AdminActivityFeedItem {
+  at: string;
+  user_id: string | null;
+  email: string | null;
+  type: string;
+  summary: string;
+  status: string | number | null;
+}
+export interface AdminActivityFeed {
+  items: AdminActivityFeedItem[];
+  next: string | null;
+}
+/** GET /v1/admin/activity-feed?before=&limit=50&types= */
+export const adminActivityFeed = (types: string[] = [], before?: string, limit = 50) => {
+  const p = new URLSearchParams({ limit: String(limit) });
+  if (types.length) p.set('types', types.join(','));
+  if (before) p.set('before', before);
+  return call<AdminActivityFeed>(`/v1/admin/activity-feed?${p}`);
+};
+
+export interface AdminProductMetrics {
+  dau: number;
+  wau: number;
+  mau: number;
+  dau_series_30d: { day: string; users: number }[];
+  new_users_series_30d?: { day: string; users: number }[];
+  top_users_7d: {
+    user_id: string;
+    email: string | null;
+    ai_requests: number;
+    searches: number;
+    applies: number;
+    events: number;
+  }[];
+  retention: {
+    cohort_day: string;
+    size: number;
+    d1: number | null;
+    d7: number | null;
+    d30: number | null;
+  }[];
+  funnel_7d: {
+    signups: number;
+    profile_done: number;
+    first_search: number;
+    first_apply: number;
+    first_ai: number;
+  };
+  ai: {
+    requests: number;
+    failed: number;
+    failure_rate: number;
+    out_of_credits: number;
+  };
+}
+/** GET /v1/admin/metrics/product */
+export const adminProductMetrics = () =>
+  call<AdminProductMetrics>('/v1/admin/metrics/product');
+
+export interface ApiMetricRoute {
+  route: string;
+  count: number;
+  errors4xx: number;
+  errors5xx: number;
+  p50_ms: number;
+  p95_ms: number;
+}
+export interface AdminApiMetrics {
+  window: number;
+  routes: ApiMetricRoute[];
+  totals: {
+    count: number;
+    errors5xx: number;
+    p95_ms: number;
+  };
+  since?: string;
+}
+/** GET /v1/admin/api-metrics?window=15|60|1440 */
+export const adminApiMetrics = (window: 15 | 60 | 1440 = 60) =>
+  call<AdminApiMetrics>(`/v1/admin/api-metrics?window=${window}`);

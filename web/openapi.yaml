@@ -2016,6 +2016,50 @@ paths:
                           properties: { id: { type: string }, title: { type: string }, company: { type: string }, url: { type: string } }
         '401': { description: Not the dashboard proxy (code unauthenticated). }
 
+  /v1/admin/live:
+    get:
+      summary: Real-time active users and signed-in sessions
+      description: Reachable only through the dashboard's admin proxy (x-admin-proxy-token). Active users from sessions and product events.
+      parameters:
+        - { name: window, in: query, schema: { type: integer, enum: [5, 30, 60], default: 5 } }
+      responses:
+        '200':
+          description: Active user count and recent users list.
+        '401': { description: Not the dashboard proxy. }
+
+  /v1/admin/activity-feed:
+    get:
+      summary: Cross-user activity feed
+      description: Reachable only through the dashboard's admin proxy (x-admin-proxy-token). Merges product_events, ai_requests, and applications.
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, default: 50 } }
+        - { name: before, in: query, schema: { type: string } }
+        - { name: types, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Feed items and next cursor.
+        '401': { description: Not the dashboard proxy. }
+
+  /v1/admin/metrics/product:
+    get:
+      summary: Product metrics, cohorts, retention, and funnel
+      description: Reachable only through the dashboard's admin proxy (x-admin-proxy-token). Cached 60 s.
+      responses:
+        '200':
+          description: Product analytics snapshot.
+        '401': { description: Not the dashboard proxy. }
+
+  /v1/admin/api-metrics:
+    get:
+      summary: In-process Fastify API metrics per route template
+      description: Reachable only through the dashboard's admin proxy (x-admin-proxy-token). In-memory ring buffer for last 24h.
+      parameters:
+        - { name: window, in: query, schema: { type: integer, enum: [15, 60, 1440], default: 60 } }
+      responses:
+        '200':
+          description: API metrics histogram and totals.
+        '401': { description: Not the dashboard proxy. }
+
   /v1/announcement:
     get:
       summary: The live site banner, or null

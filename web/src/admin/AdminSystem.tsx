@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Button } from '../components/ui/button';
 import { PageSkeleton } from '../components/ui/skeleton';
-import { adminSystem, type AdminSystem } from './api';
+import { adminApiMetrics, adminSystem, type AdminApiMetrics, type AdminSystem } from './api';
+import { useCallback } from 'react';
 import { Err, Pill, Stat, Table, Td, errText, num, when } from './AdminKit';
 
 const GB = 1024 ** 3;
@@ -51,11 +52,116 @@ export function System() {
         {error && <Err>{error}</Err>}
         <a href="https://dash.careeragent.fyi" target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">Full ops dashboard</a>
       </div>
+      <ApiHealth />
       <Host h={data.host} />
       <Ai ai={data.ai} />
       <Pipeline p={data.pipeline} />
       <Supervisor s={data.supervisor} />
     </div>
+  );
+}
+
+
+function ApiHealth() {
+  const [windowMin, setWindowMin] = useState<15 | 60 | 1440>(60);
+  const [data, setData] = useState<AdminApiMetrics | null>(null);
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async (win: 15 | 60 | 1440) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await adminApiMetrics(win);
+      setData(res);
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load(windowMin);
+    const t = setInterval(() => {
+      if (document.visibilityState === 'visible') void load(windowMin);
+    }, 15_000);
+    return () => clearInterval(t);
+  }, [load, windowMin]);
+
+  const totals = data?.totals ?? { count: 0, errors5xx: 0, p95_ms: 0 };
+  const routes = data?.routes ?? [];
+
+  return (
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <h2 className="text-lg font-semibold">API health</h2>
+          <div className="flex items-center gap-1 rounded-xs bg-muted p-0.5 text-xs">
+            {([15, 60, 1440] as const).map((w) => (
+              <button
+                key={w}
+                type="button"
+                onClick={() => setWindowMin(w)}
+                className={`rounded-xs px-2 py-0.5 font-medium transition-colors ${
+                  windowMin === w
+                    ? 'bg-background text-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {w === 1440 ? '24h' : w === 60 ? '1h' : `${w}m`}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <Button
+          size="sm"
+          onClick={() => void load(windowMin)}
+          loading={busy}
+        >
+          Refresh
+        </Button>
+      </div>
+
+      {error ? (
+        <p className="text-sm text-muted-foreground">API metrics unavailable ({error})</p>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <Stat label="Total requests" value={num(totals.count)} sub={`in last ${windowMin === 1440 ? '24h' : windowMin === 60 ? '1h' : `${windowMin}m`}`} />
+            <Stat
+              label="5xx errors"
+              value={totals.errors5xx > 0 ? <span className="text-destructive">{num(totals.errors5xx)}</span> : num(totals.errors5xx)}
+              sub={<Pill tone={totals.errors5xx > 0 ? 'bad' : 'ok'}>{totals.errors5xx > 0 ? 'Errors present' : 'Healthy'}</Pill>}
+            />
+            <Stat label="Overall p95 latency" value={`${totals.p95_ms ?? 0} ms`} sub="approx histogram" />
+            <Stat label="Tracking since" value={data?.since ? ago(data.since) : '-'} sub="ring buffer window" />
+          </div>
+
+          {routes.length > 0 ? (
+            <Table head={['Route template', 'Requests', '4xx', '5xx', 'p50', 'p95']}>
+              {routes.map((r) => (
+                <tr key={r.route} className="hover:bg-muted/50">
+                  <Td className="font-mono text-xs font-medium text-foreground">{r.route}</Td>
+                  <Td className="tabular-nums">{num(r.count)}</Td>
+                  <Td className="tabular-nums">
+                    {r.errors4xx > 0 ? <span className="text-muted-foreground font-semibold">{num(r.errors4xx)}</span> : '0'}
+                  </Td>
+                  <Td className="tabular-nums">
+                    {r.errors5xx > 0 ? <Pill tone="bad">{num(r.errors5xx)}</Pill> : '0'}
+                  </Td>
+                  <Td className="tabular-nums">{r.p50_ms ?? '-'} ms</Td>
+                  <Td className="tabular-nums font-medium">{r.p95_ms ?? '-'} ms</Td>
+                </tr>
+              ))}
+            </Table>
+          ) : (
+            !busy && <p className="text-sm text-muted-foreground">No route metrics recorded in this window.</p>
+          )}
+        </>
+      )}
+    </section>
   );
 }
 
