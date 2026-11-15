@@ -32,6 +32,8 @@ CareerAgent API (`api.careeragent.fyi`): Fastify 5 + Postgres 16 (pgvector) + Re
 
 ## Deploy (do not run unasked)
 
+Current way (GitHub CI is blocked by billing): run `~/career-agent-infra/scripts/release-api.sh` (gate, native arm64 build on the Pi, tag switch, /health check); full steps and rollback in `~/career-agent-infra/AGENTS.md` section "Release the API locally". The paragraph below describes the old CI/ghcr path.
+
 Push to `main` -> CI (`ci.yml`: typecheck + tests) -> `docker-publish.yml` on `workflow_run` publishes `ghcr.io/koteshrv/career-agent-api:<sha>` and `:latex-<sha>`. Then bump `API_TAG` in `career-agent-infra/hosts/laptop/.env` and in the Pi's `api/.env`, and recreate with `--no-deps`. Web deploys independently and can run ahead of the API: keep API changes backward compatible with older web builds.
 
 ## Gotchas
