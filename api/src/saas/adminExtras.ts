@@ -43,7 +43,15 @@ export async function adminExtraRoutes(app: FastifyInstance) {
               COUNT(*) FILTER (WHERE r.status <> 'ok')::int AS failed,
               COALESCE(SUM(r.tokens_in), 0)::float AS tokens_in, COALESCE(SUM(r.tokens_out), 0)::float AS tokens_out,
               COALESCE(SUM(r.thought_tokens), 0)::float AS thought_tokens,
-              COALESCE(SUM(r.credits_q), 0)::float / 4 AS credits, COALESCE(SUM(r.cost_usd), 0)::float AS cost_usd,
+              COALESCE(SUM(COALESCE(r.credits_q::float / 4,
+                CASE
+                  WHEN r.status <> 'ok' THEN 0
+                  WHEN r.feature = 'ai_tailor' THEN 1.0
+                  WHEN r.feature IN ('ai_evaluate', 'ai_drafts', 'ai_resume_import') THEN 0.5
+                  WHEN r.feature IN ('draft_answer', 'autofill_map') THEN 0.25
+                  ELSE 0
+                END
+              )), 0)::float AS credits, COALESCE(SUM(r.cost_usd), 0)::float AS cost_usd,
               (percentile_cont(0.5) WITHIN GROUP (ORDER BY r.latency_ms))::float AS p50_latency_ms,
               (percentile_cont(0.95) WITHIN GROUP (ORDER BY r.latency_ms))::float AS p95_latency_ms,
               COALESCE(COUNT(*) FILTER (WHERE r.attempts > 1)::float / NULLIF(COUNT(*) FILTER (WHERE r.attempts IS NOT NULL), 0), 0)::float AS fallback_rate
@@ -65,7 +73,17 @@ export async function adminExtraRoutes(app: FastifyInstance) {
     const limit = Math.min(Math.max(Number(q.limit) || 50, 1), 200);
     const offset = Math.max(Number(q.offset) || 0, 0);
     const { rows } = await pool.query(
-      `SELECT feature, model, credits, credits_q, status, cost_usd::float AS cost_usd, tokens_in, tokens_out, thought_tokens, latency_ms,
+      `SELECT feature, model,
+              COALESCE(credits_q::float / 4,
+                CASE
+                  WHEN status <> 'ok' THEN 0
+                  WHEN feature = 'ai_tailor' THEN 1.0
+                  WHEN feature IN ('ai_evaluate', 'ai_drafts', 'ai_resume_import') THEN 0.5
+                  WHEN feature IN ('draft_answer', 'autofill_map') THEN 0.25
+                  ELSE 0
+                END
+              )::float AS credits,
+              credits_q, status, cost_usd::float AS cost_usd, tokens_in, tokens_out, thought_tokens, latency_ms,
               attempts, models_tried, error_code, created_at
        FROM ai_requests WHERE user_id = $1 AND ($2::text IS NULL OR status = $2) AND ($3::text IS NULL OR feature = $3)
        ORDER BY created_at DESC LIMIT $4 OFFSET $5`,
