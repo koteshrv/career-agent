@@ -16,8 +16,9 @@ info:
 
     Every route is rate limited per client (an IPv4 address, or an IPv6 /64); a client over a limit
     receives `429` with a `Retry-After` header. Index errors are `{ "error": "..." }`, with a
-    `requestId` on server-side failures; the account, billing and AI routes add a machine-readable
-    `code` (see SaasError). Every response carries an `x-request-id` header.
+    `requestId` on server-side failures (5xx bodies also carry the same value as `request_id`); the account,
+    billing and AI routes add a machine-readable `code` (see SaasError). Every response carries an `x-request-id`
+    header; an admin can look that id up in `GET /v1/admin/errors?req_id=`.
   version: 2.5.0
 servers:
   - url: https://api.careeragent.fyi
@@ -2131,7 +2132,8 @@ paths:
         are dropped; props keep at most 10 short scalar values (1 KB), emails, query strings and token-like runs are scrubbed;
         120 events a minute per client and per user. Always 204, so a tracker can never break a page. Allowed names: signup,
         login, search, job_view, apply_click, job_save, resume_build, ai_call, ai_fail, out_of_credits, upgrade_view,
-        payment_start, payment_ok. Stored in product_events (migration 0084), no IP.
+        payment_start, payment_ok, extension_seen ({version}, once a session when the extension bridge answers),
+        extension_apply, extension_autofill. Stored in product_events (migration 0084), no IP.
       requestBody:
         required: true
         content:
@@ -2253,7 +2255,9 @@ paths:
   /v1/admin/live:
     get:
       summary: Real-time active users and sessions
-      description: Active users in the chosen window (5, 30, or 60 min) from session last_seen_at and product_events.
+      description: >
+        Active users in the chosen window (5, 30 or 60 min), deduplicated by user, from BOTH the product events and server-side
+        facts that do not depend on the browser: AI calls, pipeline saves/moves, session heartbeat and sign-ins. Never 500s on empty tables.
       parameters:
         - { name: window, in: query, schema: { type: integer, enum: [5, 30, 60], default: 5 } }
       responses:
@@ -2264,9 +2268,15 @@ paths:
               schema:
                 type: object
                 properties:
+                  window: { type: string, example: 5m }
                   window_min: { type: integer }
                   active_users: { type: integer }
-                  signed_in_sessions: { type: integer }
+                  sessions: { type: integer, description: Live sessions seen in the window. }
+                  signed_in_sessions: { type: integer, description: Old name of `sessions`. }
+                  by_source:
+                    type: object
+                    description: Distinct users seen in each source (a user can be in both).
+                    properties: { events: { type: integer }, server: { type: integer } }
                   users:
                     type: array
                     items:
@@ -2274,9 +2284,8 @@ paths:
                       properties:
                         id: { type: string, format: uuid }
                         email: { type: string, nullable: true }
-                        last_seen_at: { type: string, format: date-time }
-                        last_event: { type: string, nullable: true }
-                        last_event_at: { type: string, format: date-time, nullable: true }
+                        last_at: { type: string, format: date-time }
+                        last_what: { type: string, description: 'event name, "ai: <feature>", "pipeline: <status>", "session" or "sign-in"' }
         '400': { description: Invalid window (code invalid_input). }
         '401': { description: Not an admin (code unauthenticated). }
 
@@ -2287,7 +2296,12 @@ paths:
       parameters:
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
         - { name: before, in: query, schema: { type: string } }
-        - { name: types, in: query, schema: { type: string } }
+        - { name: types, in: query, schema: { type: string }, description: 'Comma list: event, ai, pipeline, application or event names.' }
+        - { name: user, in: query, schema: { type: string }, description: Email or user id substring. }
+        - { name: status, in: query, schema: { type: string }, description: Exact row status, case-insensitive (event HTTP status, AI status, pipeline status). }
+        - { name: system, in: query, schema: { type: string, enum: ['0', '1'], default: '0' }, description: '1 also shows system rows (AI calls with no user, embeddings, enrichment).' }
+        - { name: since, in: query, schema: { type: string, format: date-time } }
+        - { name: until, in: query, schema: { type: string, format: date-time } }
       responses:
         '200':
           description: Activity feed items.
@@ -2304,10 +2318,282 @@ paths:
                         at: { type: string, format: date-time }
                         user_id: { type: string, format: uuid, nullable: true }
                         email: { type: string, nullable: true }
+                        actor: { type: string, enum: [user, system, visitor], description: 'system = our own jobs, visitor = an unauthenticated browser event' }
                         type: { type: string }
                         summary: { type: string }
                         status: { type: string, nullable: true }
+                        feature_label: { type: string, description: Display name of an AI row's feature (background_match is "Ranking (background)"). }
                   next: { type: string, nullable: true }
+        '401': { description: Not an admin (code unauthenticated). }
+
+  /v1/admin/errors:
+    get:
+      summary: Error log (5xx, unhandled, cron failures, client errors)
+      description: >
+        error_log (migration 0085), newest first. Bodies are redacted (secrets blanked, 2 KB) and never stored for routes that carry
+        resumes, prompts, credentials or payments. Pruned after RETENTION_DAYS. Cursor: pass `next_before` as `before`.
+      parameters:
+        - { name: req_id, in: query, schema: { type: string }, description: The x-request-id of the failed request. }
+        - { name: q, in: query, schema: { type: string }, description: Message / route substring, or an exact request id. }
+        - { name: status, in: query, schema: { type: integer } }
+        - { name: route, in: query, schema: { type: string } }
+        - { name: source, in: query, schema: { type: string, enum: [api, cron, client] } }
+        - { name: since, in: query, schema: { type: string, format: date-time } }
+        - { name: before, in: query, schema: { type: integer } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        '200':
+          description: Errors.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/AdminError' } }
+                  next_before: { type: number, nullable: true }
+        '400': { description: Bad since / status / before (code invalid_input). }
+        '401': { description: Not an admin (code unauthenticated). }
+
+  /v1/admin/errors/{id}:
+    get:
+      summary: One error with its stack
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: The error., content: { application/json: { schema: { $ref: '#/components/schemas/AdminError' } } } }
+        '401': { description: Not an admin (code unauthenticated). }
+        '404': { description: No such error (code not_found). }
+
+  /v1/admin/cron-runs:
+    get:
+      summary: Cron and background run history
+      description: >
+        One row per run of alerts, digest, match, embed, purge-deleted, rollup-stats, feed-snapshots, status-check and retention.
+        status is ok, error (it threw), timeout (a statement hit the statement timeout; `error` ends with `[stage: ...]` naming the
+        SQL stage) or running. `summary` is per job over the last 30 days.
+      parameters:
+        - { name: job, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string, enum: [ok, error, timeout, running] } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        '200':
+          description: Runs and per-job summary.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: number }
+                        job: { type: string }
+                        started_at: { type: string, format: date-time }
+                        finished_at: { type: string, format: date-time, nullable: true }
+                        status: { type: string }
+                        duration_ms: { type: integer, nullable: true }
+                        error: { type: string, nullable: true }
+                        stats: { type: object, nullable: true }
+                  summary:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        job: { type: string }
+                        last_run_at: { type: string, format: date-time }
+                        last_status: { type: string }
+                        ok_24h: { type: integer }
+                        fail_24h: { type: integer }
+                        avg_ms_24h: { type: integer, nullable: true }
+        '401': { description: Not an admin (code unauthenticated). }
+
+  /v1/admin/retention:
+    get:
+      summary: Retention policy and table sizes
+      description: >
+        Nightly (03:xx UTC) the API deletes product_events, error_log and cron_runs older than RETENTION_DAYS (default 90, minimum 7;
+        anything else falls back to 90). ai_requests and admin_audit are never pruned.
+      responses:
+        '200':
+          description: Policy.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  days: { type: integer }
+                  tables:
+                    type: array
+                    items:
+                      type: object
+                      properties: { name: { type: string }, rows: { type: integer }, oldest: { type: string, format: date-time, nullable: true } }
+                  docker_log: { nullable: true, description: 'Reserved for the host (not known to the API); null.' }
+        '401': { description: Not an admin (code unauthenticated). }
+
+  /v1/admin/extension:
+    get:
+      summary: Browser-extension usage
+      description: From the extension_seen / extension_apply / extension_autofill events.
+      parameters:
+        - { name: days, in: query, schema: { type: integer, minimum: 1, maximum: 365, default: 30 } }
+      responses:
+        '200':
+          description: Usage.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  installed_users: { type: integer, description: Users who ever sent an extension event. }
+                  active_7d: { type: integer }
+                  active_1d: { type: integer }
+                  versions: { type: array, items: { type: object, properties: { version: { type: string }, users: { type: integer } } } }
+                  daily: { type: array, items: { type: object, properties: { day: { type: string }, users: { type: integer } } } }
+        '401': { description: Not an admin (code unauthenticated). }
+
+  /v1/admin/ai-cost:
+    get:
+      summary: AI cost estimate, grouped
+      description: >
+        ESTIMATE from ai_requests tokens x the model prices in cost_settings. Every row has `scope` (system = no user, embeddings,
+        enrichment; user = a user's request). cost_usd is null for a row with an unpriced model, never 0.
+      parameters:
+        - { name: days, in: query, schema: { type: integer, minimum: 1, maximum: 365, default: 30 } }
+        - { name: group, in: query, schema: { type: string, enum: [model, feature, user, day, model_feature], default: model } }
+      responses:
+        '200':
+          description: Totals and rows.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  totals: { $ref: '#/components/schemas/AiCostTotals' }
+                  totals_by_scope: { type: object, properties: { system: { $ref: '#/components/schemas/AiCostTotals' }, user: { $ref: '#/components/schemas/AiCostTotals' } } }
+                  rows: { type: array, items: { type: object, additionalProperties: true } }
+                  pricing_note: { type: string }
+        '400': { description: Bad group (code invalid_input). }
+        '401': { description: Not an admin (code unauthenticated). }
+
+  /v1/admin/ai-cost/per-operation:
+    get:
+      summary: Cost of ONE evaluate / tailor / draft ...
+      parameters:
+        - { name: days, in: query, schema: { type: integer, default: 30 } }
+      responses:
+        '200':
+          description: One row per feature and model (successful calls only).
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    feature: { type: string }
+                    feature_label: { type: string }
+                    model: { type: string, nullable: true }
+                    scope: { type: string, enum: [system, user] }
+                    count: { type: integer }
+                    avg_in: { type: number }
+                    avg_out: { type: number }
+                    avg_thought: { type: number }
+                    avg_cost_usd: { type: number, nullable: true }
+                    p95_total_tokens: { type: integer }
+        '401': { description: Not an admin (code unauthenticated). }
+
+  /v1/admin/ai-cost/per-user:
+    get:
+      summary: AI cost per user (user-scope requests only)
+      parameters:
+        - { name: days, in: query, schema: { type: integer, default: 30 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 50 } }
+      responses:
+        '200':
+          description: Users, dearest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    user_id: { type: string, format: uuid }
+                    email: { type: string, nullable: true }
+                    scope: { type: string }
+                    requests: { type: integer }
+                    in: { type: number }
+                    out: { type: number }
+                    thought: { type: number }
+                    cost_usd: { type: number, nullable: true }
+        '401': { description: Not an admin (code unauthenticated). }
+
+  /v1/admin/cost-settings:
+    get:
+      summary: Owner-editable model prices, fixed costs and FX rate
+      description: >
+        Defaults (list prices with source and date in `note`, no fixed costs, an estimated fx) until the owner saves. Models seen in
+        ai_requests without a price appear with null prices ("set price").
+      responses:
+        '200':
+          description: Settings.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/CostSettings' }
+                  - type: object
+                    properties:
+                      models_seen: { type: array, items: { type: object, properties: { model: { type: string }, requests_30d: { type: integer } } } }
+        '401': { description: Not an admin (code unauthenticated). }
+    put:
+      summary: Save any subset of the cost settings (audited)
+      description: >
+        Validates: finite non-negative numbers, at most 200 entries per list, strings capped (a model id over 100 characters is rejected).
+        Each save writes admin_audit `update_cost_settings` with the before and after of the keys sent.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CostSettings' }
+      responses:
+        '200': { description: The saved settings., content: { application/json: { schema: { $ref: '#/components/schemas/CostSettings' } } } }
+        '400': { description: Invalid (code invalid_input). }
+        '401': { description: Not an admin (code unauthenticated). }
+
+  /v1/admin/cost-summary:
+    get:
+      summary: What the product costs per user, day, month and operation (estimate)
+      description: >
+        AI = tokens x model prices; fixed costs are prorated monthly_amount x days / 30 (INR converted at fx.usd_inr). Totals exclude
+        models without a price; they are listed in `unpriced`. AI rows are classified user_ops (a user's request), enrichment (no
+        user, embeddings, enrichment, jd-facts) or other_system (background_match "Ranking (background)", ranking).
+      parameters:
+        - { name: days, in: query, schema: { type: integer, minimum: 1, maximum: 365, default: 30 } }
+      responses:
+        '200':
+          description: Summary.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  period: { type: object, properties: { days: { type: integer }, from: { type: string }, to: { type: string } } }
+                  currency: { type: string, example: USD }
+                  fx: { type: object, properties: { usd_inr: { type: number } } }
+                  inr: { type: object, additionalProperties: { type: number, nullable: true } }
+                  users: { type: object, properties: { total: { type: integer }, active_period: { type: integer }, paying: { type: integer } } }
+                  totals: { type: object, additionalProperties: { type: number } }
+                  per_user: { type: object, additionalProperties: { type: number, nullable: true } }
+                  daily: { type: array, items: { type: object, additionalProperties: true } }
+                  monthly: { type: object, properties: { month_to_date: { type: number }, projected_month_end: { type: number }, per_active_user_projected: { type: number, nullable: true } } }
+                  by_model: { type: array, items: { type: object, additionalProperties: true } }
+                  by_feature: { type: array, items: { type: object, additionalProperties: true } }
+                  by_operation: { type: array, items: { type: object, additionalProperties: true } }
+                  unpriced: { type: array, items: { type: object, properties: { model: { type: string }, requests: { type: integer } } } }
+                  note: { type: string }
         '401': { description: Not an admin (code unauthenticated). }
 
   /v1/admin/metrics/product:
@@ -3400,6 +3686,60 @@ components:
             $ref: '#/components/schemas/SaasError'
 
   schemas:
+    AdminError:
+      type: object
+      properties:
+        id: { type: number }
+        at: { type: string, format: date-time }
+        req_id: { type: string, nullable: true }
+        method: { type: string, nullable: true }
+        route: { type: string, nullable: true }
+        status: { type: integer, nullable: true }
+        user_id: { type: string, format: uuid, nullable: true }
+        user_email: { type: string, nullable: true }
+        source: { type: string, enum: [api, cron, client] }
+        message: { type: string, nullable: true }
+        body_excerpt: { type: string, nullable: true, description: Redacted, at most 2 KB; null on routes that carry private content. }
+        stack: { type: string, nullable: true }
+        ua: { type: string, nullable: true }
+    AiCostTotals:
+      type: object
+      properties:
+        requests: { type: integer }
+        ok: { type: integer }
+        failed: { type: integer }
+        in: { type: number }
+        out: { type: number }
+        thought: { type: number }
+        total: { type: number }
+        cost_usd: { type: number, nullable: true }
+        unpriced_requests: { type: integer }
+    CostSettings:
+      type: object
+      properties:
+        model_prices:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              in_per_m: { type: number, nullable: true }
+              out_per_m: { type: number, nullable: true }
+              thinking_per_m: { type: number, nullable: true, description: null bills thinking at out_per_m. }
+              cached_in_per_m: { type: number, nullable: true }
+              currency: { type: string, enum: [USD] }
+              note: { type: string, nullable: true }
+        fixed_costs:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              name: { type: string }
+              monthly_amount: { type: number }
+              currency: { type: string, enum: [USD, INR] }
+              category: { type: string, enum: [compute, jd_pulling, other] }
+              note: { type: string, nullable: true }
+        fx: { type: object, properties: { usd_inr: { type: number } } }
     PipelineItem:
       type: object
       required: [status]
