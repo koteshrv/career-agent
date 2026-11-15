@@ -702,8 +702,11 @@ app.get('/v1/jobs/default', async (request, reply) => {
   const ip = asked ?? (flagParam(query.anywhere) ? null : ipCountry(request));
   const jobs = await defaultFeed(ip, flagParam(query.include_hidden));
   reply.header('Cache-Control', ip && !asked ? 'private, max-age=300' : DEFAULT_FEED_CACHE);
-  return reply.send({ success: true, jobs, limit: DEFAULT_FEED_SIZE, offset: 0, has_more: false, country: ip, country_source: ip ? 'ip' : null });
+  return reply.send({ success: true, jobs: forList(jobs), limit: DEFAULT_FEED_SIZE, offset: 0, has_more: false, country: ip, country_source: ip ? 'ip' : null });
 });
+
+/** List rows leave out the employer's link: it comes with the opened job, which is counted against the quota. */
+const forList = <T extends Record<string, any>>(rows: T[]) => rows.map(({ url: _u, source_url: _s, ...r }) => r);
 
 /** What GET /v1/jobs filters on. `countries`: the effective ones, already defaulted. */
 export interface JobSearch {
@@ -1195,7 +1198,7 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
   if (!hasFilter) {
     const all = await defaultFeed(impliedCountry, includeHidden);
     reply.header('Cache-Control', impliedCountry ? 'private, max-age=300' : DEFAULT_FEED_CACHE);
-    return reply.send({ success: true, jobs: all.slice(offset, offset + limit), limit, offset, has_more: offset + limit < all.length, ...countryFields });
+    return reply.send({ success: true, jobs: forList(all.slice(offset, offset + limit)), limit, offset, has_more: offset + limit < all.length, ...countryFields });
   }
 
   const principal = await principalFor(request);
@@ -1252,7 +1255,7 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
     success: true,
     ...countryFields,
     ...nlFields,
-    jobs: toReturn,
+    jobs: forList(toReturn),
     limit,
     offset,
     has_more: hasMore,
