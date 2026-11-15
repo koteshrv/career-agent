@@ -4,6 +4,7 @@ import { adminProductMetrics } from './api';
 import { Err, Pill, Stat, Table, Td, num, useLoad } from './AdminKit';
 import { Button } from '../components/ui/button';
 import { PageSkeleton } from '../components/ui/skeleton';
+import { ExtensionPanel } from './AdminPanels';
 
 export function AdminProduct() {
   const { data, error, busy, reload } = useLoad(adminProductMetrics);
@@ -182,6 +183,8 @@ export function AdminProduct() {
           />
         </div>
       </section>
+
+      <ExtensionPanel />
 
       {/* Retention Cohorts Table */}
       <section className="space-y-3">

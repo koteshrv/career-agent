@@ -3,7 +3,8 @@ import { Button } from '../components/ui/button';
 import { PageSkeleton } from '../components/ui/skeleton';
 import { adminApiMetrics, adminSystem, type AdminApiMetrics, type AdminSystem } from './api';
 import { useCallback } from 'react';
-import { Err, Pill, Stat, Table, Td, errText, num, when } from './AdminKit';
+import { Err, Pill, Stat, Table, Td, errText, num, useOnTick, when } from './AdminKit';
+import { CronRuns, Retention } from './AdminPanels';
 
 const GB = 1024 ** 3;
 const gb = (n?: number | null) => (typeof n === 'number' && Number.isFinite(n) ? `${(n / GB).toFixed(n >= 100 * GB ? 0 : 1)} GB` : '-');
@@ -36,23 +37,22 @@ export function System() {
     setBusy(true);
     try { setData(await adminSystem()); setError(null); setAt(new Date()); } catch (e) { setError(errText(e)); } finally { setBusy(false); }
   };
-  useEffect(() => {
-    void load();
-    const t = setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 15_000);
-    return () => clearInterval(t);
-  }, []);
+  useEffect(() => { void load(); }, []);
+  useOnTick(() => { void load(); });
 
   if (!data) return error ? <Err>{error}</Err> : <PageSkeleton label="Loading system" />;
-  if (!data.configured) return <p className="text-sm text-muted-foreground">Set OPS_URL and OPS_TOKEN on the API to show the host, AI usage and pipeline here.</p>;
+  if (!data.configured) return <div className="space-y-8"><p className="text-sm text-muted-foreground">Set OPS_URL and OPS_TOKEN on the API to show the host, AI usage and pipeline here.</p><CronRuns /><Retention /></div>;
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-        <span role="status">Updated {at ? at.toLocaleTimeString() : '-'} · refreshes every 15 s</span>
+        <span role="status">Updated {at ? at.toLocaleTimeString() : '-'} · refresh interval is set in the header</span>
         <Button size="sm" onClick={load} loading={busy}>Refresh</Button>
         {error && <Err>{error}</Err>}
         <a href="https://dash.careeragent.fyi" target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">Full ops dashboard</a>
       </div>
       <ApiHealth />
+      <CronRuns />
+      <Retention />
       <Host h={data.host} />
       <Ai ai={data.ai} />
       <Pipeline p={data.pipeline} />
@@ -81,13 +81,8 @@ function ApiHealth() {
     }
   }, []);
 
-  useEffect(() => {
-    void load(windowMin);
-    const t = setInterval(() => {
-      if (document.visibilityState === 'visible') void load(windowMin);
-    }, 15_000);
-    return () => clearInterval(t);
-  }, [load, windowMin]);
+  useEffect(() => { void load(windowMin); }, [load, windowMin]);
+  useOnTick(() => { void load(windowMin); });
 
   const totals = data?.totals ?? { count: 0, errors5xx: 0, p95_ms: 0 };
   const routes = data?.routes ?? [];

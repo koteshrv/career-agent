@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { Page, PageHeader } from '../components/ui/page';
 import { Logo } from '../components/Logo';
@@ -8,7 +8,10 @@ import { ApiError } from '../lib/saas/client';
 import {
   adminAudit, adminCsvUrl, adminGrowth, adminOverview, adminPayments, adminRun, type AdminOverview, type AdminTask, type ReportCounts,
 } from './api';
-import { Err, Pill, Stat, Table, Td, errText, num, useLoad, when } from './AdminKit';
+import { Err, Pill, RefreshCtx, Stat, Table, Td, errText, num, useLoad, when } from './AdminKit';
+import { REFRESH_CHOICES, hms, readRefresh, saveRefresh } from './refresh';
+import { AdminAiCost } from './AdminAiCost';
+import { AdminErrors } from './AdminErrors';
 import { AdminUsers } from './AdminUsers';
 import { AdminAiUsage } from './AdminAiUsage';
 import { AdminJobs } from './AdminJobs';
@@ -22,7 +25,7 @@ import { AdminActivityFeed } from './AdminActivityFeed';
 import { AdminProduct } from './AdminProduct';
 
 const TABS = [
-  ['overview', 'Overview'], ['activity', 'Activity'], ['product', 'Product'], ['users', 'Users'], ['ai-usage', 'AI usage'], ['jobs', 'Jobs'], ['payments', 'Payments'], ['referrals', 'Referrals'],
+  ['overview', 'Overview'], ['activity', 'Activity'], ['product', 'Product'], ['users', 'Users'], ['ai-usage', 'AI usage'], ['ai-cost', 'AI cost'], ['errors', 'Errors'], ['jobs', 'Jobs'], ['payments', 'Payments'], ['referrals', 'Referrals'],
   ['reports', 'Reports'], ['announcement', 'Announcement'], ['tasks', 'Tasks'], ['system', 'System'], ['audit', 'Audit log'],
 ] as const;
 
@@ -31,6 +34,59 @@ const TABS = [
  * to anyone else, so a 404 on the overview renders the ordinary not-found page.
  */
 export function Admin() {
+  const [tick, setTick] = useState(0);
+  const [updated, setUpdated] = useState<Date | null>(null);
+  const [every, setEvery] = useState(readRefresh);
+  const [visible, setVisible] = useState(() => document.visibilityState === 'visible');
+  const touch = useCallback(() => setUpdated(new Date()), []);
+  useEffect(() => {
+    const onVis = () => {
+      const v = document.visibilityState === 'visible';
+      setVisible(v);
+      if (v && every > 0) setTick((t) => t + 1); // catch up at once when the tab comes back
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [every]);
+  useEffect(() => {
+    if (!every) return;
+    const t = setInterval(() => { if (document.visibilityState === 'visible') setTick((n) => n + 1); }, every * 1000);
+    return () => clearInterval(t);
+  }, [every]);
+  const ctx = useMemo(() => ({ tick, touch }), [tick, touch]);
+  return (
+    <RefreshCtx.Provider value={ctx}>
+      <AdminHeader updated={updated} every={every} visible={visible} onEvery={(n) => { setEvery(n); saveRefresh(n); }} />
+      <AdminBody />
+    </RefreshCtx.Provider>
+  );
+}
+
+/** Same bar as the ops dashboard (web/src/App.tsx header): logo left, then links, who is signed in, "updated" and the refresh interval on the right. */
+function AdminHeader({ updated, every, visible, onEvery }: { updated: Date | null; every: number; visible: boolean; onEvery: (n: number) => void }) {
+  const [email, setEmail] = useState('');
+  useEffect(() => {
+    fetch('/v1/whoami', { credentials: 'include' }).then((r) => (r.ok ? r.json() : null)).then((j) => setEmail(typeof j?.email === 'string' ? j.email : '')).catch(() => {});
+  }, []);
+  return (
+    <header className="z-10 flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-background px-4 py-3">
+      <h1 className="text-base leading-[22px] font-medium"><a href="/admin/" aria-label="CareerAgent admin" className="inline-flex"><Logo markSize={26} /></a><span className="sr-only"> admin</span></h1>
+      <div className="ml-auto flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[13px]">
+        <a href="/" className="underline">Dashboard</a>
+        <a href="/cdn-cgi/access/logout" className="underline">Sign out</a>
+        <span>{email}</span>
+        <span className="text-muted-foreground" role="status">updated {hms(updated)}{every > 0 && !visible ? ', paused' : ''}</span>
+        <label className="flex items-center gap-1.5">refresh every
+          <select aria-label="Auto-refresh" value={every} onChange={(e) => onEvery(Number(e.target.value))} className="h-8 rounded-lg border border-border-strong bg-background px-2">
+            {REFRESH_CHOICES.map((n) => <option key={n} value={n}>{n ? `${n} s` : 'Off'}</option>)}
+          </select>
+        </label>
+      </div>
+    </header>
+  );
+}
+
+function AdminBody() {
   const { tab } = useParams();
   const overview = useLoad(adminOverview);
   const [live, setLive] = useState<ReportCounts | null>(null); // counts from the Reports tab, fresher than the overview
@@ -47,10 +103,6 @@ export function Admin() {
 
   return (
     <Page width="wide" footer={false}>
-      <header className="mb-6 flex items-center justify-between gap-4 border-b border-border pb-3">
-        <a href="/" aria-label="CareerAgent dashboard" className="inline-flex"><Logo markSize={24} /></a>
-        <div className="flex items-center gap-4"><a href="/" className="text-sm underline underline-offset-4">Dashboard</a><a href="/cdn-cgi/access/logout" className="text-sm underline underline-offset-4">Sign out</a></div>
-      </header>
       <PageHeader
         title="Admin"
         description="Owner tools. Every change here is written to the audit log."
@@ -78,6 +130,8 @@ export function Admin() {
       {current === 'product' && <AdminProduct />}
       {current === 'users' && <AdminUsers />}
       {current === 'ai-usage' && <AdminAiUsage />}
+      {current === 'ai-cost' && <AdminAiCost />}
+      {current === 'errors' && <AdminErrors />}
       {current === 'jobs' && <AdminJobs />}
       {current === 'payments' && <Payments />}
       {current === 'referrals' && <AdminReferrals />}

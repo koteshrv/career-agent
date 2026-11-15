@@ -44,6 +44,8 @@ export interface AdminUserDetail {
   last_seen: string | null;
   profile: { exists: boolean; updated_at: string | null };
   recent_ai_requests: AiRequestRow[];
+  /** When the pass is provider='admin': a referral redemption made it, or the owner granted it. */
+  pass_source?: 'referral' | 'admin_grant' | 'other' | null;
   tokens_30d?: { tokens_in: number; tokens_out: number; thought_tokens: number; requests: number };
   invoices: { id: string; provider: string; amount: number; currency: string; status: string; issued_at: string }[];
   admin_passes?: { id: string; plan: string; current_period_end: string }[];
@@ -56,12 +58,12 @@ export interface AdminUserDetail {
 }
 /** One ai_requests row (metadata only). The detail columns are null on rows from before migration 0066. */
 export interface AiRequestRow {
-  feature: string; model: string | null; credits: number; credits_q: number | null; status: string; cost_usd: number | null; created_at: string;
+  feature: string; feature_label?: string; model: string | null; credits: number; credits_q: number | null; status: string; cost_usd: number | null; created_at: string;
   tokens_in: number | null; tokens_out: number | null; thought_tokens: number | null; latency_ms: number | null; attempts: number | null;
   models_tried: string | null; error_code: string | null;
 }
 export interface AiUsageGroup {
-  group: string; requests: number; ok: number; failed: number; tokens_in: number; tokens_out: number; thought_tokens: number; credits: number;
+  group: string; feature_label?: string; requests: number; ok: number; failed: number; tokens_in: number; tokens_out: number; thought_tokens: number; credits: number;
   cost_usd: number; p50_latency_ms: number | null; p95_latency_ms: number | null; fallback_rate: number;
 }
 export type AiUsageBy = 'user' | 'model' | 'feature' | 'day';
@@ -193,27 +195,26 @@ export const adminActivity = (id: string, types: string[], before?: string) =>
 
 // --- Product Analytics & System API Metrics ---
 
-export interface AdminLiveUser {
-  id: string;
-  email: string | null;
-  last_seen_at: string;
-  last_event: string | null;
-  last_event_at: string | null;
-}
+/** GET /v1/admin/live (contract v2 section 5): users counted from events AND server facts, deduped by user. */
+export interface AdminLiveUser { id: string; email: string | null; last_at: string; last_what: string | null }
 export interface AdminLive {
-  window_min: number;
+  window: number | string;
   active_users: number;
-  signed_in_sessions: number;
+  sessions: number;
+  by_source?: { events: number; server: number };
   users: AdminLiveUser[];
 }
-/** GET /v1/admin/live?window=5|30|60 */
+/** GET /v1/admin/live?window=5|30|60 (minutes) */
 export const adminLive = (window: 5 | 30 | 60 = 5) =>
   call<AdminLive>(`/v1/admin/live?window=${window}`);
 
+/** `actor`: system = our own jobs (embed, enrichment), visitor = an unauthenticated browser event, user = a signed-in person. Older APIs omit it. */
+export type Actor = 'user' | 'system' | 'visitor';
 export interface AdminActivityFeedItem {
   at: string;
   user_id: string | null;
   email: string | null;
+  actor?: Actor;
   type: string;
   summary: string;
   status: string | number | null;
@@ -222,10 +223,16 @@ export interface AdminActivityFeed {
   items: AdminActivityFeedItem[];
   next: string | null;
 }
-/** GET /v1/admin/activity-feed?before=&limit=50&types= */
-export const adminActivityFeed = (types: string[] = [], before?: string, limit = 50) => {
+export interface ActivityFilter { user?: string; types?: string[]; status?: string; system?: boolean; since?: string; until?: string }
+/** GET /v1/admin/activity-feed?before=&limit=50&types=&user=&status=&system=0|1&since=&until= (all filtering is server side). */
+export const adminActivityFeed = (f: ActivityFilter = {}, before?: string, limit = 50) => {
   const p = new URLSearchParams({ limit: String(limit) });
-  if (types.length) p.set('types', types.join(','));
+  if (f.types?.length) p.set('types', f.types.join(','));
+  if (f.user) p.set('user', f.user);
+  if (f.status) p.set('status', f.status);
+  p.set('system', f.system ? '1' : '0');
+  if (f.since) p.set('since', f.since);
+  if (f.until) p.set('until', f.until);
   if (before) p.set('before', before);
   return call<AdminActivityFeed>(`/v1/admin/activity-feed?${p}`);
 };
@@ -290,3 +297,50 @@ export interface AdminApiMetrics {
 /** GET /v1/admin/api-metrics?window=15|60|1440 */
 export const adminApiMetrics = (window: 15 | 60 | 1440 = 60) =>
   call<AdminApiMetrics>(`/v1/admin/api-metrics?window=${window}`);
+
+// --- Contract v2: errors, cron runs, retention, AI cost, extension ---
+
+export interface ErrorRow {
+  id: number; at: string; req_id: string | null; method: string | null; route: string | null; status: number | null; user_id: string | null;
+  user_email?: string | null; source: 'api' | 'cron' | 'client' | string; message: string | null; body_excerpt?: string | null; stack?: string | null; ua?: string | null;
+}
+export interface ErrorFilter { since?: string; status?: string; route?: string; source?: string; q?: string; req_id?: string }
+/** GET /v1/admin/errors (newest first; `before` is the last item's id). */
+export const adminErrors = (f: ErrorFilter, before?: number) => {
+  const p = new URLSearchParams({ limit: '50' });
+  for (const [k, v] of Object.entries(f)) if (v) p.set(k, v);
+  if (before != null) p.set('before', String(before));
+  return call<{ items: ErrorRow[]; next_before: number | null }>(`/v1/admin/errors?${p}`);
+};
+export const adminError = (id: number) => call<ErrorRow>(`/v1/admin/errors/${id}`);
+
+export interface CronRun { id: number; job: string; started_at: string; finished_at: string | null; status: 'ok' | 'error' | 'timeout' | 'running' | string; duration_ms: number | null; error: string | null; stats: Record<string, unknown> | null }
+export interface CronSummary { job: string; last_run_at: string | null; last_status: string | null; ok_24h: number; fail_24h: number; avg_ms_24h: number | null }
+export const adminCronRuns = (f: { job?: string; status?: string } = {}) => {
+  const p = new URLSearchParams({ limit: '50' });
+  if (f.job) p.set('job', f.job);
+  if (f.status) p.set('status', f.status);
+  return call<{ items: CronRun[]; summary: CronSummary[] }>(`/v1/admin/cron-runs?${p}`);
+};
+
+export interface AdminRetention { days: number; tables: { name: string; rows: number; oldest: string | null }[]; docker_log: unknown }
+export const adminRetention = () => call<AdminRetention>('/v1/admin/retention');
+
+/** One row of GET /v1/admin/ai-cost. Costs are an ESTIMATE from a price table; `cost_usd` null = unknown model (never 0). */
+export interface AiCostRow {
+  key: string; key2?: string; scope?: 'system' | 'user'; feature_label?: string; requests: number; ok: number; failed: number;
+  in: number; out: number; thought: number; total: number; avg_in: number; avg_out: number; avg_thought: number; cost_usd: number | null; avg_cost_usd_per_ok: number | null;
+}
+export interface AiCostTotals { requests: number; ok: number; failed: number; in: number; out: number; thought: number; total: number; cost_usd: number | null }
+export type AiCostGroup = 'model' | 'feature' | 'user' | 'day' | 'model_feature';
+export interface AiCost { totals: AiCostTotals; totals_by_scope?: Partial<Record<'system' | 'user', AiCostTotals>>; rows: AiCostRow[]; pricing_note: string }
+export const adminAiCost = (group: AiCostGroup, days: number) => call<AiCost>(`/v1/admin/ai-cost?days=${days}&group=${group}`);
+export interface AiPerOperation { feature: string; feature_label?: string; model: string | null; count: number; avg_in: number; avg_out: number; avg_thought: number; avg_cost_usd: number | null; p95_total_tokens: number | null }
+export const adminAiPerOperation = (days: number) => call<AiPerOperation[]>(`/v1/admin/ai-cost/per-operation?days=${days}`);
+export interface AiPerUser { user_id: string; email: string | null; requests: number; in: number; out: number; thought: number; cost_usd: number | null }
+export const adminAiPerUser = (days: number) => call<AiPerUser[]>(`/v1/admin/ai-cost/per-user?days=${days}&limit=50`);
+
+export interface AdminExtension {
+  installed_users: number; active_7d: number; active_1d: number; versions: { version: string; users: number }[]; daily: { day: string; users: number }[];
+}
+export const adminExtension = (days = 30) => call<AdminExtension>(`/v1/admin/extension?days=${days}`);
