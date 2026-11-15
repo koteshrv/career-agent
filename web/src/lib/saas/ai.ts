@@ -82,7 +82,15 @@ export const tailorResume = (input: { job: { title: string; company: string; des
 
 /** Profile fields from resume text extracted in this browser. 0.5 credit. */
 export const importResumeText = (resumeText: string): Promise<{ profile: ImportedProfile; creditsLeft: number }> =>
-  meter('resume_import', () => saas().resumeImport({ resumeText }));
+  meter('resume_import', async () => {
+    try {
+      return await saas().resumeImport({ resumeText });
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 502)) throw e; // the model failed upstream (credits refunded): once more, quietly
+      await new Promise((r) => setTimeout(r, 2000));
+      return saas().resumeImport({ resumeText });
+    }
+  });
 
 /** The sections of a stored resume, read from its text (or its PDF, on the server). 0.5 credit; free when already read. */
 export const structureResumeOnServer = (id: string) => meter('resume_import', () => saas().structureResume(id));
