@@ -334,6 +334,73 @@ paths:
         '503':
           description: "The database is unreachable. Same body, with status degraded."
 
+  /v1/events:
+    post:
+      summary: Record batched product analytics events
+      description: Batched client events (1..20). Auth optional. No cookies, no localStorage IDs, no third-party scripts.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - events
+              properties:
+                events:
+                  type: array
+                  maxItems: 20
+                  items:
+                    type: object
+                    required:
+                      - name
+                    properties:
+                      name:
+                        type: string
+                        enum: [signup, login, search, job_view, apply_click, job_save, resume_build, ai_call, ai_fail, out_of_credits, upgrade_view, payment_start, payment_ok, client_error, api_error]
+                      props:
+                        type: object
+                        description: Key-value primitives (strings, numbers, booleans) max 1 KB total. No PII or free text.
+                      route:
+                        type: string
+                        description: Client pathname where event occurred.
+      responses:
+        '204':
+          description: Events accepted
+
+  /v1/client-errors:
+    post:
+      summary: Report client-side runtime errors
+      description: Client runtime error stored as product_events. Rate limited to 5/min per client, deduplicated by message.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - message
+              properties:
+                message:
+                  type: string
+                  maxLength: 300
+                source:
+                  type: string
+                  maxLength: 100
+                line:
+                  type: integer
+                col:
+                  type: integer
+                route:
+                  type: string
+                  maxLength: 200
+                stack:
+                  type: string
+                  maxLength: 1500
+      responses:
+        '204':
+          description: Error reported successfully
+
   /v1/jobs:
     get:
       summary: Search & Filter Active Jobs

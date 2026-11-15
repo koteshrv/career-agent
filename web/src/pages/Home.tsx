@@ -23,6 +23,7 @@ import { ReadingPane } from '../components/ReadingPane';
 import { Button } from '../components/ui/button';
 import { EmptyState } from '../components/ui/empty-state';
 import { cn } from '../lib/utils';
+import { track } from '../lib/track';
 import { useAuth } from '../context/AuthContext';
 import { saas, type Candidate, type CandidatesResponse } from '../lib/saas/client';
 import { SortMenu, type SortKey } from '../components/SortMenu';
@@ -110,6 +111,14 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const baseKey = jobsParams(filters).toString();
   // Pages remember the feed that produced them: the same filters as Ranked and as All jobs are different lists.
   const feedKey = baseKey + (allJobs ? '#all' : '');
+
+  const searchedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (baseKey && searchedRef.current !== baseKey) {
+      searchedRef.current = baseKey;
+      track('search', { has_query: Boolean(filters.q) });
+    }
+  }, [baseKey, filters.q]);
 
   const setJob = useCallback((id: string | null) => {
     // If we're using path routing, we navigate preserving search params (but deleting the legacy ?job=)
@@ -253,7 +262,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   // How the words matched (the API's `search`): only for the search on screen, not a page kept from the previous one.
   const notice = searchNotice(data?.[0]?._k === feedKey ? data[0].search : undefined);
   const relaxations = emptyRelaxations(searchParams);
-  const trySearch = (q: string) => { const n = new URLSearchParams(searchParams); n.set('q', q); n.delete('job'); setSearchParams(n); };
+  const trySearch = (q: string) => { track('search', { has_query: Boolean(q) }); const n = new URLSearchParams(searchParams); n.set('q', q); n.delete('job'); setSearchParams(n); };
   // An error on a later page keeps the postings already loaded; only an error with nothing to show replaces the list.
   const failedEmpty = Boolean(error) && jobs.length === 0;
   // The unfiltered feed stops at the API's shallow depth; say so instead of implying that is everything.

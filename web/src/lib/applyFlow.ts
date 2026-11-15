@@ -1,6 +1,7 @@
 import type { Job } from './api';
 import type { TrackedApplication } from '../types/tracker';
 import { accountUserId, addTrackedApplication, getStoredApplications, SYNC_EVENT, updateApplicationStatus } from './profileStorage';
+import { track } from './track';
 
 /** Applying from a phone, where no extension fills the employer's form: the "Applied?" check and its pipeline write. */
 
@@ -36,6 +37,7 @@ const askedIds = (): string[] => {
 
 /** Call when the user leaves for the employer's site. */
 export function noteApplyTap(jobId: string) {
+  track('apply_click', { job_id: jobId });
   try { sessionStorage.setItem(PENDING, jobId); } catch { /* storage blocked: no prompt, nothing lost */ }
 }
 

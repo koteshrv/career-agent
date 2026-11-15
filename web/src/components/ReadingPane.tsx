@@ -1,4 +1,5 @@
-import { lazy, Suspense, useState, useMemo } from 'react';
+import { lazy, Suspense, useState, useMemo, useEffect } from 'react';
+import { track } from '../lib/track';
 
 // react-markdown + rehype-raw/sanitize are ~150 kB: loaded when the first posting opens, not with the list.
 const Markdown = lazy(() => import('./Markdown'));
@@ -73,6 +74,11 @@ function Locations({ members, total, onApply }: { members: { id: string; locatio
 }
 
 export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: ReadingPaneProps & { evaluation?: JobEvaluation; forYou?: boolean; estimate?: Estimate }) {
+  useEffect(() => {
+    if (job?.id) {
+      track('job_view', { job_id: job.id });
+    }
+  }, [job?.id]);
   const [showReportModal, setShowReportModal] = useState(false);
   const [evaluating, setEvaluating] = useState(false);
   const [upgradeOpen, setUpgradeOpen] = useState(false);

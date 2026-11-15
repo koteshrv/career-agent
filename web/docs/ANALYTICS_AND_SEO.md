@@ -9,6 +9,20 @@
 - Privacy page (Cookies and Processors sections) says: aggregate, cookie-free page-view statistics without personal identifiers.
 - No Google Analytics, no trackers, no analytics cookies.
 
+## First-party product analytics and error tracking
+
+- **Product Events** (`src/lib/track.ts`):
+  - Sends batched client events to `POST /v1/events` (`{events: [{name, props?, route?}]}`).
+  - Uses `fetch` with `keepalive: true` and credentials, or `navigator.sendBeacon` on unload / visibility hidden.
+  - Zero cookies, zero localStorage identifiers, zero third-party scripts.
+  - Respects Do Not Track: skipped when `navigator.doNotTrack === '1'`.
+  - Allowed client events: `search`, `job_view`, `apply_click`, `job_save`, `resume_build`, `upgrade_view`, `payment_start`.
+  - Props values are strictly short primitives (string/number/bool), capped at 1 KB, no PII, no emails, no free text.
+- **Client Error Reporting** (`POST /v1/client-errors`):
+  - Integrated with `window.onerror`, `unhandledrejection`, React `ErrorBoundary`, and failed API calls (network drops or 5xx responses).
+  - Rate-limited to max 5 errors per minute per client, deduplicated by error message.
+  - Automatically strips query strings, email addresses, Bearer tokens, JWTs, and long hash tokens from message and stack trace.
+
 ## Search Console and Bing
 
 Optional build variable `VITE_GSC_TOKEN` adds `<meta name="google-site-verification" content="...">` to the shell. Either that or DNS works.

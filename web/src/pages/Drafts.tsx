@@ -23,6 +23,7 @@ import { ApiError, saas } from '../lib/saas/client';
 import { parseResumeDraft, personalDetails, profileResume, resumeText, TEMPLATES, type ResumeTemplate, type TailoredResume, type TailorEdit } from '../lib/tailoredResume';
 import { BASE_ACCEPT, baseName, baseReady, isTexBase, structureBase, supportsBases, typeLabel, uploadBase } from '../lib/resumeBases';
 import { ResumeEditor, ResumePreview, TailorChanges, AtsCheckPanel } from '../components/ResumeEditor';
+import { track } from '../lib/track';
 import { useCreditWeights, useDocuments, useResumes } from '../lib/saas/hooks';
 import { credits as fmtCredits } from '../lib/saas/limits';
 
@@ -253,6 +254,7 @@ export function Drafts() {
     try {
       if (isResume) {
         const res = await tailorResume({ job, profile, ...(chosen ? { resumeId: chosen.id } : { base: profileResume(profile) }) }, (m) => setStages((s) => [...s, m]));
+        track('resume_build', { action: 'tailor' });
         setEdits(res.edits ?? []);
         setRejected(res.rejected ?? res.dropped ?? []);
         setNotes(res.notes ?? []);
@@ -329,7 +331,10 @@ export function Drafts() {
   };
   const downloadPdf = async () => {
     const blob = await ensurePdf();
-    if (blob) saveFile(blob, `${fileStem}.pdf`);
+    if (blob) {
+      track('resume_build', { action: 'pdf' });
+      saveFile(blob, `${fileStem}.pdf`);
+    }
   };
   const downloadTex = async () => {
     try {

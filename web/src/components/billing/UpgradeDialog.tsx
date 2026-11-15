@@ -1,4 +1,6 @@
+import { useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { track } from '../../lib/track';
 import { Check } from 'lucide-react';
 import { Dialog } from '../ui/dialog';
 import { Button } from '../ui/button';
@@ -23,6 +25,12 @@ export function UpgradeDialog({ open, onClose: close, reason }: { open: boolean;
   const price = offeredPrices(catalogue, currency).find((x) => x.interval === 'month');
   const plan = planById(SOLD_PLAN);
   const href = `/checkout?plan=${SOLD_PLAN}&interval=month&currency=${currency}&next=${next}`;
+
+  useEffect(() => {
+    if (open) {
+      track('upgrade_view', { source: 'dialog' });
+    }
+  }, [open]);
 
   if (BETA_FREE) {
     return (

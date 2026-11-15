@@ -19,6 +19,7 @@ import { appliedFilters, pendingChanges, WORKPLACE, DATES } from '../lib/applied
 import { useSearchDefaults, useStoredProfile } from '../lib/profileStorage';
 import { yoeRange } from '../lib/yoeRange';
 import type { SavedSearch } from '../lib/saas/client';
+import { track } from '../lib/track';
 
 export const ANYWHERE = '__any';
 export { WORKPLACE, DATES };
@@ -202,7 +203,7 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
     bodyRef.current.scrollTo({ top: bodyRef.current.scrollTop + el.getBoundingClientRect().top - bodyRef.current.getBoundingClientRect().top, behavior: reduce ? 'auto' : 'smooth' });
   };
 
-  const apply = () => { const n = new URLSearchParams(draft); n.delete('job'); onApply(n); onClose(); };
+  const apply = () => { track('search', { has_query: Boolean(draft.get('q')) }); const n = new URLSearchParams(draft); n.delete('job'); onApply(n); onClose(); };
   // Clears the filters; the words in the search box stay.
   const clear = () => setDraft(new URLSearchParams(g('q') ? { q: g('q') } : {}));
   const years = yoeRange(profile);

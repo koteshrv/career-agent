@@ -9,6 +9,7 @@ import { Button } from './ui/button';
 import { IconButton } from './ui/icon-button';
 import { useToast } from './ui/toast';
 import { useSignedInAction } from './auth/RequireAccount';
+import { track } from '../lib/track';
 
 /**
  * Save a posting to the pipeline's Saved stage. Filled when it is in the pipeline at any stage; clicking it removes
@@ -27,6 +28,7 @@ export function SaveButton({ job, variant = 'icon', className }: { job: Job; var
     if (tracked && tracked.status !== 'SAVED') return navigate('/pipeline');
     if (tracked) return deleteTrackedApplication(tracked.id);
     addTrackedApplication({ id: job.id, company: job.company, title: job.title, url: job.url, location: job.location || undefined, atsProvider: job.ats_provider, status: 'SAVED' });
+    track('job_save', { job_id: job.id });
     toast('Saved to your pipeline', 'success', { label: 'View', onClick: () => navigate('/pipeline') });
   });
 
