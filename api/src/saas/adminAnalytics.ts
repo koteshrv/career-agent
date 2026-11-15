@@ -261,7 +261,7 @@ export async function adminAnalyticsRoutes(app: FastifyInstance) {
     const hasEvents = await hasProductEvents();
     const events = hasEvents
       ? `SELECT user_id, at, name AS what, 'events' AS src FROM product_events WHERE user_id IS NOT NULL AND at > now() - make_interval(mins => $1)`
-      : `SELECT NULL::uuid, NULL::timestamptz, NULL::text, NULL::text WHERE false`;
+      : `SELECT NULL::uuid AS user_id, NULL::timestamptz AS at, NULL::text AS what, NULL::text AS src WHERE false`;
     const signals = `
       ${events}
       UNION ALL SELECT user_id, created_at, 'ai: ' || feature, 'server' FROM ai_requests WHERE user_id IS NOT NULL AND created_at > now() - make_interval(mins => $1)

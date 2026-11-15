@@ -29,7 +29,7 @@ const mkUser = async (email = `u${crypto.randomUUID().slice(0, 8)}@example.com`,
 const mkSession = async (userId: string, lastSeen = new Date(), expiresAt = new Date(Date.now() + 86400000)) => {
   const id = crypto.randomBytes(16).toString('hex');
   await pool.query(
-    `INSERT INTO sessions (id, user_id, last_seen_at, expires_at) VALUES ($1, $2, $3, $4)`,
+    `INSERT INTO sessions (id, user_id, created_at, last_seen_at, expires_at) VALUES ($1, $2, $3, $3, $4)`,
     [id, userId, lastSeen, expiresAt]
   );
   return id;
@@ -153,8 +153,8 @@ describe('GET /v1/admin/live', () => {
     expect(body5.users.map((u: any) => u.email).sort()).toEqual(['u1@example.com', 'u2@example.com']);
 
     const u2Item = body5.users.find((u: any) => u.email === 'u2@example.com');
-    expect(u2Item.last_event).toBe('search');
-    expect(u2Item.last_event_at).toBeTruthy();
+    expect(u2Item.last_what).toBe('search');
+    expect(u2Item.last_at).toBeTruthy();
 
     // Window 30m
     const res30 = await call('GET', '/v1/admin/live?window=30');
