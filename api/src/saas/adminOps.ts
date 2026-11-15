@@ -51,7 +51,7 @@ const BRANCHES: Record<(typeof ACTIVITY_TYPES)[number], string> = {
   resume: branch('resume', 'resumes', 'created_at', `'resume:' || id`, `CASE WHEN data IS NULL THEN 'Resume uploaded' ELSE 'Resume uploaded and structured' END`,
     `jsonb_build_object('type', content_type, 'bytes', size, 'primary', is_primary)`, 'user_id = $1'),
   ai: branch('ai', 'ai_requests', 'created_at', `'ai:' || id`, `'AI request: ' || feature`,
-    `jsonb_build_object('feature', feature, 'credits', credits, 'status', status, 'ok', status = 'ok')`, 'user_id = $1'),
+    `jsonb_build_object('feature', feature, 'credits', COALESCE(credits_q::float / 4, CASE WHEN status <> 'ok' THEN 0 WHEN feature = 'ai_tailor' THEN 1.0 WHEN feature IN ('ai_evaluate', 'ai_drafts', 'ai_resume_import') THEN 0.5 WHEN feature IN ('draft_answer', 'autofill_map') THEN 0.25 ELSE 0 END)::float, 'status', status, 'ok', status = 'ok')`, 'user_id = $1'),
   draft: `(SELECT at, k, 'draft' AS type, title, meta FROM (
       SELECT created_at AS at, 'doc:' || id AS k, 'Document generated: ' || kind AS title, jsonb_build_object('kind', kind, 'bytes', size) AS meta FROM documents WHERE user_id = $1
       UNION ALL

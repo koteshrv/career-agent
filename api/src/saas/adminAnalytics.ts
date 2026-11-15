@@ -1,0 +1,496 @@
+import type { FastifyInstance } from 'fastify';
+import { pool } from '../db';
+import { requireAdmin } from './admin';
+import { SaasError } from './session';
+
+export interface ProductMetrics {
+  dau: number;
+  wau: number;
+  mau: number;
+  dau_series_30d: { day: string; users: number }[];
+  new_users_series_30d: { day: string; users: number }[];
+  top_users_7d: {
+    user_id: string;
+    email: string | null;
+    ai_requests: number;
+    searches: number;
+    applies: number;
+    events: number;
+  }[];
+  retention: { cohort_day: string; size: number; d1: number; d7: number; d30: number }[];
+  funnel_7d: {
+    signups: number;
+    profile_done: number;
+    first_search: number;
+    first_apply: number;
+    first_ai: number;
+  };
+  ai: {
+    requests: number;
+    failed: number;
+    failure_rate: number;
+    out_of_credits: number;
+  };
+}
+
+let metricsCache: { data: ProductMetrics | null; at: number; busy: boolean } = {
+  data: null,
+  at: 0,
+  busy: false,
+};
+
+export function _resetMetricsCache(): void {
+  metricsCache = { data: null, at: 0, busy: false };
+}
+
+async function hasProductEvents(): Promise<boolean> {
+  const { rows } = await pool.query(`SELECT to_regclass('public.product_events') AS tbl`);
+  return Boolean(rows[0]?.tbl);
+}
+
+async function computeProductMetrics(hasEvents: boolean): Promise<ProductMetrics> {
+  const eventsSubquery = hasEvents
+    ? `SELECT user_id, at, name FROM product_events WHERE user_id IS NOT NULL`
+    : `SELECT NULL::uuid AS user_id, NULL::timestamptz AS at, ''::text AS name WHERE false`;
+
+  const [activeUsersRow, dauSeries, newUsersSeries, topUsers, retention, funnel, aiMetrics] = await Promise.all([
+    pool.query(`
+      SELECT
+        COUNT(DISTINCT user_id) FILTER (WHERE last_seen > now() - interval '24 hours')::int AS dau,
+        COUNT(DISTINCT user_id) FILTER (WHERE last_seen > now() - interval '7 days')::int AS wau,
+        COUNT(DISTINCT user_id) FILTER (WHERE last_seen > now() - interval '30 days')::int AS mau
+      FROM (
+        SELECT user_id, last_seen_at AS last_seen FROM sessions WHERE last_seen_at > now() - interval '30 days'
+        UNION ALL
+        SELECT user_id, at AS last_seen FROM (${eventsSubquery}) pe WHERE at > now() - interval '30 days'
+      ) combined
+    `),
+
+    pool.query(`
+      WITH days AS (
+        SELECT generate_series(current_date - 29, current_date, '1 day')::date AS day
+      ),
+      daily_users AS (
+        SELECT DISTINCT user_id, last_seen_at::date AS day
+        FROM sessions
+        WHERE last_seen_at >= current_date - 29
+        UNION
+        SELECT DISTINCT user_id, at::date AS day
+        FROM (${eventsSubquery}) pe
+        WHERE at >= current_date - 29
+      )
+      SELECT to_char(d.day, 'YYYY-MM-DD') AS day, COUNT(u.user_id)::int AS users
+      FROM days d
+      LEFT JOIN daily_users u ON u.day = d.day
+      GROUP BY d.day
+      ORDER BY d.day
+    `),
+
+    pool.query(`
+      SELECT to_char(d, 'YYYY-MM-DD') AS day,
+             (SELECT COUNT(*)::int FROM users u WHERE u.deleted_at IS NULL AND u.created_at::date = d) AS users
+      FROM generate_series(current_date - 29, current_date, '1 day') d
+      ORDER BY d
+    `),
+
+    pool.query(`
+      WITH recent_ai AS (
+        SELECT user_id, count(*)::int AS cnt
+        FROM ai_requests
+        WHERE user_id IS NOT NULL AND created_at > now() - interval '7 days'
+        GROUP BY user_id
+      ),
+      recent_searches AS (
+        SELECT user_id, count(*)::int AS cnt
+        FROM (${eventsSubquery}) pe
+        WHERE name = 'search' AND at > now() - interval '7 days'
+        GROUP BY user_id
+      ),
+      recent_applies AS (
+        SELECT user_id, count(*)::int AS cnt
+        FROM (
+          SELECT user_id FROM (${eventsSubquery}) pe WHERE name = 'apply_click' AND at > now() - interval '7 days'
+          UNION ALL
+          SELECT user_id FROM user_pipeline WHERE updated_at > now() - interval '7 days' AND status = 'APPLIED'
+        ) a
+        GROUP BY user_id
+      ),
+      recent_events AS (
+        SELECT user_id, count(*)::int AS cnt
+        FROM (${eventsSubquery}) pe
+        WHERE at > now() - interval '7 days'
+        GROUP BY user_id
+      ),
+      active_u AS (
+        SELECT DISTINCT user_id FROM (
+          SELECT user_id FROM recent_ai
+          UNION
+          SELECT user_id FROM recent_searches
+          UNION
+          SELECT user_id FROM recent_applies
+          UNION
+          SELECT user_id FROM recent_events
+        ) x WHERE user_id IS NOT NULL
+      )
+      SELECT
+        u.id AS user_id,
+        u.email,
+        COALESCE(ai.cnt, 0)::int AS ai_requests,
+        COALESCE(s.cnt, 0)::int AS searches,
+        COALESCE(ap.cnt, 0)::int AS applies,
+        COALESCE(ev.cnt, 0)::int AS events
+      FROM active_u act
+      JOIN users u ON u.id = act.user_id AND u.deleted_at IS NULL
+      LEFT JOIN recent_ai ai ON ai.user_id = u.id
+      LEFT JOIN recent_searches s ON s.user_id = u.id
+      LEFT JOIN recent_applies ap ON ap.user_id = u.id
+      LEFT JOIN recent_events ev ON ev.user_id = u.id
+      ORDER BY (COALESCE(ai.cnt, 0) + COALESCE(s.cnt, 0) + COALESCE(ap.cnt, 0) + COALESCE(ev.cnt, 0)) DESC
+      LIMIT 20
+    `),
+
+    pool.query(`
+      WITH cohorts AS (
+        SELECT id AS user_id, created_at::date AS cohort_day
+        FROM users
+        WHERE deleted_at IS NULL AND created_at >= current_date - 30
+      ),
+      activity AS (
+        SELECT user_id, last_seen_at::date AS act_day
+        FROM sessions
+        WHERE last_seen_at >= current_date - 30
+        UNION
+        SELECT user_id, at::date AS act_day
+        FROM (${eventsSubquery}) pe
+        WHERE at >= current_date - 30
+      )
+      SELECT
+        to_char(c.cohort_day, 'YYYY-MM-DD') AS cohort_day,
+        COUNT(DISTINCT c.user_id)::int AS size,
+        COUNT(DISTINCT c.user_id) FILTER (WHERE a.act_day = c.cohort_day + 1)::int AS d1,
+        COUNT(DISTINCT c.user_id) FILTER (WHERE a.act_day = c.cohort_day + 7)::int AS d7,
+        COUNT(DISTINCT c.user_id) FILTER (WHERE a.act_day = c.cohort_day + 30)::int AS d30
+      FROM cohorts c
+      LEFT JOIN activity a ON a.user_id = c.user_id
+      GROUP BY c.cohort_day
+      ORDER BY c.cohort_day DESC
+    `),
+
+    pool.query(`
+      WITH recent_signups AS (
+        SELECT id FROM users WHERE deleted_at IS NULL AND created_at > now() - interval '7 days'
+      )
+      SELECT
+        COUNT(*)::int AS signups,
+        COUNT(*) FILTER (WHERE EXISTS (
+          SELECT 1 FROM user_profiles up WHERE up.user_id = s.id
+          UNION
+          SELECT 1 FROM resumes r WHERE r.user_id = s.id
+          UNION
+          SELECT 1 FROM (${eventsSubquery}) pe WHERE pe.user_id = s.id AND pe.name = 'resume_build'
+        ))::int AS profile_done,
+        COUNT(*) FILTER (WHERE EXISTS (
+          SELECT 1 FROM (${eventsSubquery}) pe WHERE pe.user_id = s.id AND pe.name = 'search'
+          UNION
+          SELECT 1 FROM saved_searches ss WHERE ss.user_id = s.id
+        ))::int AS first_search,
+        COUNT(*) FILTER (WHERE EXISTS (
+          SELECT 1 FROM (${eventsSubquery}) pe WHERE pe.user_id = s.id AND pe.name = 'apply_click'
+          UNION
+          SELECT 1 FROM user_pipeline up WHERE up.user_id = s.id AND up.status = 'APPLIED'
+        ))::int AS first_apply,
+        COUNT(*) FILTER (WHERE EXISTS (
+          SELECT 1 FROM ai_requests ar WHERE ar.user_id = s.id
+          UNION
+          SELECT 1 FROM (${eventsSubquery}) pe WHERE pe.user_id = s.id AND pe.name IN ('ai_call', 'ai_fail')
+        ))::int AS first_ai
+      FROM recent_signups s
+    `),
+
+    pool.query(`
+      SELECT
+        COUNT(*)::int AS requests,
+        COUNT(*) FILTER (WHERE status <> 'ok')::int AS failed,
+        COALESCE(COUNT(*) FILTER (WHERE status <> 'ok')::float / NULLIF(COUNT(*), 0), 0)::float AS failure_rate,
+        (SELECT COUNT(*)::int FROM (${eventsSubquery}) pe WHERE name = 'out_of_credits' AND at > now() - interval '7 days') AS out_of_credits
+      FROM ai_requests
+      WHERE created_at > now() - interval '7 days'
+    `),
+  ]);
+
+  const dauWauMau = activeUsersRow.rows[0] ?? { dau: 0, wau: 0, mau: 0 };
+  const funnelRow = funnel.rows[0] ?? { signups: 0, profile_done: 0, first_search: 0, first_apply: 0, first_ai: 0 };
+  const aiRow = aiMetrics.rows[0] ?? { requests: 0, failed: 0, failure_rate: 0, out_of_credits: 0 };
+
+  return {
+    dau: dauWauMau.dau,
+    wau: dauWauMau.wau,
+    mau: dauWauMau.mau,
+    dau_series_30d: dauSeries.rows,
+    new_users_series_30d: newUsersSeries.rows,
+    top_users_7d: topUsers.rows,
+    retention: retention.rows,
+    funnel_7d: {
+      signups: funnelRow.signups,
+      profile_done: funnelRow.profile_done,
+      first_search: funnelRow.first_search,
+      first_apply: funnelRow.first_apply,
+      first_ai: funnelRow.first_ai,
+    },
+    ai: {
+      requests: aiRow.requests,
+      failed: aiRow.failed,
+      failure_rate: Math.round(aiRow.failure_rate * 1000) / 1000,
+      out_of_credits: aiRow.out_of_credits,
+    },
+  };
+}
+
+export async function adminAnalyticsRoutes(app: FastifyInstance) {
+  // Live now strip
+  app.get('/v1/admin/live', async (request, reply) => {
+    await requireAdmin(request);
+    const q = request.query as Record<string, string | undefined>;
+    const w = q.window !== undefined && q.window !== '' ? Number(q.window) : 5;
+    if (![5, 30, 60].includes(w)) {
+      throw new SaasError(400, 'invalid_input', '`window` must be 5, 30, or 60.');
+    }
+
+    const hasEvents = await hasProductEvents();
+    const eventsCte = hasEvents
+      ? `SELECT DISTINCT ON (user_id) user_id, at AS last_event_at, name AS last_event
+         FROM product_events
+         WHERE user_id IS NOT NULL AND at > now() - ($1 || ' minutes')::interval
+         ORDER BY user_id, at DESC`
+      : `SELECT NULL::uuid AS user_id, NULL::timestamptz AS last_event_at, NULL::text AS last_event WHERE false`;
+
+    const [usersResult, sessionsResult, countResult] = await Promise.all([
+      pool.query(
+        `WITH active_sessions AS (
+           SELECT user_id, max(last_seen_at) AS last_seen
+           FROM sessions
+           WHERE last_seen_at > now() - ($1 || ' minutes')::interval AND expires_at > now()
+           GROUP BY user_id
+         ),
+         active_events AS (
+           ${eventsCte}
+         ),
+         combined AS (
+           SELECT
+             u.id,
+             u.email,
+             to_char(GREATEST(s.last_seen, e.last_event_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS last_seen_at,
+             GREATEST(s.last_seen, e.last_event_at) AS sort_at,
+             e.last_event,
+             to_char(e.last_event_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS last_event_at
+           FROM users u
+           LEFT JOIN active_sessions s ON s.user_id = u.id
+           LEFT JOIN active_events e ON e.user_id = u.id
+           WHERE u.deleted_at IS NULL AND (s.user_id IS NOT NULL OR e.user_id IS NOT NULL)
+         )
+         SELECT id, email, last_seen_at, last_event, last_event_at
+         FROM combined
+         ORDER BY sort_at DESC
+         LIMIT 100`,
+        [w]
+      ),
+      pool.query(
+        `SELECT COUNT(*)::int AS signed_in_sessions
+         FROM sessions
+         WHERE last_seen_at > now() - ($1 || ' minutes')::interval AND expires_at > now()`,
+        [w]
+      ),
+      pool.query(
+        `WITH active_sessions AS (
+           SELECT user_id FROM sessions
+           WHERE last_seen_at > now() - ($1 || ' minutes')::interval AND expires_at > now()
+         ),
+         active_events AS (
+           ${hasEvents ? `SELECT user_id FROM product_events WHERE user_id IS NOT NULL AND at > now() - ($1 || ' minutes')::interval` : `SELECT NULL::uuid AS user_id WHERE false`}
+         )
+         SELECT COUNT(DISTINCT user_id)::int AS active_users
+         FROM (
+           SELECT user_id FROM active_sessions
+           UNION
+           SELECT user_id FROM active_events
+         ) act JOIN users u ON u.id = act.user_id AND u.deleted_at IS NULL`,
+        [w]
+      ),
+    ]);
+
+    reply.header('Cache-Control', 'no-store');
+    return {
+      window_min: w,
+      active_users: countResult.rows[0]?.active_users ?? 0,
+      signed_in_sessions: sessionsResult.rows[0]?.signed_in_sessions ?? 0,
+      users: usersResult.rows,
+    };
+  });
+
+  // Cross-user activity feed
+  app.get('/v1/admin/activity-feed', async (request, reply) => {
+    await requireAdmin(request);
+    const q = request.query as { before?: string; types?: string; limit?: string };
+    const limit = Math.min(Math.max(parseInt(q.limit ?? '', 10) || 50, 1), 100);
+
+    let ts: string | null = null;
+    let key: string | null = null;
+    if (q.before) {
+      const bar = q.before.indexOf('|');
+      ts = bar < 0 ? q.before : q.before.slice(0, bar);
+      key = bar < 0 ? '\uffff' : q.before.slice(bar + 1).slice(0, 200);
+      if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,6})?Z$/.test(ts)) {
+        throw new SaasError(400, 'invalid_input', '`before` is the `next` value of the previous page.');
+      }
+    }
+
+    const typeFilter = q.types ? q.types.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean) : [];
+    const hasEvents = await hasProductEvents();
+    const branches: string[] = [];
+    const params: unknown[] = [ts, key, limit + 1];
+
+    const includeEvents = typeFilter.length === 0 || typeFilter.includes('event') || typeFilter.some((t) =>
+      ['signup', 'login', 'search', 'job_view', 'apply_click', 'job_save', 'resume_build', 'ai_call', 'ai_fail',
+       'out_of_credits', 'upgrade_view', 'payment_start', 'payment_ok', 'client_error', 'api_error'].includes(t)
+    );
+    const includeAi = typeFilter.length === 0 || typeFilter.includes('ai');
+    const includePipeline = typeFilter.length === 0 || typeFilter.includes('pipeline') || typeFilter.includes('application');
+
+    if (includeEvents && hasEvents) {
+      let eventNameFilter = '';
+      const specificEventTypes = typeFilter.filter((t) => t !== 'event' && t !== 'ai' && t !== 'pipeline' && t !== 'application');
+      if (specificEventTypes.length > 0 && !typeFilter.includes('event')) {
+        params.push(specificEventTypes);
+        eventNameFilter = `AND e.name = ANY($${params.length}::text[])`;
+      }
+      branches.push(`
+        (SELECT
+           e.at,
+           'event:' || e.id::text AS k,
+           e.user_id,
+           u.email,
+           e.name AS type,
+           CASE
+             WHEN e.name = 'search' THEN 'Search' || COALESCE(': ' || (e.props->>'query'), ': ' || (e.props->>'q'), '')
+             WHEN e.name = 'job_view' THEN 'Job view' || COALESCE(': ' || (e.props->>'job_id'), '')
+             WHEN e.name = 'apply_click' THEN 'Apply click' || COALESCE(': ' || (e.props->>'job_id'), '')
+             WHEN e.name = 'client_error' THEN 'Client error: ' || COALESCE(e.props->>'message', '')
+             WHEN e.name = 'api_error' THEN 'API error: ' || COALESCE(e.route, '') || ' (' || COALESCE(e.status::text, '') || ')'
+             ELSE 'Event: ' || e.name
+           END AS summary,
+           e.status::text AS status
+         FROM product_events e
+         LEFT JOIN users u ON u.id = e.user_id
+         WHERE ($1::timestamptz IS NULL OR (e.at, ('event:' || e.id::text) COLLATE "C") < ($1::timestamptz, $2::text COLLATE "C"))
+           ${eventNameFilter}
+         ORDER BY e.at DESC, e.id DESC
+         LIMIT $3)
+      `);
+    }
+
+    if (includeAi) {
+      branches.push(`
+        (SELECT
+           r.created_at AS at,
+           'ai:' || r.id::text AS k,
+           r.user_id,
+           u.email,
+           'ai' AS type,
+           'AI: ' || r.feature AS summary,
+           r.status AS status
+         FROM ai_requests r
+         LEFT JOIN users u ON u.id = r.user_id
+         WHERE ($1::timestamptz IS NULL OR (r.created_at, ('ai:' || r.id::text) COLLATE "C") < ($1::timestamptz, $2::text COLLATE "C"))
+         ORDER BY r.created_at DESC, r.id DESC
+         LIMIT $3)
+      `);
+    }
+
+    if (includePipeline) {
+      branches.push(`
+        (SELECT
+           p.updated_at AS at,
+           'pipe:' || p.user_id::text || ':' || p.id AS k,
+           p.user_id,
+           u.email,
+           'application' AS type,
+           'Application: ' || p.status || COALESCE(' - ' || j.company, '') AS summary,
+           p.status AS status
+         FROM user_pipeline p
+         JOIN users u ON u.id = p.user_id
+         LEFT JOIN jobs j ON j.id = p.job_id
+         WHERE ($1::timestamptz IS NULL OR (p.updated_at, ('pipe:' || p.user_id::text || ':' || p.id) COLLATE "C") < ($1::timestamptz, $2::text COLLATE "C"))
+         ORDER BY p.updated_at DESC, p.id DESC
+         LIMIT $3)
+      `);
+    }
+
+    if (branches.length === 0) {
+      reply.header('Cache-Control', 'no-store');
+      return { items: [], next: null };
+    }
+
+    const sql = `
+      SELECT
+        to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS at,
+        user_id,
+        email,
+        type,
+        summary,
+        status,
+        k
+      FROM (${branches.join(' UNION ALL ')}) unified
+      ORDER BY at DESC, k COLLATE "C" DESC
+      LIMIT $3
+    `;
+
+    const { rows } = await pool.query(sql, params);
+    const items = rows.slice(0, limit);
+    const nextCursor = rows.length > limit ? `${items[items.length - 1].at}|${items[items.length - 1].k}` : null;
+
+    reply.header('Cache-Control', 'no-store');
+    return {
+      items: items.map(({ at, user_id, email, type, summary, status }) => ({
+        at,
+        user_id,
+        email,
+        type,
+        summary,
+        status,
+      })),
+      next: nextCursor,
+    };
+  });
+
+  // Product metrics
+  app.get('/v1/admin/metrics/product', async (request, reply) => {
+    await requireAdmin(request);
+    const hasEvents = await hasProductEvents();
+
+    if (!metricsCache.data) {
+      metricsCache.data = await computeProductMetrics(hasEvents);
+      metricsCache.at = Date.now();
+      reply.header('Cache-Control', 'no-store');
+      return metricsCache.data;
+    }
+
+    if (Date.now() - metricsCache.at > 60_000 && !metricsCache.busy) {
+      metricsCache.busy = true;
+      computeProductMetrics(hasEvents)
+        .then((fresh) => {
+          metricsCache.data = fresh;
+          metricsCache.at = Date.now();
+        })
+        .catch((err) => {
+          request.log.error(err, 'Failed to refresh product metrics in background');
+          metricsCache.at = Date.now() - 50_000;
+        })
+        .finally(() => {
+          metricsCache.busy = false;
+        });
+    }
+
+    reply.header('Cache-Control', 'no-store');
+    return metricsCache.data;
+  });
+}

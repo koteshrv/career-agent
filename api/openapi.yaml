@@ -2250,6 +2250,129 @@ paths:
                           properties: { id: { type: string }, title: { type: string }, company: { type: string }, url: { type: string } }
         '401': { description: Not the dashboard proxy (code unauthenticated). }
 
+  /v1/admin/live:
+    get:
+      summary: Real-time active users and sessions
+      description: Active users in the chosen window (5, 30, or 60 min) from session last_seen_at and product_events.
+      parameters:
+        - { name: window, in: query, schema: { type: integer, enum: [5, 30, 60], default: 5 } }
+      responses:
+        '200':
+          description: Live user strip data.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  window_min: { type: integer }
+                  active_users: { type: integer }
+                  signed_in_sessions: { type: integer }
+                  users:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, format: uuid }
+                        email: { type: string, nullable: true }
+                        last_seen_at: { type: string, format: date-time }
+                        last_event: { type: string, nullable: true }
+                        last_event_at: { type: string, format: date-time, nullable: true }
+        '400': { description: Invalid window (code invalid_input). }
+        '401': { description: Not an admin (code unauthenticated). }
+
+  /v1/admin/activity-feed:
+    get:
+      summary: Cross-user activity timeline
+      description: Merged activity feed from product_events, ai_requests, and user_pipeline. Cursor-paginated.
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: before, in: query, schema: { type: string } }
+        - { name: types, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Activity feed items.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        at: { type: string, format: date-time }
+                        user_id: { type: string, format: uuid, nullable: true }
+                        email: { type: string, nullable: true }
+                        type: { type: string }
+                        summary: { type: string }
+                        status: { type: string, nullable: true }
+                  next: { type: string, nullable: true }
+        '401': { description: Not an admin (code unauthenticated). }
+
+  /v1/admin/metrics/product:
+    get:
+      summary: Product analytics metrics
+      description: DAU, WAU, MAU, 30-day time series, top users, retention cohorts, 7-day funnel, and AI usage metrics. Cached for 60 seconds.
+      responses:
+        '200':
+          description: Product metrics.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  dau: { type: integer }
+                  wau: { type: integer }
+                  mau: { type: integer }
+                  dau_series_30d:
+                    type: array
+                    items:
+                      type: object
+                      properties: { day: { type: string }, users: { type: integer } }
+                  new_users_series_30d:
+                    type: array
+                    items:
+                      type: object
+                      properties: { day: { type: string }, users: { type: integer } }
+                  top_users_7d:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        user_id: { type: string, format: uuid }
+                        email: { type: string, nullable: true }
+                        ai_requests: { type: integer }
+                        searches: { type: integer }
+                        applies: { type: integer }
+                        events: { type: integer }
+                  retention:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        cohort_day: { type: string }
+                        size: { type: integer }
+                        d1: { type: integer }
+                        d7: { type: integer }
+                        d30: { type: integer }
+                  funnel_7d:
+                    type: object
+                    properties:
+                      signups: { type: integer }
+                      profile_done: { type: integer }
+                      first_search: { type: integer }
+                      first_apply: { type: integer }
+                      first_ai: { type: integer }
+                  ai:
+                    type: object
+                    properties:
+                      requests: { type: integer }
+                      failed: { type: integer }
+                      failure_rate: { type: number }
+                      out_of_credits: { type: integer }
+        '401': { description: Not an admin (code unauthenticated). }
+
   /v1/announcement:
     get:
       summary: The live site banner, or null
