@@ -54,6 +54,7 @@ const KNOWN_NAMES: Record<string, string> = { spgi: 'S&P Global', faewgusaasfapr
  * known ids named ('Spgi' -> 'S&P Global'), an all-lower-case name capitalised.
  */
 export function displayCompany(company: string): string {
+  if (typeof company !== 'string') return '';
   let c = company.replace(/\s*\[[^\]]*\]/g, '').trim();
   for (let prev = ''; prev !== c;) { prev = c; c = companyBase(c); }
   const known = KNOWN_NAMES[alnum(c)];

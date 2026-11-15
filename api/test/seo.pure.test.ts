@@ -52,7 +52,7 @@ describe('sitemap xml', () => {
 });
 
 describe('public sitemap', () => {
-  it('points at the API-hosted /j/ pages when asked', () => {
-    expect(urlset([{ id: 'a', lastmod: null }], true)).toContain('<loc>https://api.careeragent.fyi/j/a</loc>');
+  it('points at the jobs-host /j/ pages when asked', () => {
+    expect(urlset([{ id: 'a', lastmod: null }], true)).toContain('<loc>https://jobs.careeragent.fyi/j/a</loc>');
   });
 });

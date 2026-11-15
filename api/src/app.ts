@@ -1331,7 +1331,13 @@ app.get('/v1/jobs/:id', { preValidation: [(app as any).authenticate] }, async (r
   const groupSize = counts.n;
 
   const signals = listingSignals(card);
-  const cardWithSignals = signals.length > 0 ? { ...card, signals } : card;
+  // Pipeline bookkeeping (token counts, model names, rule traces) is no use to a reader and tells a scraper how the data is made.
+  const INTERNAL_META = ['_tokens', '_slot_used', '_elapsed_sec', 'enrich_model', 'enriched_at', 'schema_version', 'flags', 'rules'];
+  const publicMeta = card.structured_metadata && typeof card.structured_metadata === 'object'
+    ? Object.fromEntries(Object.entries(card.structured_metadata).filter(([k]) => !INTERNAL_META.includes(k)))
+    : card.structured_metadata;
+  const publicCard = { ...card, structured_metadata: publicMeta };
+  const cardWithSignals = signals.length > 0 ? { ...publicCard, signals } : publicCard;
 
   // Only a found job is cacheable. A job hidden by reports can therefore
   // still be served from a browser or edge cache for up to five minutes.
@@ -1935,22 +1941,13 @@ app.setErrorHandler((error: FastifyError, request, reply) => {
 for (const p of new Set([pool, readPool, bgPool])) p.on('error', (err) => app.log.error({ err }, 'Postgres idle connection error'));
 redis.on('error', (err) => app.log.warn({ reason: err.message }, 'Redis connection error'));
 
-// The SEO page carries an excerpt and a link, never the whole posting: it is public, crawled and edge-cached.
-const SEO_EXCERPT_CHARS = 600;
-const SEO_FULL_CHARS = 20_000; // Google asks for the whole description in JobPosting; the page text stays the excerpt.
-// Aggregators (structured_metadata.source) whose terms keep their postings out of JobPosting structured data, and those
-// whose terms require applying through their own page (source_url).
+// The SEO page carries the whole description (Google wants the page to match its JobPosting) but never the employer's apply link.
+const SEO_FULL_CHARS = 20_000;
+// Aggregators (structured_metadata.source) whose terms keep their postings out of JobPosting structured data.
 const NO_JSONLD_SOURCES = new Set(['himalayas', 'remotive']);
-const APPLY_VIA_SOURCE = new Set(['himalayas', 'weworkremotely', 'workatastartup']);
-
-/** Where "apply" points: the aggregator's page when its terms ask for that, else the employer's link. http(s) only, never a javascript: link. */
-export function applyLinkFor(job: { source?: string | null; source_url?: string | null; url?: string | null }): string | null {
-  const target = (job.source && APPLY_VIA_SOURCE.has(job.source) && job.source_url) || job.url || '';
-  return /^https?:\/\//i.test(target) ? target : null;
-}
 
 const SEO_WEB = 'https://careeragent.fyi';
-const SEO_API = 'https://api.careeragent.fyi';
+const SEO_JOBS = 'https://jobs.careeragent.fyi'; // the crawlable job pages and their sitemaps; same container as the API host
 
 /**
  * The job page. `pub` is the public /j/:id: no x-seo-key and no per-address quota (the edge cache and the load shedder bound
@@ -1961,13 +1958,15 @@ async function seoJobPage(request: FastifyRequest, reply: FastifyReply, pub: boo
   if (!isValidUuid(id)) {
     return reply.status(400).send({ error: 'Invalid job ID' });
   }
+  // The old API-host address moves to the jobs host for good (the canonical there is its own).
+  if (pub && request.hostname.split(':')[0] === 'api.careeragent.fyi') return reply.redirect(`${SEO_JOBS}/j/${id}`, 301);
   const principal = pub ? null : seoPrincipalFor(request);
   if (await quotaExhausted(principal, request.log)) return quotaReached(reply, principal!);
 
   const job = await DB.read(
     `SELECT id, company, title, country_code, posted_at, created_at, last_verified_at, location, cities[1] AS city,
             employment_type, workplace_type, structured_metadata AS metadata, (status = 'active' AND is_flagged = false) AS live,
-            COALESCE(apply_url, url) AS apply_url, source, source_url, hidden_reason,
+            source, hidden_reason,
             LEFT(COALESCE(cleaned_description, raw_description, ''), ${SEO_FULL_CHARS}) AS description
      FROM jobs
      WHERE id = ?`
@@ -1987,12 +1986,10 @@ async function seoJobPage(request: FastifyRequest, reply: FastifyReply, pub: boo
   const title = sanitizeText(job.title);
   const company = sanitizeText(job.company);
   const desc: string = job.description;
-  const excerpt = desc.length > SEO_EXCERPT_CHARS ? `${desc.slice(0, SEO_EXCERPT_CHARS).trimEnd()}…` : desc;
   const jobUrl = `${SEO_WEB}/jobs/${job.id}`;
-  const selfUrl = pub ? `${SEO_API}/j/${job.id}` : jobUrl;
+  const selfUrl = pub ? `${SEO_JOBS}/j/${job.id}` : jobUrl;
   const city = sanitizeText(job.city || String(job.location ?? '').split(',')[0]).slice(0, 80);
   const pageTitle = `${title} at ${company}${city ? ` — ${city}` : ''} | CareerAgent`;
-  const applyUrl = applyLinkFor({ source: job.source, source_url: job.source_url, url: job.apply_url });
   // A hidden job (staffing, scam, junk, ghost) gets no structured data and asks not to be indexed.
 
   const jsonLd = jobPostingLd({
@@ -2020,7 +2017,6 @@ async function seoJobPage(request: FastifyRequest, reply: FastifyReply, pub: boo
   <meta name="twitter:title" content="${pt}">
   <meta name="twitter:description" content="${t} job opening at ${c}">
   <link rel="canonical" href="${selfUrl}">${pub ? `
-  <meta http-equiv="refresh" content="3;url=${jobUrl}">
   <script>if(!/bot|crawl|spider|slurp|facebookexternalhit|embedly|preview|lighthouse|headless/i.test(navigator.userAgent))location.replace(${JSON.stringify(jobUrl)})</script>` : ''}${job.hidden_reason ? '\n  <meta name="robots" content="noindex">' : ''}${withLd ? `
   <script type="application/ld+json">
     ${ld}
@@ -2028,8 +2024,8 @@ async function seoJobPage(request: FastifyRequest, reply: FastifyReply, pub: boo
 </head>
 <body>
   <h1>${t} at ${c}</h1>
-  <div style="white-space:pre-wrap">${escapeHtml(excerpt)}</div>
-  <p>${applyUrl ? `<a href="${escapeHtml(applyUrl)}" rel="nofollow">Apply</a> · ` : ''}<a href="${jobUrl}">View on CareerAgent</a></p>
+  <div style="white-space:pre-wrap">${escapeHtml(desc)}</div>
+  <p><a href="${jobUrl}">View on CareerAgent</a></p>
 </body>
 </html>`;
 
@@ -2062,7 +2058,7 @@ const sitemapIndexHandler = async (request: FastifyRequest, reply: FastifyReply)
   const n = (await getShardStarts()).length;
   // The root /sitemap.xml lists API-hosted files (a sitemap may only list URLs on its own host); the old /v1 one keeps the web hosts.
   const pub = request.url.split('?')[0] === '/sitemap.xml';
-  const base = pub ? SEO_API : SEO_WEB;
+  const base = pub ? SEO_JOBS : SEO_WEB;
   return sendXml(reply, sitemapIndex([
     ...(pub ? [] : [`${base}/sitemap-static.xml`]), `${base}/sitemap-jobs/fresh.xml`,
     ...Array.from({ length: n }, (_, i) => `${base}/sitemap-jobs/${i}.xml`),
@@ -2100,7 +2096,7 @@ app.get('/sitemap-jobs/:name', sitemapJobsHandler);
 // Public robots.txt for the API host: crawlers may read job pages and sitemaps, nothing else.
 app.get('/robots.txt', async (_request, reply) => {
   reply.header('Cache-Control', 'public, max-age=3600').header('Content-Type', 'text/plain; charset=utf-8');
-  return reply.send(`User-agent: *\nAllow: /j/\nAllow: /sitemap.xml\nAllow: /sitemap-jobs/\nDisallow: /v1/\n\nSitemap: ${SEO_API}/sitemap.xml\n`);
+  return reply.send(`User-agent: *\nAllow: /j/\nAllow: /sitemap.xml\nAllow: /sitemap-jobs/\nDisallow: /v1/\n\nSitemap: ${SEO_JOBS}/sitemap.xml\n`);
 });
 
 
