@@ -101,7 +101,7 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
       const d = new URLSearchParams(params);
       // Experience starts one year either side of the profile's years, visible in the boxes; clearing them removes it.
       const n = profile?.totalExperienceYears;
-      if (typeof n === 'number' && n >= 0 && !d.get('yoe_min') && !d.get('yoe_max')) { d.set('yoe_min', String(Math.max(0, n - 1))); d.set('yoe_max', String(n + 1)); }
+      if (typeof n === 'number' && n >= 0 && !d.get('yoe_min') && !d.get('yoe_max')) { d.set('yoe_min', String(Math.round(Math.max(0, n - 1) * 10) / 10)); d.set('yoe_max', String(Math.round((n + 1) * 10) / 10)); }
       setDraft(d); setSkillInput('');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
