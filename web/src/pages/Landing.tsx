@@ -223,8 +223,8 @@ const FORMS = [
   ['Salary, the way the form asks', 'Current and expected pay, per year or in LPA, notice period and last working day.'],
   ['Work authorization', 'Set once, used for the eligibility and sponsorship questions.'],
   ['Screening questions', 'A draft from your resume and the posting, for you to edit.'],
-  ['The hiring systems employers use', 'Greenhouse, Lever, Ashby, Workday, Keka, PeopleStrong. Any other form: the toolbar button or Alt+Shift+F.'],
-  ['Beyond software', 'Banking, consulting, sales, operations, HR and support roles sit beside engineering.'],
+  ['30+ hiring systems', 'Workday, SuccessFactors, Oracle, SmartRecruiters, iCIMS, Taleo, Greenhouse, Lever, Ashby, Darwinbox, Keka, PeopleStrong and more. Open the extension or press Alt+Shift+F to autofill. Any other form works the same way.'],
+  ['Save from anywhere', 'One click adds a job from LinkedIn, Naukri or any careers page to your pipeline.'],
 ] as const;
 
 const FAQ: { q: string; a: React.ReactNode }[] = [
@@ -311,7 +311,7 @@ export function Landing() {
         <Catalogue data={overview} />
       </div>
 
-      <Band id="what" title="One application for everything." intro="Find the job, tailor your resume, apply, autofill the form and track it to an offer, in one place instead of five tools and a spreadsheet.">
+      <Band id="what" title="One application for everything." intro="CareerAgent is a job search app: find the job, tailor your resume, apply, autofill the form and track it to an offer, in one place instead of five tools and a spreadsheet.">
         <Bento jobs={totals ? `${thousands(totals.active_jobs)} postings` : 'Postings'} />
       </Band>
 
@@ -386,7 +386,7 @@ export function Landing() {
         <div className="grid items-start gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
           <figure>
             <AutofillDemo />
-            <figcaption className="mt-3 text-sm text-muted-foreground">Sample data. Greenhouse, Lever, Ashby and Workday forms fill automatically; other sites when you click the toolbar button.</figcaption>
+            <figcaption className="mt-3 text-sm text-muted-foreground">Sample data. Open the extension or press Alt+Shift+F on a form to autofill it.</figcaption>
           </figure>
           <dl className="divide-y divide-border border-y border-border">
             {FORMS.map(([t, body]) => (

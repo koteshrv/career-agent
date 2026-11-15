@@ -16,9 +16,14 @@ User-agent: Discordbot
 Allow: /
 Disallow: /api/
 Disallow: /v1/
+Disallow: /signin
+Disallow: /verify
+Disallow: /report
+Disallow: /jobs?*skills=
+Disallow: /jobs?*seniority=
 
 User-agent: *
 Disallow: /
 
 Sitemap: https://careeragent.fyi/sitemap.xml
-Sitemap: https://api.careeragent.fyi/sitemap.xml
+Sitemap: https://jobs.careeragent.fyi/sitemap.xml

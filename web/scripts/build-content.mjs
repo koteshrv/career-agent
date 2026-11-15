@@ -141,15 +141,8 @@ ${rssItems.join('\n')}
 const sitemapFile = new URL('sitemap-static.xml', dist);
 const urls = sitemap.map((u) => `  <url>\n    <loc>${u.loc}</loc>\n    <lastmod>${u.lastmod}</lastmod>\n  </url>`).join('\n');
 writeFileSync(sitemapFile, swap(readFileSync(sitemapFile, 'utf8'), /<\/urlset>/, `${urls}\n</urlset>`));
-// /sitemap.xml: one index for the whole site. The job sitemaps live on api.careeragent.fyi (a sitemap index cannot
-// nest another index), so their children are copied from the API's own index; if the API is unreachable the build
-// still ships, listing only this site's file, and robots.txt keeps pointing crawlers at the API index too.
-let jobMaps = [];
-try {
-  const res = await fetch('https://api.careeragent.fyi/sitemap.xml', { signal: AbortSignal.timeout(15000) });
-  if (res.ok) jobMaps = [...(await res.text()).matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-} catch { /* offline build */ }
-if (!jobMaps.length) console.warn('build-content: job sitemaps not fetched; /sitemap.xml lists the static file only');
+// /sitemap.xml lists this site's own file; the job pages have their own index on jobs.careeragent.fyi (robots.txt lists both).
+const jobMaps = [];
 writeFileSync(new URL('sitemap.xml', dist), `<?xml version="1.0" encoding="UTF-8"?>
 <sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${[`${SITE}/sitemap-static.xml`, ...jobMaps].map((u) => `  <sitemap><loc>${u}</loc></sitemap>`).join('\n')}

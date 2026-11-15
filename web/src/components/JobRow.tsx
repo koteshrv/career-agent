@@ -6,7 +6,6 @@ import { CompanyLogo } from './CompanyLogo';
 import { formatFullDate } from '../lib/utils';
 import { freshness, locationSummary, sourceCredit, hiddenReason } from '../lib/jobFacts';
 import { cn } from '../lib/utils';
-import { SaveButton } from './SaveButton';
 import { ScoreBadge } from './MatchEstimate';
 import { scoreReason, type Estimate } from '../lib/matchEstimate';
 import type { JobEvaluation } from '../lib/evaluations';
@@ -88,9 +87,6 @@ export const JobRow = memo(function JobRow({ job, selected, onSelect, href, eval
           {hidden && <p className="mt-3 text-xs text-muted-foreground">{hidden}</p>}
           {job.signals?.length ? <p className="mt-2 truncate text-xs text-muted-foreground" title="Hints only. We never hide or rank down a listing for these.">{job.signals.map((s) => s.text).join(' · ')}</p> : null}
         </div>
-      </div>
-      <div className="absolute right-3 top-3 z-10 flex items-center gap-0.5 pointer-events-auto">
-        <SaveButton job={job} />
       </div>
     </li>
   );
