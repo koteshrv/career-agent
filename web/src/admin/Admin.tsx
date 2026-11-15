@@ -10,7 +10,7 @@ import {
 } from './api';
 import { Err, Pill, RefreshCtx, Stat, Table, Td, errText, num, useLoad, when } from './AdminKit';
 import { REFRESH_CHOICES, hms, readRefresh, saveRefresh } from './refresh';
-import { AdminAiCost } from './AdminAiCost';
+import { AdminCosts } from './AdminCosts';
 import { AdminErrors } from './AdminErrors';
 import { AdminUsers } from './AdminUsers';
 import { AdminAiUsage } from './AdminAiUsage';
@@ -25,7 +25,7 @@ import { AdminActivityFeed } from './AdminActivityFeed';
 import { AdminProduct } from './AdminProduct';
 
 const TABS = [
-  ['overview', 'Overview'], ['activity', 'Activity'], ['product', 'Product'], ['users', 'Users'], ['ai-usage', 'AI usage'], ['ai-cost', 'AI cost'], ['errors', 'Errors'], ['jobs', 'Jobs'], ['payments', 'Payments'], ['referrals', 'Referrals'],
+  ['overview', 'Overview'], ['activity', 'Activity'], ['product', 'Product'], ['users', 'Users'], ['ai-usage', 'AI usage'], ['costs', 'Costs'], ['errors', 'Errors'], ['jobs', 'Jobs'], ['payments', 'Payments'], ['referrals', 'Referrals'],
   ['reports', 'Reports'], ['announcement', 'Announcement'], ['tasks', 'Tasks'], ['system', 'System'], ['audit', 'Audit log'],
 ] as const;
 
@@ -130,7 +130,7 @@ function AdminBody() {
       {current === 'product' && <AdminProduct />}
       {current === 'users' && <AdminUsers />}
       {current === 'ai-usage' && <AdminAiUsage />}
-      {current === 'ai-cost' && <AdminAiCost />}
+      {current === 'costs' && <AdminCosts />}
       {current === 'errors' && <AdminErrors />}
       {current === 'jobs' && <AdminJobs />}
       {current === 'payments' && <Payments />}

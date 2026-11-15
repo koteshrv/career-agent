@@ -69,3 +69,53 @@ test('extension events: seen once per session with version; apply/autofill carry
   assert.deepEqual(q[0].props, { version: '1.4.2' });
   assert.deepEqual(q[1].props, { ats: 'greenhouse' });
 });
+
+// ---- Costs tab: editable settings and the summary helpers (API responses are mocked) ----
+import { buildPayload, dayStack, inr, isUnpriced, money, toDraft } from '../src/admin/costLogic.ts';
+import type { CostSettings } from '../src/admin/api.ts';
+
+const settings: CostSettings = {
+  model_prices: { 'gemini-3.8-flash': { in_per_m: 0.3, out_per_m: 2.5, thinking_per_m: null, cached_in_per_m: null, note: 'ai.google.dev 2026-11' } },
+  fixed_costs: [{ id: 'f1', name: 'Pi power', monthly_amount: 150, currency: 'INR', category: 'compute', note: null }],
+  fx: { usd_inr: 88.5 },
+  models_seen: [{ model: 'gemini-3.8-flash', requests_30d: 40 }, { model: 'brand-new-model', requests_30d: 3 }],
+};
+
+test('toDraft lists a seen model with no price as "set price"; buildPayload keeps it null, never 0', () => {
+  const d = toDraft(settings);
+  assert.deepEqual(d.prices.map((p) => p.model), ['brand-new-model', 'gemini-3.8-flash']);
+  assert.equal(isUnpriced(d.prices[0]), true);
+  assert.equal(isUnpriced(d.prices[1]), false);
+  const b = buildPayload(d);
+  assert.ok(b.ok);
+  if (b.ok) {
+    assert.equal(b.payload.model_prices!['brand-new-model'].in_per_m, null);
+    assert.equal(b.payload.model_prices!['gemini-3.8-flash'].thinking_per_m, null); // empty = billed as output
+    assert.equal(b.payload.model_prices!['gemini-3.8-flash'].out_per_m, 2.5);
+    assert.deepEqual(b.payload.fx, { usd_inr: 88.5 });
+    assert.equal(b.payload.fixed_costs![0].monthly_amount, 150);
+  }
+});
+
+test('buildPayload rejects negative or non-numeric prices, a nameless cost and a bad rate', () => {
+  const d = toDraft(settings);
+  assert.equal(buildPayload({ ...d, prices: [{ ...d.prices[1], inM: '-1' }] }).ok, false);
+  assert.equal(buildPayload({ ...d, prices: [{ ...d.prices[1], outM: 'abc' }] }).ok, false);
+  assert.equal(buildPayload({ ...d, fixed: [{ ...d.fixed[0], name: ' ' }] }).ok, false);
+  assert.equal(buildPayload({ ...d, fixed: [{ ...d.fixed[0], amount: '' }] }).ok, false);
+  assert.equal(buildPayload({ ...d, fx: '0' }).ok, false);
+});
+
+test('inr / money: unknown stays n/a in both currencies; known shows USD and INR', () => {
+  assert.equal(inr(null, 88), 'n/a');
+  assert.equal(inr(1, 0), 'n/a');
+  assert.equal(inr(0.5, 88), '₹44.00');
+  assert.equal(money(null, 88), 'n/a');
+  assert.equal(money(2, 90), '$2.00 · ₹180');
+});
+
+test('dayStack puts whatever total the API counted beyond the four parts in "other"', () => {
+  const s = dayStack({ day: '2026-11-14', ai_user_ops: 1, ai_enrichment: 0.5, compute: 0.2, jd_pulling: 0.1, total: 2, active_users: 4, cost_per_active_user: 0.5 });
+  assert.equal(s.other.toFixed(2), '0.20');
+  assert.equal(dayStack({ day: 'x', ai_user_ops: null, ai_enrichment: null, compute: 1, jd_pulling: 0, total: null, active_users: 0, cost_per_active_user: null }).ai_user_ops, 0);
+});

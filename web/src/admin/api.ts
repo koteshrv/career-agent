@@ -344,3 +344,26 @@ export interface AdminExtension {
   installed_users: number; active_7d: number; active_1d: number; versions: { version: string; users: number }[]; daily: { day: string; users: number }[];
 }
 export const adminExtension = (days = 30) => call<AdminExtension>(`/v1/admin/extension?days=${days}`);
+
+/** Editable cost settings + the full cost summary (contract v2 addendum). Every figure is an ESTIMATE; a null price means "not set" and its cost is left out, never counted as 0. */
+export interface ModelPrice { in_per_m: number | null; out_per_m: number | null; thinking_per_m: number | null; cached_in_per_m: number | null; currency?: 'USD'; note: string | null }
+export type FixedCategory = 'compute' | 'jd_pulling' | 'other';
+export interface FixedCost { id: string; name: string; monthly_amount: number; currency: 'USD' | 'INR'; category: FixedCategory; note: string | null }
+export interface CostSettings { model_prices: Record<string, ModelPrice>; fixed_costs: FixedCost[]; fx: { usd_inr: number }; models_seen: { model: string; requests_30d: number }[] }
+export type CostSettingsInput = Partial<Pick<CostSettings, 'model_prices' | 'fixed_costs' | 'fx'>>;
+export const adminCostSettings = () => call<CostSettings>('/v1/admin/cost-settings');
+export const adminSaveCostSettings = (b: CostSettingsInput) => call<CostSettings>('/v1/admin/cost-settings', { method: 'PUT', body: JSON.stringify(b) });
+
+export interface CostSummary {
+  period: { days: number; from: string; to: string }; currency: 'USD'; fx?: { usd_inr: number }; usd_inr?: number;
+  users: { total: number; active_period: number; paying: number };
+  totals: { ai_user_ops: number | null; ai_enrichment: number | null; ai_other_system: number | null; jd_pulling_fixed: number; compute_fixed: number; other_fixed: number; total: number | null };
+  per_user: { total_per_active_user: number | null; ai_per_active_user: number | null; compute_per_active_user: number | null; total_per_registered_user: number | null };
+  daily: { day: string; ai_user_ops: number | null; ai_enrichment: number | null; compute: number; jd_pulling: number; total: number | null; active_users: number; cost_per_active_user: number | null }[];
+  monthly: { month_to_date: number | null; projected_month_end: number | null; per_active_user_projected: number | null };
+  by_model: { model: string; requests: number; in: number; out: number; thought: number; cost: number | null }[];
+  by_feature: { feature: string; feature_label?: string; requests: number; in?: number; out?: number; thought?: number; cost: number | null }[];
+  by_operation: { feature: string; feature_label?: string; model: string | null; count: number; avg_cost: number | null; avg_tokens_in: number; avg_tokens_out: number; avg_tokens_thought: number }[];
+  unpriced: { model: string; requests: number }[];
+}
+export const adminCostSummary = (days: number) => call<CostSummary>(`/v1/admin/cost-summary?days=${days}`);

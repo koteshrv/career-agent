@@ -1,45 +1,31 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Select } from '../components/ui/field';
 import { adminAiCost, adminAiPerOperation, adminAiPerUser, type AiCostRow, type AiCostTotals } from './api';
 import { Bars, Chip, Err, Pill, Stat, Table, Td, num, useLoad } from './AdminKit';
 import { inScope, sumByKey, totalsFor, usd } from './costLogic';
 
 type Scope = 'all' | 'user' | 'system';
 
-/** AI cost: an ESTIMATE from a price table (contract section 4). System = our own embedding/enrichment jobs, user = work a person asked for. */
-export function AdminAiCost() {
-  const [days, setDays] = useState(30);
+/** AI usage (the ai-cost endpoints): by model, feature and day, with the user/system split. An ESTIMATE; prices come from the Settings sub-tab. */
+export function AiUsage({ days }: { days: number }) {
   const [scope, setScope] = useState<Scope>('all');
   const model = useLoad(() => adminAiCost('model', days), [days]);
   const feature = useLoad(() => adminAiCost('feature', days), [days]);
   const day = useLoad(() => adminAiCost('day', days), [days]);
-  const perOp = useLoad(() => adminAiPerOperation(days), [days]);
-  const perUser = useLoad(() => adminAiPerUser(days), [days]);
-  const error = model.error || feature.error || day.error || perOp.error || perUser.error;
-
+  const error = model.error || feature.error || day.error;
   const totals = model.data ? totalsFor(scope, model.data.totals, model.data.totals_by_scope, model.data.rows) : null;
   const dayTotals = day.data ? sumByKey(inScope(day.data.rows, scope)) : [];
   const peak = Math.max(0, ...dayTotals.map((d) => d.cost_usd ?? 0));
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-wrap items-center gap-3 text-sm">
-        <label className="text-muted-foreground" htmlFor="cost-days">Last</label>
-        <Select id="cost-days" className="w-32" value={days} onChange={(e) => setDays(Number(e.target.value))}>
-          <option value={7}>7 days</option><option value={30}>30 days</option><option value={90}>90 days</option>
-        </Select>
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Scope">
-          <Chip on={scope === 'all'} onClick={() => setScope('all')}>All</Chip>
-          <Chip on={scope === 'user'} onClick={() => setScope('user')}>User requests</Chip>
-          <Chip on={scope === 'system'} onClick={() => setScope('system')}>System (embed, enrichment)</Chip>
-        </div>
+      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Scope">
+        <Chip on={scope === 'all'} onClick={() => setScope('all')}>All</Chip>
+        <Chip on={scope === 'user'} onClick={() => setScope('user')}>User requests</Chip>
+        <Chip on={scope === 'system'} onClick={() => setScope('system')}>System (embed, enrichment)</Chip>
       </div>
       <Err>{error}</Err>
-      <p className="rounded-md border border-border bg-muted p-3 text-xs text-muted-foreground" role="note">
-        <b className="text-foreground">ESTIMATE.</b> Cost is tokens times a per-model price table in the API (thinking billed as output), not a bill.
-        A model with no price shows n/a, never $0, and is left out of sums. {model.data?.pricing_note}
-      </p>
+      {model.data?.pricing_note && <p className="text-xs text-muted-foreground">{model.data.pricing_note}</p>}
 
       {totals && <Totals t={totals} split={scope === 'all' ? model.data?.totals_by_scope : undefined} />}
 
@@ -56,37 +42,49 @@ export function AdminAiCost() {
         )}
         <Section title="" rows={day.data?.rows} scope={scope} />
       </section>
-
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold">By user (last {days} days, top 50)</h2>
-        <Table head={['User', 'Requests', 'Tokens in', 'Tokens out', 'Thinking', 'Total tokens', 'Est. cost']}>
-          {(perUser.data ?? []).map((u) => (
-            <tr key={u.user_id} className="hover:bg-muted/50">
-              <Td><Link to={`/users/${u.user_id}`} className="font-mono text-xs underline underline-offset-4">{u.email || u.user_id.slice(0, 8)}</Link></Td>
-              <Td className="tabular-nums">{num(u.requests)}</Td><Td className="tabular-nums">{num(u.in)}</Td><Td className="tabular-nums">{num(u.out)}</Td>
-              <Td className="tabular-nums">{num(u.thought)}</Td><Td className="tabular-nums">{num(u.in + u.out + u.thought)}</Td><Td className="tabular-nums">{usd(u.cost_usd)}</Td>
-            </tr>
-          ))}
-        </Table>
-        {perUser.data?.length === 0 && <p className="text-sm text-muted-foreground">No user AI requests in this range.</p>}
-      </section>
-
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold">Cost of one operation</h2>
-        <p className="text-xs text-muted-foreground">Average tokens and estimated cost of a single tailor, evaluate, answer and so on, per feature and model; p95 is the heavy end.</p>
-        <Table head={['Feature', 'Model', 'Count', 'Avg in', 'Avg out', 'Avg thinking', 'Avg total', 'p95 total tokens', 'Est. cost / op']}>
-          {(perOp.data ?? []).map((o, i) => (
-            <tr key={`${o.feature}-${o.model}-${i}`} className="hover:bg-muted/50">
-              <Td>{o.feature_label ?? o.feature}</Td><Td>{o.model ?? '-'}</Td><Td className="tabular-nums">{num(o.count)}</Td>
-              <Td className="tabular-nums">{num(Math.round(o.avg_in))}</Td><Td className="tabular-nums">{num(Math.round(o.avg_out))}</Td><Td className="tabular-nums">{num(Math.round(o.avg_thought))}</Td>
-              <Td className="tabular-nums">{num(Math.round(o.avg_in + o.avg_out + o.avg_thought))}</Td><Td className="tabular-nums">{num(o.p95_total_tokens)}</Td>
-              <Td className="tabular-nums font-semibold">{usd(o.avg_cost_usd)}</Td>
-            </tr>
-          ))}
-        </Table>
-        {perOp.data?.length === 0 && <p className="text-sm text-muted-foreground">No AI requests in this range.</p>}
-      </section>
     </div>
+  );
+}
+
+export function PerUser({ days }: { days: number }) {
+  const perUser = useLoad(() => adminAiPerUser(days), [days]);
+  return (
+    <section className="space-y-3">
+      <h2 className="text-lg font-semibold">By user (last {days} days, top 50)</h2>
+      <Err>{perUser.error}</Err>
+      <Table head={['User', 'Requests', 'Tokens in', 'Tokens out', 'Thinking', 'Total tokens', 'Est. cost']}>
+        {(perUser.data ?? []).map((u) => (
+          <tr key={u.user_id} className="hover:bg-muted/50">
+            <Td><Link to={`/users/${u.user_id}`} className="font-mono text-xs underline underline-offset-4">{u.email || u.user_id.slice(0, 8)}</Link></Td>
+            <Td className="tabular-nums">{num(u.requests)}</Td><Td className="tabular-nums">{num(u.in)}</Td><Td className="tabular-nums">{num(u.out)}</Td>
+            <Td className="tabular-nums">{num(u.thought)}</Td><Td className="tabular-nums">{num(u.in + u.out + u.thought)}</Td><Td className="tabular-nums">{usd(u.cost_usd)}</Td>
+          </tr>
+        ))}
+      </Table>
+      {perUser.data?.length === 0 && <p className="text-sm text-muted-foreground">No user AI requests in this range.</p>}
+    </section>
+  );
+}
+
+export function PerOperation({ days }: { days: number }) {
+  const perOp = useLoad(() => adminAiPerOperation(days), [days]);
+  return (
+    <section className="space-y-3">
+      <h2 className="text-lg font-semibold">Cost of one operation</h2>
+      <p className="text-xs text-muted-foreground">Average tokens and estimated cost of a single tailor, evaluate, answer and so on, per feature and model; p95 is the heavy end.</p>
+      <Err>{perOp.error}</Err>
+      <Table head={['Feature', 'Model', 'Count', 'Avg in', 'Avg out', 'Avg thinking', 'Avg total', 'p95 total tokens', 'Est. cost / op']}>
+        {(perOp.data ?? []).map((o, i) => (
+          <tr key={`${o.feature}-${o.model}-${i}`} className="hover:bg-muted/50">
+            <Td>{o.feature_label ?? o.feature}</Td><Td>{o.model ?? '-'}</Td><Td className="tabular-nums">{num(o.count)}</Td>
+            <Td className="tabular-nums">{num(Math.round(o.avg_in))}</Td><Td className="tabular-nums">{num(Math.round(o.avg_out))}</Td><Td className="tabular-nums">{num(Math.round(o.avg_thought))}</Td>
+            <Td className="tabular-nums">{num(Math.round(o.avg_in + o.avg_out + o.avg_thought))}</Td><Td className="tabular-nums">{num(o.p95_total_tokens)}</Td>
+            <Td className="tabular-nums font-semibold">{usd(o.avg_cost_usd)}</Td>
+          </tr>
+        ))}
+      </Table>
+      {perOp.data?.length === 0 && <p className="text-sm text-muted-foreground">No AI requests in this range.</p>}
+    </section>
   );
 }
 
