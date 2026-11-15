@@ -6,7 +6,7 @@ Code: `src/saas/rank-store.ts` (contract, hashes, `ensureRank`, status), `rank-w
 
 Each signed-in user has one stored list of jobs scored against their profile. `GET /v1/matches/candidates` reads it (an indexed read, instant); `POST /v1/matches/rank-all` and `GET /v1/matches/rank-all/status` queue and report the build.
 
-**Scope.** The profile's hard filters: active, not flagged, not hidden, no exclude term in the title or company, work mode, `open_to` (else preferred cities and country), and the years band. Scope never depends on the toolbar.
+**Scope.** The profile's hard filters: active, not flagged, not hidden, no exclude term in the title or company, work mode, and `open_to` (else preferred cities and country). (Experience range is no longer a hard server band; it is a soft preference scored in `matchScore`). Scope never depends on the toolbar.
 
 **Depth, by plan** (chosen when a build starts, from `getSubscription`; `status.scan` reports it):
 
@@ -26,7 +26,7 @@ Per user and version, one row per job with base score (no similarity) at least `
 
 ## What triggers a rebuild
 
-`scoreHash` over: skills (in order), target roles, excludes, preferred cities, work mode, country, years, `open_to`, the storage floor, the **depth** (`full`/`candidates`/`basic`), the score version, and the profile-embedding hash (a re-embedded resume rescores). Headline, summary, pay, notice, digest and alert settings are not in it. A plan change therefore rebuilds on the next request that checks the user's rank state (upgrade: a full scan; downgrade: back to candidates).
+`scoreHash` over: skills (in order), target roles, excludes, preferred cities, work mode, country, years (`total_yoe` / fresher), experience preferences (`yoe_pref_min`, `yoe_pref_max`), `open_to`, the storage floor, the **depth** (`full`/`candidates`/`basic`), the score version, and the profile-embedding hash (a re-embedded resume rescores). Headline, summary, pay, notice, digest and alert settings are not in it. A plan change therefore rebuilds on the next request that checks the user's rank state (upgrade: a full scan; downgrade: back to candidates).
 
 Pacing: a changed hash is debounced `RANK_DEBOUNCE_S` (60 s) and never starts sooner than `RANK_MIN_GAP_S` (600 s) after the previous build started. After `RANK_DAILY_EDITS` (10) hash changes in a UTC day the gap is one hour. Edits in between fold into the one queued build. The first build runs at once. `force: true` is limited by `RANK_FORCE_COOLDOWN_S`.
 
@@ -57,8 +57,8 @@ The stored list covers the profile's own scope (its country, or `open_to`). Aski
 
 `RANK_STORE_FLOOR`, `RANK_STORE_MAX`, `RANK_CANDIDATES`, `RANK_BATCH`, `RANK_DEBOUNCE_S`, `RANK_MIN_GAP_S`, `RANK_DAILY_EDITS`, `RANK_FORCE_COOLDOWN_S`, `RANK_INCR_EVERY_S`, `RANK_ACTIVE_DAYS`, `RANK_LAG_S`, `RANK_TICK_S`.
 
-## Score shape and duplicates (RANK_SCORE_VERSION 2, CANDIDATES_VERSION 6)
+## Score shape and duplicates (RANK_SCORE_VERSION 3, CANDIDATES_VERSION 6)
 
-`matchScore` (`matchscore.ts`): a job asking for more years than the profile has costs `EXP_UNDER` (6) points per year under its minimum, capped at `EXP_UNDER_MAX` (24), on top of the experience part (so a 2-year profile no longer reaches the top on a 3-6 year role). The weighted base plus similarity bonus is passed through `spread` (unchanged to 85, then a soft ceiling near 99, so strong matches keep their order instead of clipping at 100); the seniority and experience penalties come off after it. The shown score is at most 99. `RANK_SCORE_VERSION` went 1 -> 2 so every stored list rebuilds.
+`matchScore` (`matchscore.ts`): the user's experience preferences (`yoe_pref_min`, `yoe_pref_max`) define target range `[lo, hi]` (defaulting to `[total_yoe, total_yoe]`). A job whose required experience overlaps the range incurs no penalty. Outside the range, gaps are measured from the nearest edge. A job asking for more years than the range covers costs `EXP_UNDER` (6) points per year under its minimum, capped at `EXP_UNDER_MAX` (24), on top of the experience part. The seniority penalty similarly checks whether the job level falls within the range of levels mapped by `profileLevel`. The weighted base plus similarity bonus is passed through `spread` (unchanged to 85, then a soft ceiling near 99, so strong matches keep their order instead of clipping at 100); the seniority and experience penalties come off after it. The shown score is at most 99. `RANK_SCORE_VERSION` bumped to 3 so every stored list rebuilds.
 
 Results are deduplicated at read time (`search/dedupe.ts`): the same company (`companyKey` of `displayCompany`, entity suffixes like 'North America'/'India'/'Inc' ignored), title and location (letters and digits) is one result, the freshest kept in the first place, in the search pool (before the page is cut), the no-word search page and the candidates list. Counts (`total`) are not deduplicated. `displayCompany` (`companyName.ts`) cleans the company name on every job object (`withGroupInfo`, candidates) without touching stored data.

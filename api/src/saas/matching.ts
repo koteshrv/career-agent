@@ -109,13 +109,10 @@ export function cronAuthorized(request: FastifyRequest, reply: FastifyReply): bo
 
 const patterns = (terms: string[]) => terms.map((t) => `%${escapeLike(t)}%`);
 
-const YOE_SLACK = 2;
-
 /**
  * Stage 1's hard filters on `jobs j`, shared by both retrieval paths: active and not flagged, no exclude in the title or
- * company, the work mode, where the user would work (open_to, else preferred_cities and country), and the experience
- * band: a job is kept unless it asks for more than total_yoe + 2 years or tops out below total_yoe - 2. A job or a
- * profile without years passes.
+ * company, the work mode, and where the user would work (open_to, else preferred_cities and country). Experience range
+ * is scored as a soft preference in matchScore rather than a hard retrieval band.
  */
 export function hardFilters(p: Profile, next: (v: unknown) => string): string {
   let where = `j.status = 'active' AND j.is_flagged = false`;
@@ -139,12 +136,6 @@ export function hardFilters(p: Profile, next: (v: unknown) => string): string {
     where += ` AND (j.country_code = 'IN' OR (j.country_code IS NULL AND j.location ~* ${next(INDIA_PLACE_SQL_RE)}))`;
   } else if (p.country) {
     where += ` AND j.country_code = ${next(p.country)}`;
-  }
-  const yoe = p.total_yoe ?? (p.fresher ? 0 : undefined);
-  if (yoe !== undefined) {
-    const y = next(yoe);
-    where += ` AND (j.yoe_min IS NULL OR j.yoe_min <= ${y}::numeric + ${YOE_SLACK})
-      AND (j.yoe_max IS NULL OR j.yoe_max >= ${y}::numeric - ${YOE_SLACK})`;
   }
   return where;
 }

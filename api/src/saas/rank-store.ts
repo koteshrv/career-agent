@@ -35,7 +35,7 @@ export const rankForceCooldownS = () => envInt('RANK_FORCE_COOLDOWN_S', 600);
 export const rankCandidates = () => Math.max(envInt('RANK_CANDIDATES', 3000), 1);
 export const rankBatch = () => Math.max(envInt('RANK_BATCH', 5000), 100);
 /** Bump when matchScore or the stored columns change meaning, so every stored list rebuilds. */
-export const RANK_SCORE_VERSION = 2; // 2: experience-fit penalty, scores spread below 100 (matchscore.ts)
+export const RANK_SCORE_VERSION = 3; // 3: experience range preference (yoe_pref_min/yoe_pref_max)
 /** How far under min_score an estimate-only row may sit and still be listed (kept equal to RANK_ALL_MARGIN in matching.ts). */
 const MARGIN = 10;
 const bar = (minScore: number) => Math.max(minScore - MARGIN, 0);
@@ -69,6 +69,8 @@ export function scoreHash(p: Profile, vecTag: string, floor = rankStoreFloor(), 
     work_mode: p.work_mode ?? null,
     country: p.country ?? null,
     yoe: p.total_yoe ?? (p.fresher ? 0 : null),
+    yoe_pref_min: p.yoe_pref_min ?? null,
+    yoe_pref_max: p.yoe_pref_max ?? null,
     open_to: p.open_to ? { india: !!p.open_to.india, remote: p.open_to.remote, relocate: norm(p.open_to.relocate_countries) } : null,
     floor: floorFor(p.min_score ?? DEFAULT_MIN_SCORE, floor),
     vec: vecTag,

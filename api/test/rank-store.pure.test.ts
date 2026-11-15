@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countryProfile, depthOf, inScope, finalScore, floorFor, readGate, scoreHash, stageBatch, statusBody, trimRows, baseScore, type StoredRow } from '../src/saas/rank-store';
+import { countryProfile, depthOf, inScope, finalScore, floorFor, readGate, scoreHash, stageBatch, statusBody, trimRows, baseScore, RANK_SCORE_VERSION, type StoredRow } from '../src/saas/rank-store';
 import { SIM_NEUTRAL, matchScore } from '../src/saas/matchscore';
 import { RANK_ALL_MARGIN, rankAllBar } from '../src/saas/matching';
 import type { Profile } from '../src/saas/profile';
@@ -55,11 +55,14 @@ describe('scoreHash (what makes a stored list rebuild)', () => {
     const x = { ...profile, headline: 'h', summary: 's', pay_min_lpa: 30, digest_enabled: true, notice_days: 30 } as unknown as Profile;
     expect(h(x)).toBe(a);
   });
-  it('changes with skills, roles, excludes, work mode, years, country, min_score floor and the vector tag', () => {
+  it('is on version 3 for experience range preference', () => {
+    expect(RANK_SCORE_VERSION).toBe(3);
+  });
+  it('changes with skills, roles, excludes, work mode, years, yoe_pref_min/max, country, min_score floor and the vector tag', () => {
     const a = h(profile);
     const changed = [
       { skills: ['Python', 'Docker'] }, { target_roles: ['Data Engineer'] }, { excludes: ['intern'] }, { work_mode: 'remote' },
-      { total_yoe: 9 }, { country: 'IN' }, { preferred_cities: ['Pune'] }, { min_score: 50 },
+      { total_yoe: 9 }, { yoe_pref_min: 2 }, { yoe_pref_max: 7 }, { country: 'IN' }, { preferred_cities: ['Pune'] }, { min_score: 50 },
     ].map((d) => h({ ...profile, ...d } as unknown as Profile));
     for (const c of changed) expect(c).not.toBe(a);
     expect(h(profile, 'v')).not.toBe(a);

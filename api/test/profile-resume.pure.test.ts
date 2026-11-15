@@ -8,6 +8,8 @@ vi.mock('../src/redis', () => ({ redis: { on: vi.fn(), status: 'ready', get: vi.
 
 import { profileText, profileHash } from '../src/saas/embed';
 import { normalizeProfile, type Profile } from '../src/saas/profile';
+import { SaasError } from '../src/saas/session';
+import { hardFilters } from '../src/saas/matching';
 
 describe('profile resume_text embedding and normalization', () => {
   const baseProfile: Profile = {
@@ -79,5 +81,103 @@ describe('profile resume_text embedding and normalization', () => {
 
     expect(h1).not.toBe(h2);
     expect(h2).not.toBe(h3);
+  });
+});
+
+describe('profile experience preference fields and validation', () => {
+  const baseProfile: Profile = {
+    skills: ['TypeScript', 'Node.js'],
+    target_roles: ['Backend Engineer'],
+    locations: ['Remote'],
+    excludes: [],
+    min_score: 70,
+    digest_enabled: false,
+  };
+
+  it('normalizes yoe_pref_min and yoe_pref_max', () => {
+    const norm = normalizeProfile({
+      ...baseProfile,
+      yoe_pref_min: 2,
+      yoe_pref_max: 8,
+    });
+    expect(norm.yoe_pref_min).toBe(2);
+    expect(norm.yoe_pref_max).toBe(8);
+  });
+
+  it('maps web aliases yoeRangeMin and yoeRangeMax to snake_case', () => {
+    const norm = normalizeProfile({
+      ...baseProfile,
+      yoeRangeMin: 1,
+      yoeRangeMax: 5,
+    } as any);
+    expect(norm.yoe_pref_min).toBe(1);
+    expect(norm.yoe_pref_max).toBe(5);
+    expect((norm as any).yoeRangeMin).toBeUndefined();
+    expect((norm as any).yoeRangeMax).toBeUndefined();
+  });
+
+  it('rejects yoe_pref_min > yoe_pref_max with 400', () => {
+    expect(() =>
+      normalizeProfile({
+        ...baseProfile,
+        yoe_pref_min: 7,
+        yoe_pref_max: 3,
+      })
+    ).toThrowError(SaasError);
+
+    try {
+      normalizeProfile({
+        ...baseProfile,
+        yoe_pref_min: 7,
+        yoe_pref_max: 3,
+      });
+    } catch (e: any) {
+      expect(e.statusCode).toBe(400);
+      expect(e.message).toBe('Minimum experience preference cannot be more than maximum.');
+    }
+  });
+
+  it('rejects web aliases when min > max with 400', () => {
+    expect(() =>
+      normalizeProfile({
+        ...baseProfile,
+        yoeRangeMin: 10,
+        yoeRangeMax: 4,
+      } as any)
+    ).toThrowError(SaasError);
+  });
+});
+
+describe('hardFilters: experience band removal', () => {
+  const p: Profile = {
+    skills: ['TypeScript'],
+    target_roles: ['Engineer'],
+    locations: [],
+    excludes: [],
+    min_score: 70,
+    digest_enabled: false,
+    total_yoe: 5,
+    yoe_pref_min: 2,
+    yoe_pref_max: 7,
+  };
+
+  it('does not include yoe_min or yoe_max hard filters in WHERE clause', () => {
+    const params: unknown[] = [];
+    const next = (v: unknown) => `$${params.push(v)}`;
+    const sql = hardFilters(p, next);
+
+    expect(sql).not.toContain('yoe_min');
+    expect(sql).not.toContain('yoe_max');
+    expect(sql).toContain("j.status = 'active'");
+    expect(sql).toContain('j.is_flagged = false');
+  });
+
+  it('freshers also do not get yoe hard filter clauses', () => {
+    const params: unknown[] = [];
+    const next = (v: unknown) => `$${params.push(v)}`;
+    const sql = hardFilters({ ...p, total_yoe: undefined, fresher: true }, next);
+
+    expect(sql).not.toContain('yoe_min');
+    expect(sql).not.toContain('yoe_max');
   });
 });

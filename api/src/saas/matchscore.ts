@@ -12,7 +12,14 @@ import skillsData from "./skills.json";
  * The embedding similarity is only a bonus of up to SIM_BONUS points on top. A heuristic for ranking and display, not a
  * measurement: the AI score (stage 2) is the real one.
  */
-export interface MatchProfile { skills?: string[]; target_roles?: string[]; total_yoe?: number; fresher?: boolean }
+export interface MatchProfile {
+  skills?: string[];
+  target_roles?: string[];
+  total_yoe?: number;
+  fresher?: boolean;
+  yoe_pref_min?: number;
+  yoe_pref_max?: number;
+}
 export interface MatchJob {
   title?: string; description?: string; skills?: string[]; yoe_min?: number | null; yoe_max?: number | null;
   /** jobs.seniority (migration 0030: intern|entry|mid|senior|lead|director|executive); else the title's words decide. */
@@ -259,10 +266,32 @@ export function jobYears(meta: any): { yoe_min: number | null; yoe_max: number |
   };
 }
 
-function experiencePart(yoe: number | undefined, min: number | null | undefined, max: number | null | undefined): number | null {
+/**
+ * The user's experience range [lo, hi]: preference range when either pref is set (missing side open),
+ * else the total years rounded up, minus and plus 1 (4.3 counts as 5: [4, 6]; a fresher is [0, 1]), the same default the web shows.
+ * Undefined when neither prefs nor total_yoe/fresher are set.
+ */
+export function profileYoeRange(p: MatchProfile): [number, number] | undefined {
+  if (p.yoe_pref_min !== undefined || p.yoe_pref_max !== undefined) {
+    const lo = p.yoe_pref_min ?? 0;
+    const hi = p.yoe_pref_max ?? Infinity;
+    return [lo, hi];
+  }
+  const y = p.total_yoe ?? (p.fresher ? 0 : undefined);
+  if (y === undefined) return undefined;
+  const up = Math.ceil(y);
+  return [Math.max(up - 1, 0), up + 1];
+}
+
+export function experiencePart(
+  yoe: number | [number, number] | undefined,
+  min: number | null | undefined,
+  max: number | null | undefined
+): number | null {
   if (yoe === undefined || ((min ?? null) === null && (max ?? null) === null)) return null;
-  if (min != null && yoe < min - YOE_BEFORE) return Math.max(1 - (min - yoe) / Math.max(min, 1), 0);
-  if (max != null && yoe > max + YOE_AFTER) return YOE_OVER_PENALTY;
+  const [lo, hi] = Array.isArray(yoe) ? yoe : [yoe, yoe];
+  if (min != null && hi < min - YOE_BEFORE) return Math.max(1 - (min - hi) / Math.max(min, 1), 0);
+  if (max != null && lo > max + YOE_AFTER) return YOE_OVER_PENALTY;
   return 1;
 }
 
@@ -281,18 +310,38 @@ export function jobLevel(title: string, seniority?: string | null): number | nul
 }
 /** The level a profile's years point at: under 2 entry, 2-4 mid, 5-8 senior, 9-12 lead, more director. */
 export const profileLevel = (yoe: number) => (yoe < 2 ? 1 : yoe < 5 ? 2 : yoe < 9 ? 3 : yoe < 13 ? 4 : 5);
-/** Points to subtract: above the profile's level SENIORITY_UP per level; below it SENIORITY_DOWN per level, for 5+ years only. */
-export function seniorityPenalty(yoe: number | undefined, title: string, seniority?: string | null, k: Knobs = KNOBS): number {
+/** Points to subtract: above the profile's level/range SENIORITY_UP per level; below it SENIORITY_DOWN per level, for 5+ years only. */
+export function seniorityPenalty(
+  yoe: number | [number, number] | undefined,
+  title: string,
+  seniority?: string | null,
+  k: Knobs = KNOBS
+): number {
   const job = jobLevel(title, seniority);
   if (yoe === undefined || job === null) return 0;
-  const me = profileLevel(yoe), gap = job - me;
-  const pts = gap > 0 ? gap * k.seniorityUp : me >= 2 && gap < 0 ? -gap * k.seniorityDown : 0;
-  return Math.min(pts, k.seniorityMax);
+  const [lo, hi] = Array.isArray(yoe) ? yoe : [yoe, yoe];
+  const minMe = profileLevel(lo);
+  const maxMe = profileLevel(hi);
+  if (job >= minMe && job <= maxMe) return 0;
+  if (job > maxMe) {
+    const gap = job - maxMe;
+    return Math.min(gap * k.seniorityUp, k.seniorityMax);
+  } else {
+    const gap = job - minMe;
+    const pts = minMe >= 2 ? -gap * k.seniorityDown : 0;
+    return Math.min(pts, k.seniorityMax);
+  }
 }
 
-/** Points to subtract when the job asks for more years than the profile has (a 2-year profile for a 3-6 year role). */
-export function experiencePenalty(yoe: number | undefined, min: number | null | undefined, k: Knobs = KNOBS): number {
-  return yoe === undefined || min == null || yoe >= min ? 0 : Math.min((min - yoe) * k.expUnder, k.expUnderMax);
+/** Points to subtract when the job asks for more years than the profile / range covers (measured from the nearest edge). */
+export function experiencePenalty(
+  yoe: number | [number, number] | undefined,
+  min: number | null | undefined,
+  k: Knobs = KNOBS
+): number {
+  if (yoe === undefined || min == null) return 0;
+  const hi = Array.isArray(yoe) ? yoe[1] : yoe;
+  return hi >= min ? 0 : Math.min((min - hi) * k.expUnder, k.expUnderMax);
 }
 
 /** Raw points -> shown score: unchanged up to KNEE, then a soft ceiling just under 100, so strong matches stay ordered instead of all clipping at 100. */
@@ -334,16 +383,17 @@ export function matchScore(p: MatchProfile, job: MatchJob, similarity: number | 
     role = Math.max(role ?? 0, v);
   }
 
+  const range = profileYoeRange(p);
   const parts: [number, number][] = [];
   if (skills !== null) parts.push([k.wSkills, skills]);
   if (role !== null) parts.push([k.wTitle, role]);
-  const exp = experiencePart(p.total_yoe ?? (p.fresher ? 0 : undefined), job.yoe_min, job.yoe_max);
+  const exp = experiencePart(range, job.yoe_min, job.yoe_max);
   if (exp !== null) parts.push([k.wExperience, exp]);
   const weight = parts.reduce((n, [w]) => n + w, 0);
   const base = weight ? (100 * parts.reduce((n, [w, v]) => n + w * v, 0)) / weight : 0;
   const bonus = similarity === null ? 0 : Math.min(Math.max((similarity - k.simLow) / k.simSpan, 0), 1) * k.simBonus;
-  const penalty = seniorityPenalty(p.total_yoe ?? (p.fresher ? 0 : undefined), title, job.seniority, k);
-  const under = experiencePenalty(p.total_yoe ?? (p.fresher ? 0 : undefined), job.yoe_min, k);
+  const penalty = seniorityPenalty(range, title, job.seniority, k);
+  const under = experiencePenalty(range, job.yoe_min, k);
   const match = Math.min(Math.max(Math.round(spread(base + bonus) - penalty - under), 0), 99);
   const match_label = match >= LABELS.strong ? 'strong' : match >= LABELS.good ? 'good' : match >= LABELS.fair ? 'fair' : 'low';
   return {

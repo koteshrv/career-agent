@@ -194,16 +194,23 @@ describe('/v1/profile', () => {
     const india = {
       current_ctc_lpa: 18.5, expected_ctc_lpa: 26, notice_days: 60, serving_notice: true, last_working_day: '2026-12-15',
       preferred_cities: [' Pune ', 'Bengaluru', 'Pune'], work_mode: 'hybrid', total_yoe: 6, relevant_yoe: 4.5, fresher: false, grad_year: 2019,
+      yoe_pref_min: 2, yoe_pref_max: 8,
     };
     const res = await putProfile(u.cookie, india);
     expect(res.statusCode).toBe(200);
     expect(res.json().profile).toMatchObject({ ...india, preferred_cities: ['Pune', 'Bengaluru'] });
     expect((await get('/v1/profile', u.cookie)).json().profile).toMatchObject({ notice_days: 60, work_mode: 'hybrid' });
 
+    const resAliased = await putProfile(u.cookie, { yoeRangeMin: 3, yoeRangeMax: 7 });
+    expect(resAliased.statusCode).toBe(200);
+    expect(resAliased.json().profile).toMatchObject({ yoe_pref_min: 3, yoe_pref_max: 7 });
+
     for (const bad of [
       { current_ctc_lpa: -1 }, { expected_ctc_lpa: 5000 }, { notice_days: 400 }, { notice_days: 30.5 }, { serving_notice: 'yes' },
       { last_working_day: '2026-13-40' }, { last_working_day: 'next month' }, { work_mode: 'wfh' }, { total_yoe: 99 },
-      { total_yoe: 3, relevant_yoe: 5 }, { grad_year: 1800 }, { preferred_cities: Array(21).fill('Pune') }, { fresher: 'no' },
+      { total_yoe: 3, relevant_yoe: 5 }, { yoe_pref_min: 7, yoe_pref_max: 3 }, { yoeRangeMin: 9, yoeRangeMax: 4 },
+      { yoe_pref_min: -1 }, { yoe_pref_max: 70 },
+      { grad_year: 1800 }, { preferred_cities: Array(21).fill('Pune') }, { fresher: 'no' },
     ]) {
       expect((await putProfile(u.cookie, bad)).statusCode, JSON.stringify(bad)).toBe(400);
     }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { experiencePenalty, spread, jobSkills, jobYears, matchScore, skillKey, skillParts, skillSpellings, KNOBS } from '../src/saas/matchscore';
+import { experiencePenalty, seniorityPenalty, experiencePart, profileYoeRange, spread, jobSkills, jobYears, matchScore, skillKey, skillParts, skillSpellings, KNOBS } from '../src/saas/matchscore';
 
 const me = { skills: ['Python', 'Node.js', 'Go', 'K8s', 'GCP'], target_roles: ['Machine Learning Engineer'], total_yoe: 4 };
 
@@ -92,7 +92,7 @@ describe('matchScore: title', () => {
 });
 
 describe('matchScore: experience', () => {
-  const e = (yoe: number, yoe_min: number | null, yoe_max: number | null) => matchScore({ total_yoe: yoe }, { yoe_min, yoe_max }, null).match;
+  const e = (yoe: number, yoe_min: number | null, yoe_max: number | null) => matchScore({ total_yoe: yoe, yoe_pref_min: yoe, yoe_pref_max: yoe }, { yoe_min, yoe_max }, null).match; // an exact-years range, to test the mechanism
   it('in range is 1; a year under the minimum costs 6 points', () => {
     expect(e(4, 3, 5)).toBe(94);
     expect(e(2, 3, 5)).toBe(88);
@@ -199,7 +199,7 @@ describe('stage 1 skill spellings (for jobs.skills &&)', () => {
 
 describe('matchScore: seniority penalty', () => {
   const skills = ['python'];
-  const four = { skills, total_yoe: 4 }, twelve = { skills, total_yoe: 12 };
+  const four = { skills, total_yoe: 4, yoe_pref_min: 4, yoe_pref_max: 4 }, twelve = { skills, total_yoe: 12, yoe_pref_min: 12, yoe_pref_max: 12 };
   const score = (p: typeof four, title: string, extra: object = {}) => matchScore(p, { title, skills, ...extra }, null).match;
 
   it('ranks Head/Staff/Lead/Director roles down for a 4-year profile, in order', () => {
@@ -233,7 +233,7 @@ describe('KNOBS', () => {
 });
 
 describe('matchScore: experience fit and the top of the scale', () => {
-  const dev = { skills: ['Java', 'Spring'], target_roles: ['Java Developer'], total_yoe: 2 };
+  const dev = { skills: ['Java', 'Spring'], target_roles: ['Java Developer'], total_yoe: 2, yoe_pref_min: 2, yoe_pref_max: 2 };
   const job = { title: 'Java Developer', skills: ['Java', 'Spring'] };
   it('a 2-year profile no longer scores the top on a 3-6 year role, nor a 4-6 year one', () => {
     const fit = matchScore(dev, { ...job, yoe_min: 1, yoe_max: 3 }, 0.8).match;
@@ -255,5 +255,79 @@ describe('matchScore: experience fit and the top of the scale', () => {
     expect(matchScore({ skills: ['a'], target_roles: ['Dev'], total_yoe: 3 }, { title: 'Dev', skills: ['a'], yoe_min: 1 }, 1).match).toBeLessThan(100);
     const a = matchScore(dev, { ...job, yoe_min: 1 }, 0.62).match, b = matchScore(dev, { ...job, yoe_min: 1 }, 0.8).match;
     expect(b).toBeGreaterThan(a);
+  });
+});
+
+describe('matchScore: user experience range preference (yoe_pref_min / yoe_pref_max)', () => {
+  it('profileYoeRange uses preferences when set (open on missing side), else total_yoe or fresher', () => {
+    expect(profileYoeRange({ yoe_pref_min: 0, yoe_pref_max: 8 })).toEqual([0, 8]);
+    expect(profileYoeRange({ yoe_pref_min: 3 })).toEqual([3, Infinity]);
+    expect(profileYoeRange({ yoe_pref_max: 5 })).toEqual([0, 5]);
+    expect(profileYoeRange({ total_yoe: 4 })).toEqual([3, 5]);
+    expect(profileYoeRange({ total_yoe: 4.3 })).toEqual([4, 6]); // rounded up, minus and plus 1
+    expect(profileYoeRange({ fresher: true })).toEqual([0, 1]);
+    expect(profileYoeRange({})).toBeUndefined();
+    // Prefs override total_yoe
+    expect(profileYoeRange({ total_yoe: 10, yoe_pref_min: 1, yoe_pref_max: 4 })).toEqual([1, 4]);
+  });
+
+  it('does not penalize a job whose yoe range overlaps user range (0..8 user on a 7-year job)', () => {
+    const p = { skills: ['Python'], target_roles: ['Developer'], yoe_pref_min: 0, yoe_pref_max: 8 };
+    const job7 = { title: 'Senior Developer', skills: ['Python'], yoe_min: 7, seniority: 'senior' };
+    const res7 = matchScore(p, job7, null);
+
+    // Compare with a 3-year job that was always in range
+    const job3 = { title: 'Senior Developer', skills: ['Python'], yoe_min: 3, seniority: 'senior' };
+    const res3 = matchScore(p, job3, null);
+
+    expect(res7.match).toBe(res3.match);
+    expect(experiencePenalty([0, 8], 7)).toBe(0);
+    expect(experiencePart([0, 8], 7, null)).toBe(1);
+    expect(seniorityPenalty([0, 8], 'Senior Developer', 'senior')).toBe(0);
+  });
+
+  it('measures gap from nearest edge outside the range', () => {
+    // Above user range: user wants 2..5, job asks for 8
+    expect(experiencePenalty([2, 5], 8)).toBe((8 - 5) * 6); // 18 points (gap 3 from nearest edge 5)
+    expect(experiencePart([2, 5], 8, 10)).toBe(1 - (8 - 5) / 8); // 1 - 3/8 = 0.625
+
+    // Below user range: user wants 4..8, job asks for 0..2
+    expect(experiencePenalty([4, 8], 1)).toBe(0); // user is over-qualified, not under
+    expect(experiencePart([4, 8], 0, 2)).toBe(0.4); // YOE_OVER_PENALTY because lo (4) > max (2) + 1
+  });
+
+  it('seniorityPenalty uses the range of levels mapped by profileLevel', () => {
+    // Range 0..8 maps to: profileLevel(0) = 1 (entry), profileLevel(8) = 3 (senior) -> levels 1..3
+    expect(seniorityPenalty([0, 8], 'Dev', 'senior')).toBe(0); // level 3 in [1, 3]
+    expect(seniorityPenalty([0, 8], 'Dev', 'mid')).toBe(0); // level 2 in [1, 3]
+    expect(seniorityPenalty([0, 8], 'Dev', 'entry')).toBe(0); // level 1 in [1, 3]
+    expect(seniorityPenalty([0, 8], 'Dev', 'intern')).toBe(0); // intern (0) < minMe (1), but minMe < 2 so 0 penalty
+    // Level 4 (lead) > maxMe (3) -> gap 1 * seniorityUp (12)
+    expect(seniorityPenalty([0, 8], 'Lead Dev', 'lead')).toBe(12);
+    // Level 5 (director) > maxMe (3) -> gap 2 * seniorityUp (24)
+    expect(seniorityPenalty([0, 8], 'Director of Eng', 'director')).toBe(24);
+
+    // Range 5..8 maps to level 3 only (senior)
+    // Job with level 1 (entry) -> gap 1 - 3 = -2, minMe (3) >= 2 -> -(-2) * 10 = 20
+    expect(seniorityPenalty([5, 8], 'Junior Dev', 'entry')).toBe(20);
+  });
+
+  it('missing side open behaves correctly', () => {
+    // Missing max (yoe_pref_min: 5) -> [5, Infinity]
+    expect(experiencePenalty([5, Infinity], 10)).toBe(0);
+    expect(experiencePart([5, Infinity], 10, 15)).toBe(1);
+    expect(experiencePart([5, Infinity], null, 2)).toBe(0.4); // lo 5 > max 2 + 1
+
+    // Missing min (yoe_pref_max: 4) -> [0, 4]
+    expect(experiencePenalty([0, 4], 6)).toBe(12); // (6 - 4) * 6
+    expect(experiencePart([0, 4], 6, 8)).toBe(1 - 2 / 6);
+  });
+
+  it('with no preferences the default range is total years rounded up, minus and plus 1', () => {
+    const base = { skills: ['Python'], target_roles: ['Dev'], total_yoe: 4 };
+    const job = { title: 'Dev', skills: ['Python'], yoe_min: 5 };
+    const exact = matchScore({ ...base, yoe_pref_min: 4, yoe_pref_max: 4 }, job, null).match;
+    expect(matchScore(base, job, null).match).toBeGreaterThan(exact); // a 5-year ask is inside 3..5
+    expect(matchScore(base, job, null).match).toBe(matchScore({ ...base, yoe_pref_min: 3, yoe_pref_max: 5 }, job, null).match);
   });
 });

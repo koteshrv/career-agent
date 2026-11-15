@@ -34,6 +34,8 @@ export interface Profile {
   work_mode?: 'remote' | 'hybrid' | 'onsite';
   total_yoe?: number;
   relevant_yoe?: number;
+  yoe_pref_min?: number;
+  yoe_pref_max?: number;
   fresher?: boolean;
   grad_year?: number;
   /** The web's code ('INDIAN_CITIZEN', 'NEED_SPONSORSHIP', ...): what the extension's answers may say about it. */
@@ -54,7 +56,7 @@ export interface OpenTo {
 
 const OPTIONAL = [
   'current_ctc_lpa', 'expected_ctc_lpa', 'notice_days', 'serving_notice', 'last_working_day', 'work_mode',
-  'total_yoe', 'relevant_yoe', 'fresher', 'grad_year', 'push_enabled', 'telegram_instant', 'digest_weekday', 'work_authorization',
+  'total_yoe', 'relevant_yoe', 'yoe_pref_min', 'yoe_pref_max', 'fresher', 'grad_year', 'push_enabled', 'telegram_instant', 'digest_weekday', 'work_authorization',
   'resume_text',
 ] as const;
 
@@ -65,6 +67,7 @@ const OPTIONAL = [
 const WEB_ALIASES = {
   notice_period_days: 'notice_days', total_experience_years: 'total_yoe', relevant_experience_years: 'relevant_yoe',
   is_fresher: 'fresher', graduation_year: 'grad_year', resumeText: 'resume_text',
+  yoeRangeMin: 'yoe_pref_min', yoeRangeMax: 'yoe_pref_max',
 } as const;
 type WebAliases = { [K in keyof typeof WEB_ALIASES]?: unknown } & { current_ctc_fixed_lpa?: number; current_ctc_variable_lpa?: number };
 
@@ -99,6 +102,10 @@ const profileSchema = {
     work_mode: { type: 'string', enum: ['remote', 'hybrid', 'onsite'] },
     total_yoe: { type: 'number', minimum: 0, maximum: 60 },
     relevant_yoe: { type: 'number', minimum: 0, maximum: 60 },
+    yoe_pref_min: { type: 'number', minimum: 0, maximum: 60 },
+    yoe_pref_max: { type: 'number', minimum: 0, maximum: 60 },
+    yoeRangeMin: { type: 'number', minimum: 0, maximum: 60 },
+    yoeRangeMax: { type: 'number', minimum: 0, maximum: 60 },
     fresher: { type: 'boolean' },
     grad_year: { type: 'integer', minimum: 1950, maximum: 2100 },
     work_authorization: { type: 'string', maxLength: 40 },
@@ -144,6 +151,9 @@ export function normalizeProfile(input: Profile & WebAliases): Profile {
   if (p.work_authorization !== undefined && !String(p.work_authorization).trim()) delete p.work_authorization;
   if (p.relevant_yoe !== undefined && p.total_yoe !== undefined && p.relevant_yoe > p.total_yoe) {
     throw new SaasError(400, 'invalid_input', 'Relevant experience cannot be more than total experience.');
+  }
+  if (p.yoe_pref_min !== undefined && p.yoe_pref_max !== undefined && p.yoe_pref_min > p.yoe_pref_max) {
+    throw new SaasError(400, 'invalid_input', 'Minimum experience preference cannot be more than maximum.');
   }
   const headline = p.headline?.trim();
   const summary = p.summary?.trim();
