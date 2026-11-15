@@ -27,6 +27,8 @@ const EXTRA_FIELDS = {
   work_mode: 'workMode',
   total_experience_years: 'totalExperienceYears',
   relevant_experience_years: 'relevantExperienceYears',
+  yoe_pref_min: 'yoeRangeMin',
+  yoe_pref_max: 'yoeRangeMax',
   is_fresher: 'isFresher',
   graduation_year: 'graduationYear',
   work_authorization: 'workAuthorization',

@@ -17,6 +17,7 @@ import { cityOptions, countryOptions } from '../lib/searchBar';
 import { useOverview } from '../lib/useOverview';
 import { appliedFilters, pendingChanges, WORKPLACE, DATES } from '../lib/appliedFilters';
 import { useSearchDefaults, useStoredProfile } from '../lib/profileStorage';
+import { yoeRange } from '../lib/yoeRange';
 import type { SavedSearch } from '../lib/saas/client';
 
 export const ANYWHERE = '__any';
@@ -99,9 +100,9 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
   useEffect(() => {
     if (open) {
       const d = new URLSearchParams(params);
-      // Experience starts one year either side of the profile's years, visible in the boxes; clearing them removes it.
-      const n = profile?.totalExperienceYears;
-      if (typeof n === 'number' && n >= 0 && !d.get('yoe_min') && !d.get('yoe_max')) { d.set('yoe_min', String(Math.round(Math.max(0, n - 1) * 10) / 10)); d.set('yoe_max', String(Math.round((n + 1) * 10) / 10)); }
+      // Experience starts at the user's range from Profile (else total years rounded up, plus or minus 1), visible in the boxes.
+      const r = yoeRange(profile);
+      if (r && !d.get('yoe_min') && !d.get('yoe_max')) { d.set('yoe_min', String(r.min)); d.set('yoe_max', String(r.max)); }
       setDraft(d); setSkillInput('');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -204,7 +205,9 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
   const apply = () => { const n = new URLSearchParams(draft); n.delete('job'); onApply(n); onClose(); };
   // Clears the filters; the words in the search box stay.
   const clear = () => setDraft(new URLSearchParams(g('q') ? { q: g('q') } : {}));
-  const years = profile?.totalExperienceYears;
+  const years = yoeRange(profile);
+  const yMin = Number(g('yoe_min')), yMax = Number(g('yoe_max'));
+  const yoeBad = g('yoe_min') !== '' && g('yoe_max') !== '' && yMin > yMax;
   const countryValue = g('country') || (g('anywhere') === '1' || !servedCountry ? ANYWHERE : servedCountry);
   // Countries and cities come from the live job data, most jobs first: the country list from the stats snapshot, the cities of
   // the chosen country from its facet (the same request and cache as the location menu). Anywhere lists the biggest cities overall.
@@ -282,7 +285,7 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
                   <span className="text-muted-foreground">to</span>
                   <input type="number" min={0} step={0.5} aria-label="Maximum years" placeholder="Max" value={g('yoe_max')} onChange={(e) => set({ yoe_max: e.target.value })} className={select + ' px-3 outline-none focus:border-foreground'} />
                 </div>
-                {typeof years === 'number' && <p className="mt-1.5 text-xs text-muted-foreground">Around your {years} years. Change or clear it anytime.</p>}
+                {yoeBad ? <p role="alert" className="mt-1.5 text-xs text-destructive">Minimum years can't be higher than maximum years.</p> : years && <p className="mt-1.5 text-xs text-muted-foreground">Your range is {years.min} to {years.max} years (change it in Profile). Edit or clear it for this search.</p>}
               </div>
             </Section>
 
@@ -387,7 +390,7 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
             <Button variant="secondary" onClick={() => void onAlert(draft)}><Bell aria-hidden="true" /><span>Alert me</span></Button>
           )}
           {pending > 0 && <span role="status" className="ml-auto hidden text-sm text-muted-foreground sm:inline">{pending} {pending === 1 ? 'change' : 'changes'} not applied</span>}
-          <Button variant="primary" size="lg" className={pending > 0 ? 'sm:ml-0 ml-auto' : 'ml-auto'} onClick={apply} aria-live="polite">
+          <Button variant="primary" size="lg" className={pending > 0 ? 'sm:ml-0 ml-auto' : 'ml-auto'} onClick={apply} disabled={yoeBad} aria-live="polite">
             {countPending && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
             {countLabel ? `Show ${countLabel} jobs` : 'Show jobs'}
           </Button>

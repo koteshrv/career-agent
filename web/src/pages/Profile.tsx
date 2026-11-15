@@ -22,6 +22,7 @@ import { BASE_ACCEPT, baseName, baseReady, storeBase, typeLabel } from '../lib/r
 import { formatDate } from '../components/account/format';
 import { ResumeHint } from '../components/ResumeHint';
 import { Link } from 'react-router-dom';
+import { yoeRange } from '../lib/yoeRange';
 
 /** '' clears a number field; anything else is read as a number. */
 const num = (v: string): number | null => (v.trim() === '' || Number.isNaN(Number(v)) ? null : Number(v));
@@ -65,6 +66,17 @@ export function Profile() {
   const change = <K extends keyof CandidateProfile>(field: K, value: CandidateProfile[K]) => {
     setProfile((p) => ({ ...p, [field]: value }));
     setDirty(true);
+  };
+  // The years range: a minimum above the maximum is refused, with the reason under the box.
+  const [yoeRangeError, setYoeRangeError] = useState('');
+  const changeRange = (field: 'yoeRangeMin' | 'yoeRangeMax', value: number | null) => {
+    const other = field === 'yoeRangeMin' ? profile.yoeRangeMax : profile.yoeRangeMin;
+    if (value !== null && typeof other === 'number' && (field === 'yoeRangeMin' ? value > other : value < other)) {
+      setYoeRangeError("The first number can't be higher than the second.");
+      return;
+    }
+    setYoeRangeError('');
+    change(field, value);
   };
   const changeFilter = (field: keyof Filters, value: string) => {
     setFilters((f) => ({ ...f, [field]: value }));
@@ -397,6 +409,14 @@ export function Profile() {
             </Field>
             <Field label="Relevant experience" hint="Years.">
               <Input type="number" inputMode="decimal" min={0} max={50} step={0.5} value={numValue(profile.relevantExperienceYears)} onChange={(e) => change('relevantExperienceYears', num(e.target.value))} placeholder="3" />
+            </Field>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Years I will consider: from" hint={yoeRangeError || 'Jobs asking for years in this range are not marked down. Empty: your total years rounded up, minus 1.'}>
+              <Input type="number" inputMode="decimal" min={0} max={50} step={0.5} value={numValue(profile.yoeRangeMin)} onChange={(e) => changeRange('yoeRangeMin', num(e.target.value))} placeholder={String(yoeRange(profile)?.min ?? 3)} />
+            </Field>
+            <Field label="to" hint="Empty: total years rounded up, plus 1.">
+              <Input type="number" inputMode="decimal" min={0} max={50} step={0.5} value={numValue(profile.yoeRangeMax)} onChange={(e) => changeRange('yoeRangeMax', num(e.target.value))} placeholder={String(yoeRange(profile)?.max ?? 5)} />
             </Field>
           </div>
           <label className="flex items-start gap-3 rounded-md border border-border bg-card p-3.5 cursor-pointer">

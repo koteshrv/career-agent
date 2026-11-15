@@ -49,6 +49,9 @@ export interface CandidateProfile {
   workMode?: '' | 'remote' | 'hybrid' | 'onsite' | 'any';
   totalExperienceYears?: number | null;
   relevantExperienceYears?: number | null;
+  /** The years of experience the user will consider in a job (ranking and the Experience filter); unset = total years rounded up, plus or minus 1. */
+  yoeRangeMin?: number | null;
+  yoeRangeMax?: number | null;
   isFresher?: boolean;
   graduationYear?: string;
   /** Where For you looks: India, remote reach, relocation countries. Unset: the cities and country above decide. */
