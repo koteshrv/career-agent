@@ -294,3 +294,10 @@ describe('exact phrase quotes', () => {
     expect(p.slots[0].text).toBe('one two three four five six');
   });
 });
+
+describe('mined phrases', () => {
+  it('keeps a common skill phrase as one unit, but not a role title', () => {
+    expect(buildPlan(['data governance java']).units).toEqual(['data governance', 'java']);
+    expect(buildPlan(['java developer']).units).toEqual(['java', 'developer']);
+  });
+});
