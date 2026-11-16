@@ -508,6 +508,15 @@ export function parseQuery(q: string, only?: ReadonlySet<string>): ParsedQuery {
   const on = (g: string) => !only || only.has(g);
   const explain: string[] = [];
   let s = ` ${String(q ?? '').toLowerCase().normalize('NFKC').replace(/[–—]/g, '-').slice(0, 500)} `;
+  // Double-quoted runs are exact phrases: keep them out of the filter passes (mirrors career-agent-api src/search/nlquery.ts).
+  const phrases = new Map<string, string>();
+  s = s.replace(/"([^"]*)"/g, (_, inner: string) => {
+    const words = inner.trim().split(/[\s,;()/|']+/).filter(Boolean).slice(0, 6);
+    if (!words.length) return ' ';
+    const key = `__phrasetoken_${phrases.size}__`;
+    phrases.set(key, `"${words.join(' ')}"`);
+    return ` ${key} `;
+  });
   /** Replace every match with a space when cb accepts it (returns true). */
   const eat = (re: RegExp, cb: (m: string[], off: number) => boolean) => {
     if (!on(grp)) return;
@@ -654,6 +663,7 @@ export function parseQuery(q: string, only?: ReadonlySet<string>): ParsedQuery {
   while (toks.length && isJunk(toks[0])) toks.shift();
   while (toks.length && isJunk(toks[toks.length - 1])) toks.pop();
   toks = toks.filter((t, i) => !(isJunk(t) && isJunk(toks[i - 1] ?? 'x')));
+  toks = toks.map((t) => phrases.get(t) ?? t);
   return { text: toks.join(' '), filters: f, explain };
 }
 
