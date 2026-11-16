@@ -3,6 +3,7 @@ import { isValidUuid, sanitizeText } from '../app';
 import { pool } from '../db';
 import { audit, bannerLive, reportCounts, requireAdmin } from './admin';
 import { SaasError } from './session';
+import { readFileDecrypted } from './storage';
 
 /**
  * More of the owner's area (same access rules as admin.ts, proxy only): report triage, the site banner, and a user's
@@ -273,9 +274,10 @@ export async function adminOpsRoutes(app: FastifyInstance) {
   // What a user put in: uploaded resumes (with the extracted text), generated documents, saved drafts, feedback messages. Plain data for the admin to read;
   // `flags` marks text with script/HTML, prompt-injection phrasing or shell-looking content so it can be looked at first.
   app.get('/v1/admin/users/:id/uploads', async (request, reply) => {
-    await requireAdmin(request);
+    const admin = await requireAdmin(request);
     const id = (request.params as { id: string }).id;
     if (!isValidUuid(id)) throw new SaasError(404, 'not_found', 'Not found.');
+    await audit(admin, 'view_uploads', id);
     const [resumes, documents, feedback] = await Promise.all([
       pool.query(`SELECT id::text, name, filename, content_type, size, sha256, is_primary, created_at, left(text, 6000) AS text, length(text) AS text_len FROM resumes WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50`, [id]),
       pool.query(`SELECT id::text, kind, filename, content_type, size, sha256, created_at FROM documents WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50`, [id]),
@@ -296,5 +298,19 @@ export async function adminOpsRoutes(app: FastifyInstance) {
       documents: documents.rows,
       feedback: feedback.rows.map((r) => ({ ...r, flags: flag(r.message) })),
     };
+  });
+
+  // The original uploaded file (resume or generated document), decrypted. Always sent as a download, never rendered, and audited.
+  app.get('/v1/admin/users/:id/files/:kind/:fid', async (request, reply) => {
+    const admin = await requireAdmin(request);
+    const p = request.params as { id: string; kind: string; fid: string };
+    if (!isValidUuid(p.id) || !isValidUuid(p.fid) || !['resume', 'document'].includes(p.kind)) throw new SaasError(404, 'not_found', 'Not found.');
+    const { rows } = await pool.query(`SELECT filename, storage_key FROM ${p.kind === 'resume' ? 'resumes' : 'documents'} WHERE id = $1 AND user_id = $2`, [p.fid, p.id]);
+    if (!rows[0]) throw new SaasError(404, 'not_found', 'Not found.');
+    await audit(admin, 'download_file', p.id, { kind: p.kind, id: p.fid });
+    const name = String(rows[0].filename).replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+    reply.header('Content-Type', 'application/octet-stream').header('X-Content-Type-Options', 'nosniff')
+      .header('Content-Disposition', `attachment; filename="${name}"`).header('Cache-Control', 'private, no-store');
+    return reply.send(await readFileDecrypted(rows[0].storage_key));
   });
 }

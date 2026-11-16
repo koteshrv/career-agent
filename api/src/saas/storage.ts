@@ -144,7 +144,7 @@ async function putFile(prefix: 'resumes' | 'documents', userId: string, id: stri
   return key;
 }
 
-const readFileDecrypted = async (key: string) => decrypt(await store().get(key), key);
+export const readFileDecrypted = async (key: string) => decrypt(await store().get(key), key);
 
 /** Deletes objects, logging (not throwing on) any the store refuses: the rows are gone either way. */
 async function deleteObjects(keys: string[], log: FastifyBaseLogger): Promise<void> {
