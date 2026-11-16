@@ -168,3 +168,12 @@ CREATE TABLE IF NOT EXISTS product_events (
 CREATE INDEX IF NOT EXISTS idx_product_events_at ON product_events (at DESC);
 CREATE INDEX IF NOT EXISTS idx_product_events_user ON product_events (user_id, at DESC);
 CREATE INDEX IF NOT EXISTS idx_product_events_name ON product_events (name, at DESC);
+
+-- 0086: step 1 typed search index on title + company + skills
+CREATE OR REPLACE FUNCTION step1_tsv(title text, company text, skills text[])
+RETURNS tsvector AS $$
+  SELECT to_tsvector('english', coalesce(title, '') || ' ' || coalesce(company, '') || ' ' || array_to_string(coalesce(skills, '{}'), ' '))
+$$ LANGUAGE sql IMMUTABLE PARALLEL SAFE;
+
+CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_jobs_step1_tsv ON jobs USING gin (step1_tsv(title, company, skills))
+  WHERE status = 'active' AND is_flagged = false AND hidden_reason IS NULL;

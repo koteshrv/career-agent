@@ -186,7 +186,7 @@ export function welcomeContent(name: string | null, unsub: string): Content {
     ] },
     { p: [], button: ['Add your resume', link('/profile', c)] },
     { p: ['Searching and the tracker are free, with a few AI credits. Paid plans are one-time 30-day passes; nothing renews by itself.',
-      'If something is confusing or missing, just reply. It comes straight to me and I read every one.', 'Thank you for giving it a try.', 'Hari<br>Founder, CareerAgent'] },
+      'If something is confusing or missing, just reply. It comes straight to me and I read every one.', 'Thank you for giving it a try.', 'Hari'] },
   ], unsub);
 }
 
