@@ -173,18 +173,22 @@ const firstName = (name: string | null) => name?.trim().split(/\s+/)[0] || null;
 export function welcomeContent(name: string | null, unsub: string): Content {
   const first = firstName(name);
   const c = 'welcome';
-  const shot = `<p style="margin:4px 0 16px"><img src="${asset('jobs.png')}" width="504" alt="A CareerAgent job list: each job has a score and a line on the skills you match and the ones you are missing" style="display:block;width:100%;max-width:504px;height:auto;border:1px solid #e5e7eb;border-radius:8px"></p>`;
-  return render('Welcome to CareerAgent', 'A short note from me, and what to do first.', [
+  const pic = (f: string, w: number, alt: string) => `<p style="margin:4px 0 16px"><img src="${asset(f)}" width="${w}" alt="${alt}" style="display:block;width:100%;max-width:${w}px;height:auto;border:1px solid #e5e7eb;border-radius:8px"></p>`;
+  const shot = pic('jobs.png', 504, 'A CareerAgent job list: each job has a score and a line on the skills you match and the ones you are missing');
+  const demo = pic('autofill.gif', 504, 'The CareerAgent extension filling a job application form, then stopping before Submit');
+  const a = (path: string, t: string) => `<a href="${link(path, c)}" style="color:#2563eb">${t}</a>`;
+  return render('Welcome to CareerAgent', 'A short note from me, and three things to try first.', [
     { p: [`${first ? `Hi ${esc(first)}, I` : 'I'}’m Hari, and I built CareerAgent. Thank you for signing up.`,
-      `I built it because my own job search was Naukri in one tab, LinkedIn in another and a few company pages in a third. Hours later I still did not know which jobs were worth my evening. So I made the tool I wished I had. <a href="${link('/about', c)}" style="color:#2563eb">The longer story</a>.`] },
-    { p: [], raw: shot },
-    { h: 'What it does', p: [], list: [
-      ['Jobs from the source', 'Straight from company career sites. Roles that close are removed.'],
-      ['A score and a reason', 'Add your resume and every job shows the skills you match and the ones you are missing.'],
-      ['Resume and cover letter drafts', 'A resume tailored to the job and a cover letter in your own words. You edit them before anything is used.'],
-      ['Autofill with the Chrome extension', `It fills the application form from your profile and stops. You press Submit, always. <a href="${link('/extension', c)}" style="color:#2563eb">Get the extension</a>`],
+      `I built it because my own job search was Naukri in one tab, LinkedIn in another and a few company pages in a third. Hours later I still did not know which jobs were worth my evening. So I made the tool I wished I had. ${a('/about', 'The longer story')}.`] },
+    { h: '1. Add your resume', p: ['It takes a couple of minutes. After that every job gets a score and a short reason: the skills you match and the ones you are missing. Nothing is shared, and you can delete it all any time.'],
+      raw: shot, button: ['Add your resume', link('/profile', c)] },
+    { h: '2. Let it fill the forms', p: [`The Chrome extension fills an application form from your profile, then stops. You read it and press Submit yourself, every time. ${a('/extension', 'Get the extension')}.`], raw: demo },
+    { h: '3. Get the writing done', p: ['Ask for a resume tailored to a job and a cover letter in your own words, or an answer to a screening question. Everything is a draft you edit before it is used.'] },
+    { h: 'Also in there', p: [], list: [
+      ['Jobs from the source', 'Straight from company career sites, with the date we last saw each one. Roles that close are removed.'],
+      ['A tracker for the whole search', 'Save a job from LinkedIn, Naukri or any careers page and follow it through to an offer.'],
+      ['Alerts', `New matches reach you as they appear, on Telegram. ${a('/pricing', 'See the plans')}.`],
     ] },
-    { p: [], button: ['Add your resume', link('/profile', c)] },
     { p: ['Searching and the tracker are free, with a few AI credits. Paid plans are one-time 30-day passes; nothing renews by itself.',
       'If something is confusing or missing, just reply. It comes straight to me and I read every one.', 'Thank you for giving it a try.', 'Hari'] },
   ], unsub);
@@ -439,7 +443,7 @@ const page = (reply: FastifyReply, status: number, body: string) =>
   reply.code(status).type('text/html; charset=utf-8').header('Cache-Control', 'no-store')
     .send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>CareerAgent</title>${body}`);
 
-const ASSETS: Record<string, string> = { 'logo.png': 'image/png', 'jobs.png': 'image/png', 'google-sans.woff2': 'font/woff2' };
+const ASSETS: Record<string, string> = { 'logo.png': 'image/png', 'jobs.png': 'image/png', 'autofill.gif': 'image/gif', 'google-sans.woff2': 'font/woff2' };
 const OUT = new Set(['hard_bounce', 'spam', 'complaint', 'blocked', 'invalid_email', 'unsubscribed']);
 
 export async function mailRoutes(app: FastifyInstance) {

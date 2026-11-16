@@ -33,7 +33,7 @@ describe('content', () => {
   it('welcome lists features and addresses by first name', () => {
     const c = welcomeContent('Asha Rao', 'https://x/u');
     expect(c.html).toContain('Hi Asha');
-    expect(c.text).toContain('Resume and cover letter drafts');
+    expect(c.text).toContain('GET THE WRITING DONE');
   });
 });
 
