@@ -1157,3 +1157,34 @@ CREATE TABLE IF NOT EXISTS user_rank_country (
     UNIQUE (user_id, country)
 );
 CREATE INDEX IF NOT EXISTS idx_user_rank_country_run ON user_rank_country (run_after) WHERE state IN ('queued', 'building', 'failed');
+
+-- 0086_jobs_step1_tsv: step 1 typed search index (title + company + skills)
+CREATE OR REPLACE FUNCTION step1_tsv(title text, company text, skills text[])
+RETURNS tsvector AS $$
+  SELECT to_tsvector('english', coalesce(title, '') || ' ' || coalesce(company, '') || ' ' || array_to_string(coalesce(skills, '{}'), ' '))
+$$ LANGUAGE sql IMMUTABLE PARALLEL SAFE;
+
+CREATE INDEX IF NOT EXISTS idx_jobs_step1_tsv ON jobs USING gin (step1_tsv(title, company, skills))
+  WHERE status = 'active' AND is_flagged = false AND hidden_reason IS NULL;
+
+-- 0087 email_campaigns (src/saas/mail.ts)
+CREATE TABLE IF NOT EXISTS email_log (
+    id BIGSERIAL PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    campaign TEXT NOT NULL,
+    sent_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+    provider_id TEXT,
+    status TEXT NOT NULL DEFAULT 'sent',
+    opened_at TIMESTAMP WITH TIME ZONE,
+    clicked_at TIMESTAMP WITH TIME ZONE
+);
+CREATE INDEX IF NOT EXISTS idx_email_log_user ON email_log (user_id, campaign);
+CREATE INDEX IF NOT EXISTS idx_email_log_sent ON email_log (sent_at DESC);
+CREATE INDEX IF NOT EXISTS idx_email_log_provider ON email_log (provider_id);
+CREATE TABLE IF NOT EXISTS app_settings (
+    key TEXT PRIMARY KEY,
+    value JSONB NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+    updated_by TEXT
+);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_opt_out_at TIMESTAMP WITH TIME ZONE;

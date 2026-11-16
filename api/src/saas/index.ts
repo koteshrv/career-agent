@@ -17,6 +17,8 @@ import { authRoutes } from './auth';
 import { billingRoutes } from './billing';
 import { pricingRoutes } from './pricing';
 import { digestRoutes } from './digest';
+import { mailRoutes } from './mail';
+import { adminMailRoutes } from './adminMail';
 import { feedbackRoutes } from './feedback';
 import { feedRoutes } from './feed';
 import { matchingRoutes } from './matching';
@@ -72,6 +74,7 @@ export async function saasPlugin(app: FastifyInstance) {
     if (
       request.url.startsWith('/v1/billing/webhooks/') || request.url === '/v1/billing/reconcile' ||
       request.url.startsWith('/v1/cron/') || request.url.startsWith('/v1/digest/unsubscribe?') ||
+      request.url.startsWith('/v1/email/unsubscribe?') || request.url.startsWith('/v1/email/webhook?') ||
       request.url.startsWith('/v1/telegram/webhook/')
     ) return;
     // The extension's bearer token (requireUserOrExtension) is never sent by a browser on its own, and a route that
@@ -118,6 +121,8 @@ export async function saasPlugin(app: FastifyInstance) {
   await app.register(profileRoutes);
   await app.register(matchingRoutes);
   await app.register(digestRoutes);
+  await app.register(mailRoutes);
+  await app.register(adminMailRoutes);
   await app.register(nodeTokenRoutes);
   await app.register(feedRoutes);
   await app.register(storageRoutes);

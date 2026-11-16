@@ -80,6 +80,9 @@ export const config = {
   githubClientSecret: process.env.GITHUB_CLIENT_SECRET || '',
   emailProvider: process.env.EMAIL_PROVIDER || 'log',
   resendApiKey: process.env.RESEND_API_KEY || '',
+  brevoApiKey: process.env.BREVO_API_KEY || '',
+  // Welcome / win-back mail (Brevo, authenticated subdomain). Sign-in codes stay on EMAIL_FROM / Resend.
+  mailFrom: process.env.MAIL_FROM || 'hello@updates.careeragent.fyi',
   emailFrom: process.env.EMAIL_FROM || 'CareerAgent <notifications@careeragent.fyi>',
   // Every email the API sends answers to this, so a reply reaches a person. Empty sends none.
   emailReplyTo: process.env.EMAIL_REPLY_TO ?? 'support@careeragent.fyi',
