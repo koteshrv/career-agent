@@ -33,20 +33,21 @@ describe('content', () => {
   it('welcome lists features and addresses by first name', () => {
     const c = welcomeContent('Asha Rao', 'https://x/u');
     expect(c.html).toContain('Hi Asha');
-    expect(c.text).toContain('Autofill on 30+ hiring systems');
+    expect(c.text).toContain('30+ hiring systems');
   });
 });
 
 describe('lifecycle email content', () => {
   const pass = { plan: 'pro' as const, ends: new Date('2026-12-20T00:00:00Z'), paid: false };
-  it('welcome with a pass is one email with the pass section', async () => {
+  it('welcome and pass are separate emails', async () => {
     const { welcomeContent, passContent, expiryContent } = await import('../src/saas/mail');
-    const w = welcomeContent(null, 'https://x/u', pass);
-    expect(w.subject).toContain('Pro pass is active');
-    expect(w.html).toContain('active until 20 Dec 2026');
+    const w = welcomeContent(null, 'https://x/u');
+    expect(w.html).not.toContain('pass is active');
     expect(w.html).toContain('autofill.gif');
-    expect(w.text).toMatch(/^CareerAgent\n\nWelcome\./);
-    expect(passContent('Ann Lee', pass, 'u').html).toContain('Hi Ann.');
+    expect(w.text).toMatch(/^CareerAgent\n\nI’m Hari/);
+    const p = passContent('Ann Lee', pass, 'u');
+    expect(p.html).toContain('Hi Ann.');
+    expect(p.html).toContain('active until 20 Dec 2026');
     expect(expiryContent(null, pass, 'u').subject).toContain('ends on 20 Dec 2026');
   });
   it('plus has no Telegram line, pro does', async () => {

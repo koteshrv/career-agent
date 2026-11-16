@@ -138,7 +138,7 @@ function render(subject: string, preheader: string, blocks: Block[], unsub: stri
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#ffffff;border-radius:8px"><tr><td style="padding:28px 28px 20px">
 <p style="margin:0 0 4px;font-size:16px;font-weight:700;color:#111827"><img src="${asset('logo.png')}" width="28" height="28" alt="" bgcolor="#ffffff" style="vertical-align:middle;border-radius:6px;background:#ffffff"> CareerAgent</p>
 ${html}
-<p style="margin:24px 0 0;padding-top:14px;border-top:1px solid #e5e7eb;font-size:12px;line-height:1.5;color:#6b7280">You are getting this because you signed in to CareerAgent. Just reply if you have a question; a person reads it.<br><a href="${esc(unsub)}" style="color:#6b7280">Stop these emails</a></p>
+<p style="margin:24px 0 0;padding-top:14px;border-top:1px solid #e5e7eb;font-size:12px;line-height:1.5;color:#6b7280">You are getting this because you signed in to CareerAgent. Reply to this email any time; I read every one.<br><a href="${esc(unsub)}" style="color:#6b7280">Stop these emails</a></p>
 </td></tr></table></td></tr></table></body></html>`;
   const strip = (s: string) => s.replace(/<[^>]+>/g, '');
   const text = [
@@ -149,7 +149,7 @@ ${html}
       ...(b.list ?? []).map(([t, d]) => `- ${t}: ${strip(d)}`),
       ...(b.button ? [`${b.button[0]}: ${b.button[1]}`] : []), '',
     ]),
-    '--', 'You are getting this because you signed in to CareerAgent. Reply with any question.', `Stop these emails: ${unsub}`,
+    '--', 'You are getting this because you signed in to CareerAgent. Reply any time; I read every one.', `Stop these emails: ${unsub}`,
   ].join('\n');
   return { subject, html: page, text };
 }
@@ -166,30 +166,30 @@ const unlocks = (pass: PassInfo): [string, string][] => [
 const passBlocks = (pass: PassInfo, c: string): Block[] => [
   { h: `Your ${planName(pass.plan)} pass is active until ${day(pass.ends)}`, p: [pass.paid ? 'Thank you. Here is what it unlocks:' : 'It is already on your account. Here is what it unlocks:'], list: unlocks(pass) },
   { p: [], button: ['Start with your matches', link('/jobs', c)] },
+  { p: ['If anything about it does not work the way you expect, reply and tell me.'] },
 ];
 const firstName = (name: string | null) => name?.trim().split(/\s+/)[0] || null;
 
-export function welcomeContent(name: string | null, unsub: string, pass?: PassInfo): Content {
+export function welcomeContent(name: string | null, unsub: string): Content {
   const first = firstName(name);
   const c = 'welcome';
   const demo = `<p style="margin:4px 0 16px"><img src="${asset('autofill.gif')}" width="480" alt="The CareerAgent extension filling a job application form, then stopping before Submit" style="display:block;width:100%;max-width:480px;height:auto;border:1px solid #e5e7eb;border-radius:8px"></p>`;
-  return render(pass ? `Welcome to CareerAgent: your ${planName(pass.plan)} pass is active` : 'Welcome to CareerAgent',
-    pass ? `Your ${planName(pass.plan)} pass runs until ${day(pass.ends)}.` : 'What it does, and the one thing to do first.', [
-    { p: [`${first ? `Hi ${esc(first)}, w` : 'W'}elcome. CareerAgent finds jobs straight from company career sites, scores them against your resume, and helps you apply, with you pressing Submit every time.`],
-      button: ['Add your resume', link('/profile', c)] },
-    ...(pass ? passBlocks(pass, c).slice(0, 1) : []),
-    { h: 'Autofill, then you press Submit', p: ['The Chrome extension fills the application form from your profile and stops. Nothing is sent in your name until you do it.'], raw: demo },
-    { h: 'What you can do', p: [], list: [
-      ['Jobs from the source', 'Postings come from company career sites and their hiring systems, not job boards. Each one links to the employer and shows when we last saw it; closed roles leave the feed.'],
-      ['A score and a reason for every job', 'Add your resume and each job is scored against your skills, target roles and experience, with the skills you match and the ones missing.'],
-      ['Autofill on 30+ hiring systems', `Workday, Greenhouse, Lever, Taleo and more. <a href="${link('/extension', c)}" style="color:#2563eb">Get the extension</a>`],
-      ['Drafts from your resume', 'Cover letters and screening answers come from your profile and the posting. You edit them first.'],
-      ['A tracker for the whole search', 'Save a job from LinkedIn, Naukri or any careers page and follow it through to an offer.'],
-      ['Alerts on Telegram', 'New matches reach you as they appear. An AI model reads your profile and each job to write the score and reason. Alerts are on Pro.'],
+  return render('Welcome to CareerAgent', 'A short note from me, and three things worth doing first.', [
+    { p: [`${first ? `Hi ${esc(first)}, I` : 'I'}’m Hari, and I build CareerAgent. Thank you for signing up. I will keep this short.`,
+      'It finds jobs straight from company career sites, scores each one against your resume, and helps you apply. You press Submit every time; nothing goes out in your name without you.'] },
+    { h: 'Three things worth doing first', p: [], list: [
+      ['1. Add your resume', `It takes a couple of minutes. After that every job has a score and a short reason: the skills you match and the ones you are missing. <a href="${link('/profile', c)}" style="color:#2563eb">Add your resume</a>`],
+      ['2. Install the Chrome extension', `It fills the application form from your profile on 30+ hiring systems (Workday, Greenhouse, Lever, Taleo and more) and stops. <a href="${link('/extension', c)}" style="color:#2563eb">Get the extension</a>`],
+      ['3. Look at your matches', `The best fits are at the top, with the date we last saw each posting. <a href="${link('/jobs', c)}" style="color:#2563eb">See today’s jobs</a>`],
     ] },
-    { p: [pass ? 'Searching is free, and so are the tracker and a few AI credits. Passes are one-time payments, nothing renews by itself.' : 'Searching is free, and so are the tracker and a few AI credits. Paid plans are 30-day passes: one-time payments, nothing renews by itself.'],
-      button: ['See today’s jobs', link('/jobs', c)] },
-    { p: ['Your resume is never sold, and deleting your account deletes it all.'] },
+    { p: [], raw: demo },
+    { h: 'Also in there', p: [], list: [
+      ['Drafts', 'Cover letters and screening answers come from your profile and the posting. You edit them first.'],
+      ['A tracker', 'Save a job from LinkedIn, Naukri or any careers page and follow it through to an offer.'],
+      ['Telegram alerts', 'New matches reach you as they appear. An AI model reads your profile and each job to write the score and reason. Alerts are on Pro.'],
+    ] },
+    { p: ['Searching is free, and so are the tracker and a few AI credits. Paid plans are 30-day passes, one-time payments, and nothing renews by itself. Your resume is never sold, and deleting your account deletes it all.'] },
+    { p: ['If something is confusing, missing or broken, just reply. It comes straight to me and I read every one.', 'Hari'] },
   ], unsub);
 }
 
@@ -213,7 +213,7 @@ export interface Match { id: string; title: string; company: string; score: numb
 const logoIcon = (m: Match) => m.logo
   ? `<img src="${config.publicApiUrl}/v1/logos/${encodeURIComponent(m.company)}" width="32" height="32" alt="" bgcolor="#ffffff" style="display:block;width:32px;height:32px;border-radius:6px;border:1px solid #e5e7eb;background:#ffffff;object-fit:contain">`
   : `<table role="presentation" cellpadding="0" cellspacing="0"><tr><td width="32" height="32" align="center" style="width:32px;height:32px;border-radius:6px;background:#e5e7eb;color:#374151;font-size:14px;font-weight:700">${esc((m.company.trim()[0] ?? '•').toUpperCase())}</td></tr></table>`;
-export function winbackContent(stage: 1 | 2, matches: Match[], unsub: string): Content {
+export function winbackContent(stage: 1 | 2, matches: Match[], unsub: string, kind: 'match' | 'interest' = 'match'): Content {
   const c = `winback_${stage}`;
   const list = matches.map((m) => [`${m.score} · ${m.title}`, `${esc(m.company)} · <a href="${link(`/jobs/${m.id}`, c)}" style="color:#2563eb">View and apply</a>`, logoIcon(m)] as [string, string, string]);
   if (matches.length) {
@@ -221,8 +221,8 @@ export function winbackContent(stage: 1 | 2, matches: Match[], unsub: string): C
       stage === 1 ? `${matches.length === 1 ? 'A job match is' : `${matches.length} job matches are`} waiting on CareerAgent` : 'Still open: your best CareerAgent matches',
       'Scored against your profile.',
       [
-        { p: [stage === 1 ? 'Since you last visited, these are the best fits for your profile:' : 'These matches are still open:'], list },
-        { p: [], button: ['See all your matches', link('/jobs', c)] },
+        { p: [kind === 'interest' ? 'Here are the newest jobs like the ones you were looking at:' : stage === 1 ? 'Since you last visited, these are the best fits for your profile:' : 'These matches are still open:'], list },
+        { p: [], button: [kind === 'interest' ? 'See more jobs' : 'See all your matches', link('/jobs', c)] },
       ], unsub);
   }
   return render(
@@ -231,7 +231,7 @@ export function winbackContent(stage: 1 | 2, matches: Match[], unsub: string): C
     [
       { p: ['Jobs from company career sites are added every day. Add your resume and each one gets a score and a reason, so you can pick the few worth your evening.'],
         button: ['Add your resume', link('/profile', c)] },
-      { p: ['Reply to this email if something was missing or confusing; a person reads it.'] },
+      { p: ['If something was missing or confusing, reply to this email. It comes to me and I read every one.'] },
     ], unsub);
 }
 
@@ -268,9 +268,8 @@ const sent = (user: string, campaign: string, since = `'-infinity'`) =>
   `EXISTS (SELECT 1 FROM email_log l WHERE l.user_id = ${user} AND l.campaign = '${campaign}' AND l.sent_at >= ${since})`;
 
 /**
- * Every minute (POST /v1/cron/welcome): the welcome (a minute after sign-up, never for accounts older than 2 hours, so an invite redeemed in that minute is in it, or at once
- * when a pass is already active), the "pass active" mail for a pass that started in the last 6 hours (one mail with the welcome when
- * both are new), and the "pass ends soon" reminder. Each is logged in email_log, which is also what stops a repeat.
+ * Every minute (POST /v1/cron/welcome): the welcome (a minute after sign-up, never for accounts older than 2 hours), the "pass active" mail for a pass that started in the
+ * last 6 hours (its own email, never merged into the welcome), and the "pass ends soon" reminder. Each is logged in email_log, which is also what stops a repeat.
  */
 export async function runLifecycle(log: { warn: (o: object, m: string) => void }) {
   const out = { welcome: 0, pass: 0, expiry: 0, failed: 0 };
@@ -288,21 +287,17 @@ export async function runLifecycle(log: { warn: (o: object, m: string) => void }
     const { rows } = await pool.query(
       `SELECT u.id, u.email, ${NAME} AS name, sb.sub_plan, sb.sub_end, sb.sub_provider ${BASE}
        WHERE ${OK_USER} AND u.created_at > now() - interval '2 hours' AND NOT ${sent('u.id', 'welcome')}
-         AND (u.created_at < now() - interval '1 minute' OR sb.sub_plan IS NOT NULL) ORDER BY u.created_at LIMIT 50`);
+         AND u.created_at < now() - interval '1 minute' ORDER BY u.created_at LIMIT 50`);
     for (const r of rows) await go('welcome', async () => {
-      const unsub = unsubUrl(r.id); const pass = s.pass_enabled ? passOf(r) : undefined;
-      const id = await brevo(r.email, welcomeContent(r.name, unsub, pass), unsub, 'welcome');
-      if (id === null) return;
-      await pool.query('INSERT INTO email_log (user_id, campaign, provider_id) VALUES ($1, $2, $3)', [r.id, 'welcome', id]);
-      if (pass) await pool.query('INSERT INTO email_log (user_id, campaign, provider_id) VALUES ($1, $2, $3)', [r.id, 'pass', id]);
+      const unsub = unsubUrl(r.id);
+      await deliver(row(r), 'welcome', welcomeContent(r.name, unsub), unsub);
     });
   }
   if (s.pass_enabled) {
     const { rows } = await pool.query(
       `SELECT u.id, u.email, ${NAME} AS name, sb.sub_plan, sb.sub_end, sb.sub_provider ${BASE}
        WHERE ${OK_USER} AND sb.sub_plan IS NOT NULL AND sb.sub_start > now() - interval '6 hours'
-         AND NOT ${sent('u.id', 'pass', 'sb.sub_start')}
-         AND (${sent('u.id', 'welcome')} OR NOT ${s.welcome_enabled} OR u.created_at < now() - interval '2 hours') ORDER BY sb.sub_start LIMIT 50`);
+         AND NOT ${sent('u.id', 'pass', 'sb.sub_start')} ORDER BY sb.sub_start LIMIT 50`);
     for (const r of rows) await go('pass', async () => {
       const unsub = unsubUrl(r.id);
       await deliver(row(r), 'pass', passContent(r.name, passOf(r)!, unsub), unsub);
@@ -332,7 +327,6 @@ export async function sendTest(to: string, kind: string): Promise<boolean> {
   ];
   const pass: PassInfo = { plan: 'pro', ends: new Date(Date.now() + 30 * 864e5), paid: false };
   const c = kind === 'welcome' ? welcomeContent('Test', unsub)
-    : kind === 'welcome_pass' ? welcomeContent('Test', unsub, pass)
     : kind === 'pass' ? passContent('Test', pass, unsub)
     : kind === 'expiry' ? expiryContent('Test', { ...pass, ends: new Date(Date.now() + 3 * 864e5) }, unsub)
     : kind === 'winback_2' ? winbackContent(2, sample, unsub)
@@ -368,13 +362,32 @@ async function candidates(s: EmailSettings, limit: number): Promise<Candidate[]>
   return rows.map((r) => ({ id: r.id, email: r.email, stage: Number(r.stage) as 1 | 2 }));
 }
 
-async function topMatches(userId: string): Promise<Match[]> {
+const LIMIT = 5;
+export async function topMatches(userId: string): Promise<{ matches: Match[]; kind: 'match' | 'interest' }> {
   const { rows } = await pool.query(
     `SELECT j.id, left(j.title, 90) AS title, j.company, s.score
      FROM user_job_scores s JOIN jobs j ON j.id = s.job_id
      WHERE s.user_id = $1 AND s.source = 'match' AND s.score >= 70 AND j.status = 'active' AND j.is_flagged = false
-     ORDER BY s.score DESC, s.scored_at DESC LIMIT 3`, [userId]);
+     ORDER BY s.score DESC, s.scored_at DESC LIMIT ${LIMIT}`, [userId]);
   // Mail clients show png/jpeg/gif only: anything else (ico, svg, webp, no logo) gets the letter tile.
+  if (rows.length) return { matches: await withLogos(rows), kind: 'match' };
+  // No resume or no scores yet: the newest jobs for what they searched (a saved search) or looked at.
+  const { rows: terms } = await pool.query(
+    `SELECT q FROM (
+       SELECT params->>'q' AS q, created_at AS at FROM saved_searches WHERE user_id = $1 AND coalesce(params->>'q', '') <> ''
+       UNION ALL SELECT j.title, e.at FROM product_events e JOIN jobs j ON j.id::text = e.props->>'job_id' WHERE e.user_id = $1 AND e.name = 'job_view'
+     ) t ORDER BY at DESC LIMIT 3`, [userId]);
+  const words = [...new Set(terms.flatMap((t) => String(t.q).toLowerCase().match(/[a-z][a-z+#.]{1,}/g) ?? []).filter((w) => !LEVEL.has(w)))].slice(0, 8);
+  if (!words.length) return { matches: [], kind: 'match' };
+  const { rows: jobs } = await pool.query(
+    `SELECT j.id, left(j.title, 90) AS title, j.company, 0 AS score FROM jobs j
+     WHERE j.status = 'active' AND j.is_flagged = false AND step1_tsv(j.title, j.company, j.skills) @@ websearch_to_tsquery('english', $2)
+       AND NOT EXISTS (SELECT 1 FROM product_events e WHERE e.user_id = $1 AND e.name = 'job_view' AND e.props->>'job_id' = j.id::text)
+     ORDER BY j.first_seen_at DESC LIMIT ${LIMIT}`, [userId, words.join(' or ')]);
+  return { matches: await withLogos(jobs), kind: 'interest' };
+}
+const LEVEL = new Set(['senior', 'junior', 'sr', 'jr', 'lead', 'staff', 'principal', 'associate', 'intern', 'remote', 'the', 'and', 'for', 'with', 'of']);
+async function withLogos(rows: Match[]): Promise<Match[]> {
   const keys = rows.map((m) => normalizeCompanyKey(String(m.company)));
   const ok = new Set((await pool.query(
     `SELECT company_key FROM company_logos WHERE company_key = ANY($1) AND NOT not_found AND bytes IS NOT NULL AND content_type ~* '^image/(png|jpeg|gif)'`, [keys])).rows.map((r) => r.company_key));
@@ -398,7 +411,8 @@ export async function runWinback(log: FastifyBaseLogger, opts: { force?: boolean
   for (const u of list) {
     try {
       const unsub = unsubUrl(u.id);
-      if (await deliver(u, `winback_${u.stage}`, winbackContent(u.stage, await topMatches(u.id), unsub), unsub)) sent++;
+      const t = await topMatches(u.id);
+      if (await deliver(u, `winback_${u.stage}`, winbackContent(u.stage, t.matches, unsub, t.kind), unsub)) sent++;
     } catch (err) { failed++; log.warn({ err, userId: u.id }, 'Win-back email failed'); }
     await sleep(300);
   }
