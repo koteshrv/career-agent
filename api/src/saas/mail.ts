@@ -136,13 +136,13 @@ function render(subject: string, preheader: string, blocks: Block[], unsub: stri
 <span style="display:none;max-height:0;overflow:hidden;opacity:0">${esc(preheader)}</span>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px">
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#ffffff;border-radius:8px"><tr><td style="padding:28px 28px 20px">
-<p style="margin:0 0 4px;font-size:16px;font-weight:700;color:#111827"><img src="${asset('logo.png')}" width="28" height="28" alt="" bgcolor="#ffffff" style="vertical-align:middle;border-radius:6px;background:#ffffff"> CareerAgent</p>
+<p style="margin:0 0 4px;font-size:18px;font-weight:500;letter-spacing:-0.2px;color:#111827"><img src="${asset('logo.png')}" width="28" height="28" alt="" bgcolor="#ffffff" style="vertical-align:middle;border-radius:6px;background:#ffffff"> careeragent.fyi</p>
 ${html}
 <p style="margin:24px 0 0;padding-top:14px;border-top:1px solid #e5e7eb;font-size:12px;line-height:1.5;color:#6b7280">You are getting this because you signed in to CareerAgent. Reply to this email any time; I read every one.<br><a href="${esc(unsub)}" style="color:#6b7280">Stop these emails</a></p>
 </td></tr></table></td></tr></table></body></html>`;
   const strip = (s: string) => s.replace(/<[^>]+>/g, '');
   const text = [
-    'CareerAgent', '',
+    'careeragent.fyi', '',
     ...blocks.flatMap((b) => [
       ...(b.h ? [b.h.toUpperCase()] : []),
       ...b.p.map(strip),
@@ -176,6 +176,7 @@ export function welcomeContent(name: string | null, unsub: string): Content {
   const pic = (f: string, w: number, alt: string) => `<p style="margin:4px 0 16px"><img src="${asset(f)}" width="${w}" alt="${alt}" style="display:block;width:100%;max-width:${w}px;height:auto;border:1px solid #e5e7eb;border-radius:8px"></p>`;
   const shot = pic('jobs.png', 504, 'A CareerAgent job list: each job has a score and a line on the skills you match and the ones you are missing');
   const demo = pic('autofill.gif', 504, 'The CareerAgent extension filling a job application form, then stopping before Submit');
+  const drafts = pic('drafts.png', 504, 'The CareerAgent drafts page: a resume tailored to one job, shown as a PDF preview');
   const a = (path: string, t: string) => `<a href="${link(path, c)}" style="color:#2563eb">${t}</a>`;
   return render('Welcome to CareerAgent', 'A short note from me, and three things to try first.', [
     { p: [`${first ? `Hi ${esc(first)}, I` : 'I'}’m Hari, and I built CareerAgent. Thank you for signing up.`,
@@ -183,7 +184,7 @@ export function welcomeContent(name: string | null, unsub: string): Content {
     { h: '1. Add your resume', p: ['It takes a couple of minutes. After that every job gets a score and a short reason: the skills you match and the ones you are missing. Nothing is shared, and you can delete it all any time.'],
       raw: shot, button: ['Add your resume', link('/profile', c)] },
     { h: '2. Let it fill the forms', p: [`The Chrome extension fills an application form from your profile, then stops. You read it and press Submit yourself, every time. ${a('/extension', 'Get the extension')}.`], raw: demo },
-    { h: '3. Get the writing done', p: ['Ask for a resume tailored to a job and a cover letter in your own words, or an answer to a screening question. Everything is a draft you edit before it is used.'] },
+    { h: '3. Get the writing done', p: ['Ask for a resume tailored to a job and a cover letter in your own words, or an answer to a screening question. Everything is a draft you edit before it is used.'], raw: drafts },
     { h: 'Also in there', p: [], list: [
       ['Jobs from the source', 'Straight from company career sites, with the date we last saw each one. Roles that close are removed.'],
       ['A tracker for the whole search', 'Save a job from LinkedIn, Naukri or any careers page and follow it through to an offer.'],
@@ -443,7 +444,7 @@ const page = (reply: FastifyReply, status: number, body: string) =>
   reply.code(status).type('text/html; charset=utf-8').header('Cache-Control', 'no-store')
     .send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>CareerAgent</title>${body}`);
 
-const ASSETS: Record<string, string> = { 'logo.png': 'image/png', 'jobs.png': 'image/png', 'autofill.gif': 'image/gif', 'google-sans.woff2': 'font/woff2' };
+const ASSETS: Record<string, string> = { 'logo.png': 'image/png', 'jobs.png': 'image/png', 'autofill.gif': 'image/gif', 'drafts.png': 'image/png', 'google-sans.woff2': 'font/woff2' };
 const OUT = new Set(['hard_bounce', 'spam', 'complaint', 'blocked', 'invalid_email', 'unsubscribed']);
 
 export async function mailRoutes(app: FastifyInstance) {

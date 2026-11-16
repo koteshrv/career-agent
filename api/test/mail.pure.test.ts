@@ -44,7 +44,7 @@ describe('lifecycle email content', () => {
     const w = welcomeContent(null, 'https://x/u');
     expect(w.html).not.toContain('pass is active');
     expect(w.html).toContain('jobs.png');
-    expect(w.text).toMatch(/^CareerAgent\n\nI’m Hari/);
+    expect(w.text).toMatch(/^careeragent.fyi\n\nI’m Hari/);
     const p = passContent('Ann Lee', pass, 'u');
     expect(p.html).toContain('Hi Ann.');
     expect(p.html).toContain('active until 20 Dec 2026');
