@@ -181,14 +181,15 @@ function Catalogue({ data }: { data?: Overview }) {
         [n(data.companies), 'companies'],
         [n(data.sources), 'job platforms'],
         ...(data.added_24h ? [[`+${n(data.added_24h)}`, 'added in 24 hours'] as [string, string]] : []),
+        ...(data.closed_24h ? [[`-${n(data.closed_24h)}`, 'closed in 24 hours'] as [string, string]] : []),
       ]
     : [['0,000,000', 'open jobs'], ['00,000', 'companies'], ['00', 'job platforms']];
   return (
-    <section aria-label="Live totals" className="mx-auto mt-14 max-w-[820px] min-h-[110px]">
-      <dl className={cn('grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border', stats.length === 4 ? 'sm:grid-cols-4' : 'sm:grid-cols-3')}>
+    <section aria-label="Live totals" className={cn('mx-auto mt-14 min-h-[110px]', stats.length === 5 ? 'max-w-[980px]' : 'max-w-[820px]')}>
+      <dl className={cn('grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border', stats.length === 5 ? 'sm:grid-cols-5' : stats.length === 4 ? 'sm:grid-cols-4' : 'sm:grid-cols-3')}>
         {stats.map(([v, label]) => (
-          <div key={label} className="bg-card px-3 py-5 text-center sm:py-6">
-            <dd className={cn("whitespace-nowrap text-2xl font-medium tabular-nums tracking-tight text-foreground sm:text-3xl lg:text-4xl", !data?.jobs && "motion-safe:animate-pulse text-transparent rounded-sm bg-muted")}>{v}</dd>
+          <div key={label} className={cn('bg-card px-3 py-5 text-center sm:py-6', stats.length === 5 && 'last:col-span-2 sm:last:col-span-1')}>
+            <dd className={cn("whitespace-nowrap text-2xl font-medium tabular-nums tracking-tight text-foreground sm:text-3xl", stats.length === 5 ? "lg:text-3xl" : "lg:text-4xl", !data?.jobs && "motion-safe:animate-pulse text-transparent rounded-sm bg-muted")}>{v}</dd>
             <dt className="mt-1 text-xs text-muted-foreground sm:text-sm">{label}</dt>
           </div>
         ))}

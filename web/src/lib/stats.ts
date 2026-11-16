@@ -1,6 +1,6 @@
 export type Count = { key: string; count: number };
 export type Overview = {
-  jobs: number; companies: number; sources: number; added_24h?: number; added_1h?: number; updated_at: string | null;
+  jobs: number; companies: number; sources: number; added_24h?: number; closed_24h?: number; added_1h?: number; updated_at: string | null;
   by_country?: Count[]; by_city: Count[]; by_category: Count[]; by_skill: Count[]; by_seniority: Count[]; by_work_mode: Count[]; by_experience: Count[];
   added_last_30d: { date: string; count: number }[];
 };
