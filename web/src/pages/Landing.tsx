@@ -224,7 +224,7 @@ const FORMS = [
   ['Salary, the way the form asks', 'Current and expected pay, per year or in LPA, notice period and last working day.'],
   ['Work authorization', 'Set once, used for the eligibility and sponsorship questions.'],
   ['Screening questions', 'A draft from your resume and the posting, for you to edit.'],
-  ['30+ hiring systems', 'Workday, SuccessFactors, Oracle, SmartRecruiters, iCIMS, Taleo, Greenhouse, Lever, Ashby, Darwinbox, Keka, PeopleStrong and more. Open the extension or press Alt+Shift+F to autofill. Any other form works the same way.'],
+  ['Most careers pages', 'Open the extension or press Alt+Shift+F on an application form to fill it from your profile. It works on the common hiring sites, and any other form is read the same way.'],
   ['Save from anywhere', 'One click adds a job from LinkedIn, Naukri or any careers page to your pipeline.'],
 ] as const;
 
