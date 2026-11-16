@@ -136,7 +136,7 @@ function render(subject: string, preheader: string, blocks: Block[], unsub: stri
 <span style="display:none;max-height:0;overflow:hidden;opacity:0">${esc(preheader)}</span>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px">
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#ffffff;border-radius:8px"><tr><td style="padding:28px 28px 20px">
-<p style="margin:0 0 4px;font-size:18px;font-weight:500;letter-spacing:-0.2px;color:#111827"><img src="${asset('logo.png')}" width="28" height="28" alt="" bgcolor="#ffffff" style="vertical-align:middle;border-radius:6px;background:#ffffff"> careeragent.fyi</p>
+<p style="margin:0 0 4px;font-size:18px;font-weight:500;letter-spacing:-0.2px;color:#111827"><img src="${asset('logo.png')}" width="28" height="28" alt="" bgcolor="#ffffff" style="vertical-align:middle;border-radius:6px;background:#ffffff"> <span style="color:#6b7280">career</span><strong style="font-weight:600;color:#111827">agent</strong><span style="color:#6b7280">.fyi</span></p>
 ${html}
 <p style="margin:24px 0 0;padding-top:14px;border-top:1px solid #e5e7eb;font-size:12px;line-height:1.5;color:#6b7280">You are getting this because you signed in to CareerAgent. Reply to this email any time; I read every one.<br><a href="${esc(unsub)}" style="color:#6b7280">Stop these emails</a></p>
 </td></tr></table></td></tr></table></body></html>`;
