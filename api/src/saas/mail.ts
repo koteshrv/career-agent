@@ -179,7 +179,7 @@ export function welcomeContent(name: string | null, unsub: string): Content {
   const drafts = pic('drafts.png', 504, 'The CareerAgent drafts page: a resume tailored to one job, shown as a PDF preview');
   const a = (path: string, t: string) => `<a href="${link(path, c)}" style="color:#2563eb">${t}</a>`;
   return render('Welcome to CareerAgent', 'A short note from me, and three things to try first.', [
-    { p: [`${first ? `Hi ${esc(first)}, I` : 'I'}’m Hari, and I built CareerAgent. Thank you for signing up.`,
+    { p: [...(first ? [`Hi ${esc(first)},`] : []), 'I’m Hari, and I built CareerAgent. Thank you for signing up.',
       `I built it because my own job search was Naukri in one tab, LinkedIn in another and a few company pages in a third. Hours later I still did not know which jobs were worth my evening. So I made the tool I wished I had. ${a('/about', 'The longer story')}.`] },
     { h: '1. Add your resume', p: ['It takes a couple of minutes. After that every job gets a score and a short reason: the skills you match and the ones you are missing. Nothing is shared, and you can delete it all any time.'],
       raw: shot, button: ['Add your resume', link('/profile', c)] },
@@ -246,7 +246,7 @@ async function brevo(to: string, c: Content, unsub: string, tag: string): Promis
     method: 'POST',
     headers: { 'api-key': config.brevoApiKey, 'content-type': 'application/json', accept: 'application/json' },
     body: JSON.stringify({
-      sender: { name: 'CareerAgent', email: config.mailFrom }, replyTo: { email: config.emailReplyTo },
+      sender: { name: 'careeragent.fyi', email: config.mailFrom }, replyTo: { email: config.emailReplyTo },
       to: [{ email: to }], subject: c.subject, htmlContent: c.html, textContent: c.text, tags: [tag],
       headers: { 'List-Unsubscribe': `<${unsub}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
     }),
