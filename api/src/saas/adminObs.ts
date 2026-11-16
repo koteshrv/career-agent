@@ -89,7 +89,7 @@ export async function adminObsRoutes(app: FastifyInstance) {
   app.get('/v1/admin/extension', async (request, reply) => {
     await requireAdmin(request);
     const days = Math.min(Math.max(Number((request.query as { days?: string }).days) || 30, 1), 365);
-    const [totals, versions, daily] = await Promise.all([
+    const [totals, versions, daily, users] = await Promise.all([
       pool.query(
         `SELECT count(DISTINCT user_id)::int AS installed_users,
                 count(DISTINCT user_id) FILTER (WHERE at > now() - interval '7 days')::int AS active_7d,
@@ -110,8 +110,16 @@ export async function adminObsRoutes(app: FastifyInstance) {
                    AND at >= d AND at < d + interval '1 day') AS users
          FROM generate_series(date_trunc('day', now()) - make_interval(days => $1 - 1), date_trunc('day', now()), interval '1 day') d ORDER BY d`, [days]
       ),
+      pool.query(
+        `SELECT u.id::text, u.email, max(e.at) AS last_seen,
+                (array_agg(e.props->>'version' ORDER BY e.at DESC) FILTER (WHERE e.name = 'extension_seen'))[1] AS version,
+                count(*) FILTER (WHERE e.name = 'extension_apply')::int AS applies,
+                count(*) FILTER (WHERE e.name = 'extension_autofill')::int AS autofills
+         FROM product_events e JOIN users u ON u.id = e.user_id
+         WHERE e.name IN ('extension_seen', 'extension_apply', 'extension_autofill') GROUP BY u.id, u.email ORDER BY max(e.at) DESC LIMIT 200`
+      ),
     ]);
     reply.header('Cache-Control', 'no-store');
-    return { ...totals.rows[0], versions: versions.rows, daily: daily.rows };
+    return { ...totals.rows[0], versions: versions.rows, daily: daily.rows, users: users.rows };
   });
 }

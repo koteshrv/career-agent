@@ -51,7 +51,7 @@ async function hasProductEvents(): Promise<boolean> {
 
 async function computeProductMetrics(hasEvents: boolean): Promise<ProductMetrics> {
   const eventsSubquery = hasEvents
-    ? `SELECT user_id, at, name FROM product_events WHERE user_id IS NOT NULL`
+    ? `SELECT user_id, at, name FROM product_events WHERE user_id IS NOT NULL AND NOT (name = 'ai_call' AND props->>'feature' = 'background_match')`  // the cron's own ranking is not the user being active
     : `SELECT NULL::uuid AS user_id, NULL::timestamptz AS at, ''::text AS name WHERE false`;
 
   const [activeUsersRow, dauSeries, newUsersSeries, topUsers, retention, funnel, aiMetrics] = await Promise.all([
@@ -98,7 +98,7 @@ async function computeProductMetrics(hasEvents: boolean): Promise<ProductMetrics
       WITH recent_ai AS (
         SELECT user_id, count(*)::int AS cnt
         FROM ai_requests
-        WHERE user_id IS NOT NULL AND created_at > now() - interval '7 days'
+        WHERE user_id IS NOT NULL AND feature <> 'background_match' AND created_at > now() - interval '7 days'
         GROUP BY user_id
       ),
       recent_searches AS (
@@ -260,11 +260,11 @@ export async function adminAnalyticsRoutes(app: FastifyInstance) {
 
     const hasEvents = await hasProductEvents();
     const events = hasEvents
-      ? `SELECT user_id, at, name AS what, 'events' AS src FROM product_events WHERE user_id IS NOT NULL AND at > now() - make_interval(mins => $1)`
+      ? `SELECT user_id, at, name AS what, 'events' AS src FROM product_events WHERE user_id IS NOT NULL AND NOT (name = 'ai_call' AND props->>'feature' = 'background_match') AND at > now() - make_interval(mins => $1)`
       : `SELECT NULL::uuid AS user_id, NULL::timestamptz AS at, NULL::text AS what, NULL::text AS src WHERE false`;
     const signals = `
       ${events}
-      UNION ALL SELECT user_id, created_at, 'ai: ' || feature, 'server' FROM ai_requests WHERE user_id IS NOT NULL AND created_at > now() - make_interval(mins => $1)
+      UNION ALL SELECT user_id, created_at, 'ai: ' || feature, 'server' FROM ai_requests WHERE user_id IS NOT NULL AND feature <> 'background_match' AND created_at > now() - make_interval(mins => $1)
       UNION ALL SELECT user_id, updated_at, 'pipeline: ' || lower(status), 'server' FROM user_pipeline WHERE updated_at > now() - make_interval(mins => $1)
       UNION ALL SELECT user_id, last_seen_at, 'session', 'server' FROM sessions WHERE last_seen_at > now() - make_interval(mins => $1) AND expires_at > now()
       UNION ALL SELECT user_id, created_at, 'sign-in', 'server' FROM sessions WHERE created_at > now() - make_interval(mins => $1)`;

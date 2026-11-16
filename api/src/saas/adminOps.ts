@@ -269,4 +269,32 @@ export async function adminOpsRoutes(app: FastifyInstance) {
       ...(first ? { pipeline: Object.fromEntries(pipeline.rows.map((r) => [r.status, { count: r.n, extension: r.extension }])) } : {}),
     };
   });
+
+  // What a user put in: uploaded resumes (with the extracted text), generated documents, saved drafts, feedback messages. Plain data for the admin to read;
+  // `flags` marks text with script/HTML, prompt-injection phrasing or shell-looking content so it can be looked at first.
+  app.get('/v1/admin/users/:id/uploads', async (request, reply) => {
+    await requireAdmin(request);
+    const id = (request.params as { id: string }).id;
+    if (!isValidUuid(id)) throw new SaasError(404, 'not_found', 'Not found.');
+    const [resumes, documents, feedback] = await Promise.all([
+      pool.query(`SELECT id::text, name, filename, content_type, size, sha256, is_primary, created_at, left(text, 6000) AS text, length(text) AS text_len FROM resumes WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50`, [id]),
+      pool.query(`SELECT id::text, kind, filename, content_type, size, sha256, created_at FROM documents WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50`, [id]),
+      pool.query(`SELECT id::text, kind, status, created_at, left(message, 2000) AS message FROM app_feedback WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50`, [id]),
+    ]);
+    const flag = (t: string | null) => {
+      const f: string[] = [];
+      if (!t) return f;
+      if (/<\s*(script|iframe|object|embed|svg|img)\b|javascript:|\bon(error|load|click)\s*=/i.test(t)) f.push('html/script');
+      if (/ignore (all |any )?(previous|prior|above) (instructions|prompts?)|disregard .{0,30}instructions|system prompt|you are now\b/i.test(t)) f.push('prompt injection');
+      if (/\$\(|`[^`]{2,}`.*\b(curl|wget|bash|sh)\b|;\s*(rm|curl|wget|nc|bash)\s|\|\s*(sh|bash)\b|\b(eval|exec)\s*\(|\{\{.*\}\}/i.test(t)) f.push('shell/template');
+      if (/[A-Za-z0-9+\/]{200,}={0,2}/.test(t)) f.push('long base64-like blob');
+      return f;
+    };
+    reply.header('Cache-Control', 'no-store');
+    return {
+      resumes: resumes.rows.map((r) => ({ ...r, flags: flag(r.text) })),
+      documents: documents.rows,
+      feedback: feedback.rows.map((r) => ({ ...r, flags: flag(r.message) })),
+    };
+  });
 }
