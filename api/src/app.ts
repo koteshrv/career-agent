@@ -2105,10 +2105,14 @@ const sitemapJobsHandler = async (request: FastifyRequest, reply: FastifyReply) 
 app.get('/v1/seo/sitemap-jobs/:name', sitemapJobsHandler);
 app.get('/sitemap-jobs/:name', sitemapJobsHandler);
 
-// Public robots.txt for the API host: crawlers may read job pages and sitemaps, nothing else.
-app.get('/robots.txt', async (_request, reply) => {
+// robots.txt per host: only search engines and link-preview bots are welcome. jobs. serves job pages and
+// sitemaps to them; api. (and anything else) is closed to everyone.
+const ROBOT_ALLOWED = ['Googlebot', 'Googlebot-Image', 'Google-InspectionTool', 'Bingbot', 'DuckDuckBot', 'Applebot', 'YandexBot', 'facebookexternalhit', 'Twitterbot', 'LinkedInBot', 'Slackbot', 'WhatsApp', 'TelegramBot', 'Discordbot'];
+app.get('/robots.txt', async (request, reply) => {
   reply.header('Cache-Control', 'public, max-age=3600').header('Content-Type', 'text/plain; charset=utf-8');
-  return reply.send(`User-agent: *\nAllow: /j/\nAllow: /sitemap.xml\nAllow: /sitemap-jobs/\nDisallow: /v1/\n\nSitemap: ${SEO_JOBS}/sitemap.xml\n`);
+  if (request.hostname.split(':')[0] !== 'jobs.careeragent.fyi') return reply.send('User-agent: *\nDisallow: /\n');
+  const bots = ROBOT_ALLOWED.map((b) => `User-agent: ${b}`).join('\n');
+  return reply.send(`${bots}\nAllow: /j/\nAllow: /sitemap.xml\nAllow: /sitemap-jobs/\nDisallow: /v1/\n\nUser-agent: *\nDisallow: /\n\nSitemap: ${SEO_JOBS}/sitemap.xml\n`);
 });
 
 
