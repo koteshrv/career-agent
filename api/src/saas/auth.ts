@@ -7,7 +7,6 @@ import { checkRateLimit, incrementCounter, redis } from '../redis';
 import { ipKey, isPrivateIp, getTrustedClientIp } from '../app';
 import { cancelAllForUser } from './billing';
 import { maskEmail, sendSignInCode } from './email';
-import { sendWelcome } from './mail';
 import { cronAuthorized } from './matching';
 import { recordCron } from '../cronRuns';
 import { deleteUserFiles, encrypt } from './storage';
@@ -88,7 +87,6 @@ async function upsertUser(
   ).bind(email, profile.name ?? null, profile.avatarUrl ?? null, method).first<{ id: string; inserted: boolean }>();
   if (row!.inserted) {
     emit({ name: 'signup', userId: row!.id, props: { method } });
-    void sendWelcome(row!.id);
   }
   return row!.id;
 }

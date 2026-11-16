@@ -16,6 +16,7 @@ ENV NODE_ENV=production
 COPY package*.json ./
 RUN npm ci --omit=dev
 COPY --from=build /app/dist ./dist
+COPY email-assets ./email-assets
 # Typst typesets tailored resumes (POST /v1/resume/render, src/saas/resume.ts): one static musl binary with its
 # fonts built in. Pinned release, checksum-verified, for the platform being built (amd64, or arm64 for the Pi).
 # A version bump updates both checksums (GitHub lists them as each asset's digest).

@@ -1,4 +1,6 @@
-import { createHmac } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply } from 'fastify';
 import { config } from '../config';
@@ -7,6 +9,9 @@ import { isValidUuid, secretEquals } from '../app';
 import { recordCron } from '../cronRuns';
 import { cronAuthorized, withRunLock } from './matching';
 import { maskEmail } from './email';
+import { normalizeCompanyKey } from '../logos';
+import { VALIDITY_DAYS } from './pricing';
+import { planCredits } from './credits';
 
 /**
  * Welcome and win-back email through Brevo (BREVO_API_KEY, sender MAIL_FROM on an authenticated subdomain). Sign-in codes stay
@@ -19,6 +24,9 @@ import { maskEmail } from './email';
  */
 export interface EmailSettings {
   welcome_enabled: boolean;
+  pass_enabled: boolean; // "your pass is active" mail
+  expiry_enabled: boolean; // "your pass ends soon" mail
+  expiry_days: number; // days before a pass ends
   winback_enabled: boolean;
   winback_dry_run: boolean;
   first_after_days: number; // days without activity before win-back 1
@@ -28,10 +36,11 @@ export interface EmailSettings {
   daily_cap: number; // win-back emails per rolling 24 h
 }
 export const DEFAULT_SETTINGS: EmailSettings = {
-  welcome_enabled: true, winback_enabled: false, winback_dry_run: true,
+  welcome_enabled: true, pass_enabled: true, expiry_enabled: true, expiry_days: 3, winback_enabled: false, winback_dry_run: true,
   first_after_days: 3, second_after_days: 7, min_gap_days: 4, send_hour_ist: 10, daily_cap: 30,
 };
-const WINBACK_LOCK = 727280; // matching 727275/6, digest 727277, alerts 727278, rank 727279
+const WINBACK_LOCK = 727280;
+const LIFECYCLE_LOCK = 727281; // matching 727275/6, digest 727277, alerts 727278, rank 727279
 const WINDOW_DAYS = 30; // users quiet for longer than this are left alone
 
 export async function getEmailSettings(): Promise<EmailSettings> {
@@ -84,8 +93,18 @@ export function verifyUnsubToken(token: unknown): string | null {
   return userId.toLowerCase();
 }
 export const unsubUrl = (userId: string) => `${config.publicApiUrl}/v1/email/unsubscribe?token=${encodeURIComponent(unsubToken(userId))}`;
+/** The webhook secret lives in app_settings so the admin can rotate it (the old URL then stops working). Made on first use. */
+export async function webhookSecret(): Promise<string> {
+  await pool.query(`INSERT INTO app_settings (key, value) VALUES ('email_webhook', $1::jsonb) ON CONFLICT (key) DO NOTHING`, [JSON.stringify({ secret: randomBytes(24).toString('base64url') })]);
+  return (await pool.query(`SELECT value->>'secret' AS s FROM app_settings WHERE key = 'email_webhook'`)).rows[0].s;
+}
+export async function rotateWebhookSecret(by: string): Promise<void> {
+  await pool.query(`INSERT INTO app_settings (key, value, updated_by) VALUES ('email_webhook', $1::jsonb, $2)
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now(), updated_by = EXCLUDED.updated_by`,
+    [JSON.stringify({ secret: randomBytes(24).toString('base64url') }), by]);
+}
 /** The URL to give Brevo as its webhook target (secret in the query; Brevo cannot sign). */
-export const webhookUrl = () => `${config.publicApiUrl}/v1/email/webhook?key=${sign('brevo-webhook')}`;
+export const webhookUrl = async () => `${config.publicApiUrl}/v1/email/webhook?key=${await webhookSecret()}`;
 
 // ---------------------------------------------------------------- content
 
@@ -97,23 +116,27 @@ const link = (path: string, campaign: string) => {
 };
 
 export interface Content { subject: string; html: string; text: string }
-interface Block { h?: string; p: string[]; button?: [string, string]; list?: [string, string][] }
+interface Block { h?: string; p: string[]; button?: [string, string]; list?: [string, string, string?][]; raw?: string }
+const asset = (f: string) => `${config.publicApiUrl}/v1/email/assets/${f}`;
 
 /** One plain layout, text-first: a small logo, headings, paragraphs, a button, and the unsubscribe line. */
 function render(subject: string, preheader: string, blocks: Block[], unsub: string): Content {
-  const font = 'font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif';
+  // Google Sans, as on the site: Apple Mail and iOS load it from the face below; Gmail and Outlook ignore web fonts and use the system sans.
+  const font = "font-family:'Google Sans',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
   const html = blocks.map((b) => [
     b.h ? `<h2 style="margin:24px 0 8px;font-size:18px;color:#111827">${esc(b.h)}</h2>` : '',
     ...b.p.map((p) => `<p style="margin:0 0 12px;font-size:15px;line-height:1.55;color:#374151">${p}</p>`),
-    b.list ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 12px">${b.list.map(([t, d]) =>
-      `<tr><td style="padding:6px 0;font-size:15px;line-height:1.5;color:#374151"><strong style="color:#111827">${esc(t)}</strong><br>${d}</td></tr>`).join('')}</table>` : '',
+    b.raw ?? '',
+    b.list ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 12px">${b.list.map(([t, d, icon]) =>
+      `<tr>${icon ? `<td width="44" valign="top" style="padding:8px 0">${icon}</td>` : ''}<td style="padding:6px 0;font-size:15px;line-height:1.5;color:#374151"><strong style="color:#111827">${esc(t)}</strong><br>${d}</td></tr>`).join('')}</table>` : '',
     b.button ? `<p style="margin:16px 0 20px"><a href="${esc(b.button[1])}" style="display:inline-block;padding:11px 20px;background:#111827;color:#ffffff;text-decoration:none;border-radius:6px;font-size:15px;font-weight:600">${esc(b.button[0])}</a></p>` : '',
   ].join('')).join('');
-  const page = `<!doctype html><html><body style="margin:0;padding:0;background:#f3f4f6;${font}">
+  const page = `<!doctype html><html><head><meta charset="utf-8"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light">
+<style>@font-face{font-family:'Google Sans';font-style:normal;font-weight:100 900;src:url(${asset('google-sans.woff2')}) format('woff2')}</style></head><body style="margin:0;padding:0;background:#f3f4f6;${font}">
 <span style="display:none;max-height:0;overflow:hidden;opacity:0">${esc(preheader)}</span>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px">
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#ffffff;border-radius:8px"><tr><td style="padding:28px 28px 20px">
-<p style="margin:0 0 4px;font-size:16px;font-weight:700;color:#111827"><img src="${config.webAppUrl}/icon-192.png" width="24" height="24" alt="" style="vertical-align:middle;border-radius:5px"> CareerAgent</p>
+<p style="margin:0 0 4px;font-size:16px;font-weight:700;color:#111827"><img src="${asset('logo.png')}" width="28" height="28" alt="" bgcolor="#ffffff" style="vertical-align:middle;border-radius:6px;background:#ffffff"> CareerAgent</p>
 ${html}
 <p style="margin:24px 0 0;padding-top:14px;border-top:1px solid #e5e7eb;font-size:12px;line-height:1.5;color:#6b7280">You are getting this because you signed in to CareerAgent. Just reply if you have a question; a person reads it.<br><a href="${esc(unsub)}" style="color:#6b7280">Stop these emails</a></p>
 </td></tr></table></td></tr></table></body></html>`;
@@ -131,30 +154,68 @@ ${html}
   return { subject, html: page, text };
 }
 
-export function welcomeContent(name: string | null, unsub: string): Content {
-  const first = name?.trim().split(/\s+/)[0];
+export interface PassInfo { plan: 'plus' | 'pro'; ends: Date; paid: boolean }
+const day = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+const planName = (p: PassInfo['plan']) => (p === 'plus' ? 'Plus' : 'Pro');
+/** What a pass unlocks, from the same plan tables the app uses. */
+const unlocks = (pass: PassInfo): [string, string][] => [
+  [`${planCredits(pass.plan)} AI credits`, 'Spend them on job evaluations, cover letter and answer drafts, tailored resumes and the extension’s answers.'],
+  ...(pass.plan === 'pro' ? [['Instant job alerts on Telegram', 'New matches reach you as they appear. An AI model reads your profile and each job to write the score and reason.'] as [string, string]] : []),
+  ['No renewal', `The pass runs ${VALIDITY_DAYS} days from the day it started and ends on ${day(pass.ends)}. Nothing renews by itself.`],
+];
+const passBlocks = (pass: PassInfo, c: string): Block[] => [
+  { h: `Your ${planName(pass.plan)} pass is active until ${day(pass.ends)}`, p: [pass.paid ? 'Thank you. Here is what it unlocks:' : 'It is already on your account. Here is what it unlocks:'], list: unlocks(pass) },
+  { p: [], button: ['Start with your matches', link('/jobs', c)] },
+];
+const firstName = (name: string | null) => name?.trim().split(/\s+/)[0] || null;
+
+export function welcomeContent(name: string | null, unsub: string, pass?: PassInfo): Content {
+  const first = firstName(name);
   const c = 'welcome';
-  return render('Welcome to CareerAgent', 'What it does, and the one thing to do first.', [
+  const demo = `<p style="margin:4px 0 16px"><img src="${asset('autofill.gif')}" width="480" alt="The CareerAgent extension filling a job application form, then stopping before Submit" style="display:block;width:100%;max-width:480px;height:auto;border:1px solid #e5e7eb;border-radius:8px"></p>`;
+  return render(pass ? `Welcome to CareerAgent: your ${planName(pass.plan)} pass is active` : 'Welcome to CareerAgent',
+    pass ? `Your ${planName(pass.plan)} pass runs until ${day(pass.ends)}.` : 'What it does, and the one thing to do first.', [
     { p: [`${first ? `Hi ${esc(first)}, w` : 'W'}elcome. CareerAgent finds jobs straight from company career sites, scores them against your resume, and helps you apply, with you pressing Submit every time.`],
       button: ['Add your resume', link('/profile', c)] },
+    ...(pass ? passBlocks(pass, c).slice(0, 1) : []),
+    { h: 'Autofill, then you press Submit', p: ['The Chrome extension fills the application form from your profile and stops. Nothing is sent in your name until you do it.'], raw: demo },
     { h: 'What you can do', p: [], list: [
       ['Jobs from the source', 'Postings come from company career sites and their hiring systems, not job boards. Each one links to the employer and shows when we last saw it; closed roles leave the feed.'],
       ['A score and a reason for every job', 'Add your resume and each job is scored against your skills, target roles and experience, with the skills you match and the ones missing.'],
-      ['Autofill with the Chrome extension', `Fills the application form on 30+ hiring systems (Workday, Greenhouse, Lever, Taleo and more) and stops. Nothing is sent in your name until you press Submit. <a href="${link('/extension', c)}" style="color:#2563eb">Get the extension</a>`],
+      ['Autofill on 30+ hiring systems', `Workday, Greenhouse, Lever, Taleo and more. <a href="${link('/extension', c)}" style="color:#2563eb">Get the extension</a>`],
       ['Drafts from your resume', 'Cover letters and screening answers come from your profile and the posting. You edit them first.'],
       ['A tracker for the whole search', 'Save a job from LinkedIn, Naukri or any careers page and follow it through to an offer.'],
-      ['Alerts on Telegram', 'New matches reach you as they appear. An AI model reads your profile and each job to write the score and reason. Alerts are on paid plans.'],
+      ['Alerts on Telegram', 'New matches reach you as they appear. An AI model reads your profile and each job to write the score and reason. Alerts are on Pro.'],
     ] },
-    { p: ['Searching is free, and so are the tracker and a few AI credits. Paid plans are 30-day passes: one-time payments, nothing renews by itself.'],
+    { p: [pass ? 'Searching is free, and so are the tracker and a few AI credits. Passes are one-time payments, nothing renews by itself.' : 'Searching is free, and so are the tracker and a few AI credits. Paid plans are 30-day passes: one-time payments, nothing renews by itself.'],
       button: ['See today’s jobs', link('/jobs', c)] },
     { p: ['Your resume is never sold, and deleting your account deletes it all.'] },
   ], unsub);
 }
 
-export interface Match { id: string; title: string; company: string; score: number }
+export function passContent(name: string | null, pass: PassInfo, unsub: string): Content {
+  const first = firstName(name);
+  return render(`Your ${planName(pass.plan)} pass is active`, `Runs until ${day(pass.ends)}.`,
+    [{ p: [`${first ? `Hi ${esc(first)}. ` : ''}Your CareerAgent ${planName(pass.plan)} pass is active.`] }, ...passBlocks(pass, 'pass')], unsub);
+}
+
+export function expiryContent(name: string | null, pass: PassInfo, unsub: string): Content {
+  const first = firstName(name);
+  const c = 'pass_expiring';
+  return render(`Your ${planName(pass.plan)} pass ends on ${day(pass.ends)}`, 'Nothing renews by itself.', [
+    { p: [`${first ? `Hi ${esc(first)}. ` : ''}Your CareerAgent ${planName(pass.plan)} pass ends on ${day(pass.ends)}, and nothing renews by itself. After that your account goes back to Free: search, the tracker and a few AI credits stay.`],
+      button: ['Use it while it lasts', link('/jobs', c)] },
+    { p: [`If you want to keep going, a new pass takes a minute from <a href="${link('/pricing', c)}" style="color:#2563eb">the pricing page</a>.`] },
+  ], unsub);
+}
+
+export interface Match { id: string; title: string; company: string; score: number; logo?: boolean }
+const logoIcon = (m: Match) => m.logo
+  ? `<img src="${config.publicApiUrl}/v1/logos/${encodeURIComponent(m.company)}" width="32" height="32" alt="" bgcolor="#ffffff" style="display:block;width:32px;height:32px;border-radius:6px;border:1px solid #e5e7eb;background:#ffffff;object-fit:contain">`
+  : `<table role="presentation" cellpadding="0" cellspacing="0"><tr><td width="32" height="32" align="center" style="width:32px;height:32px;border-radius:6px;background:#e5e7eb;color:#374151;font-size:14px;font-weight:700">${esc((m.company.trim()[0] ?? '•').toUpperCase())}</td></tr></table>`;
 export function winbackContent(stage: 1 | 2, matches: Match[], unsub: string): Content {
   const c = `winback_${stage}`;
-  const list = matches.map((m) => [`${m.score} · ${m.title}`, `${esc(m.company)} · <a href="${link(`/jobs/${m.id}`, c)}" style="color:#2563eb">View and apply</a>`] as [string, string]);
+  const list = matches.map((m) => [`${m.score} · ${m.title}`, `${esc(m.company)} · <a href="${link(`/jobs/${m.id}`, c)}" style="color:#2563eb">View and apply</a>`, logoIcon(m)] as [string, string, string]);
   if (matches.length) {
     return render(
       stage === 1 ? `${matches.length === 1 ? 'A job match is' : `${matches.length} job matches are`} waiting on CareerAgent` : 'Still open: your best CareerAgent matches',
@@ -200,29 +261,80 @@ async function deliver(u: { id: string; email: string }, campaign: string, c: Co
   return true;
 }
 
-/** Fire and forget from sign-up: never throws, sends once per user. */
-export async function sendWelcome(userId: string, log: { warn: (o: object, m: string) => void } = { warn: (o, m) => console.warn(m, o) }): Promise<void> {
-  try {
-    if (!config.brevoApiKey || !(await getEmailSettings()).welcome_enabled) return;
+const NAME = `COALESCE(NULLIF(trim(u.name), ''), NULLIF(trim(p.profile->>'firstName'), ''), NULLIF(trim(p.profile->>'fullName'), ''))`;
+const PASS = (plan: string): PassInfo['plan'] => (plan === 'plus' ? 'plus' : 'pro'); // the legacy 'basic' plan has Pro's features
+const OK_USER = `u.deleted_at IS NULL AND u.email_verified AND u.email_opt_out_at IS NULL AND u.email NOT LIKE '%@invalid'`;
+const sent = (user: string, campaign: string, since = `'-infinity'`) =>
+  `EXISTS (SELECT 1 FROM email_log l WHERE l.user_id = ${user} AND l.campaign = '${campaign}' AND l.sent_at >= ${since})`;
+
+/**
+ * Every minute (POST /v1/cron/welcome): the welcome (a minute after sign-up, so an invite redeemed in that minute is in it, or at once
+ * when a pass is already active), the "pass active" mail for a pass that started in the last 6 hours (one mail with the welcome when
+ * both are new), and the "pass ends soon" reminder. Each is logged in email_log, which is also what stops a repeat.
+ */
+export async function runLifecycle(log: { warn: (o: object, m: string) => void }) {
+  const out = { welcome: 0, pass: 0, expiry: 0, failed: 0 };
+  if (!config.brevoApiKey) return out;
+  const s = await getEmailSettings();
+  const passOf = (r: any): PassInfo | undefined => (r.sub_plan ? { plan: PASS(r.sub_plan), ends: new Date(r.sub_end), paid: r.sub_provider !== 'admin' } : undefined);
+  const go = async (what: keyof typeof out, fn: () => Promise<void>) => { try { await fn(); out[what]++; } catch (err) { out.failed++; log.warn({ err }, 'Lifecycle email failed'); } };
+  // The user's longest live pass, with when it started.
+  const SUB = `LEFT JOIN LATERAL (SELECT plan AS sub_plan, current_period_end AS sub_end, provider AS sub_provider, current_period_start AS sub_start FROM subscriptions
+      WHERE user_id = u.id AND status = 'active' AND current_period_end > now() AND plan IN ('plus','pro','basic') ORDER BY current_period_end DESC LIMIT 1) sb ON true`;
+  const BASE = `FROM users u LEFT JOIN user_profiles p ON p.user_id = u.id ${SUB}`;
+  const row = (r: any) => ({ id: r.id as string, email: r.email as string });
+
+  if (s.welcome_enabled) {
     const { rows } = await pool.query(
-      `SELECT id, email, name FROM users u WHERE id = $1 AND deleted_at IS NULL AND email_verified AND email_opt_out_at IS NULL
-         AND NOT EXISTS (SELECT 1 FROM email_log l WHERE l.user_id = u.id AND l.campaign = 'welcome')`, [userId]);
-    if (!rows[0]) return;
-    const unsub = unsubUrl(userId);
-    await deliver(rows[0], 'welcome', welcomeContent(rows[0].name, unsub), unsub);
-  } catch (err) {
-    log.warn({ err, userId }, 'Welcome email failed');
+      `SELECT u.id, u.email, ${NAME} AS name, sb.sub_plan, sb.sub_end, sb.sub_provider ${BASE}
+       WHERE ${OK_USER} AND u.created_at > now() - interval '3 days' AND NOT ${sent('u.id', 'welcome')}
+         AND (u.created_at < now() - interval '1 minute' OR sb.sub_plan IS NOT NULL) ORDER BY u.created_at LIMIT 50`);
+    for (const r of rows) await go('welcome', async () => {
+      const unsub = unsubUrl(r.id); const pass = s.pass_enabled ? passOf(r) : undefined;
+      const id = await brevo(r.email, welcomeContent(r.name, unsub, pass), unsub, 'welcome');
+      if (id === null) return;
+      await pool.query('INSERT INTO email_log (user_id, campaign, provider_id) VALUES ($1, $2, $3)', [r.id, 'welcome', id]);
+      if (pass) await pool.query('INSERT INTO email_log (user_id, campaign, provider_id) VALUES ($1, $2, $3)', [r.id, 'pass', id]);
+    });
   }
+  if (s.pass_enabled) {
+    const { rows } = await pool.query(
+      `SELECT u.id, u.email, ${NAME} AS name, sb.sub_plan, sb.sub_end, sb.sub_provider ${BASE}
+       WHERE ${OK_USER} AND sb.sub_plan IS NOT NULL AND sb.sub_start > now() - interval '6 hours'
+         AND NOT ${sent('u.id', 'pass', 'sb.sub_start')}
+         AND (${sent('u.id', 'welcome')} OR NOT ${s.welcome_enabled} OR u.created_at < now() - interval '3 days') ORDER BY sb.sub_start LIMIT 50`);
+    for (const r of rows) await go('pass', async () => {
+      const unsub = unsubUrl(r.id);
+      await deliver(row(r), 'pass', passContent(r.name, passOf(r)!, unsub), unsub);
+    });
+  }
+  if (s.expiry_enabled) {
+    const { rows } = await pool.query(
+      `SELECT u.id, u.email, ${NAME} AS name, sb.sub_plan, sb.sub_end, sb.sub_provider ${BASE}
+       WHERE ${OK_USER} AND sb.sub_plan IS NOT NULL AND sb.sub_end < now() + $1::int * interval '1 day'
+         AND sb.sub_end - sb.sub_start > ($1::int + 1) * interval '1 day'
+         AND NOT ${sent('u.id', 'pass_expiring', 'sb.sub_start')} ORDER BY sb.sub_end LIMIT 50`, [s.expiry_days]);
+    for (const r of rows) await go('expiry', async () => {
+      const unsub = unsubUrl(r.id);
+      await deliver(row(r), 'pass_expiring', expiryContent(r.name, passOf(r)!, unsub), unsub);
+    });
+  }
+  return out;
 }
+export const runLifecycleLocked = (log: FastifyBaseLogger) => withRunLock(LIFECYCLE_LOCK, () => recordCron('welcome', () => runLifecycle(log)));
 
 /** The admin's "send me a test": real content, sample matches, sent to the admin's own address and not logged. */
 export async function sendTest(to: string, kind: string): Promise<boolean> {
   const unsub = `${config.publicApiUrl}/v1/email/unsubscribe`;
   const sample: Match[] = [
-    { id: '00000000-0000-0000-0000-000000000000', title: 'Senior Backend Engineer', company: 'Example Co', score: 88 },
+    { id: '00000000-0000-0000-0000-000000000000', title: 'Senior Backend Engineer', company: 'Example Co', score: 88, logo: false },
     { id: '00000000-0000-0000-0000-000000000001', title: 'Product Engineer', company: 'Sample Labs', score: 81 },
   ];
+  const pass: PassInfo = { plan: 'pro', ends: new Date(Date.now() + 30 * 864e5), paid: false };
   const c = kind === 'welcome' ? welcomeContent('Test', unsub)
+    : kind === 'welcome_pass' ? welcomeContent('Test', unsub, pass)
+    : kind === 'pass' ? passContent('Test', pass, unsub)
+    : kind === 'expiry' ? expiryContent('Test', { ...pass, ends: new Date(Date.now() + 3 * 864e5) }, unsub)
     : kind === 'winback_2' ? winbackContent(2, sample, unsub)
     : kind === 'winback_plain' ? winbackContent(1, [], unsub)
     : winbackContent(1, sample, unsub);
@@ -262,7 +374,11 @@ async function topMatches(userId: string): Promise<Match[]> {
      FROM user_job_scores s JOIN jobs j ON j.id = s.job_id
      WHERE s.user_id = $1 AND s.source = 'match' AND s.score >= 70 AND j.status = 'active' AND j.is_flagged = false
      ORDER BY s.score DESC, s.scored_at DESC LIMIT 3`, [userId]);
-  return rows;
+  // Mail clients show png/jpeg/gif only: anything else (ico, svg, webp, no logo) gets the letter tile.
+  const keys = rows.map((m) => normalizeCompanyKey(String(m.company)));
+  const ok = new Set((await pool.query(
+    `SELECT company_key FROM company_logos WHERE company_key = ANY($1) AND NOT not_found AND bytes IS NOT NULL AND content_type ~* '^image/(png|jpeg|gif)'`, [keys])).rows.map((r) => r.company_key));
+  return rows.map((m, i) => ({ ...m, logo: ok.has(keys[i]) }));
 }
 
 /** IST is UTC+5:30: the hour a send "at 10" means, rounding the half hour up. */
@@ -312,12 +428,28 @@ const page = (reply: FastifyReply, status: number, body: string) =>
   reply.code(status).type('text/html; charset=utf-8').header('Cache-Control', 'no-store')
     .send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>CareerAgent</title>${body}`);
 
+const ASSETS: Record<string, string> = { 'logo.png': 'image/png', 'autofill.gif': 'image/gif', 'google-sans.woff2': 'font/woff2' };
 const OUT = new Set(['hard_bounce', 'spam', 'complaint', 'blocked', 'invalid_email', 'unsubscribed']);
 
 export async function mailRoutes(app: FastifyInstance) {
   app.register(async (raw) => {
     raw.removeAllContentTypeParsers();
     raw.addContentTypeParser('*', { parseAs: 'buffer' }, (_req, body, done) => done(null, body));
+
+    raw.post('/v1/cron/welcome', async (request, reply) => {
+      if (!cronAuthorized(request, reply)) return reply;
+      const result = await runLifecycleLocked(request.log);
+      if (!result) return reply.code(409).send({ error: 'A lifecycle run is already in progress.', code: 'conflict' });
+      return result;
+    });
+
+    raw.get('/v1/email/assets/:file', async (request, reply) => {
+      const f = String((request.params as any).file);
+      const type = ASSETS[f];
+      if (!type) return reply.code(404).send({ error: 'Not found.', code: 'not_found' });
+      reply.header('Cross-Origin-Resource-Policy', 'cross-origin').header('Cache-Control', 'public, max-age=86400');
+      return reply.type(type).send(await readFile(path.join(process.cwd(), 'email-assets', f)));
+    });
 
     raw.post('/v1/cron/winback', async (request, reply) => {
       if (!cronAuthorized(request, reply)) return reply;
@@ -340,7 +472,7 @@ export async function mailRoutes(app: FastifyInstance) {
 
     // Brevo's transactional webhook: opened, click, hard_bounce, spam, ... one object (or an array) per call.
     raw.post('/v1/email/webhook', async (request, reply) => {
-      if (!secretEquals((request.query as any)?.key, sign('brevo-webhook'))) return reply.code(404).send({ error: 'Not found.', code: 'not_found' });
+      if (!secretEquals((request.query as any)?.key, await webhookSecret())) return reply.code(404).send({ error: 'Not found.', code: 'not_found' });
       let body: unknown;
       try { body = JSON.parse((request.body as Buffer).toString('utf8')); } catch { return reply.code(400).send({ error: 'Bad JSON.' }); }
       for (const e of (Array.isArray(body) ? body : [body]) as Record<string, any>[]) {

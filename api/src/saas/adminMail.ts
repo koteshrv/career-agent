@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { config } from '../config';
 import { audit, requireAdmin } from './admin';
-import { campaignStats, getEmailSettings, runWinbackLocked, saveEmailSettings, sendTest, validateEmailSettings, webhookUrl } from './mail';
+import { campaignStats, getEmailSettings, runWinbackLocked, saveEmailSettings, rotateWebhookSecret, sendTest, validateEmailSettings, webhookUrl } from './mail';
 import { SaasError } from './session';
 
 /**
@@ -13,7 +13,7 @@ export async function adminMailRoutes(app: FastifyInstance) {
   app.get('/v1/admin/email', async (request, reply) => {
     await requireAdmin(request);
     reply.header('Cache-Control', 'no-store');
-    return { settings: await getEmailSettings(), stats: await campaignStats(), configured: !!config.brevoApiKey, webhook_url: webhookUrl() };
+    return { settings: await getEmailSettings(), stats: await campaignStats(), configured: !!config.brevoApiKey, webhook_url: await webhookUrl() };
   });
 
   app.put('/v1/admin/email/settings', async (request, reply) => {
@@ -42,6 +42,13 @@ export async function adminMailRoutes(app: FastifyInstance) {
     const result = (await runWinbackLocked(request.log, { force: true, dry: false })) ?? { status: 'already_running' };
     await audit(admin, 'run_winback', null, { result });
     return result;
+  });
+
+  app.post('/v1/admin/email/webhook/rotate', async (request) => {
+    const admin = await requireAdmin(request);
+    await rotateWebhookSecret(admin.email);
+    await audit(admin, 'rotate_email_webhook', null, {});
+    return { webhook_url: await webhookUrl() };
   });
 
   app.post('/v1/admin/email/test', async (request) => {

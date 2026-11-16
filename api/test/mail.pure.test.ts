@@ -33,6 +33,25 @@ describe('content', () => {
   it('welcome lists features and addresses by first name', () => {
     const c = welcomeContent('Asha Rao', 'https://x/u');
     expect(c.html).toContain('Hi Asha');
-    expect(c.text).toContain('Autofill with the Chrome extension');
+    expect(c.text).toContain('Autofill on 30+ hiring systems');
+  });
+});
+
+describe('lifecycle email content', () => {
+  const pass = { plan: 'pro' as const, ends: new Date('2026-12-20T00:00:00Z'), paid: false };
+  it('welcome with a pass is one email with the pass section', async () => {
+    const { welcomeContent, passContent, expiryContent } = await import('../src/saas/mail');
+    const w = welcomeContent(null, 'https://x/u', pass);
+    expect(w.subject).toContain('Pro pass is active');
+    expect(w.html).toContain('active until 20 Dec 2026');
+    expect(w.html).toContain('autofill.gif');
+    expect(w.text).toMatch(/^CareerAgent\n\nWelcome\./);
+    expect(passContent('Ann Lee', pass, 'u').html).toContain('Hi Ann.');
+    expect(expiryContent(null, pass, 'u').subject).toContain('ends on 20 Dec 2026');
+  });
+  it('plus has no Telegram line, pro does', async () => {
+    const { passContent } = await import('../src/saas/mail');
+    expect(passContent(null, { ...pass, plan: 'plus' }, 'u').html).not.toContain('Telegram');
+    expect(passContent(null, pass, 'u').html).toContain('Telegram');
   });
 });
