@@ -431,6 +431,22 @@ export async function adminAnalyticsRoutes(app: FastifyInstance) {
       `);
     }
 
+    // Sign-ins and payments live in their own tables (the per-user Activity tab shows them too).
+    const mk = (type: string, at: string, id: string, uid: string, summary: string, status: string, from: string, extra: string) => `
+        (SELECT x.at AS at, '${type}:' || x.id AS k, x.uid AS user_id, u.email, '${type}' AS type, ${summary} AS summary, ${status} AS status,
+           'user' AS actor, NULL::text AS feature
+         FROM (SELECT ${at} AS at, ${id}::text AS id, ${uid} AS uid${extra} FROM ${from}) x
+         JOIN users u ON u.id = x.uid
+         WHERE ($1::timestamptz IS NULL OR (x.at, ('${type}:' || x.id) COLLATE "C") < ($1::timestamptz, $2::text COLLATE "C"))
+           ${common('x.at', 'x.uid', status, 'other')}
+         ORDER BY x.at DESC, x.id DESC LIMIT $3)`;
+    if (typeFilter.length === 0 || typeFilter.includes('signin')) {
+      branches.push(mk('signin', 'created_at', 'left(id, 16)', 'user_id', `'Signed in'`, `'ok'`, 'sessions', ''));
+    }
+    if (typeFilter.length === 0 || typeFilter.includes('payment')) {
+      branches.push(mk('payment', 'issued_at', "'inv:' || id", 'user_id', `'Invoice ' || x.status`, 'x.status', 'invoices', ', status'));
+    }
+
     if (branches.length === 0) {
       reply.header('Cache-Control', 'no-store');
       return { items: [], next: null };

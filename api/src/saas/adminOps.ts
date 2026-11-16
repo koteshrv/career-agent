@@ -39,7 +39,7 @@ const hrefOk = (h: string) => /^\/(?![/\\])\S*$/.test(h) || (() => { try { retur
 const oneLine = (v: unknown) => sanitizeText(String(v ?? '')).replace(/\s+/g, ' ');
 
 // ---------- activity ----------
-const ACTIVITY_TYPES = ['account', 'signin', 'resume', 'ai', 'draft', 'pipeline', 'payment', 'referral', 'report', 'admin'] as const;
+const ACTIVITY_TYPES = ['account', 'signin', 'resume', 'ai', 'draft', 'pipeline', 'payment', 'referral', 'report', 'admin', 'event'] as const;
 const C = `COLLATE "C"`;
 // One bounded branch per type: at, k (stable unique key), type, title, meta. Each takes the newest $3 rows at or before the cursor.
 const branch = (type: string, from: string, atCol: string, keyExpr: string, title: string, meta: string, where: string) =>
@@ -50,7 +50,7 @@ const BRANCHES: Record<(typeof ACTIVITY_TYPES)[number], string> = {
   signin: branch('signin', 'sessions', 'created_at', `'signin:' || left(id, 16)`, `'Signed in'`, `jsonb_build_object('browser', left(user_agent, 100))`, 'user_id = $1'),
   resume: branch('resume', 'resumes', 'created_at', `'resume:' || id`, `CASE WHEN data IS NULL THEN 'Resume uploaded' ELSE 'Resume uploaded and structured' END`,
     `jsonb_build_object('type', content_type, 'bytes', size, 'primary', is_primary)`, 'user_id = $1'),
-  ai: branch('ai', 'ai_requests', 'created_at', `'ai:' || id`, `'AI request: ' || feature`,
+  ai: branch('ai', 'ai_requests', 'created_at', `'ai:' || id`, `'AI request: ' || CASE feature WHEN 'background_match' THEN 'job ranking (background)' WHEN 'embed' THEN 'embeddings' ELSE feature END`,
     `jsonb_build_object('feature', feature, 'credits', COALESCE(credits_q::float / 4, CASE WHEN status <> 'ok' THEN 0 WHEN feature = 'ai_tailor' THEN 1.0 WHEN feature IN ('ai_evaluate', 'ai_drafts', 'ai_resume_import') THEN 0.5 WHEN feature IN ('draft_answer', 'autofill_map') THEN 0.25 ELSE 0 END)::float, 'status', status, 'ok', status = 'ok')`, 'user_id = $1'),
   draft: `(SELECT at, k, 'draft' AS type, title, meta FROM (
       SELECT created_at AS at, 'doc:' || id AS k, 'Document generated: ' || kind AS title, jsonb_build_object('kind', kind, 'bytes', size) AS meta FROM documents WHERE user_id = $1
@@ -74,6 +74,12 @@ const BRANCHES: Record<(typeof ACTIVITY_TYPES)[number], string> = {
     WHERE ($2::timestamptz IS NULL OR at <= $2::timestamptz) ORDER BY at DESC, k ${C} DESC LIMIT $3)`,
   report: branch('report', 'app_feedback', 'created_at', `'report:' || id`, `'Report filed: ' || kind`,
     `jsonb_build_object('kind', kind, 'status', status, 'job_id', job_id)`, 'user_id = $1'),
+  event: branch('event', 'product_events', 'at', `'event:' || id`,
+    `CASE WHEN name = 'search' THEN 'Search' || COALESCE(': ' || (props->>'query'), ': ' || (props->>'q'), '')
+          WHEN name IN ('job_view', 'apply_click') THEN (CASE name WHEN 'job_view' THEN 'Job view' ELSE 'Apply click' END) || COALESCE(': ' || (props->>'job_id'), '')
+          WHEN name = 'api_error' THEN 'API error: ' || COALESCE(route, '') || ' (' || COALESCE(status::text, '') || ')'
+          ELSE 'Event: ' || name END`,
+    `jsonb_build_object('name', name, 'route', route, 'status', status)`, 'user_id = $1'),
   admin: branch('admin', 'admin_audit', 'created_at', `'admin:' || id`, `'Admin: ' || action`,
     `jsonb_build_object('action', action, 'by', admin_email, 'detail', detail)`, 'target = $1::text'),
 };

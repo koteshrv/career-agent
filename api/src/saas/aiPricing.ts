@@ -43,7 +43,7 @@ export function estimateCost(prices: PriceTable, model: string | null | undefine
 }
 
 const LABELS: Record<string, string> = {
-  background_match: 'Ranking (background)', ai_evaluate: 'Job evaluation', ai_tailor: 'Resume tailoring', ai_drafts: 'Drafts',
+  background_match: 'Job ranking (background)', ai_evaluate: 'Job evaluation', ai_tailor: 'Resume tailoring', ai_drafts: 'Drafts',
   ai_resume_import: 'Resume import', draft_answer: 'Answer drafting', autofill_map: 'Autofill mapping', embed: 'Embeddings',
 };
 /** Display name of an ai_requests.feature; unknown features show as they are. */
