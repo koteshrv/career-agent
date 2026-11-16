@@ -205,11 +205,13 @@ export async function adminRoutes(app: FastifyInstance) {
 
   app.get('/v1/admin/users', async (request, reply) => {
     await requireAdmin(request);
-    const q = request.query as { q?: string; limit?: string; before?: string; plan?: string };
+    const q = request.query as { q?: string; limit?: string; before?: string; plan?: string; sort?: string; dir?: string; offset?: string };
     const needle = (q.q ?? '').trim().toLowerCase();
     // 'basic' (admin web builds before 0067) is read as 'pro'.
     if (q.plan !== undefined && !['free', 'basic', 'pro'].includes(q.plan)) throw new SaasError(400, 'invalid_input', '`plan` must be free or pro.');
     const plan = q.plan === 'basic' ? 'pro' : q.plan;
+    const sortCol = ({ last_seen: 'ss.last_seen', sessions_1d: 'ss.sessions_1d', sessions_7d: 'ss.sessions_7d' } as Record<string, string>)[q.sort ?? ''] ?? 'u.created_at';
+    const dir = q.dir === 'asc' ? 'ASC' : 'DESC';
     // The plan filter reads the user's current subscription the way the overview does.
     const { rows } = await pool.query(
       `WITH cur AS (
@@ -226,8 +228,8 @@ export async function adminRoutes(app: FastifyInstance) {
             FROM sessions WHERE user_id = u.id) ss ON true
        WHERE u.deleted_at IS NULL AND ($1 = '' OR u.email LIKE $2) AND ($3::timestamptz IS NULL OR u.created_at < $3)
          AND ($5::text IS NULL OR COALESCE(cur.plan, 'free') = $5)
-       ORDER BY u.created_at DESC LIMIT $4`,
-      [needle, `%${escapeLike(needle)}%`, dateOf(q.before), limitOf(q.limit), plan ?? null]
+       ORDER BY ${sortCol} ${dir} NULLS LAST, u.created_at DESC, u.id LIMIT $4 OFFSET $6`,
+      [needle, `%${escapeLike(needle)}%`, dateOf(q.before), limitOf(q.limit), plan ?? null, Math.max(parseInt(q.offset ?? '', 10) || 0, 0)]
     );
     reply.header('Cache-Control', 'no-store');
     return { items: rows };
