@@ -80,7 +80,7 @@ const BRANCHES: Record<(typeof ACTIVITY_TYPES)[number], string> = {
           WHEN name IN ('job_view', 'apply_click') THEN (CASE name WHEN 'job_view' THEN 'Job view' ELSE 'Apply click' END) || ': ' || COALESCE((SELECT left(j.title, 80) || ' · ' || j.company FROM jobs j WHERE j.id = CASE WHEN props->>'job_id' ~ '^[0-9a-f-]{36}$' THEN (props->>'job_id')::uuid END), CASE WHEN props->>'job_id' ~ '^[0-9a-f-]{36}$' THEN 'job removed' ELSE 'job not recorded' END)
           WHEN name = 'api_error' THEN 'API error: ' || COALESCE(route, '') || ' (' || COALESCE(status::text, '') || ')'
           ELSE 'Event: ' || name END`,
-    `jsonb_build_object('name', name, 'route', route, 'status', status)`, 'user_id = $1'),
+    `jsonb_build_object('name', name, 'route', route, 'status', status, 'job_id', CASE WHEN props->>'job_id' ~ '^[0-9a-f-]{36}$' THEN props->>'job_id' END)`, 'user_id = $1'),
   admin: branch('admin', 'admin_audit', 'created_at', `'admin:' || id`, `'Admin: ' || action`,
     `jsonb_build_object('action', action, 'by', admin_email, 'detail', detail)`, 'target = $1::text'),
 };

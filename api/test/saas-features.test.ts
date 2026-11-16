@@ -934,10 +934,10 @@ describe('Telegram alerts', () => {
     expect(telegramSent).toHaveLength(2);
     const first = telegramSent[0];
     expect(first).toMatchObject({ url: 'https://api.telegram.org/bot123:bot-token/sendMessage', chat_id: '4242', parse_mode: 'HTML' });
-    expect(first.text).toContain('<b>SDE-2</b>\nRazorpay · Bengaluru\nMatch 88/100: Fits');
+    expect(first.text).toContain('<b>88 · SDE-2</b>\nRazorpay · Bengaluru\n<i>Fits');
     expect(first.text).toContain('Fits &lt;SDE-2&gt; &amp; more');
     expect(first.text).not.toMatch(/<SDE-2>/);
-    expect(first.text).toContain('>Open on CareerAgent</a> · <a href="https://razorpay.com/apply?a=1&amp;b=2">Apply</a>');
+    expect(first.text).toContain('>View and apply</a>');
     expect(first.text).toMatch(new RegExp(`href="${config.webAppUrl}/jobs/[0-9a-f-]{36}"`));
     expect(telegramSent[1].text).toContain('Zeta');
     expect((await pool.query('SELECT count(*)::int n FROM telegram_alerts WHERE user_id = $1', [u.id])).rows[0].n).toBe(2);

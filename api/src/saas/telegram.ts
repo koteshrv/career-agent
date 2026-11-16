@@ -38,7 +38,7 @@ const HELP_TEXT = 'This bot only sends CareerAgent match alerts. Send /stop to d
 const intEnv = (name: string, fallback: number) => parseInt(process.env[name] ?? '', 10) || fallback;
 // ponytail: the 40 ms pause after each send keeps a run near 25 messages a second; a queue if alerts outgrow that.
 const GROUP_OVER = 3; // more new matches than this for one user in a run: one grouped message
-const GROUP_LISTED = 10;
+const GROUP_LISTED = 5;
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -51,24 +51,24 @@ export interface AlertJob { job_id: string; title: string; company: string; loca
  * Telegram HTML: everything from a posting is escaped, links are ours or the posting's own http(s) URL.
  * One message per job, or one grouped message past GROUP_OVER jobs: [text, the jobs it covers]. */
 export function instantAlertMessages(jobs: AlertJob[]): [string, AlertJob[]][] {
+  const dot = (n: number) => (n >= 85 ? '🟢' : n >= 70 ? '🟡' : '⚪'); // strong / good / ok: scannable in a list
   if (jobs.length <= GROUP_OVER) {
     return jobs.map((j): [string, AlertJob[]] => {
-      const apply = httpUrl(j.apply_url);
       const reason = cut(cleanReason(j.reason), 160);
       return [[
-        `<b>${esc(cut(j.title, 120))}</b>`,
+        `${dot(j.score)} <b>${j.score} · ${esc(cut(j.title, 120))}</b>`,
         esc([cut(j.company, 80), j.location && cut(j.location, 80)].filter(Boolean).join(' · ')),
-        `Match ${j.score}/100${reason ? `: ${esc(reason)}` : ''}`,
-        `<a href="${esc(jobUrl(j.job_id))}">Open on CareerAgent</a>${apply ? ` · <a href="${esc(apply)}">Apply</a>` : ''}`,
+        reason && `<i>${esc(reason)}</i>`,
+        `<a href="${esc(jobUrl(j.job_id))}">View and apply</a>`, // one link: the job page has the apply button
       ].filter(Boolean).join('\n'), [j]];
     });
   }
-  const more = jobs.length - GROUP_LISTED;
+  const best = [...jobs].sort((x, y) => y.score - x.score).slice(0, GROUP_LISTED);
+  const more = jobs.length - best.length;
   return [[[
     `<b>${jobs.length} new job matches</b>`,
-    ...jobs.slice(0, GROUP_LISTED).map((j) =>
-      `${j.score}/100 <a href="${esc(jobUrl(j.job_id))}">${esc(cut(j.title, 80))}</a> at ${esc(cut(j.company, 60))}`),
-    ...(more > 0 ? [`+${more} more on <a href="${esc(config.webAppUrl)}/matches">CareerAgent</a>`] : []),
+    ...best.map((j) => `${dot(j.score)} ${j.score} <a href="${esc(jobUrl(j.job_id))}">${esc(cut(j.title, 80))}</a> · ${esc(cut(j.company, 60))}`),
+    ...(more > 0 ? [`+${more} more on <a href="${esc(config.webAppUrl)}/jobs">CareerAgent</a>`] : []),
   ].join('\n'), jobs]];
 }
 

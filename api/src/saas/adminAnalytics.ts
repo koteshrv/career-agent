@@ -378,7 +378,7 @@ export async function adminAnalyticsRoutes(app: FastifyInstance) {
            END AS summary,
            e.status::text AS status,
            CASE WHEN e.user_id IS NULL THEN 'visitor' ELSE 'user' END AS actor,
-           NULL::text AS feature
+           NULL::text AS feature, CASE WHEN e.props->>'job_id' ~ '^[0-9a-f-]{36}$' THEN e.props->>'job_id' END AS job_id
          FROM product_events e
          LEFT JOIN users u ON u.id = e.user_id
          WHERE ($1::timestamptz IS NULL OR (e.at, ('event:' || e.id::text) COLLATE "C") < ($1::timestamptz, $2::text COLLATE "C"))
@@ -399,7 +399,7 @@ export async function adminAnalyticsRoutes(app: FastifyInstance) {
            'AI: ' || r.feature AS summary,
            r.status AS status,
            ${SCOPE_SQL} AS actor,
-           r.feature AS feature
+           r.feature AS feature, NULL::text AS job_id
          FROM ai_requests r
          LEFT JOIN users u ON u.id = r.user_id
          WHERE ($1::timestamptz IS NULL OR (r.created_at, ('ai:' || r.id::text) COLLATE "C") < ($1::timestamptz, $2::text COLLATE "C"))
@@ -420,7 +420,7 @@ export async function adminAnalyticsRoutes(app: FastifyInstance) {
            'Application: ' || p.status || COALESCE(' - ' || j.company, '') AS summary,
            p.status AS status,
            'user' AS actor,
-           NULL::text AS feature
+           NULL::text AS feature, p.job_id::text AS job_id
          FROM user_pipeline p
          JOIN users u ON u.id = p.user_id
          LEFT JOIN jobs j ON j.id = p.job_id
@@ -434,7 +434,7 @@ export async function adminAnalyticsRoutes(app: FastifyInstance) {
     // Sign-ins and payments live in their own tables (the per-user Activity tab shows them too).
     const mk = (type: string, at: string, id: string, uid: string, summary: string, status: string, from: string, extra: string) => `
         (SELECT x.at AS at, '${type}:' || x.id AS k, x.uid AS user_id, u.email, '${type}' AS type, ${summary} AS summary, ${status} AS status,
-           'user' AS actor, NULL::text AS feature
+           'user' AS actor, NULL::text AS feature, NULL::text AS job_id
          FROM (SELECT ${at} AS at, ${id}::text AS id, ${uid} AS uid${extra} FROM ${from}) x
          JOIN users u ON u.id = x.uid
          WHERE ($1::timestamptz IS NULL OR (x.at, ('${type}:' || x.id) COLLATE "C") < ($1::timestamptz, $2::text COLLATE "C"))
@@ -462,6 +462,7 @@ export async function adminAnalyticsRoutes(app: FastifyInstance) {
         status,
         actor,
         feature,
+        job_id,
         k
       FROM (${branches.join(' UNION ALL ')}) unified
       ORDER BY at DESC, k COLLATE "C" DESC
@@ -474,7 +475,7 @@ export async function adminAnalyticsRoutes(app: FastifyInstance) {
 
     reply.header('Cache-Control', 'no-store');
     return {
-      items: items.map(({ at, user_id, email, type, summary, status, actor, feature }) => ({
+      items: items.map(({ at, user_id, email, type, summary, status, actor, feature, job_id }) => ({
         at,
         user_id,
         email,
@@ -482,6 +483,7 @@ export async function adminAnalyticsRoutes(app: FastifyInstance) {
         type,
         summary,
         status,
+        ...(job_id ? { job_id } : {}),
         ...(feature ? { feature_label: featureLabel(feature) } : {}),
       })),
       next: nextCursor,
