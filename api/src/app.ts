@@ -26,7 +26,7 @@ import { peekUser, readCookie, sha256, SESSION_COOKIE } from './saas/session';
 import { logRequestError } from './errorLog';
 import { payCond, noticeCond } from './search/pay';
 import { filtersFromParams, parseQuery, type NlFilters } from './search/nlquery';
-import { buildPlan, cheapPlan, flagsSql, hasQuoted, isFull, loosePlan, rankRows, rarity, strongestUnits, suggestions, textCond, windowHits, windowSize, windowTier, type Cand, type Frag, type Plan } from './search/rank';
+import { buildPlan, cheapPlan, flagsSql, hasQuoted, isFull, loosePlan, rankRows, rarity, scoreCand, strongestUnits, suggestions, textCond, windowHits, windowSize, windowTier, type Cand, type Frag, type Plan } from './search/rank';
 import {
   CAP_REASON, cacheControlFor, chargeQuota, principalFor, quotaExhausted, resultCaps, secondsToUtcMidnight, seoPrincipalFor,
   type Principal,
@@ -789,6 +789,8 @@ export interface SearchMeta {
   full_matches?: number;
   /** A time budget ran out: this is the best found so far, not everything. */
   partial?: true;
+  /** 0-based index of the first step-2 row in the returned list (omitted when no step-2 rows). */
+  description_from?: number;
 }
 type SearchResult = { rows: any[]; total: number | null; totalCapped?: boolean; search?: SearchMeta };
 
@@ -799,6 +801,8 @@ const WINDOW_SAMPLE_ROWS = 3000, WINDOW_MIN_ESTIMATE = 1000;
 const WINDOW_BUDGET_MS = 500;
 /** Each retrieval statement may run this long (SQLSTATE 57014 after it); the search then answers with what it has. */
 export const SEARCH_BUDGET_MS = 3000;
+/** Two-step search: if step 1 (title+company+skills) yields <= this many results, run step 2 (full description). */
+export const STEP2_THRESHOLD = 30;
 const NEWEST = `COALESCE(posted_at, created_at) + INTERVAL '0' DESC NULLS LAST`;
 
 /**
@@ -933,45 +937,88 @@ async function rankedSearch(search: JobSearch, plan: Plan, filter: { where: stri
     }
   };
 
-  // Stage 1, every word: the jobs whose title has them all first (GIN on the title alone, fast), the rest by text only
-  // when the title tier is short. ponytail: past K title matches an older, better-scored one is missed; raise K if that shows.
+  const sortPool = (cs: Cand[]) => {
+    let ord = [...cs];
+    if (sort === 'recent') ord.sort((a, b) => b.pa - a.pa);
+    else if (sort === 'diverse') {
+      const seen = new Map<string, number>();
+      const rank = new Map(ord.sort((a, b) => b.pa - a.pa).map((c) => { const k = c.company.trim().toLowerCase(), n = seen.get(k) ?? 0; seen.set(k, n + 1); return [c.id, n] as const; }));
+      ord.sort((a, b) => Math.floor(rank.get(a.id)! / PER_COMPANY_ROUND) - Math.floor(rank.get(b.id)! / PER_COMPANY_ROUND) || b.pa - a.pa);
+    }
+    return dedupeRows(ord, (c) => c.pa);
+  };
+
+  // Step 1: typed search on title + company + skills (idx_jobs_step1_tsv).
+  // Title tier first (fast GIN on title), then title+company+skills tier.
   const strong = strongestUnits(plan);
   const cheap = cheapPlan(plan);
-  let allCond = textCond(cheap, strong, 'all'), titleCond = textCond(plan, all, 'all', 'title');
-  const countFull = offset === 0 ? countWhere(`${filter.where} AND ${allCond.sql}`, [...filter.params, ...allCond.params]) : Promise.resolve(null);
-  const byId = new Map<string, Cand>();
-  // A common word (the title tier would sort 150,000 matches): the newest K title matches are read from the newest rows through the
-  // recency index (windowTier), the same K the full plan returns. Too few found (the window was too shallow) = the full plan below.
-  let first: Cand[] = [];
-  if (titleCond.sql !== allCond.sql) {
+  let allCond1 = textCond(cheap, strong, 'all', 'step1'), titleCond = textCond(plan, all, 'all', 'title');
+  const countFull1 = offset === 0 ? countWhere(`${filter.where} AND ${allCond1.sql}`, [...filter.params, ...allCond1.params]) : Promise.resolve(null);
+  const step1ById = new Map<string, Cand>();
+
+  let first1: Cand[] = [];
+  if (titleCond.sql !== allCond1.sql) {
     const est = await estimateRows(`${filter.where} AND ${titleCond.sql}`, [...filter.params, ...titleCond.params]);
     let win: number | null = null;
     if (est !== null && est >= WINDOW_MIN_ESTIMATE) {
       const h = await DB.read(windowHits(filter.where, titleCond.sql, WINDOW_SAMPLE_ROWS)).bind(...filter.params, ...titleCond.params).allUsingIndex({ timeoutMs: WINDOW_BUDGET_MS }).catch(() => null);
       win = h ? windowSize(Number(h.results[0]?.hits), WINDOW_SAMPLE_ROWS, K, WINDOW_MAX_ROWS) : null;
     }
-    if (win) first = await retrieve([titleCond], K, false, win);
-    if (first.length < K) { first = []; timedOut = false; }
+    if (win) first1 = await retrieve([titleCond], K, false, win);
+    if (first1.length < K) { first1 = []; timedOut = false; }
   }
-  if (!first.length) first = await retrieve(titleCond.sql === allCond.sql ? [allCond] : [titleCond, allCond], K, true);
-  // Over budget: first the same search with only the words themselves (a synonym phrase like "azure api management" makes the GIN
-  // index return thousands of rows to recheck: 8 s cold, 0.3 s warm), then, for a very common word, the title tier alone (a quick GIN lookup).
-  // Either answers with what it found (`partial`), and the rest of the ranking (partial matches below) still runs on it.
-  if (timedOut && !first.length && (cheapPlan(plan).slots.length < plan.slots.length || hasQuoted(plan))) {
+  if (!first1.length) first1 = await retrieve(titleCond.sql === allCond1.sql ? [allCond1] : [titleCond, allCond1], K, true);
+  // Over budget: retry with loosePlan
+  if (timedOut && !first1.length && (cheapPlan(plan).slots.length < plan.slots.length || hasQuoted(plan))) {
     rp = loosePlan(plan); degraded = true; timedOut = false;
-    allCond = textCond(rp, all, 'all'); titleCond = textCond(rp, all, 'all', 'title');
-    first = await retrieve(titleCond.sql === allCond.sql ? [allCond] : [titleCond, allCond], K, true);
+    allCond1 = textCond(rp, all, 'all', 'step1'); titleCond = textCond(rp, all, 'all', 'title');
+    first1 = await retrieve(titleCond.sql === allCond1.sql ? [allCond1] : [titleCond, allCond1], K, true);
   }
-  if (timedOut && !first.length && titleCond.sql !== allCond.sql) first = await retrieve([titleCond], K, false);
-  for (const c of first) byId.set(c.id, c);
+  if (timedOut && !first1.length && titleCond.sql !== allCond1.sql) first1 = await retrieve([titleCond], K, false);
+  for (const c of first1) step1ById.set(c.id, c);
+
+  let step1Ranked = rankRows(plan, [...step1ById.values()]);
+  let step1Ordered = sortPool(step1Ranked.map((r) => r.row));
+
+  // Step 2: if step 1 yields <= STEP2_THRESHOLD (30), also search the full description via search_tsv.
+  let step2Ordered: Cand[] = [];
+  const step1Ids = new Set(step1Ordered.map((c) => c.id));
+  const step1Gks = new Set(step1Ordered.map((c) => c.gk));
+  let countFull2: Promise<{ total?: number; n?: number } | null> | null = null;
+  let step2Ran = false;
+
+  if (step1Ordered.length <= STEP2_THRESHOLD) {
+    step2Ran = true;
+    let allCond2 = textCond(cheapPlan(rp), strong, 'all', 'body');
+    if (offset === 0) countFull2 = countWhere(`${filter.where} AND ${allCond2.sql}`, [...filter.params, ...allCond2.params]);
+    let first2 = await retrieve([allCond2], K, false);
+    if (timedOut && !first2.length && (cheapPlan(rp).slots.length < rp.slots.length || hasQuoted(rp))) {
+      rp = loosePlan(rp); degraded = true; timedOut = false;
+      allCond2 = textCond(rp, all, 'all', 'body');
+      first2 = await retrieve([allCond2], K, false);
+    }
+    const step2ById = new Map<string, Cand>();
+    for (const c of first2) {
+      if (!step1Ids.has(c.id) && !step1Gks.has(c.gk)) step2ById.set(c.id, c);
+    }
+    const step2Ranked = rankRows(plan, [...step2ById.values()]);
+    step2Ordered = sortPool(step2Ranked.map((r) => r.row)).filter((c) => !step1Ids.has(c.id) && !step1Gks.has(c.gk));
+  }
+
+  // Step 2 rows are appended AFTER step 1 rows (not re-ranked into them), de-duplicated by id.
+  let ordered = [...step1Ordered, ...step2Ordered];
+
   let idf: number[] | undefined;
-  let ranked = rankRows(plan, [...byId.values()]);
   let df: number[] | null = null;
   let countAny: Promise<any> | null = null;
 
-  // Stage 2, only when the full matches do not fill the page: what the words match one by one, then the jobs missing
-  // one word, then jobs with any single word. The best of them go after the full matches (their scores are lower).
-  if (multi && ranked.length < need && !timedOut) {
+  // Stage 2 (partial match recovery), only when the full matches do not fill the page: what the words match one by one,
+  // then the jobs missing one word, then jobs with any single word.
+  if (multi && ordered.length < need && !timedOut) {
+    const existingIds = new Set(ordered.map((c) => c.id));
+    const existingGks = new Set(ordered.map((c) => c.gk));
+    const partialById = new Map<string, Cand>();
+
     df = await Promise.all(all.map(async (u) => {
       const count = (p: Plan) => { const c = textCond(p, [u], 'all'); return countWhere(`${filter.where} AND ${c.sql}`, [...filter.params, ...c.params]); };
       // A count that timed out is retried on the words alone, not read as "a very common word".
@@ -982,25 +1029,27 @@ async function rankedSearch(search: JobSearch, plan: Plan, filter: { where: stri
     const live = all.filter((u) => df![u] > 0);
     const anyCond = textCond(rp, live, 'any');
     if (offset === 0 && live.length) countAny = countWhere(`${filter.where} AND ${anyCond.sql}`, [...filter.params, ...anyCond.params]);
-    const grow = (cs: Cand[]) => { for (const c of cs) if (!byId.has(c.id)) byId.set(c.id, c); ranked = rankRows(plan, [...byId.values()], Date.now(), idf); };
+    const grow = (cs: Cand[]) => {
+      for (const c of cs) {
+        if (!existingIds.has(c.id) && !existingGks.has(c.gk) && !partialById.has(c.id)) {
+          partialById.set(c.id, c);
+        }
+      }
+    };
     const branches: Frag[] = [];
     if (live.length && live.length < all.length) branches.push(textCond(rp, live, 'all'));
     if (live.length >= 3) for (const u of live.slice(0, 8)) branches.push(textCond(rp, live.filter((x) => x !== u), 'all'));
     if (branches.length) grow(await retrieve(branches, Kp, false));
-    if (live.length && ranked.length < need && !timedOut) grow(await retrieve(live.map((u) => textCond(rp, [u], 'all')), Kp, false));
+    if (live.length && (ordered.length + partialById.size) < need && !timedOut) grow(await retrieve(live.map((u) => textCond(rp, [u], 'all')), Kp, false));
+    if (partialById.size > 0) {
+      const partialRanked = rankRows(plan, [...partialById.values()], Date.now(), idf);
+      const partialOrdered = sortPool(partialRanked.map((r) => r.row)).filter((c) => !existingIds.has(c.id) && !existingGks.has(c.gk));
+      ordered = [...ordered, ...partialOrdered];
+    }
   }
 
-  const full = ranked.filter((r) => isFull(r.score)).length;
-  const mode = ranked.length === 0 ? 'none' : full === 0 ? 'partial' : 'all';
-  // Order modes other than relevance (sort=recent, sort=diverse) reorder the same pool.
-  let ordered = ranked.map((r) => r.row);
-  if (sort === 'recent') ordered = ordered.sort((a, b) => b.pa - a.pa);
-  else if (sort === 'diverse') {
-    const seen = new Map<string, number>();
-    const rank = new Map(ordered.sort((a, b) => b.pa - a.pa).map((c) => { const k = c.company.trim().toLowerCase(), n = seen.get(k) ?? 0; seen.set(k, n + 1); return [c.id, n] as const; }));
-    ordered = ordered.sort((a, b) => Math.floor(rank.get(a.id)! / PER_COMPANY_ROUND) - Math.floor(rank.get(b.id)! / PER_COMPANY_ROUND) || b.pa - a.pa);
-  } else ordered = ranked.map((r) => r.row);
-  ordered = dedupeRows(ordered, (c) => c.pa);
+  const full = ordered.filter((c) => isFull(scoreCand(plan, c))).length;
+  const mode = ordered.length === 0 ? 'none' : full === 0 ? 'partial' : 'all';
   const page = ordered.slice(offset, offset + limit + 1);
 
   // The card columns, for the page's rows only.
@@ -1016,12 +1065,24 @@ async function rankedSearch(search: JobSearch, plan: Plan, filter: { where: stri
 
   // The count comes from the same WHERE as the list: every word while the list is the full matches, any word when it holds partial ones.
   let counted: { total?: number; n?: number } | null = null;
-  if (offset === 0) counted = mode === 'partial' && countAny ? await countAny : mode === 'none' ? { total: 0, n: 0 } : await countFull;
+  if (offset === 0) {
+    if (mode === 'partial' && countAny) counted = await countAny;
+    else if (mode === 'none') counted = { total: 0, n: 0 };
+    else if (step2Ran && countFull2) counted = await countFull2;
+    else counted = await countFull1;
+  }
   const totalCapped = Boolean(counted && Number(counted.n) > COUNT_CAP);
+
+  // Divider marker: 0-based index of the first step-2 row in rows (omitted when no step-2 rows).
+  const step2IdSet = new Set(step2Ordered.map((c) => c.id));
+  const descFrom = rows.findIndex((r) => step2IdSet.has(r.id));
+
   const meta: SearchMeta = {
     mode, expanded: plan.expanded, terms: df ? plan.units.map((term, i) => ({ term, jobs: Math.min(df![i], COUNT_CAP), ...(df![i] > COUNT_CAP ? { capped: true as const } : {}) })) : [],
     suggestions: mode === 'none' || mode === 'partial' ? suggestions(plan, df ?? plan.units.map(() => 0)) : [],
-    ...(mode === 'partial' ? { full_matches: full } : {}), ...(timedOut || degraded ? { partial: true as const } : {}),
+    ...(mode === 'partial' ? { full_matches: full } : {}),
+    ...(timedOut || degraded ? { partial: true as const } : {}),
+    ...(descFrom >= 0 ? { description_from: descFrom } : {}),
   };
   return { rows, total: counted ? (totalCapped ? COUNT_CAP : Number(counted.total ?? 0)) : null, ...(totalCapped ? { totalCapped } : {}), search: meta };
 }

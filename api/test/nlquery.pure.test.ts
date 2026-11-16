@@ -270,6 +270,76 @@ describe('multi-word queries', () => {
     expect(r.explain).toEqual(['Skill: api management']);
   });
 
+  it('parses azure api management as api management skill', () => {
+    const r = parseQuery('azure api management');
+    expect(r.filters.skills).toEqual(['api management']);
+    expect(r.text).toBe('');
+    expect(r.explain).toEqual(['Skill: api management']);
+  });
+
+  it('parses azure apim python into api management and python skills', () => {
+    const r = parseQuery('azure apim python');
+    expect(r.filters.skills).toEqual(['api management', 'python']);
+    expect(r.text).toBe('');
+    expect(r.explain).toEqual(['Skill: api management', 'Skill: python']);
+  });
+
+  it('parses azure alone as azure skill only when no longer alias matches', () => {
+    const r = parseQuery('azure');
+    expect(r.filters.skills).toEqual(['azure']);
+    expect(r.text).toBe('');
+    expect(r.explain).toEqual(['Skill: azure']);
+  });
+
+  it('parses github actions as skill rather than github + actions', () => {
+    const r = parseQuery('github actions');
+    expect(r.filters.skills).toEqual(['github actions']);
+    expect(r.text).toBe('');
+    expect(r.explain).toEqual(['Skill: github actions']);
+  });
+
+  it('parses github alone as github skill', () => {
+    const r = parseQuery('github');
+    expect(r.filters.skills).toEqual(['github']);
+    expect(r.text).toBe('');
+    expect(r.explain).toEqual(['Skill: github']);
+  });
+
+  it('parses react native developer as react native skill and developer role', () => {
+    const r = parseQuery('react native developer');
+    expect(r.filters.skills).toEqual(['react native']);
+    expect(r.filters.job_category).toBe('software_engineering');
+    expect(r.text).toBe('developer');
+  });
+
+  it('parses react alone as react skill', () => {
+    const r = parseQuery('react');
+    expect(r.filters.skills).toEqual(['react']);
+    expect(r.text).toBe('');
+    expect(r.explain).toEqual(['Skill: react']);
+  });
+
+  it('parses spring boot and spring correctly', () => {
+    const rBoot = parseQuery('spring boot');
+    expect(rBoot.filters.skills).toEqual(['spring boot']);
+    expect(rBoot.text).toBe('');
+
+    const rSpring = parseQuery('spring');
+    expect(rSpring.filters.skills).toEqual(['spring boot']);
+    expect(rSpring.text).toBe('');
+  });
+
+  it('parses power bi and machine learning correctly', () => {
+    const rBi = parseQuery('power bi');
+    expect(rBi.filters.skills).toEqual(['power bi']);
+    expect(rBi.text).toBe('');
+
+    const rMl = parseQuery('machine learning');
+    expect(rMl.filters.skills).toEqual(['machine learning']);
+    expect(rMl.filters.job_category).toBe('data_ai');
+    expect(rMl.text).toBe('');
+  });
+
   it('parses java spring boot as skills without dangling text', () => {
     const r = parseQuery('java spring boot');
     expect(r.filters.skills).toEqual(['java', 'spring boot']);

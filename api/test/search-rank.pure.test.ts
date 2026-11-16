@@ -57,7 +57,7 @@ describe('text conditions', () => {
   const plan = buildPlan(['azure apim python pune']);
   const all = plan.units.map((_, i) => i);
   it('has one placeholder per param, in every shape', () => {
-    for (const mode of ['all', 'any'] as const) for (const scope of ['body', 'title'] as const) {
+    for (const mode of ['all', 'any'] as const) for (const scope of ['body', 'title', 'step1'] as const) {
       const c = textCond(plan, all, mode, scope);
       expect(marks(c.sql)).toBe(c.params.length);
     }
@@ -68,6 +68,11 @@ describe('text conditions', () => {
     const c = textCond(buildPlan(['azure apim python']), [1, 2], 'all');
     expect(c.sql).toMatch(/search_tsv @@ \(\(.*\|\|.*\) && \(.*\)\)/);
     expect(c.params).toEqual(expect.arrayContaining(['apim', 'azure api management', 'python']));
+  });
+  it('step1 scope uses the step1 index expression step1_tsv(title, company, skills)', () => {
+    const s1 = textCond(plan, all, 'all', 'step1');
+    expect(s1.sql).toContain('step1_tsv(title, company, skills)');
+    expect(s1.sql).toContain('cities && ?::text[]');
   });
   it('title scope uses the title index expression; a city also matches the cities column', () => {
     const t = textCond(plan, all, 'all', 'title');

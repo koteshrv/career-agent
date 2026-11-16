@@ -33,7 +33,7 @@ describe('content', () => {
   it('welcome lists features and addresses by first name', () => {
     const c = welcomeContent('Asha Rao', 'https://x/u');
     expect(c.html).toContain('Hi Asha');
-    expect(c.text).toContain('30+ hiring systems');
+    expect(c.text).toContain('Resume and cover letter drafts');
   });
 });
 
@@ -43,7 +43,7 @@ describe('lifecycle email content', () => {
     const { welcomeContent, passContent, expiryContent } = await import('../src/saas/mail');
     const w = welcomeContent(null, 'https://x/u');
     expect(w.html).not.toContain('pass is active');
-    expect(w.html).toContain('autofill.gif');
+    expect(w.html).toContain('jobs.png');
     expect(w.text).toMatch(/^CareerAgent\n\nI’m Hari/);
     const p = passContent('Ann Lee', pass, 'u');
     expect(p.html).toContain('Hi Ann.');

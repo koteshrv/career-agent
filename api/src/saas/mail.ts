@@ -173,23 +173,20 @@ const firstName = (name: string | null) => name?.trim().split(/\s+/)[0] || null;
 export function welcomeContent(name: string | null, unsub: string): Content {
   const first = firstName(name);
   const c = 'welcome';
-  const demo = `<p style="margin:4px 0 16px"><img src="${asset('autofill.gif')}" width="480" alt="The CareerAgent extension filling a job application form, then stopping before Submit" style="display:block;width:100%;max-width:480px;height:auto;border:1px solid #e5e7eb;border-radius:8px"></p>`;
-  return render('Welcome to CareerAgent', 'A short note from me, and three things worth doing first.', [
-    { p: [`${first ? `Hi ${esc(first)}, I` : 'I'}’m Hari, and I build CareerAgent. Thank you for signing up. I will keep this short.`,
-      'It finds jobs straight from company career sites, scores each one against your resume, and helps you apply. You press Submit every time; nothing goes out in your name without you.'] },
-    { h: 'Three things worth doing first', p: [], list: [
-      ['1. Add your resume', `It takes a couple of minutes. After that every job has a score and a short reason: the skills you match and the ones you are missing. <a href="${link('/profile', c)}" style="color:#2563eb">Add your resume</a>`],
-      ['2. Install the Chrome extension', `It fills the application form from your profile on 30+ hiring systems (Workday, Greenhouse, Lever, Taleo and more) and stops. <a href="${link('/extension', c)}" style="color:#2563eb">Get the extension</a>`],
-      ['3. Look at your matches', `The best fits are at the top, with the date we last saw each posting. <a href="${link('/jobs', c)}" style="color:#2563eb">See today’s jobs</a>`],
+  const shot = `<p style="margin:4px 0 16px"><img src="${asset('jobs.png')}" width="504" alt="A CareerAgent job list: each job has a score and a line on the skills you match and the ones you are missing" style="display:block;width:100%;max-width:504px;height:auto;border:1px solid #e5e7eb;border-radius:8px"></p>`;
+  return render('Welcome to CareerAgent', 'A short note from me, and what to do first.', [
+    { p: [`${first ? `Hi ${esc(first)}, I` : 'I'}’m Hari, and I built CareerAgent. Thank you for signing up.`,
+      `I built it because my own job search was Naukri in one tab, LinkedIn in another and a few company pages in a third. Hours later I still did not know which jobs were worth my evening. So I made the tool I wished I had. <a href="${link('/about', c)}" style="color:#2563eb">The longer story</a>.`] },
+    { p: [], raw: shot },
+    { h: 'What it does', p: [], list: [
+      ['Jobs from the source', 'Straight from company career sites. Roles that close are removed.'],
+      ['A score and a reason', 'Add your resume and every job shows the skills you match and the ones you are missing.'],
+      ['Resume and cover letter drafts', 'A resume tailored to the job and a cover letter in your own words. You edit them before anything is used.'],
+      ['Autofill with the Chrome extension', `It fills the application form from your profile and stops. You press Submit, always. <a href="${link('/extension', c)}" style="color:#2563eb">Get the extension</a>`],
     ] },
-    { p: [], raw: demo },
-    { h: 'Also in there', p: [], list: [
-      ['Drafts', 'Cover letters and screening answers come from your profile and the posting. You edit them first.'],
-      ['A tracker', 'Save a job from LinkedIn, Naukri or any careers page and follow it through to an offer.'],
-      ['Telegram alerts', 'New matches reach you as they appear. An AI model reads your profile and each job to write the score and reason. Alerts are on Pro.'],
-    ] },
-    { p: ['Searching is free, and so are the tracker and a few AI credits. Paid plans are 30-day passes, one-time payments, and nothing renews by itself. Your resume is never sold, and deleting your account deletes it all.'] },
-    { p: ['If something is confusing, missing or broken, just reply. It comes straight to me and I read every one.', 'Hari'] },
+    { p: [], button: ['Add your resume', link('/profile', c)] },
+    { p: ['Searching and the tracker are free, with a few AI credits. Paid plans are one-time 30-day passes; nothing renews by itself.',
+      'If something is confusing or missing, just reply. It comes straight to me and I read every one.', 'Hari'] },
   ], unsub);
 }
 
@@ -442,7 +439,7 @@ const page = (reply: FastifyReply, status: number, body: string) =>
   reply.code(status).type('text/html; charset=utf-8').header('Cache-Control', 'no-store')
     .send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>CareerAgent</title>${body}`);
 
-const ASSETS: Record<string, string> = { 'logo.png': 'image/png', 'autofill.gif': 'image/gif', 'google-sans.woff2': 'font/woff2' };
+const ASSETS: Record<string, string> = { 'logo.png': 'image/png', 'jobs.png': 'image/png', 'google-sans.woff2': 'font/woff2' };
 const OUT = new Set(['hard_bounce', 'spam', 'complaint', 'blocked', 'invalid_email', 'unsubscribed']);
 
 export async function mailRoutes(app: FastifyInstance) {

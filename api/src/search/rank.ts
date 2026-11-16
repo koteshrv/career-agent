@@ -145,18 +145,23 @@ const surfaceTsq = (s: Slot): Frag => s.kind === 'phrase'
   ? { sql: `phraseto_tsquery('simple', ?)`, params: [s.text] }
   : join(surfaceForms(s.text).map((f): Frag => ({ sql: `plainto_tsquery('simple', ?)`, params: [f] })), ' || ');
 
+export const STEP1_TSV_EXPR = 'step1_tsv(title, company, skills)';
+
 const COLS = {
   body: 'search_tsv',
   // Exactly the expression of idx_jobs_title_tsv, so the planner can use it.
   title: `to_tsvector('english', coalesce(title, ''))`,
+  // Step 1 of two-step search: idx_jobs_step1_tsv (title + company + skills).
+  step1: STEP1_TSV_EXPR,
 };
 
 /**
  * WHERE for the jobs hit by the units `units` of the plan: 'all' = every one of them (a unit hit by its word, a synonym
  * or its city), 'any' = at least one. scope 'title' = the words must be in the title (a city is still the cities column).
+ * scope 'step1' = title + company + skills (idx_jobs_step1_tsv).
  * The ONE place text conditions are built: the list, the count and every retrieval tier use it.
  */
-export function textCond(plan: Plan, units: number[], mode: 'all' | 'any', scope: 'body' | 'title' = 'body'): Frag {
+export function textCond(plan: Plan, units: number[], mode: 'all' | 'any', scope: 'body' | 'title' | 'step1' = 'body'): Frag {
   const col = COLS[scope];
   const cities = units.filter((u) => cityOf(plan, u));
   const parts: Frag[] = [];

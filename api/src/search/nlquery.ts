@@ -152,7 +152,7 @@ webassembly: webassembly|wasm
 node.js: node|nodejs|node.js|node js
 express.js: express.js|expressjs
 nestjs: nestjs|nest.js
-spring boot: spring boot|springboot|spring framework
+spring boot: spring boot|springboot|spring framework|spring
 hibernate: hibernate
 django: django
 flask: flask
@@ -495,8 +495,13 @@ const SKILL_BLOCK: Record<string, RegExp> = {
 
 // ---- helpers -------------------------------------------------------------------------------------------------
 
-const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
-const altRe = (words: Iterable<string>) => [...words].sort((a, b) => b.length - a.length).map(esc).join('|');
+const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&').replace(/\s+/g, '\\s+');
+const wordCount = (s: string) => s.trim().split(/\s+/).length;
+const altRe = (words: Iterable<string>) =>
+  [...words]
+    .sort((a, b) => wordCount(b) - wordCount(a) || b.length - a.length)
+    .map(esc)
+    .join('|');
 const num = (x: string) => String(Number(x));
 const NUM = '(\\d+(?:\\.\\d+)?)';
 const MONEY = '(?:₹|(?<![a-z])rs\\.?\\s*|(?<![a-z])inr\\s*)?';
@@ -660,7 +665,7 @@ export function parseQuery(q: string): ParsedQuery {
   eat(/\b(?:pan[- ])?india\b|\bindian\b/g, () => { if (!f.country) { f.country = 'IN'; explain.push('Country: India'); } return true; });
   const cities: string[] = [];
   eat(CITY_RE, (m) => {
-    const a = m[1];
+    const a = m[1].replace(/\s+/g, ' ');
     const add = a.includes('ncr') ? NCR : [CITY_LOOKUP.get(a)!];
     for (const c of add) if (!cities.includes(c)) { cities.push(c); explain.push(a.includes('ncr') ? `City: ${c} (NCR)` : `City: ${c}`); }
     return true;
@@ -679,9 +684,10 @@ export function parseQuery(q: string): ParsedQuery {
   const skills: string[] = [];
   const src = s;
   eat(SKILL_RE, (m, off) => {
-    const block = SKILL_BLOCK[m[1]];
+    const norm = m[1].replace(/\s+/g, ' ');
+    const block = SKILL_BLOCK[norm];
     if (block && block.test(src.slice(off + m[0].length))) return false;
-    const c = SKILLS.get(m[1])!;
+    const c = SKILLS.get(norm) ?? SKILLS.get(m[1])!;
     if (!skills.includes(c)) { skills.push(c); explain.push(`Skill: ${c}`); }
     return true;
   });
