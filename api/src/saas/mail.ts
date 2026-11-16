@@ -268,7 +268,7 @@ const sent = (user: string, campaign: string, since = `'-infinity'`) =>
   `EXISTS (SELECT 1 FROM email_log l WHERE l.user_id = ${user} AND l.campaign = '${campaign}' AND l.sent_at >= ${since})`;
 
 /**
- * Every minute (POST /v1/cron/welcome): the welcome (a minute after sign-up, so an invite redeemed in that minute is in it, or at once
+ * Every minute (POST /v1/cron/welcome): the welcome (a minute after sign-up, never for accounts older than 2 hours, so an invite redeemed in that minute is in it, or at once
  * when a pass is already active), the "pass active" mail for a pass that started in the last 6 hours (one mail with the welcome when
  * both are new), and the "pass ends soon" reminder. Each is logged in email_log, which is also what stops a repeat.
  */
@@ -287,7 +287,7 @@ export async function runLifecycle(log: { warn: (o: object, m: string) => void }
   if (s.welcome_enabled) {
     const { rows } = await pool.query(
       `SELECT u.id, u.email, ${NAME} AS name, sb.sub_plan, sb.sub_end, sb.sub_provider ${BASE}
-       WHERE ${OK_USER} AND u.created_at > now() - interval '3 days' AND NOT ${sent('u.id', 'welcome')}
+       WHERE ${OK_USER} AND u.created_at > now() - interval '2 hours' AND NOT ${sent('u.id', 'welcome')}
          AND (u.created_at < now() - interval '1 minute' OR sb.sub_plan IS NOT NULL) ORDER BY u.created_at LIMIT 50`);
     for (const r of rows) await go('welcome', async () => {
       const unsub = unsubUrl(r.id); const pass = s.pass_enabled ? passOf(r) : undefined;
@@ -302,7 +302,7 @@ export async function runLifecycle(log: { warn: (o: object, m: string) => void }
       `SELECT u.id, u.email, ${NAME} AS name, sb.sub_plan, sb.sub_end, sb.sub_provider ${BASE}
        WHERE ${OK_USER} AND sb.sub_plan IS NOT NULL AND sb.sub_start > now() - interval '6 hours'
          AND NOT ${sent('u.id', 'pass', 'sb.sub_start')}
-         AND (${sent('u.id', 'welcome')} OR NOT ${s.welcome_enabled} OR u.created_at < now() - interval '3 days') ORDER BY sb.sub_start LIMIT 50`);
+         AND (${sent('u.id', 'welcome')} OR NOT ${s.welcome_enabled} OR u.created_at < now() - interval '2 hours') ORDER BY sb.sub_start LIMIT 50`);
     for (const r of rows) await go('pass', async () => {
       const unsub = unsubUrl(r.id);
       await deliver(row(r), 'pass', passContent(r.name, passOf(r)!, unsub), unsub);
