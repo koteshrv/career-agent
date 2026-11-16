@@ -82,12 +82,13 @@ export async function rollupStats(): Promise<{ keys: number }> {
     const top = (dim: string, n: number) => q(topSql(DIMS[dim], '(SELECT *, ' + BAND + ' AS band FROM v) x', 'true', n));
     const [tot] = await q(`SELECT count(*)::int jobs, count(DISTINCT NULLIF(slug, ''))::int companies, count(DISTINCT ats_provider)::int sources, max(last_verified_at) last_pull,
       count(*) FILTER (WHERE created_at >= now() - interval '24 hours')::int added_24h, count(*) FILTER (WHERE created_at >= now() - interval '1 hour')::int added_1h FROM v`);
+    const [{ closed_24h }] = await q(`SELECT count(*)::int closed_24h FROM jobs WHERE status = 'expired' AND updated_at >= now() - interval '24 hours'`);
     const dims: Record<string, { key: string; count: number }[]> = {};
     for (const d of Object.keys(DIMS)) dims[d] = await top(d, 30);
     const added = await q(`SELECT to_char(d, 'YYYY-MM-DD') date, count(*)::int count FROM (SELECT created_at::date d FROM v WHERE created_at >= now() - interval '30 days') t GROUP BY d ORDER BY d`);
     const updated_at = new Date().toISOString();
     data.set('overview', {
-      jobs: tot.jobs, companies: tot.companies, sources: tot.sources, added_24h: tot.added_24h, added_1h: tot.added_1h, updated_at,
+      jobs: tot.jobs, companies: tot.companies, sources: tot.sources, added_24h: tot.added_24h, closed_24h, added_1h: tot.added_1h, updated_at,
       by_city: dims.city.filter((r: { key: string }) => r.key !== NO_CITY), by_category: dims.category, by_skill: dims.skill, by_seniority: dims.seniority,
       by_country: dims.country, by_work_mode: dims.work_mode, by_experience: dims.experience, added_last_30d: added,
     });
