@@ -31,7 +31,7 @@ export const DEFAULT_SETTINGS: EmailSettings = {
   welcome_enabled: true, winback_enabled: false, winback_dry_run: true,
   first_after_days: 3, second_after_days: 7, min_gap_days: 4, send_hour_ist: 10, daily_cap: 30,
 };
-const WINBACK_LOCK = 727278;
+const WINBACK_LOCK = 727280; // matching 727275/6, digest 727277, alerts 727278, rank 727279
 const WINDOW_DAYS = 30; // users quiet for longer than this are left alone
 
 export async function getEmailSettings(): Promise<EmailSettings> {
