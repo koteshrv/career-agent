@@ -26,7 +26,7 @@ import { peekUser, readCookie, sha256, SESSION_COOKIE } from './saas/session';
 import { logRequestError } from './errorLog';
 import { payCond, noticeCond } from './search/pay';
 import { filtersFromParams, parseQuery, type NlFilters } from './search/nlquery';
-import { buildPlan, cheapPlan, flagsSql, isFull, rankRows, rarity, strongestUnits, suggestions, textCond, windowHits, windowSize, windowTier, type Cand, type Frag, type Plan } from './search/rank';
+import { buildPlan, cheapPlan, flagsSql, hasQuoted, isFull, loosePlan, rankRows, rarity, strongestUnits, suggestions, textCond, windowHits, windowSize, windowTier, type Cand, type Frag, type Plan } from './search/rank';
 import {
   CAP_REASON, cacheControlFor, chargeQuota, principalFor, quotaExhausted, resultCaps, secondsToUtcMidnight, seoPrincipalFor,
   type Principal,
@@ -957,8 +957,8 @@ async function rankedSearch(search: JobSearch, plan: Plan, filter: { where: stri
   // Over budget: first the same search with only the words themselves (a synonym phrase like "azure api management" makes the GIN
   // index return thousands of rows to recheck: 8 s cold, 0.3 s warm), then, for a very common word, the title tier alone (a quick GIN lookup).
   // Either answers with what it found (`partial`), and the rest of the ranking (partial matches below) still runs on it.
-  if (timedOut && !first.length && cheapPlan(plan).slots.length < plan.slots.length) {
-    rp = cheapPlan(plan); degraded = true; timedOut = false;
+  if (timedOut && !first.length && (cheapPlan(plan).slots.length < plan.slots.length || hasQuoted(plan))) {
+    rp = loosePlan(plan); degraded = true; timedOut = false;
     allCond = textCond(rp, all, 'all'); titleCond = textCond(rp, all, 'all', 'title');
     first = await retrieve(titleCond.sql === allCond.sql ? [allCond] : [titleCond, allCond], K, true);
   }

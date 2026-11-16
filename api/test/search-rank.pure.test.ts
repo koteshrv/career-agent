@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPlan, cheapPlan, flagsSql, isFull, MAX_UNITS, rankRows, rarity, scoreCand, strongestUnits, suggestions, surfaceForms, textCond, windowSize, type Cand } from '../src/search/rank';
+import { buildPlan, cheapPlan, flagsSql, hasQuoted, isFull, loosePlan, MAX_UNITS, rankRows, rarity, scoreCand, strongestUnits, suggestions, surfaceForms, textCond, windowSize, type Cand } from '../src/search/rank';
 import { synonymsOf } from '../src/search/synonyms';
 
 const marks = (s: string) => (s.match(/\?/g) ?? []).length;
@@ -231,7 +231,7 @@ describe('exact phrase quotes', () => {
     const p = buildPlan(['"spring boot"']);
     expect(p.units).toEqual(['spring boot']);
     expect(p.slots).toHaveLength(1);
-    expect(p.slots[0]).toEqual({ unit: 0, text: 'spring boot', kind: 'phrase', weight: 1 });
+    expect(p.slots[0]).toEqual({ unit: 0, text: 'spring boot', kind: 'phrase', weight: 1, quoted: true });
     expect(p.expanded).toEqual([]); // no synonyms like springboot
     expect(p.phrase).toBe('spring boot');
 
@@ -299,5 +299,16 @@ describe('mined phrases', () => {
   it('keeps a common skill phrase as one unit, but not a role title', () => {
     expect(buildPlan(['data governance java']).units).toEqual(['data governance', 'java']);
     expect(buildPlan(['java developer']).units).toEqual(['java', 'developer']);
+  });
+});
+
+describe('loosePlan', () => {
+  it('reads a quoted phrase as its words when time ran out, and leaves everything else', () => {
+    const p = buildPlan(['"azure api management"']);
+    expect(p.slots[0].kind).toBe('phrase');
+    expect(loosePlan(p).slots[0].kind).toBe('and');
+    expect(loosePlan(p).slots[0].text).toBe('azure api management');
+    expect(hasQuoted(p)).toBe(true);
+    expect(hasQuoted(buildPlan(['spring boot']))).toBe(false);
   });
 });

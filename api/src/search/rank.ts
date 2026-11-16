@@ -29,7 +29,7 @@ const STOP = new Set(['a', 'an', 'the', 'and', 'or', 'of', 'in', 'at', 'for', 't
   'our', 'can', 'will', 'not', 'no', 'i', 'job', 'jobs', 'hiring', 'opening', 'openings', 'vacancy', 'vacancies', 'wanted', 'near', 'around']);
 
 export type SlotKind = 'and' | 'phrase' | 'city';
-export interface Slot { unit: number; text: string; kind: SlotKind; weight: number; city?: string }
+export interface Slot { unit: number; text: string; kind: SlotKind; weight: number; city?: string; /** typed inside double quotes */ quoted?: boolean }
 export interface Plan {
   /** What each unit shows as: a typed word, a known phrase ("github actions") or a comma term. */
   units: string[];
@@ -95,7 +95,7 @@ export function buildPlan(terms: string[], extra: string[] = []): Plan {
   const units = raw.filter((u) => u.text && !seen.has(u.text) && seen.add(u.text)).slice(0, MAX_UNITS);
   const slots: Slot[] = [], expanded: Plan['expanded'] = [];
   units.forEach((u, i) => {
-    slots.push({ unit: i, text: u.text, kind: u.phrase ? 'phrase' : 'and', weight: 1 });
+    slots.push({ unit: i, text: u.text, kind: u.phrase ? 'phrase' : 'and', weight: 1, ...(u.quoted ? { quoted: true } : {}) });
     const city = !u.quoted ? CITY_LOOKUP.get(u.text) : undefined;
     if (city) slots.push({ unit: i, text: u.text, kind: 'city', weight: 1, city });
     if (!u.quoted) {
@@ -111,6 +111,16 @@ export function buildPlan(terms: string[], extra: string[] = []): Plan {
 
 /** The plan without its multi-word synonym phrases: only what was typed and the single-word synonyms. What a cold cache can afford. */
 export const cheapPlan = (plan: Plan): Plan => ({ ...plan, slots: plan.slots.filter((s) => s.kind !== 'phrase' || s.weight === 1) });
+
+/**
+ * What a search that ran out of time can still afford: the cheap plan with each quoted phrase read as its words (all must match,
+ * anywhere). The ranking still puts the adjacent ones first, so the answer is `partial`, not empty.
+ */
+export const loosePlan = (plan: Plan): Plan => {
+  const c = cheapPlan(plan);
+  return { ...c, slots: c.slots.map((s) => (s.quoted && s.kind === 'phrase' ? { ...s, kind: 'and' as const } : s)) };
+};
+export const hasQuoted = (plan: Plan) => plan.slots.some((s) => s.quoted);
 
 // ---- SQL: retrieval ---------------------------------------------------------------------------------------------
 
