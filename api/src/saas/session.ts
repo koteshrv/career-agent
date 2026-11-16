@@ -161,10 +161,10 @@ export async function requireUser(request: FastifyRequest): Promise<{ id: string
   if (!token) throw new SaasError(401, 'unauthenticated', 'Please sign in.');
   const id = sha256(token);
   const row = await DB.prepare(
-    `SELECT s.user_id, u.email, s.last_seen_at < NOW() - INTERVAL '1 day' AS stale
+    `SELECT s.user_id, u.email, s.last_seen_at < NOW() - INTERVAL '1 day' AS stale, s.last_seen_at < NOW() - INTERVAL '5 minutes' AS touch
      FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.id = ? AND s.expires_at > NOW() AND u.deleted_at IS NULL`
-  ).bind(id).first<{ user_id: string; email: string; stale: boolean }>();
+  ).bind(id).first<{ user_id: string; email: string; stale: boolean; touch: boolean }>();
   if (!row) throw new SaasError(401, 'unauthenticated', 'Your session has expired. Please sign in again.');
   if (row.stale) {
     const updated = await DB.prepare(
@@ -173,6 +173,9 @@ export async function requireUser(request: FastifyRequest): Promise<{ id: string
        WHERE id = ? RETURNING EXTRACT(EPOCH FROM expires_at - NOW())::int AS secs`
     ).bind(id).first<{ secs: number }>();
     if (updated && updated.secs > 0) refreshed.set(request, { token, maxAge: updated.secs });
+  } else if (row.touch) {
+    // Last-seen only (the cookie and expiry still renew daily): keeps the admin live strip and users table honest.
+    void DB.prepare(`UPDATE sessions SET last_seen_at = NOW() WHERE id = ?`).bind(id).run().catch(() => {});
   }
   const user = { id: row.user_id, email: row.email };
   resolved.set(request, user);

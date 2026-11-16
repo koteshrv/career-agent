@@ -44,8 +44,8 @@ const ACTIVITY_TYPES = ['account', 'signin', 'resume', 'ai', 'draft', 'pipeline'
 const C = `COLLATE "C"`;
 // One bounded branch per type: at, k (stable unique key), type, title, meta. Each takes the newest $3 rows at or before the cursor.
 const branch = (type: string, from: string, atCol: string, keyExpr: string, title: string, meta: string, where: string) =>
-  `(SELECT at, k, '${type}' AS type, ${title} AS title, ${meta} AS meta FROM (SELECT ${atCol} AS at, ${keyExpr} AS k, * FROM ${from}) t
-    WHERE ${where} AND ($2::timestamptz IS NULL OR at <= $2::timestamptz) ORDER BY at DESC, k ${C} DESC LIMIT $3)`;
+  `(SELECT _at AS at, _k AS k, '${type}' AS type, ${title} AS title, ${meta} AS meta FROM (SELECT ${atCol} AS _at, ${keyExpr} AS _k, * FROM ${from}) t
+    WHERE ${where} AND ($2::timestamptz IS NULL OR _at <= $2::timestamptz) ORDER BY _at DESC, _k ${C} DESC LIMIT $3)`;
 const BRANCHES: Record<(typeof ACTIVITY_TYPES)[number], string> = {
   account: branch('account', 'users', 'created_at', `'account:' || id`, `'Account created'`, `jsonb_build_object('method', sign_in_method)`, 'id = $1'),
   signin: branch('signin', 'sessions', 'created_at', `'signin:' || left(id, 16)`, `'Signed in'`, `jsonb_build_object('browser', left(user_agent, 100))`, 'user_id = $1'),
