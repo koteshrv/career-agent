@@ -217,8 +217,13 @@ export async function adminRoutes(app: FastifyInstance) {
          FROM subscriptions s WHERE s.status <> 'created'
            AND s.current_period_end > CASE WHEN s.status = 'past_due' THEN now() - interval '3 days' ELSE now() END
          ORDER BY s.user_id, s.status IN ('active', 'past_due') DESC, s.updated_at DESC)
-       SELECT u.id, u.email, u.name, u.email_verified, u.sign_in_method, u.created_at, COALESCE(cur.plan, 'free') AS plan
+       SELECT u.id, u.email, u.name, u.email_verified, u.sign_in_method, u.created_at, COALESCE(cur.plan, 'free') AS plan,
+              ss.last_seen, COALESCE(ss.sessions_1d, 0) AS sessions_1d, COALESCE(ss.sessions_7d, 0) AS sessions_7d
        FROM users u LEFT JOIN cur ON cur.user_id = u.id
+       LEFT JOIN LATERAL (SELECT max(last_seen_at) AS last_seen,
+              count(*) FILTER (WHERE last_seen_at > now() - interval '1 day')::int AS sessions_1d,
+              count(*) FILTER (WHERE last_seen_at > now() - interval '7 days')::int AS sessions_7d
+            FROM sessions WHERE user_id = u.id) ss ON true
        WHERE u.deleted_at IS NULL AND ($1 = '' OR u.email LIKE $2) AND ($3::timestamptz IS NULL OR u.created_at < $3)
          AND ($5::text IS NULL OR COALESCE(cur.plan, 'free') = $5)
        ORDER BY u.created_at DESC LIMIT $4`,
