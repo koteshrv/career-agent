@@ -32,7 +32,7 @@ export function cleanProps(raw: unknown, maxBytes = MAX_PROPS_BYTES, maxStr = 10
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
     if (n >= 10) break;
     if (k.length > 40) continue;
-    if (typeof v === 'string') out[k] = scrub(v, maxStr);
+    if (typeof v === 'string') out[k] = k === 'job_id' && /^[0-9a-f-]{36}$/i.test(v) ? v : scrub(v, maxStr); // job ids are public UUIDs; the token scrub would erase them
     else if (typeof v === 'number' && Number.isFinite(v)) out[k] = v;
     else if (typeof v === 'boolean') out[k] = v;
     else continue;

@@ -77,7 +77,7 @@ const BRANCHES: Record<(typeof ACTIVITY_TYPES)[number], string> = {
     `jsonb_build_object('kind', kind, 'status', status, 'job_id', job_id)`, 'user_id = $1'),
   event: branch('event', 'product_events', 'at', `'event:' || id`,
     `CASE WHEN name = 'search' THEN 'Search' || COALESCE(': ' || (props->>'query'), ': ' || (props->>'q'), '')
-          WHEN name IN ('job_view', 'apply_click') THEN (CASE name WHEN 'job_view' THEN 'Job view' ELSE 'Apply click' END) || COALESCE(': ' || (props->>'job_id'), '')
+          WHEN name IN ('job_view', 'apply_click') THEN (CASE name WHEN 'job_view' THEN 'Job view' ELSE 'Apply click' END) || ': ' || COALESCE((SELECT left(j.title, 80) || ' · ' || j.company FROM jobs j WHERE j.id = CASE WHEN props->>'job_id' ~ '^[0-9a-f-]{36}$' THEN (props->>'job_id')::uuid END), CASE WHEN props->>'job_id' ~ '^[0-9a-f-]{36}$' THEN 'job removed' ELSE 'job not recorded' END)
           WHEN name = 'api_error' THEN 'API error: ' || COALESCE(route, '') || ' (' || COALESCE(status::text, '') || ')'
           ELSE 'Event: ' || name END`,
     `jsonb_build_object('name', name, 'route', route, 'status', status)`, 'user_id = $1'),

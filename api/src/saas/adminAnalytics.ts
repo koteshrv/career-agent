@@ -51,7 +51,7 @@ async function hasProductEvents(): Promise<boolean> {
 
 async function computeProductMetrics(hasEvents: boolean): Promise<ProductMetrics> {
   const eventsSubquery = hasEvents
-    ? `SELECT user_id, at, name FROM product_events WHERE user_id IS NOT NULL AND NOT (name = 'ai_call' AND props->>'feature' = 'background_match')`  // the cron's own ranking is not the user being active
+    ? `SELECT user_id, at, name FROM product_events WHERE user_id IS NOT NULL AND COALESCE(props->>'feature', '') <> 'background_match'`  // the cron's own ranking is not the user being active
     : `SELECT NULL::uuid AS user_id, NULL::timestamptz AS at, ''::text AS name WHERE false`;
 
   const [activeUsersRow, dauSeries, newUsersSeries, topUsers, retention, funnel, aiMetrics] = await Promise.all([
@@ -260,7 +260,7 @@ export async function adminAnalyticsRoutes(app: FastifyInstance) {
 
     const hasEvents = await hasProductEvents();
     const events = hasEvents
-      ? `SELECT user_id, at, name AS what, 'events' AS src FROM product_events WHERE user_id IS NOT NULL AND NOT (name = 'ai_call' AND props->>'feature' = 'background_match') AND at > now() - make_interval(mins => $1)`
+      ? `SELECT user_id, at, name AS what, 'events' AS src FROM product_events WHERE user_id IS NOT NULL AND COALESCE(props->>'feature', '') <> 'background_match' AND at > now() - make_interval(mins => $1)`
       : `SELECT NULL::uuid AS user_id, NULL::timestamptz AS at, NULL::text AS what, NULL::text AS src WHERE false`;
     const signals = `
       ${events}
@@ -370,8 +370,8 @@ export async function adminAnalyticsRoutes(app: FastifyInstance) {
            e.name AS type,
            CASE
              WHEN e.name = 'search' THEN 'Search' || COALESCE(': ' || (e.props->>'query'), ': ' || (e.props->>'q'), '')
-             WHEN e.name = 'job_view' THEN 'Job view' || COALESCE(': ' || (e.props->>'job_id'), '')
-             WHEN e.name = 'apply_click' THEN 'Apply click' || COALESCE(': ' || (e.props->>'job_id'), '')
+             WHEN e.name = 'job_view' THEN 'Job view: ' || COALESCE((SELECT left(j.title, 80) || ' · ' || j.company FROM jobs j WHERE j.id = CASE WHEN e.props->>'job_id' ~ '^[0-9a-f-]{36}$' THEN (e.props->>'job_id')::uuid END), CASE WHEN e.props->>'job_id' ~ '^[0-9a-f-]{36}$' THEN 'job removed' ELSE 'job not recorded' END)
+             WHEN e.name = 'apply_click' THEN 'Apply click: ' || COALESCE((SELECT left(j.title, 80) || ' · ' || j.company FROM jobs j WHERE j.id = CASE WHEN e.props->>'job_id' ~ '^[0-9a-f-]{36}$' THEN (e.props->>'job_id')::uuid END), CASE WHEN e.props->>'job_id' ~ '^[0-9a-f-]{36}$' THEN 'job removed' ELSE 'job not recorded' END)
              WHEN e.name = 'client_error' THEN 'Client error: ' || COALESCE(e.props->>'message', '')
              WHEN e.name = 'api_error' THEN 'API error: ' || COALESCE(e.route, '') || ' (' || COALESCE(e.status::text, '') || ')'
              ELSE 'Event: ' || e.name
