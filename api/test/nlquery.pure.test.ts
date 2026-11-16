@@ -327,3 +327,34 @@ describe('filtersFromParams seniority and job_category lists', () => {
     expect(filtersFromParams({ job_category: ['software_engineering', 'data_ai'] }).job_category).toEqual(['data_ai', 'software_engineering']);
   });
 });
+
+describe('quoted phrases and exact phrase search', () => {
+  it('leaves quoted text intact without splitting, stripping, or re-interpreting inside quotes', () => {
+    // "java developer" must not turn into a java skill filter plus leftover
+    const r1 = parseQuery('"java developer"');
+    expect(r1.text).toBe('"java developer"');
+    expect(r1.filters).toEqual({});
+    expect(r1.explain).toEqual([]);
+
+    const r2 = parseQuery('"spring boot" remote 20 lpa');
+    expect(r2.text).toBe('"spring boot"');
+    expect(r2.filters).toMatchObject({ remote: true, workplace: 'remote', salary_lpa_min: 20 });
+
+    const r3 = parseQuery('"bengaluru" developer');
+    expect(r3.text).toBe('"bengaluru" developer');
+    expect(r3.filters.cities).toBeUndefined(); // city inside quote is not extracted as a filter
+    expect(r3.filters.job_category).toBe('software_engineering');
+  });
+
+  it('unclosed quote is treated as plain text', () => {
+    const r = parseQuery('"java developer');
+    expect(r.filters.skills).toEqual(['java']);
+    expect(r.filters.job_category).toBe('software_engineering');
+  });
+
+  it('empty quotes are ignored', () => {
+    const r = parseQuery('"" java');
+    expect(r.filters.skills).toEqual(['java']);
+    expect(r.text).toBe('');
+  });
+});

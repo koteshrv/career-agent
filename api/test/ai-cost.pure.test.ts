@@ -31,7 +31,7 @@ describe('ai cost maths, classification and settings', async () => {
     expect(classifyAi(null, 'enrich_company')).toBe('enrichment');
     expect(classifyAi(null, 'jd-facts')).toBe('enrichment');
     expect(classifyAi(null, 'anything_else')).toBe('enrichment');
-    expect(featureLabel('background_match')).toBe('Ranking (background)');
+    expect(featureLabel('background_match')).toBe('Job ranking (background)');
   });
   it('fold: scope split, null cost for an unpriced model', () => {
     const s = (o: object) => ({ key: 'k', key2: null, scope: 'user' as const, model: 'gemini-2.5-flash', requests: 2, ok: 2, failed: 0, in: 1e6, out: 0, thought: 0, ...o });
@@ -109,7 +109,7 @@ describe('ai cost maths, classification and settings', async () => {
       expect(r.unpriced).toEqual([{ model: 'mystery', requests: 3 }]);
       expect(r.by_model.find((m) => m.model === 'mystery')!.cost).toBeNull();
       expect(r.by_operation.find((o) => o.feature === 'ai_tailor' && o.model === 'gemini-2.5-flash')).toMatchObject({ count: 4, avg_tokens_in: 1e6, avg_cost: 0.925 });
-      expect(r.by_feature.find((f) => f.feature === 'background_match')!.feature_label).toBe('Ranking (background)');
+      expect(r.by_feature.find((f) => f.feature === 'background_match')!.feature_label).toBe('Job ranking (background)');
       expect(r.inr.total).toBeCloseTo(r.totals.total * 80);
     });
     it('month projection extrapolates AI and adds the full fixed month; no active users is null, not a divide by zero', () => {

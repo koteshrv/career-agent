@@ -385,7 +385,8 @@ paths:
             (all in the title, then all in title + skills, then most words, then any), title above skills above body,
             with synonyms (`apim` = `azure api management`, `k8s` = `kubernetes`) scored a little lower. When no job
             has every word, the best partial matches are returned and `search.mode` is `partial`. Comma-separated terms
-            (up to 5) are alternatives scored together, not ANDed. Known phrases (`github actions`) stay together.
+            (up to 5) are alternatives scored together, not ANDed. Double-quoted runs (`"spring boot"`) form exact phrases
+            matched with `phraseto_tsquery` without synonym expansion. Known phrases (`github actions`) stay together.
             A title counts as a title hit only when it has the word itself (or its plural): `Development Manager` ranks
             below `Developer` for `developer`, though both are found. Without an explicit `sort`, results are ordered by relevance.
         - in: query

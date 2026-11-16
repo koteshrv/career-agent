@@ -225,3 +225,72 @@ describe('multi-word queries and strongestUnits', () => {
     expect(cp.slots.some((s) => s.kind === 'phrase')).toBe(false);
   });
 });
+
+describe('exact phrase quotes', () => {
+  it('quoted phrase becomes one phrase unit without synonyms and uses phraseto_tsquery', () => {
+    const p = buildPlan(['"spring boot"']);
+    expect(p.units).toEqual(['spring boot']);
+    expect(p.slots).toHaveLength(1);
+    expect(p.slots[0]).toEqual({ unit: 0, text: 'spring boot', kind: 'phrase', weight: 1 });
+    expect(p.expanded).toEqual([]); // no synonyms like springboot
+    expect(p.phrase).toBe('spring boot');
+
+    const c = textCond(p, [0], 'all');
+    expect(c.sql).toContain("phraseto_tsquery('english', ?)");
+    expect(c.params).toEqual(['spring boot']);
+
+    // Scoring bonus for whole phrase
+    const rowWithPhrase = cand({ id: '1', tm: 1, am: 1, pt: true });
+    const rowWithoutPhrase = cand({ id: '2', tm: 1, am: 1, pt: false });
+    expect(scoreCand(p, rowWithPhrase, NOW)).toBeGreaterThan(scoreCand(p, rowWithoutPhrase, NOW));
+    expect(scoreCand(p, rowWithPhrase, NOW) - scoreCand(p, rowWithoutPhrase, NOW)).toBe(50);
+  });
+
+  it('mixed quoted + plain', () => {
+    const p = buildPlan(['"spring boot" java']);
+    expect(p.units).toEqual(['spring boot', 'java']);
+    expect(p.slots.find((s) => s.unit === 0)?.kind).toBe('phrase');
+    expect(p.slots.find((s) => s.unit === 1)?.kind).toBe('and');
+    expect(p.phrase).toBe('spring boot java');
+    expect(strongestUnits(p)).toEqual([0]); // requires phrase unit
+
+    const p2 = buildPlan(['developer "node.js" kubernetes']);
+    expect(p2.units).toEqual(['developer', 'node.js', 'kubernetes']);
+    expect(p2.slots.find((s) => s.unit === 1)?.kind).toBe('phrase');
+  });
+
+  it('unclosed quote is treated as plain text', () => {
+    const p = buildPlan(['"developer']);
+    expect(p.units).toEqual(['developer']);
+    expect(p.slots[0].kind).toBe('and');
+
+    const p2 = buildPlan(['java "spring boot']);
+    expect(p2.units).toEqual(['java', 'spring boot']); // spring boot joined as known phrase or plain words
+  });
+
+  it('empty quotes are ignored', () => {
+    expect(buildPlan(['""']).units).toEqual([]);
+    expect(buildPlan(['"   "']).units).toEqual([]);
+    expect(buildPlan(['"" java']).units).toEqual(['java']);
+    expect(buildPlan(['"   " python ""']).units).toEqual(['python']);
+  });
+
+  it('unquoted behaviour unchanged and single quotes stay as apostrophes', () => {
+    const unquoted = buildPlan(['spring boot']);
+    // Unquoted spring boot expands synonyms (e.g. springboot)
+    expect(unquoted.expanded).toEqual(expect.arrayContaining([{ from: 'spring boot', to: 'springboot' }]));
+
+    const single = buildPlan(["'spring boot'"]);
+    expect(single.units).toEqual(['spring boot']);
+
+    const words = buildPlan(['react developer']);
+    expect(words.units).toEqual(['react', 'developer']);
+    expect(words.slots.every((s) => s.kind === 'and')).toBe(true);
+  });
+
+  it('caps one phrase at a sensible length (6 words)', () => {
+    const p = buildPlan(['"one two three four five six seven eight"']);
+    expect(p.units).toEqual(['one two three four five six']);
+    expect(p.slots[0].text).toBe('one two three four five six');
+  });
+});

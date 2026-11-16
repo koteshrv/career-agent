@@ -46,14 +46,39 @@ const norm = (s: string) => s.toLowerCase().normalize('NFKC').replace(/\s+/g, ' 
 const CITY_PHRASES = [...CITY_LOOKUP.keys()].filter((c) => /\s/.test(c));
 const PHRASES = [...KNOWN_PHRASES, ...CITY_PHRASES].sort((a, b) => b.length - a.length).map((p) => ({ text: p, words: p.split(' ') }));
 
-/** Free text -> words (kept whole: "node.js", "c++", ".net"), known multi-word terms joined, filler words dropped. */
-function tokenize(text: string): { text: string; phrase: boolean }[] {
-  const toks = norm(text).split(/[\s,;()/|"']+/).map((t) => t.replace(/^[^\p{L}\p{N}.]+/u, '').replace(/[^\p{L}\p{N}#+]+$/u, '')).filter((t) => t && !STOP.has(t));
-  const out: { text: string; phrase: boolean }[] = [];
-  for (let i = 0; i < toks.length;) {
-    const p = PHRASES.find((x) => x.words.every((w, k) => toks[i + k] === w));
-    if (p) { out.push({ text: p.text, phrase: true }); i += p.words.length; } else out.push({ text: toks[i++], phrase: false });
+/** Free text -> words (kept whole: "node.js", "c++", ".net"), double-quoted phrases kept whole, known multi-word terms joined, filler words dropped. */
+function tokenize(text: string): { text: string; phrase: boolean; quoted?: boolean }[] {
+  const quoteRe = /"([^"]*)"/g;
+  let match: RegExpExecArray | null;
+  let lastIndex = 0;
+  const out: { text: string; phrase: boolean; quoted?: boolean }[] = [];
+
+  const addPlain = (slice: string) => {
+    if (!slice.trim()) return;
+    const toks = norm(slice).split(/[\s,;()/|"']+/).map((t) => t.replace(/^[^\p{L}\p{N}.]+/u, '').replace(/[^\p{L}\p{N}#+]+$/u, '')).filter((t) => t && !STOP.has(t));
+    for (let i = 0; i < toks.length;) {
+      const p = PHRASES.find((x) => x.words.every((w, k) => toks[i + k] === w));
+      if (p) { out.push({ text: p.text, phrase: true }); i += p.words.length; } else out.push({ text: toks[i++], phrase: false });
+    }
+  };
+
+  while ((match = quoteRe.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      addPlain(text.slice(lastIndex, match.index));
+    }
+    lastIndex = quoteRe.lastIndex;
+
+    const inner = match[1];
+    const words = norm(inner).split(/[\s,;()/|']+/).map((t) => t.replace(/^[^\p{L}\p{N}.]+/u, '').replace(/[^\p{L}\p{N}#+]+$/u, '')).filter(Boolean).slice(0, 6);
+    if (words.length > 0) {
+      out.push({ text: words.join(' '), phrase: true, quoted: true });
+    }
   }
+
+  if (lastIndex < text.length) {
+    addPlain(text.slice(lastIndex));
+  }
+
   return out;
 }
 
@@ -64,22 +89,24 @@ function tokenize(text: string): { text: string; phrase: boolean }[] {
  */
 export function buildPlan(terms: string[], extra: string[] = []): Plan {
   const free = terms.length === 1;
-  const raw: { text: string; phrase: boolean }[] = free ? tokenize(terms[0]) : terms.map((t) => ({ text: norm(t), phrase: false }));
+  const raw: { text: string; phrase: boolean; quoted?: boolean }[] = free ? tokenize(terms[0]) : terms.map((t) => ({ text: norm(t), phrase: false }));
   for (const e of extra) raw.push(...tokenize(e));
   const seen = new Set<string>();
   const units = raw.filter((u) => u.text && !seen.has(u.text) && seen.add(u.text)).slice(0, MAX_UNITS);
   const slots: Slot[] = [], expanded: Plan['expanded'] = [];
   units.forEach((u, i) => {
     slots.push({ unit: i, text: u.text, kind: u.phrase ? 'phrase' : 'and', weight: 1 });
-    const city = CITY_LOOKUP.get(u.text);
+    const city = !u.quoted ? CITY_LOOKUP.get(u.text) : undefined;
     if (city) slots.push({ unit: i, text: u.text, kind: 'city', weight: 1, city });
-    for (const s of synonymsOf(u.text)) {
-      slots.push({ unit: i, text: s, kind: /\s/.test(s) ? 'phrase' : 'and', weight: SYNONYM_WEIGHT });
-      expanded.push({ from: u.text, to: s });
+    if (!u.quoted) {
+      for (const s of synonymsOf(u.text)) {
+        slots.push({ unit: i, text: s, kind: /\s/.test(s) ? 'phrase' : 'and', weight: SYNONYM_WEIGHT });
+        expanded.push({ from: u.text, to: s });
+      }
     }
   });
-  const words = free ? units.map((u) => u.text) : [];
-  return { units: units.map((u) => u.text), slots, expanded, phrase: free && words.length > 1 ? words.join(' ') : null, free };
+  const allWords = free ? units.flatMap((u) => u.text.split(' ')) : [];
+  return { units: units.map((u) => u.text), slots, expanded, phrase: free && allWords.length > 1 ? allWords.join(' ') : null, free };
 }
 
 /** The plan without its multi-word synonym phrases: only what was typed and the single-word synonyms. What a cold cache can afford. */

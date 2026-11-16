@@ -547,7 +547,17 @@ const CONNECT = new Set(['and', 'or', '&', '-', '+', '/', ',']);
 export function parseQuery(q: string): ParsedQuery {
   const f: NlFilters = {};
   const explain: string[] = [];
+  const phraseMap = new Map<string, string>();
+  let phraseCount = 0;
   let s = ` ${String(q ?? '').toLowerCase().normalize('NFKC').replace(/[–—]/g, '-').slice(0, 500)} `;
+  // Double-quoted runs: protect exact phrases so they are never split or turned into filters
+  s = s.replace(/"([^"]*)"/g, (_, inner) => {
+    const words = inner.trim().split(/[\s,;()/|']+/).map((t: string) => t.replace(/^[^\p{L}\p{N}.]+/u, '').replace(/[^\p{L}\p{N}#+]+$/u, '')).filter(Boolean).slice(0, 6);
+    if (!words.length) return ' '; // empty quotes are ignored
+    const key = `__phrasetoken_${phraseCount++}__`;
+    phraseMap.set(key, `"${words.join(' ')}"`);
+    return ` ${key} `;
+  });
   /** Replace every match with a space when cb accepts it (returns true). */
   const eat = (re: RegExp, cb: (m: string[], off: number) => boolean) => {
     s = s.replace(re, (...a) => { const m = a.slice(0, -2) as string[]; return cb(m, a[a.length - 2] as number) ? ' ' : m[0]; });
@@ -683,5 +693,6 @@ export function parseQuery(q: string): ParsedQuery {
   while (toks.length && isJunk(toks[0])) toks.shift();
   while (toks.length && isJunk(toks[toks.length - 1])) toks.pop();
   toks = toks.filter((t, i) => !(isJunk(t) && isJunk(toks[i - 1] ?? 'x')));
+  toks = toks.map((t) => phraseMap.get(t) ?? t);
   return { text: toks.join(' '), filters: f, explain };
 }
