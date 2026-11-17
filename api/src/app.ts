@@ -695,17 +695,19 @@ export async function defaultFeed(country?: string | null, includeHidden = false
   // The newest FEED_WINDOW postings (an index walk) first, then one per company: grouping all 1.2M active jobs took 40 s.
   // A window holds the newest posting of every company in it, so the top DEFAULT_FEED_SIZE companies are the same as before
   // unless fewer than that many companies post in the window (then the feed is shorter, not slower).
+  // India matches location text too (a regex), which the index cannot serve: filter the window instead of the table.
+  const late = country === 'IN';
   try {
     const jobs = await warmCached(key, FEED_CACHE_MS, async () => timed('feed_db', async () => {
       const res = await withGroupInfo((await DB.read(`
     WITH win AS (
-      SELECT id, company, posted_at, created_at, COALESCE(posted_at, created_at) AS sort_at
+      SELECT id, company, posted_at, created_at, country_code, location, COALESCE(posted_at, created_at) AS sort_at
       FROM jobs
-      WHERE is_flagged = false AND status = 'active'${includeHidden ? '' : ' AND hidden_reason IS NULL'}${cond ? ` AND (${cond.sql})` : ''}
-      ORDER BY COALESCE(posted_at, created_at) DESC NULLS LAST LIMIT ${FEED_WINDOW}
+      WHERE is_flagged = false AND status = 'active'${includeHidden ? '' : ' AND hidden_reason IS NULL'}${cond && !late ? ` AND (${cond.sql})` : ''}
+      ORDER BY COALESCE(posted_at, created_at) DESC NULLS LAST LIMIT ${late ? FEED_WINDOW * 3 : FEED_WINDOW}
     ), newest AS (
       SELECT DISTINCT ON (company_key(company)) id, sort_at
-      FROM win
+      FROM win${cond && late ? ` WHERE (${cond.sql})` : ''}
       ORDER BY company_key(company), posted_at DESC NULLS LAST, created_at DESC
     ), page AS (
       SELECT id, sort_at FROM newest ORDER BY sort_at DESC NULLS LAST, id LIMIT ?
