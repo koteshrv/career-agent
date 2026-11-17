@@ -227,12 +227,29 @@ export const DEFAULT_FEED_URL = '/v1/jobs/default';
 export async function defaultFeedFetcher(): Promise<JobsResponse> {
   // The API picks the country itself from Cloudflare's cf-ipcountry header.
   const visitorId = getVisitorId();
-  const res = await fetch(API_BASE_URL + DEFAULT_FEED_URL, {
-    headers: visitorId ? { 'x-visitor-id': visitorId } : undefined,
-  }).catch(() => null);
-  if (res?.ok) return res.json();
-  if (res && res.status >= 500) throw new ApiError(res.status, null);
-  return { ...((await fetcher('/v1/jobs?limit=20')) as JobsResponse), has_more: false };
+  let res: Response;
+  try {
+    res = await fetch(API_BASE_URL + DEFAULT_FEED_URL, {
+      headers: visitorId ? { 'x-visitor-id': visitorId } : undefined,
+    });
+  } catch {
+    throw new ApiError(0, null, false, 'Network error, please check your connection.', 'network_error');
+  }
+  if (res.ok) return res.json();
+
+  const ra = Number(res.headers.get('retry-after'));
+  const retryAfter = Number.isFinite(ra) && ra > 0 ? ra : null;
+  const body: { error?: unknown; code?: unknown } = await res.json().catch(() => ({}));
+  const code = typeof body?.code === 'string' ? body.code : undefined;
+  const serverMsg = typeof body?.error === 'string' ? body.error : '';
+
+  if (res.status >= 500) {
+    throw new ApiError(res.status, retryAfter, false, serverMsg, code);
+  }
+  if (res.status === 400 || res.status === 401 || res.status === 404) {
+    return { ...((await fetcher('/v1/jobs?limit=20')) as JobsResponse), has_more: false };
+  }
+  throw new ApiError(res.status, retryAfter, false, serverMsg, code);
 }
 
 export const DAILY_LIMIT_MESSAGE = 'Daily browsing limit reached; resets at midnight UTC.';
@@ -242,8 +259,10 @@ export class ApiError extends Error {
   retryAfterSecs: number | null;
   /** A 429 from the daily quota (code daily_quota), not the per-minute limit: retrying today will not help. */
   daily: boolean;
+  code?: string;
+  serverMessage?: string;
   /** `serverMessage` is the API's own `error` text; a 429 shows it when there is one. */
-  constructor(status: number, retryAfterSecs: number | null, daily = false, serverMessage = '') {
+  constructor(status: number, retryAfterSecs: number | null, daily = false, serverMessage = '', code?: string) {
     super(
       status === 429 && serverMessage
         ? serverMessage
@@ -251,11 +270,13 @@ export class ApiError extends Error {
         ? DAILY_LIMIT_MESSAGE
         : status === 429
         ? 'Too many requests to the job index. Wait a minute and try again.'
-        : 'An error occurred while fetching the data.'
+        : serverMessage || (status === 503 ? 'The service is busy right now. Try again in a moment.' : 'An error occurred while fetching the data.')
     );
     this.status = status;
     this.retryAfterSecs = retryAfterSecs;
     this.daily = daily;
+    this.code = code;
+    this.serverMessage = serverMessage;
   }
 }
 
@@ -271,12 +292,13 @@ export const fetcher = async (url: string) => {
     // The per-minute limiter says Retry-After: 60; the daily quota says code daily_quota and waits for midnight UTC.
     const daily = res.status === 429 && (body?.code === 'daily_quota' || (retryAfter ?? 0) > 120);
     // The per-minute limit: wait as long as the API asks (a minute at most), once, before showing an error.
-    // A 503 "busy" (the API is shedding load) waits its few seconds and tries once more.
-    if (((res.status === 429 && !daily) || res.status === 503) && attempt === 0) {
-      await new Promise((r) => setTimeout(r, Math.min(retryAfter ?? 5, res.status === 503 ? 10 : 60) * 1000));
+    if (res.status === 429 && !daily && attempt === 0) {
+      await new Promise((r) => setTimeout(r, Math.min(retryAfter ?? 5, 60) * 1000));
       continue;
     }
-    throw new ApiError(res.status, retryAfter, daily, typeof body?.error === 'string' ? body.error : '');
+    const code = typeof body?.code === 'string' ? body.code : undefined;
+    const serverMsg = typeof body?.error === 'string' ? body.error : '';
+    throw new ApiError(res.status, retryAfter, daily, serverMsg, code);
   }
 };
 

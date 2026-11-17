@@ -12,6 +12,7 @@ import { countryName } from '../lib/countries';
 import { shownScore, sortByShownScore } from '../lib/shownScore';
 import { emptyRelaxations } from '../lib/appliedFilters';
 import { fetcher, ApiError, DEFAULT_FEED_URL, defaultFeedFetcher } from '../lib/api';
+import { isRetryableFeedError, computeRetryDelay, canRetryFeed, saveLastFeed, loadLastFeed } from '../lib/feedRetry';
 import { cachedFetcher, swrFetch } from '../lib/pageCache';
 import { JobRow, JobRowSkeleton } from '../components/JobRow';
 import { Onboarding } from '../components/Onboarding';
@@ -63,6 +64,11 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const place = useMemo(() => profilePlace(profile, defaults), [profile, defaults]);
   const evaluations = useEvaluations();
   const [isRetrying, setIsRetrying] = useState(false);
+  const [retryAttempt, setRetryAttempt] = useState(0);
+  const [isAutoRetrying, setIsAutoRetrying] = useState(false);
+  const [retriesExhausted, setRetriesExhausted] = useState(false);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const totalElapsedMsRef = useRef<number>(0);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const { session } = useAuth();
   const profileReady = useProfileReadyForAi();
@@ -155,7 +161,11 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   };
 
   // Each page remembers the search that produced it (`_k`), so a page kept from the previous search is told apart.
-  const listFetcher = (url: string) => (url === DEFAULT_FEED_URL ? defaultFeedFetcher() : (cachedFetcher(url) as Promise<JobsResponse>)).then((d) => ({ ...d, _k: feedKey }));
+  const listFetcher = (url: string) =>
+    (url === DEFAULT_FEED_URL ? defaultFeedFetcher() : (cachedFetcher(url) as Promise<JobsResponse>)).then((d) => {
+      saveLastFeed(feedKey, d);
+      return { ...d, _k: feedKey };
+    });
   // keepPreviousData: a new search leaves the old results on screen (dimmed) until the new ones arrive, instead of a skeleton flash.
   const { data, size, setSize, error, mutate, isValidating } = useSWRInfinite<JobsResponse>(getKey, listFetcher, {
     revalidateFirstPage: false,
@@ -167,8 +177,100 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   // The ranked list fetches no plain-feed page, so pages left over from the plain feed are not 'loading' then.
   const stale = !fromCand && Boolean(data?.[0]) && data![0]._k !== feedKey && !error;
 
+  // Reset retry state when feedKey changes
+  useEffect(() => {
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+    totalElapsedMsRef.current = 0;
+    const t = setTimeout(() => {
+      setRetryAttempt(0);
+      setIsAutoRetrying(false);
+      setRetriesExhausted(false);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [feedKey]);
+
+  // Reset retry state when new data arrives
+  useEffect(() => {
+    if (data && !error) {
+      if (data[0]?.jobs?.length) {
+        saveLastFeed(feedKey, data[0]);
+      }
+      if (retryTimerRef.current) {
+        clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+      totalElapsedMsRef.current = 0;
+      const t = setTimeout(() => {
+        setRetryAttempt(0);
+        setIsAutoRetrying(false);
+        setRetriesExhausted(false);
+      }, 0);
+      return () => clearTimeout(t);
+    }
+  }, [data, error, feedKey]);
+
+  // Clear timer on unmount
+  useEffect(() => {
+    return () => {
+      if (retryTimerRef.current) {
+        clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const isRetryable = isRetryableFeedError(error);
+
+  // Auto-retry effect with backoff (honoring Retry-After, up to 4 attempts, jittered, capped)
+  useEffect(() => {
+    if (!error || !isRetryable) return;
+
+    const nextAttempt = retryAttempt + 1;
+    if (!canRetryFeed(nextAttempt, totalElapsedMsRef.current, error)) {
+      const t = setTimeout(() => {
+        setRetriesExhausted(true);
+        setIsAutoRetrying(false);
+      }, 0);
+      return () => clearTimeout(t);
+    }
+
+    const retryAfter = error instanceof ApiError ? error.retryAfterSecs : null;
+    const delay = computeRetryDelay(nextAttempt, retryAfter);
+    totalElapsedMsRef.current += delay;
+
+    const t = setTimeout(() => {
+      setIsAutoRetrying(true);
+    }, 0);
+
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+    }
+
+    retryTimerRef.current = setTimeout(() => {
+      retryTimerRef.current = null;
+      setRetryAttempt(nextAttempt);
+      void mutate(undefined, { revalidate: true });
+    }, delay);
+
+    return () => {
+      clearTimeout(t);
+      if (retryTimerRef.current) {
+        clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+    };
+  }, [error, retryAttempt, isRetryable, mutate]);
+
   const handleRetry = async () => {
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
     setIsRetrying(true);
+    setRetriesExhausted(false);
     try {
       setSize(1);
       await mutate(undefined, { revalidate: true });
@@ -178,8 +280,23 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   };
 
   const rawJobs = useMemo(() => (data ? data.flatMap((page) => (page && Array.isArray(page.jobs) ? page.jobs : [])) : []), [data]);
+
+  // Keep the last successfully loaded feed in memory and sessionStorage when fresh fetch fails or retries
+  const fallbackFeed = useMemo(() => {
+    if (rawJobs.length > 0) return null;
+    return loadLastFeed(feedKey) || loadLastFeed();
+  }, [rawJobs.length, feedKey]);
+
+  const effectiveRawJobs = useMemo(() => {
+    if (rawJobs.length > 0) return rawJobs;
+    if (fallbackFeed && Array.isArray(fallbackFeed.jobs)) {
+      return fallbackFeed.jobs;
+    }
+    return [];
+  }, [rawJobs, fallbackFeed]);
+
   // One estimate per job: from the candidates themselves, else POST /v1/matches/estimate for the loaded postings (signed in only).
-  const rawIds = useMemo(() => rawJobs.map((j) => j.id), [rawJobs]);
+  const rawIds = useMemo(() => effectiveRawJobs.map((j) => j.id), [effectiveRawJobs]);
   const fetchedEstimates = useEstimates(rawIds, Boolean(session) && !fromCand && !allJobs);
   const estimateOf = useMemo<Record<string, Estimate>>(
     () => (allJobs ? {} : fromCand ? Object.fromEntries(candidates.map((c) => [c.job.id, c])) : fetchedEstimates),
@@ -194,12 +311,12 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const scoreOf = useCallback((job: Job) => shownScore(evaluationOf(job), estimateOf[job.id]), [evaluationOf, estimateOf]);
 
   const jobs = useMemo(() => {
-    const base = fromCand ? candidates.map((c) => c.job) : rawJobs;
+    const base = fromCand ? candidates.map((c) => c.job) : effectiveRawJobs;
     // Best shown score first (the AI score, else the estimate the row displays); unscored postings follow in the API's order.
     // The ranked list too: the API orders by its stored score, the row shows the AI score when there is one, so the two can disagree.
     if (allJobs) return base;
     return fromCand && sort !== 'best' ? base : sortByShownScore(base, scoreOf);
-  }, [fromCand, allJobs, sort, candidates, rawJobs, scoreOf]);
+  }, [fromCand, allJobs, sort, candidates, effectiveRawJobs, scoreOf]);
 
   // AI-review view: the ranked list is sorted and filtered by the server (candFilters); any other list does it over the loaded rows.
   const reviewedCount = useMemo(() => jobs.filter((j) => evaluations[j.id]).length, [jobs, evaluations]);
@@ -238,7 +355,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const storedTotal = fromCand ? candPages?.[0]?.total : undefined;
   const hasStoredTotal = typeof storedTotal === 'number';
   const { data: countData } = useSWR<JobsResponse>(fromCand && !hasStoredTotal ? countUrl(filters) : null, fetcher, { revalidateOnFocus: false, shouldRetryOnError: false });
-  const countSource = fromCand ? (hasStoredTotal ? undefined : countData) : data?.[0];
+  const countSource = fromCand ? (hasStoredTotal ? undefined : countData) : (data?.[0] || fallbackFeed || undefined);
   // A stored ranked list counts itself (the same rows as the list); the search count stands in for lists that do not.
   const countryRank = candPages?.[0]?.rank?.country;
   const total = hasStoredTotal ? storedTotal : countSource?.total;
@@ -317,12 +434,25 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const linkGone = !selectedJob && linkedError instanceof ApiError && (linkedError.status === 404 || linkedError.status === 400);
   const detailOpen = Boolean(selectedJobId);
 
+  const isShowingCachedFallback = jobs.length > 0 && (Boolean(fallbackFeed) || Boolean(error) || isAutoRetrying);
+  const showingCachedNote = isShowingCachedFallback && (Boolean(error) || isAutoRetrying)
+    ? retriesExhausted
+      ? 'Showing the last loaded jobs. The site is busy right now, try again shortly.'
+      : 'Showing the last loaded jobs, refreshing...'
+    : null;
+
   const summary = isLoadingInitialData
     ? 'Loading'
     : stale
     ? 'Searching'
     : failedEmpty
-    ? dailyLimit ? 'Daily limit reached' : 'Feed unavailable'
+    ? dailyLimit
+      ? 'Daily limit reached'
+      : isRetryable
+      ? isAutoRetrying
+        ? 'Busy right now, retrying...'
+        : 'Site busy'
+      : 'Feed unavailable'
     : total !== undefined
     ? allJobs ? `${countText(total, countSource?.total_capped)} ${total === 1 ? 'job' : 'jobs'}, newest first` : `${countText(total, countSource?.total_capped)} ${total === 1 ? 'match' : 'matches'}`
     : allJobs
@@ -390,6 +520,18 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                   </div>
                 )}
 
+                {showingCachedNote && (
+                  <div role="status" className="flex items-center justify-between border-b border-border bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
+                    <span className="flex items-center gap-1.5">
+                      <RefreshCw className={cn("size-3 shrink-0", (isAutoRetrying || isRetrying || isValidating) && "animate-spin")} />
+                      {showingCachedNote}
+                    </span>
+                    <Button variant="ghost" size="sm" className="h-6 px-1.5 text-xs text-muted-foreground hover:text-foreground" onClick={handleRetry} disabled={isRetrying}>
+                      Try again
+                    </Button>
+                  </div>
+                )}
+
                 {notice?.line && (
                   <p role="status" className="border-b border-border px-4 py-2.5 text-sm text-muted-foreground">{notice.line}</p>
                 )}
@@ -403,12 +545,24 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                 {failedEmpty && !dailyLimit && (
                   <EmptyState
                     icon={<AlertCircle />}
-                    title="The job feed is not reachable"
-                    body={error.message || 'The service may be restarting. Try again in a moment.'}
+                    title={
+                      isRetryable
+                        ? isAutoRetrying
+                          ? 'Busy right now, retrying...'
+                          : 'The site is busy right now'
+                        : 'The job feed is not reachable'
+                    }
+                    body={
+                      isRetryable
+                        ? isAutoRetrying
+                          ? (error instanceof ApiError && error.serverMessage ? error.serverMessage : 'Busy right now, retrying...')
+                          : (error instanceof ApiError && error.serverMessage ? error.serverMessage : 'The site is busy right now. Please try again shortly.')
+                        : (error.message || 'The service may be restarting. Try again in a moment.')
+                    }
                     action={
                       <>
                         <Button variant="primary" onClick={handleRetry} disabled={isRetrying}>
-                          <RefreshCw className={isRetrying ? 'animate-spin' : ''} />
+                          <RefreshCw className={isRetrying || isAutoRetrying ? 'animate-spin' : ''} />
                           {isRetrying ? 'Connecting' : 'Try again'}
                         </Button>
                         {hasActiveFilters && <Button onClick={() => setSearchParams(new URLSearchParams())}>Clear filters</Button>}
