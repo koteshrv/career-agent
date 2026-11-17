@@ -1,4 +1,5 @@
 import { companyKey } from '../companyName';
+import { detectSector } from '../sector';
 
 export interface MeiliJobDoc {
   id: string;
@@ -68,6 +69,13 @@ export function jobToMeiliDoc(row: any): MeiliJobDoc {
     yoe_max: row.yoe_max !== null && row.yoe_max !== undefined && Number.isFinite(Number(row.yoe_max)) ? Number(row.yoe_max) : null,
     company_key: row.company_key ? String(row.company_key) : companyKey(String(row.company || '')),
     posted: postedEpoch,
-    sector: null,
+    sector: row.sector !== undefined && row.sector !== null
+      ? String(row.sector)
+      : detectSector({
+          title: row.title,
+          company: row.company,
+          skills,
+          desc: rawDesc,
+        }),
   };
 }

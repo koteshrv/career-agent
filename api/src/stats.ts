@@ -7,6 +7,7 @@ import { recordCron } from './cronRuns';
 import { redis } from './redis';
 import { buildCompanyAbout, toCompanySlug } from './companyAbout';
 import { companyBase } from './companyName';
+import { isMeiliEnabled, getMeiliClient } from './meili';
 
 /**
  * Public aggregate stats. Everything heavy happens in rollupStats() (cron, one transaction, into stats_snapshot);
@@ -67,6 +68,57 @@ async function perEntity(c: Client, rel: string, ent: string, ents: string[], di
   return out;
 }
 
+
+export interface SectorStatsData {
+  by_sector: { key: string; count: number }[];
+  government_jobs: number;
+  banking_jobs: number;
+  sectors: Record<string, number>;
+}
+
+export async function fetchSectorStats(country?: string): Promise<SectorStatsData | null> {
+  if (!isMeiliEnabled()) return null;
+  const normalizedCountry = country ? country.trim().toUpperCase() : undefined;
+  const cacheKey = `stats:sectors:${normalizedCountry ?? "all"}`;
+
+  try {
+    const hit = await redis.get(cacheKey).catch(() => null);
+    if (hit) {
+      return JSON.parse(hit) as SectorStatsData;
+    }
+
+    const client = getMeiliClient();
+    const filter = normalizedCountry ? `country = "${normalizedCountry}"` : undefined;
+    const res = await client.search(client.index, {
+      q: "",
+      limit: 0,
+      facets: ["sector"],
+      filter,
+    });
+
+    const dist = res.facetDistribution?.sector ?? {};
+    const by_sector = Object.entries(dist)
+      .map(([key, count]) => ({ key, count }))
+      .sort((a, b) => b.count - a.count);
+
+    const government_jobs = dist.government ?? 0;
+    const banking_jobs = dist.banking ?? 0;
+    const sectors: Record<string, number> = { ...dist };
+
+    const data: SectorStatsData = {
+      by_sector,
+      government_jobs,
+      banking_jobs,
+      sectors,
+    };
+
+    await redis.set(cacheKey, JSON.stringify(data), "EX", 3600).catch(() => undefined);
+    return data;
+  } catch {
+    return null;
+  }
+}
+
 /** Rebuilds every stats_snapshot key. Cron only: scans the whole visible table a few dozen times. */
 export async function rollupStats(): Promise<{ keys: number }> {
   const client = await bgPool.connect();
@@ -88,10 +140,12 @@ export async function rollupStats(): Promise<{ keys: number }> {
     for (const d of Object.keys(DIMS)) dims[d] = await top(d, 30);
     const added = await q(`SELECT to_char(d, 'YYYY-MM-DD') date, count(*)::int count FROM (SELECT created_at::date d FROM v WHERE created_at >= now() - interval '30 days') t GROUP BY d ORDER BY d`);
     const updated_at = new Date().toISOString();
+    const sectorStats = await fetchSectorStats();
     data.set('overview', {
       jobs: tot.jobs, companies: tot.companies, sources: tot.sources, added_24h: tot.added_24h, closed_24h, added_1h: tot.added_1h, updated_at,
       by_city: dims.city.filter((r: { key: string }) => r.key !== NO_CITY), by_category: dims.category, by_skill: dims.skill, by_seniority: dims.seniority,
       by_country: dims.country, by_work_mode: dims.work_mode, by_experience: dims.experience, added_last_30d: added,
+      ...(sectorStats ?? {}),
     });
     data.set('explore', {
       total: tot.jobs,
@@ -507,9 +561,13 @@ export async function statsRoutes(app: FastifyInstance) {
     }
   });
 
-  app.get('/v1/stats/overview', async (_req, reply) => {
+  app.get('/v1/stats/overview', async (req, reply) => {
     const s = await snap('overview');
-    return s ? send(reply, s.data) : notReady(reply);
+    if (!s) return notReady(reply);
+    const country = typeof (req.query as any)?.country === 'string' ? (req.query as any).country : undefined;
+    const sectorStats = await fetchSectorStats(country);
+    const data = sectorStats ? { ...s.data, ...sectorStats } : s.data;
+    return send(reply, data);
   });
 
   app.get('/v1/stats/explore', { config: { budget: EXPLORE_BUDGET } }, async (request, reply) => {

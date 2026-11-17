@@ -34,6 +34,7 @@ import {
 } from './quota';
 import { verifyNodeToken } from './saas/nodeTokens';
 import { jobPostingLd, sitemapIndex, urlset, SITEMAP_SHARD } from './seo';
+import { isValidSectorId } from './sector';
 
 export function getTrustedClientIp(request: { headers: Record<string, string | string[] | undefined> }): string | undefined {
   if (!config.trustedIpHeader) return undefined;
@@ -766,6 +767,7 @@ export interface JobSearch {
   qTerms: string[]; softTerms?: string[]; mustSkills?: string[]; company?: string; excludeTerms?: string[]; workplaceType?: string; countries: string[];
   nlf?: NlFilters; city?: string; atsProvider?: string; postedWithinDays?: number;
   includeExcerpt?: boolean; includeHidden?: boolean; sort: 'relevance' | 'recent' | 'diverse'; limit: number; offset: number; pref?: LocationPref;
+  sector?: string[];
 }
 
 /** The one job search: up to limit + 1 rows (one per group), and the total on the first page (null on later ones). */
@@ -846,6 +848,10 @@ export type SearchResult = {
   total_estimated?: boolean;
   search_ms?: number;
   search?: SearchMeta;
+  facets?: {
+    sector?: { key: string; count: number }[];
+    [key: string]: { key: string; count: number }[] | undefined;
+  };
 };
 
 /**
@@ -950,9 +956,10 @@ async function countWhere(where: string, params: any[]): Promise<{ total?: numbe
 }
 
 async function searchJobRowsUncached(search: JobSearch): Promise<SearchResult> {
-  const { qTerms, softTerms = [], includeExcerpt = false, sort, limit, offset, pref = {}, countries } = search;
+  const { qTerms, softTerms = [], includeExcerpt = false, sort, limit, offset, pref = {}, countries, sector } = search;
+  const hasSector = Boolean(sector && sector.length > 0);
   const hasText = qTerms.length + softTerms.length > 0;
-  if (hasText) {
+  if (hasText || hasSector) {
     if (!isMeiliEnabled()) {
       throw new MeiliSearchError('Search is temporarily unavailable. Please try again in a few moments.', 'search_unavailable', 503);
     }
@@ -1056,6 +1063,12 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
   const rawLocation = sanitizeText(query.location);
   const atsProvider = sanitizeText(query.ats_provider).toLowerCase();
   const postedWithinDays = parseInt(String(query.posted_within_days ?? ''), 10);
+  const rawSector = typeof query.sector === 'string' ? query.sector : '';
+  const sectorList = rawSector
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter((s) => isValidSectorId(s));
+  const hasSector = sectorList.length > 0;
   // Title words to leave out, e.g. "Junior, Intern". Search has no negation, so this is its own parameter.
   const excludeTerms = (typeof query.exclude === 'string' ? query.exclude : '')
     .split(',')
@@ -1087,8 +1100,8 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
 
   // `include`, `match` and `sort` only shape results; they do not make a query "filtered". `exclude` does narrow, but is broad (not a "narrowed" search).
   // A one- or two-letter company substring matches most employers, so it only counts as a broad filter.
-  const narrowed = hasText || mustSkills.length > 0 || company.length >= 3 || hasCity;
-  const hasFilter = narrowed || Boolean(company || hasWorkplaceType || mustSkills.length || country || rawLocation || atsProvider || hasPostedWithin || nl || excludeTerms.length > 0 || Object.keys(explicitFilters).length);
+  const narrowed = hasText || mustSkills.length > 0 || company.length >= 3 || hasCity || hasSector;
+  const hasFilter = narrowed || Boolean(company || hasWorkplaceType || mustSkills.length || country || rawLocation || atsProvider || hasPostedWithin || nl || excludeTerms.length > 0 || Object.keys(explicitFilters).length || hasSector);
 
   // No country asked for (and no location, which says where): the user's saved country, else the visitor's (CF-IPCountry).
   // It narrows the results but is not a filter for quota and depth purposes, so the unfiltered feed stays unfiltered.
@@ -1161,9 +1174,10 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
     qTerms, softTerms, mustSkills, company, excludeTerms, workplaceType: hasWorkplaceType ? workplaceType : undefined, countries: effectiveCountries,
     nlf, city: hasCity ? city : undefined, atsProvider, postedWithinDays: hasPostedWithin ? postedWithinDays : undefined,
     includeExcerpt, includeHidden, sort: poolMode ? 'diverse' : sort, limit: searchLimit, offset: poolMode ? 0 : offset, pref,
+    sector: hasSector ? sectorList : undefined,
   });
   const countryOnly = (offset === 0 || poolMode) && Boolean(country) && !nl && !hasText && !mustSkills.length && !company && !hasWorkplaceType &&
-    !rawLocation && !atsProvider && !hasPostedWithin && excludeTerms.length === 0 && !Object.keys(explicitFilters).length;
+    !rawLocation && !atsProvider && !hasPostedWithin && excludeTerms.length === 0 && !Object.keys(explicitFilters).length && !hasSector;
   let found: SearchResult;
   try {
     found = countryOnly
@@ -1203,6 +1217,9 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
     offset,
     has_more: hasMore,
     ...(searchMeta ? { search: searchMeta } : {}),
+    ...(offset === 0 && (hasText || hasSector) && found.facets?.sector
+      ? { facets: { sector: found.facets.sector } }
+      : {}),
     ...capFields(capped),
     ...(total !== undefined ? { total, ...(totalCapped ? { total_capped: true } : {}), max_depth: cap === null ? depthMax : Math.min(depthMax, cap) } : {}),
     ...(found.total_estimated ? { total_estimated: true } : {}),

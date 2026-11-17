@@ -54,6 +54,12 @@ export async function meiliSearchJobs(
     : limit + 1;
   const meiliOffset = hasLeftover ? 0 : offset;
 
+  const askFacets = offset === 0 && (
+    (search.qTerms && search.qTerms.length > 0) ||
+    (search.softTerms && search.softTerms.length > 0) ||
+    (search.sector && search.sector.length > 0)
+  );
+
   const meiliRes = await client.search<{ id: string }>(client.index, {
     q,
     filter: filter || undefined,
@@ -62,7 +68,15 @@ export async function meiliSearchJobs(
     offset: meiliOffset,
     attributesToRetrieve: ['id'],
     matchingStrategy: 'last',
+    facets: askFacets ? ['sector'] : undefined,
   });
+
+  let sectorFacets: { key: string; count: number }[] | undefined;
+  if (meiliRes.facetDistribution?.sector) {
+    sectorFacets = Object.entries(meiliRes.facetDistribution.sector)
+      .map(([key, count]) => ({ key, count }))
+      .sort((a, b) => b.count - a.count);
+  }
 
   const candidateIds = meiliRes.hits.map((h) => h.id);
   if (candidateIds.length === 0) {
@@ -77,6 +91,7 @@ export async function meiliSearchJobs(
         expanded: [],
         suggestions: [],
       },
+      ...(sectorFacets ? { facets: { sector: sectorFacets } } : {}),
     };
   }
 
@@ -120,5 +135,6 @@ export async function meiliSearchJobs(
       expanded: [],
       suggestions: [],
     },
+    ...(sectorFacets ? { facets: { sector: sectorFacets } } : {}),
   };
 }

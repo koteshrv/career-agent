@@ -88,6 +88,14 @@ paths:
       summary: Catalogue totals and top-30 breakdowns
       description: "Public aggregate over visible jobs (active, not flagged, not hidden). Served from stats_snapshot; Cache-Control public, s-maxage=3600."
       tags: [Stats]
+      parameters:
+        - in: query
+          name: country
+          schema:
+            type: string
+            maxLength: 2
+            example: "IN"
+          description: Optional two-letter ISO country code to scope stats.
       responses:
         '200':
           description: OK.
@@ -95,6 +103,42 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  jobs: { type: integer, example: 1185713 }
+                  companies: { type: integer, example: 39164 }
+                  sources: { type: integer }
+                  added_24h: { type: integer }
+                  closed_24h: { type: integer }
+                  added_1h: { type: integer }
+                  updated_at: { type: string, format: date-time }
+                  by_country: { type: array, items: { type: object, properties: { key: { type: string }, count: { type: integer } } } }
+                  by_city: { type: array, items: { type: object, properties: { key: { type: string }, count: { type: integer } } } }
+                  by_category: { type: array, items: { type: object, properties: { key: { type: string }, count: { type: integer } } } }
+                  by_skill: { type: array, items: { type: object, properties: { key: { type: string }, count: { type: integer } } } }
+                  by_seniority: { type: array, items: { type: object, properties: { key: { type: string }, count: { type: integer } } } }
+                  by_work_mode: { type: array, items: { type: object, properties: { key: { type: string }, count: { type: integer } } } }
+                  by_experience: { type: array, items: { type: object, properties: { key: { type: string }, count: { type: integer } } } }
+                  by_sector:
+                    type: array
+                    description: Sector distribution derived from Meilisearch.
+                    items:
+                      type: object
+                      properties:
+                        key: { type: string, example: "banking" }
+                        count: { type: integer, example: 48698 }
+                  government_jobs:
+                    type: integer
+                    description: Total active government jobs.
+                    example: 3024
+                  banking_jobs:
+                    type: integer
+                    description: Total active banking jobs.
+                    example: 48698
+                  sectors:
+                    type: object
+                    description: Sector counts keyed by sector id.
+                    additionalProperties: { type: integer }
+                  added_last_30d: { type: array, items: { type: object, properties: { date: { type: string }, count: { type: integer } } } }
         '404':
           description: Unknown or too few jobs.
 
@@ -428,6 +472,14 @@ paths:
             type: string
           description: Exact or partial company name match.
         - in: query
+          name: sector
+          schema:
+            type: string
+            example: "banking,insurance"
+          description: >
+            Comma-separated sector identifiers (banking, insurance, pharma, defence, healthcare, education, government).
+            Filters jobs belonging to specified industry verticals.
+        - in: query
           name: workplace_type
           schema:
             type: string
@@ -526,6 +578,21 @@ paths:
                   has_more:
                     type: boolean
                     example: true
+                  facets:
+                    type: object
+                    description: Facet distributions returned when offset is 0 and a text or sector filter is present.
+                    properties:
+                      sector:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            key:
+                              type: string
+                              example: "banking"
+                            count:
+                              type: integer
+                              example: 48698
                   capped:
                     type: boolean
                     description: Filtered searches by a counted caller. True when this caller's result cap stopped the results.
@@ -4208,6 +4275,7 @@ components:
         exclude: { type: string }
         match: { type: string }
         ats_provider: { type: string }
+        sector: { type: string }
         sort: { type: string }
         cities: { oneOf: [{ type: string }, { type: array, maxItems: 20, items: { type: string, maxLength: 100 } }] }
         skills: { oneOf: [{ type: string }, { type: array, maxItems: 20, items: { type: string, maxLength: 100 } }] }

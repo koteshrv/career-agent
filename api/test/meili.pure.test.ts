@@ -170,6 +170,14 @@ describe('Meilisearch Filter Translation', () => {
     });
     expect(filter).toMatch(/posted >= \d+/);
   });
+
+  it('translates single and multiple sector filters', () => {
+    const single = buildMeiliFilter({ ...baseSearch, sector: ['banking'] });
+    expect(single).toContain('sector = "banking"');
+
+    const multi = buildMeiliFilter({ ...baseSearch, sector: ['banking', 'insurance'] });
+    expect(multi).toContain('sector IN ["banking", "insurance"]');
+  });
 });
 
 describe('Meilisearch Query Translation', () => {
@@ -316,5 +324,83 @@ describe('Search Path Ordering & Hydration', () => {
     expect(isMeiliUnavailableError(err)).toBe(true);
     expect(err.statusCode).toBe(503);
     expect(err.code).toBe('search_unavailable');
+  });
+
+  it('returns sector facets when requested at offset 0', async () => {
+    const mockClient = {
+      index: 'jobs',
+      search: vi.fn().mockResolvedValue({
+        hits: [{ id: 'id-a' }],
+        processingTimeMs: 12,
+        limit: 21,
+        offset: 0,
+        estimatedTotalHits: 1,
+        facetDistribution: {
+          sector: {
+            banking: 15,
+            insurance: 8,
+          },
+        },
+      }),
+    } as unknown as MeiliClient;
+
+    const mockDbReader = {
+      read: vi.fn().mockReturnValue({
+        bind: vi.fn().mockReturnValue({
+          all: vi.fn().mockResolvedValue({
+            results: [{ id: 'id-a', title: 'Banker', company: 'Axis Bank', group_id: null }],
+          }),
+        }),
+      }),
+    } as any;
+
+    const res = await meiliSearchJobs(
+      mockClient,
+      {
+        qTerms: [],
+        sector: ['banking'],
+        countries: ['IN'],
+        sort: 'relevance',
+        limit: 20,
+        offset: 0,
+      },
+      mockDbReader
+    );
+
+    expect(res.facets?.sector).toEqual([
+      { key: 'banking', count: 15 },
+      { key: 'insurance', count: 8 },
+    ]);
+  });
+});
+
+describe('JobToMeiliDoc Mapper Sets Sector', () => {
+  it('derives sector from employer signals during mapping', () => {
+    const bankDoc = jobToMeiliDoc({
+      id: 'job-1',
+      title: 'Branch Manager',
+      company: 'Kotak Mahindra Bank',
+      status: 'active',
+      is_flagged: false,
+    });
+    expect(bankDoc.sector).toBe('banking');
+
+    const pharmaDoc = jobToMeiliDoc({
+      id: 'job-2',
+      title: 'Scientist',
+      company: 'Pfizer',
+      status: 'active',
+      is_flagged: false,
+    });
+    expect(pharmaDoc.sector).toBe('pharma');
+
+    const genericDoc = jobToMeiliDoc({
+      id: 'job-3',
+      title: 'Software Engineer',
+      company: 'Acme Corp',
+      status: 'active',
+      is_flagged: false,
+    });
+    expect(genericDoc.sector).toBeNull();
   });
 });

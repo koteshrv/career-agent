@@ -132,5 +132,15 @@ export function buildMeiliFilter(search: JobSearch): string {
     filters.push(`posted >= ${cutoff}`);
   }
 
+  // 12. Sector
+  const sectors = search.sector?.map((s) => s.trim().toLowerCase()).filter(Boolean);
+  if (sectors && sectors.length > 0) {
+    if (sectors.length === 1) {
+      filters.push(`sector = ${escapeMeiliString(sectors[0])}`);
+    } else {
+      filters.push(`sector IN [${sectors.map(escapeMeiliString).join(', ')}]`);
+    }
+  }
+
   return filters.join(' AND ');
 }

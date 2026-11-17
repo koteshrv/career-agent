@@ -30,6 +30,7 @@ export interface MeiliSearchParams {
   offset?: number;
   attributesToRetrieve?: string[];
   matchingStrategy?: 'all' | 'last';
+  facets?: string[];
 }
 
 export interface MeiliSearchResponse<T = { id: string }> {
@@ -40,6 +41,7 @@ export interface MeiliSearchResponse<T = { id: string }> {
   offset: number;
   estimatedTotalHits?: number;
   totalHits?: number;
+  facetDistribution?: Record<string, Record<string, number>>;
 }
 
 export interface MeiliTaskResponse {
@@ -142,6 +144,7 @@ export class MeiliClient {
     if (params.limit !== undefined) body.limit = params.limit;
     if (params.offset !== undefined) body.offset = params.offset;
     if (params.attributesToRetrieve) body.attributesToRetrieve = params.attributesToRetrieve;
+    if (params.facets && params.facets.length > 0) body.facets = params.facets;
 
     return this.request<MeiliSearchResponse<T>>(`/indexes/${encodeURIComponent(index)}/search`, {
       method: 'POST',

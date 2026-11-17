@@ -101,3 +101,13 @@ To completely rebuild the index from Postgres into Meilisearch:
 
 3. **Start / Restart API**:
    The API will apply settings idempotently and stream the backlog in batches with backpressure guards until fully synchronized.
+
+## Job Sectors
+
+Job sectors classify employers into industry verticals (`banking`, `insurance`, `pharma`, `defence`, `healthcare`, `education`, `government`).
+
+- **Derived Data**: Sector is derived at index time via `detectSector` (`src/sector.ts`) and stored exclusively in the Meilisearch index (`sector` attribute). It is not a Postgres column and requires no database migration.
+- **Filtering**: `GET /v1/jobs?sector=banking,insurance` translates to `sector IN ["banking", "insurance"]`. When a `sector` filter is supplied without search text words, the query routes through Meilisearch (sorted by `posted:desc` for recent sort, else relevance) since Postgres has no sector column.
+- **Facet Counts**: Requests to `GET /v1/jobs` with offset 0 and a text or sector filter request `facets: ['sector']` from Meilisearch and return the breakdown under `facets.sector`.
+- **Landing Stats**: `GET /v1/stats/overview` queries Meilisearch for sector distribution and exposes `by_sector`, `government_jobs`, `banking_jobs`, and `sectors`, cached in Redis for 1 hour with graceful degradation if Meilisearch is unavailable.
+- **Backfill**: `scripts/backfill-sector.ts` streams visible postings from Postgres and updates `sector` on existing documents via `PUT /indexes/jobs/documents`.
