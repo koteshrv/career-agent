@@ -3,7 +3,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import app, { hashClientIp } from '../src/app';
 import { config } from '../src/config';
 import { pool } from '../src/db';
-import { aiState, barOf, feedState, recordChecks, resetStatusCache } from '../src/saas/status';
+import { aiState, barOf, feedState, urState, recordChecks, resetStatusCache } from '../src/saas/status';
 
 (config as { cronToken: string }).cronToken = 'cron-test';
 const ORIGIN = 'http://localhost:5173';
@@ -33,6 +33,7 @@ beforeEach(async () => {
 
 describe('status computation', () => {
   it('maps feed age, AI health and hourly buckets', () => {
+    expect([urState(2), urState(8), urState(9), urState(0)]).toEqual(['operational', 'degraded', 'outage', 'outage']);
     expect(feedState(2)).toBe('operational');
     expect(feedState(40)).toBe('degraded');
     expect(feedState(200)).toBe('outage');
@@ -71,7 +72,7 @@ describe('GET /v1/status', () => {
     expect(api.bars).toHaveLength(24);
     expect(api.bars[23]).toBe('outage');
     expect(api.uptime_24h).toBe(50);
-    expect(b.components.map((c: any) => c.id)).toEqual(expect.arrayContaining(['api', 'feed', 'search', 'ai', 'signin']));
+    expect(b.components.map((c: any) => c.id)).toEqual(expect.arrayContaining(['api']));
     expect(b.incidents[0]).toMatchObject({ title: 'Slow search', severity: 'minor', component: 'search', resolved_at: null });
     const text = JSON.stringify(b);
     expect(text).not.toMatch(/localhost|127\.0\.0\.1|postgres|redis|latency|version|commit|ECONN/i);

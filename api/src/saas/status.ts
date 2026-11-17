@@ -46,23 +46,39 @@ async function timed(id: string, fn: () => Promise<State | void>): Promise<Check
   return { id, name: NAMES[id], state, ms: Date.now() - t };
 }
 
+/**
+ * The two components come from UptimeRobot (an outside probe, so it sees what users see). Without a key, the old inside checks
+ * stand in. UptimeRobot status: 2 up, 8 seems down, 9 down; anything else (paused, not checked yet) is not counted as up.
+ */
+const UR_MONITORS: Record<string, string | undefined> = { website: process.env.UPTIMEROBOT_WEB_MONITOR, api: process.env.UPTIMEROBOT_API_MONITOR };
+let urMemo: { at: number; body: Promise<Record<string, number>> } | null = null;
+
+export const urState = (status: number | undefined): State => (status === 2 ? 'operational' : status === 8 ? 'degraded' : 'outage');
+
+async function uptimeRobot(): Promise<Record<string, number>> {
+  if (urMemo && Date.now() - urMemo.at < 60_000) return urMemo.body;
+  const body = (async () => {
+    const r = await fetch('https://api.uptimerobot.com/v2/getMonitors', {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, signal: AbortSignal.timeout(8000),
+      body: new URLSearchParams({ api_key: process.env.UPTIMEROBOT_API_KEY!, format: 'json', monitors: Object.values(UR_MONITORS).filter(Boolean).join('-') }),
+    });
+    const j = (await r.json()) as { stat?: string; monitors?: { id: number; status: number }[] };
+    if (j.stat !== 'ok' || !j.monitors) throw new Error('uptimerobot');
+    return Object.fromEntries(j.monitors.map((m) => [String(m.id), m.status]));
+  })();
+  urMemo = { at: Date.now(), body };
+  body.catch(() => { if (urMemo?.body === body) urMemo = null; });
+  return body;
+}
+
 export async function runChecks(): Promise<Check[]> {
+  if (process.env.UPTIMEROBOT_API_KEY && UR_MONITORS.api && UR_MONITORS.website) {
+    return Promise.all(['website', 'api'].map((id) => timed(id, async () => urState((await uptimeRobot())[UR_MONITORS[id]!]))));
+  }
   const web = process.env.STATUS_WEB_URL;
   return Promise.all([
     ...(web ? [timed('website', async () => { const r = await fetch(web, { method: 'HEAD', signal: AbortSignal.timeout(5000) }); return r.status < 500 ? 'operational' : 'outage'; })] : []),
     timed('api', async () => { await pool.query('SELECT 1'); await redis.ping().catch(() => { throw new Error('redis'); }); }),
-    timed('feed', async () => {
-      const { rows } = await readPool.query(`SELECT EXTRACT(EPOCH FROM now() - (data->>'last_pull_at')::timestamptz) / 3600 AS h FROM stats_snapshot WHERE key = 'status'`);
-      return feedState(rows[0]?.h == null ? null : Number(rows[0].h));
-    }),
-    timed('search', async () => { await readPool.query(`SELECT 1 FROM jobs WHERE status = 'active' LIMIT 1`); }),
-    timed('ai', async () => {
-      const { rows } = await pool.query(
-        `SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE status <> 'ok')::int AS failed FROM ai_requests WHERE created_at > now() - interval '30 minutes'`
-      );
-      return aiState(geminiKeys().length, rows[0].total, rows[0].failed);
-    }),
-    timed('signin', async () => { await pool.query('SELECT 1 FROM users LIMIT 1'); }),
   ]);
 }
 
