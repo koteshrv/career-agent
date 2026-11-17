@@ -628,11 +628,16 @@ paths:
       summary: Default Feed
       description: >
         The newest posting of each company, at most 100, newest first, with no reader token needed and nothing
-        counted. Narrowed to the visitor's country when Cloudflare sends CF-IPCountry (then `country_source: ip` and
-        `Cache-Control: private, max-age=300`); otherwise the same response for everyone, sent with
-        `Cache-Control: public, max-age=300, s-maxage=900`. Postings with a `hidden_reason` are left out.
+        counted. Serves the worldwide feed (country null) by default, or the requested country when ?country=XX
+        is specified, sent with `Cache-Control: public, max-age=60, s-maxage=300, stale-while-revalidate=600, stale-if-error=86400`.
+        Postings with a `hidden_reason` are left out.
       security: []
       parameters:
+        - in: query
+          name: country
+          schema:
+            type: string
+          description: A two-letter country code (e.g. US, IN) to filter the feed to that country. Edge-cacheable.
         - in: query
           name: anywhere
           schema:

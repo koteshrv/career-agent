@@ -9,6 +9,7 @@ import app, {
   hashClientIp,
   ipKey,
   resetCompanyIndex,
+  DEFAULT_FEED_CACHE,
 } from '../src/app';
 import { DB, pool } from '../src/db';
 import { checkRateLimit, redis } from '../src/redis';
@@ -465,7 +466,7 @@ describe('GET /v1/jobs - Search & Facets', () => {
       url: '/v1/jobs',
     });
     expect(res.statusCode).toBe(200);
-    expect(res.headers['cache-control']).toBe('public, max-age=300, s-maxage=900');
+    expect(res.headers['cache-control']).toBe(DEFAULT_FEED_CACHE);
     const jobs = res.json().jobs;
     // Exactly 2 jobs returned (1 Capgemini, 1 Stripe) - NOT 3 Capgemini jobs!
     expect(jobs.length).toBe(2);
@@ -1211,16 +1212,16 @@ describe('GET /v1/jobs - result caps, daily quotas and per-account rate limits',
     const ip = { 'x-trusted-client-ip': '198.51.100.80' };
     const res = await app.inject({ method: 'GET', url: '/v1/jobs/default', headers: { ...ip, authorization: '' } });
     expect(res.statusCode).toBe(200);
-    expect(res.headers['cache-control']).toBe('public, max-age=300, s-maxage=900');
+    expect(res.headers['cache-control']).toBe(DEFAULT_FEED_CACHE);
     expect(res.json()).toMatchObject({ success: true, limit: 100, offset: 0, has_more: false });
     expect(res.json().jobs).toHaveLength(1); // one per company
     const cookie = await signIn('free');
     const signedIn = await app.inject({ method: 'GET', url: '/v1/jobs/default', headers: { ...ip, cookie } });
-    expect(signedIn.headers['cache-control']).toBe('public, max-age=300, s-maxage=900');
+    expect(signedIn.headers['cache-control']).toBe(DEFAULT_FEED_CACHE);
     expect(signedIn.headers['set-cookie']).toBeUndefined();
     expect(signedIn.json()).toEqual(res.json());
     // The legacy unfiltered /v1/jobs is the same feed, also uncounted.
-    expect((await search({ ...ip, cookie }, '/v1/jobs')).headers['cache-control']).toBe('public, max-age=300, s-maxage=900');
+    expect((await search({ ...ip, cookie }, '/v1/jobs')).headers['cache-control']).toBe(DEFAULT_FEED_CACHE);
     expect(await redis.keys('ratelimit:quota-*:*198.51.100.80')).toEqual([]);
     expect(await redis.keys('ratelimit:quota-rows:user:*')).toEqual([]);
   });

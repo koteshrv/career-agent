@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import app, { computeJobFingerprint, resetCompanyIndex } from '../src/app';
+import app, { computeJobFingerprint, resetCompanyIndex, DEFAULT_FEED_CACHE } from '../src/app';
 import { config } from '../src/config';
 import { pool } from '../src/db';
 import { redis } from '../src/redis';
@@ -63,13 +63,21 @@ describe('default country from the visitor', () => {
     await seedJob({ title: 'Fr Job', country_code: 'FR', location: 'Paris' });
   });
 
-  it('narrows the unfiltered feed and /v1/jobs/default to CF-IPCountry, privately cached, and echoes it', async () => {
-    for (const url of ['/v1/jobs', '/v1/jobs/default']) {
-      const res = await get(url, { 'cf-ipcountry': 'US' });
-      expect(titles(res), url).toEqual(['Us Job']);
-      expect(res.json()).toMatchObject({ country: 'US', country_source: 'ip' });
-      expect(res.headers['cache-control']).toMatch(/^private/);
-    }
+  it('narrows the unfiltered search /v1/jobs to CF-IPCountry privately cached, while /v1/jobs/default serves the worldwide edge-cacheable feed', async () => {
+    const resJobs = await get('/v1/jobs', { 'cf-ipcountry': 'US' });
+    expect(titles(resJobs)).toEqual(['Us Job']);
+    expect(resJobs.json()).toMatchObject({ country: 'US', country_source: 'ip' });
+    expect(resJobs.headers['cache-control']).toMatch(/^private/);
+
+    const resDefault = await get('/v1/jobs/default', { 'cf-ipcountry': 'US' });
+    expect(titles(resDefault)).toEqual(['Fr Job', 'In Job', 'Us Job']);
+    expect(resDefault.json()).toMatchObject({ country: null, country_source: null });
+    expect(resDefault.headers['cache-control']).toBe(DEFAULT_FEED_CACHE);
+
+    const resCountry = await get('/v1/jobs/default?country=US', { 'cf-ipcountry': 'IN' });
+    expect(titles(resCountry)).toEqual(['Us Job']);
+    expect(resCountry.json()).toMatchObject({ country: 'US', country_source: 'request' });
+    expect(resCountry.headers['cache-control']).toBe(DEFAULT_FEED_CACHE);
   });
   it('leaves everything worldwide and publicly cacheable without a usable header (absent, XX, T1)', async () => {
     for (const h of [{}, { 'cf-ipcountry': 'XX' }, { 'cf-ipcountry': 'T1' }]) {

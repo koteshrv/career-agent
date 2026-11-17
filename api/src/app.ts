@@ -372,7 +372,7 @@ app.addHook('onRequest', async (request, reply) => {
     lastShedAlert = Date.now();
     void notifyAdmins(`Load shedding: ${inFlight} requests in flight (limit ${config.shedMax}). Visitors get a busy page for a moment.`, request.log);
   }
-  return reply.status(503).header('Retry-After', 5).send({ error: 'Busy right now, try again in a few seconds', code: 'busy' });
+  return reply.status(503).header('Retry-After', 5).header('Cache-Control', 'no-store').send({ error: 'Busy right now, try again in a few seconds', code: 'busy' });
 });
 
 app.addHook('onRequest', async (request, reply) => {
@@ -636,7 +636,24 @@ function quotaReached(reply: FastifyReply, principal: Principal) {
 /** nl= filters accepted but not applied: no data yet (company type: no classification). */
 const NL_NOOP = ['company_type'];
 
-const DEFAULT_FEED_CACHE = 'public, max-age=300, s-maxage=900';
+// A database that cannot be reached (as opposed to a query that failed): the primary is down, so writes cannot work.
+export const CONNECTION_ERROR_CODES = new Set(['ECONNREFUSED', 'ETIMEDOUT', 'ECONNRESET', 'ENOTFOUND', 'EHOSTUNREACH', '57P01', '57P02', '57P03']);
+export function isConnectionError(error: any): boolean {
+  const code = String(error?.code ?? '');
+  return CONNECTION_ERROR_CODES.has(code) || code.startsWith('08') ||
+    /timeout exceeded when trying to connect|Connection terminated|Connection refused/i.test(error?.message ?? '');
+}
+
+export function isDbTimeoutOrConnError(error: any): boolean {
+  if (!error) return false;
+  return error.code === '57014' || isConnectionError(error);
+}
+
+const FEED_WINDOW = 20000;
+export const DEFAULT_FEED_CACHE = 'public, max-age=60, s-maxage=300, stale-while-revalidate=600, stale-if-error=86400';
+
+const staleFeedFallback = new Map<string, any[]>();
+export const resetStaleFeedFallback = () => staleFeedFallback.clear();
 
 /**
  * The country condition on `jobs` (several countries: any of them). A job with a country_code is matched on it only; one
@@ -672,13 +689,23 @@ const flagParam = (v: unknown) => v === '1' || v === 'true';
  * The default feed: the newest posting of each company, at most DEFAULT_FEED_SIZE, newest first; `country`: only jobs
  * there. Jobs the seeder hid (hidden_reason) are left out unless `includeHidden`.
  */
-function defaultFeed(country?: string | null, includeHidden = false): Promise<any[]> {
+export async function defaultFeed(country?: string | null, includeHidden = false): Promise<any[]> {
+  const key = `default:${country ?? ''}:${includeHidden ? 'all' : 'visible'}`;
   const cond = country ? countryCondition([country]) : null;
-  return warmCached(`default:${country ?? ''}:${includeHidden ? 'all' : 'visible'}`, FEED_CACHE_MS, async () => timed('feed_db', async () => withGroupInfo((await DB.read(`
-    WITH newest AS (
-      SELECT DISTINCT ON (company_key(company)) id, COALESCE(posted_at, created_at) AS sort_at
+  // The newest FEED_WINDOW postings (an index walk) first, then one per company: grouping all 1.2M active jobs took 40 s.
+  // A window holds the newest posting of every company in it, so the top DEFAULT_FEED_SIZE companies are the same as before
+  // unless fewer than that many companies post in the window (then the feed is shorter, not slower).
+  try {
+    const jobs = await warmCached(key, FEED_CACHE_MS, async () => timed('feed_db', async () => {
+      const res = await withGroupInfo((await DB.read(`
+    WITH win AS (
+      SELECT id, company, posted_at, created_at, COALESCE(posted_at, created_at) AS sort_at
       FROM jobs
       WHERE is_flagged = false AND status = 'active'${includeHidden ? '' : ' AND hidden_reason IS NULL'}${cond ? ` AND (${cond.sql})` : ''}
+      ORDER BY COALESCE(posted_at, created_at) DESC NULLS LAST LIMIT ${FEED_WINDOW}
+    ), newest AS (
+      SELECT DISTINCT ON (company_key(company)) id, sort_at
+      FROM win
       ORDER BY company_key(company), posted_at DESC NULLS LAST, created_at DESC
     ), page AS (
       SELECT id, sort_at FROM newest ORDER BY sort_at DESC NULLS LAST, id LIMIT ?
@@ -687,26 +714,45 @@ function defaultFeed(country?: string | null, includeHidden = false): Promise<an
            COALESCE(j.apply_url, j.url) AS url, page.sort_at AS posted_at, ${JOB_FLAG_COLUMNS('j.')}
     FROM page JOIN jobs j ON j.id = page.id
     ORDER BY page.sort_at DESC NULLS LAST, j.id
-  `).bind(...(cond?.params ?? []), DEFAULT_FEED_SIZE).all()).results)), !includeHidden && (!country || country === 'IN'));
+  `).bind(...(cond?.params ?? []), DEFAULT_FEED_SIZE).all()).results);
+      staleFeedFallback.set(key, res);
+      return res;
+    }), !includeHidden && (!country || country === 'IN'));
+    staleFeedFallback.set(key, jobs);
+    return jobs;
+  } catch (err: any) {
+    const lastGood = staleFeedFallback.get(key);
+    if (lastGood && isDbTimeoutOrConnError(err)) {
+      app.log?.warn?.({ err, key }, 'defaultFeed DB failed, serving stale in-process fallback');
+      return lastGood;
+    }
+    throw err;
+  }
 }
 
 /**
  * GET /v1/jobs/default
  * The default feed, public: no reader token, not counted against any quota. The first page every visitor sees, before
- * any challenge. Limited to the visitor's country (CF-IPCountry) when Cloudflare sends one, and then answered with
- * `country` + `country_source: "ip"` and a browser-only Cache-Control (the edge would serve one country's feed to all).
- * Without the header: the same worldwide response for everyone, cacheable at the edge. `anywhere=1` skips the IP
- * country; `include_hidden=1` also lists jobs the seeder hid (staffing, scam, junk, ghost).
+ * any challenge. Serves the worldwide feed (country null) by default with an edge-cacheable Cache-Control header.
+ * An explicit ?country=XX (the web asks /api/geo first) serves that country's feed, also edge-cacheable
+ * (Cloudflare caches each query string separately, so country feeds do not collide).
+ * `anywhere=1` also serves the worldwide feed. `include_hidden=1` also lists jobs the seeder hid (staffing, scam, junk, ghost).
  */
 app.get('/v1/jobs/default', async (request, reply) => {
   const query = (request.query ?? {}) as Record<string, unknown>;
-  // anywhere=1: the worldwide feed even when Cloudflare says where the visitor is.
-  // ?country=XX (the web asks /api/geo first): the country is in the URL, so the edge can cache one feed per country.
   const asked = typeof query.country === 'string' && /^[A-Za-z]{2}$/.test(query.country) ? query.country.toUpperCase() : null;
-  const ip = asked ?? (flagParam(query.anywhere) ? null : ipCountry(request));
-  const jobs = await defaultFeed(ip, flagParam(query.include_hidden));
-  reply.header('Cache-Control', ip && !asked ? 'private, max-age=300' : DEFAULT_FEED_CACHE);
-  return reply.send({ success: true, jobs: forList(jobs), limit: DEFAULT_FEED_SIZE, offset: 0, has_more: false, country: ip, country_source: ip ? 'ip' : null });
+  const country = flagParam(query.anywhere) ? null : asked;
+  const jobs = await defaultFeed(country, flagParam(query.include_hidden));
+  reply.header('Cache-Control', DEFAULT_FEED_CACHE);
+  return reply.send({
+    success: true,
+    jobs: forList(jobs),
+    limit: DEFAULT_FEED_SIZE,
+    offset: 0,
+    has_more: false,
+    country,
+    country_source: country ? 'request' : null,
+  });
 });
 
 /** List rows leave out the employer's link: it comes with the opened job, which is counted against the quota. */
@@ -1967,26 +2013,18 @@ app.setNotFoundHandler((request, reply) => {
 // These are the client's mistake, not a server fault.
 const PG_BAD_INPUT_CODES = new Set(['22001', '22003', '22007', '22008', '22P02', '22021']);
 
-// A database that cannot be reached (as opposed to a query that failed): the primary is down, so writes cannot work.
-const CONNECTION_ERROR_CODES = new Set(['ECONNREFUSED', 'ETIMEDOUT', 'ECONNRESET', 'ENOTFOUND', 'EHOSTUNREACH', '57P01', '57P02', '57P03']);
-function isConnectionError(error: FastifyError): boolean {
-  const code = String(error.code ?? '');
-  return CONNECTION_ERROR_CODES.has(code) || code.startsWith('08') ||
-    /timeout exceeded when trying to connect|Connection terminated|Connection refused/i.test(error.message ?? '');
-}
-
 app.setErrorHandler((error: FastifyError, request, reply) => {
   if (isConnectionError(error)) {
     request.log.error(error);
     logRequestError(request, 503, error, peekUser);
-    return reply.status(503).header('Retry-After', '30')
+    return reply.status(503).header('Retry-After', '30').header('Cache-Control', 'no-store')
       .send({ error: 'read_only', message: 'Writes are temporarily unavailable, please retry shortly', request_id: request.id });
   }
   // A query that ran out of time (57014): the database is busy, not broken. Same answer as load shedding, so clients retry.
   if (error.code === '57014') {
     request.log.warn({ url: request.url.split('?')[0] }, 'Query timed out');
     logRequestError(request, 503, error, peekUser);
-    return reply.status(503).header('Retry-After', '5').send({ error: 'Busy right now, try again in a few seconds', code: 'busy', request_id: request.id });
+    return reply.status(503).header('Retry-After', '5').header('Cache-Control', 'no-store').send({ error: 'Busy right now, try again in a few seconds', code: 'busy', request_id: request.id });
   }
   const badInput = PG_BAD_INPUT_CODES.has(error.code);
   const statusCode = badInput
