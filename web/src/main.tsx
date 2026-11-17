@@ -2,7 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import './lib/install' // listens for beforeinstallprompt before any page mounts
-import { initErrorTracking } from './lib/track'
+import { initErrorTracking, track } from './lib/track'
 import { captureRef } from './lib/referral'
 import App from './App.tsx'
 import { applyPalette, getPalette } from './lib/palette'
@@ -10,6 +10,8 @@ import { pruneCache } from './lib/pageCache'
 import { setSaasClient } from './lib/saas/client'
 
 initErrorTracking()
+// One visit event per browser tab session, so visitors who only look around still count.
+try { if (!sessionStorage.getItem('ca_visit')) { sessionStorage.setItem('ca_visit', '1'); track('visit'); } } catch { /* storage blocked */ }
 applyPalette(getPalette())
 captureRef() // ?ref=<invite code> on any page, before the router reads the URL
 pruneCache()

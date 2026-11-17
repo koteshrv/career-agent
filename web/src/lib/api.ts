@@ -1,4 +1,5 @@
 import type { SearchInfo } from './searchNotice.ts';
+import { getVisitorId } from './visitor.ts';
 const defaultApiUrl = import.meta.env.DEV ? '' : (import.meta.env.VITE_API_BASE_URL || 'https://api.careeragent.fyi');
 // The localStorage override points the app at another API; dev builds only, so a planted value can't redirect production.
 export const API_BASE_URL = import.meta.env.DEV && typeof window !== 'undefined'
@@ -35,9 +36,13 @@ export const botCheck = {
 };
 
 export async function exchangeTurnstile(token: string): Promise<string> {
+  const visitorId = getVisitorId();
   const res = await fetch(`${API_BASE_URL}/v1/auth/session`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(visitorId ? { 'x-visitor-id': visitorId } : {}),
+    },
     body: JSON.stringify({ token }),
   });
   const data: { session_token?: string } = await res.json().catch(() => ({}));
@@ -65,7 +70,15 @@ export function sessionJwt(): Promise<string> {
 export async function indexFetch(url: string, init: RequestInit = {}): Promise<Response> {
   for (let attempt = 0; ; attempt++) {
     const jwt = await sessionJwt();
-    const res = await fetch(url, { ...init, headers: { ...(init.headers as Record<string, string>), Authorization: `Bearer ${jwt}` } });
+    const visitorId = getVisitorId();
+    const res = await fetch(url, {
+      ...init,
+      headers: {
+        ...(init.headers as Record<string, string>),
+        Authorization: `Bearer ${jwt}`,
+        ...(visitorId ? { 'x-visitor-id': visitorId } : {}),
+      },
+    });
     if (res.status !== 401 || attempt > 0) return res;
     clearJwt();
   }
@@ -213,7 +226,10 @@ export const DEFAULT_FEED_URL = '/v1/jobs/default';
  */
 export async function defaultFeedFetcher(): Promise<JobsResponse> {
   // The API picks the country itself from Cloudflare's cf-ipcountry header.
-  const res = await fetch(API_BASE_URL + DEFAULT_FEED_URL).catch(() => null);
+  const visitorId = getVisitorId();
+  const res = await fetch(API_BASE_URL + DEFAULT_FEED_URL, {
+    headers: visitorId ? { 'x-visitor-id': visitorId } : undefined,
+  }).catch(() => null);
   if (res?.ok) return res.json();
   if (res && res.status >= 500) throw new ApiError(res.status, null);
   return { ...((await fetcher('/v1/jobs?limit=20')) as JobsResponse), has_more: false };

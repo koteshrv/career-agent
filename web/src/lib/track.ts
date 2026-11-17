@@ -1,3 +1,5 @@
+import { getVisitorId, isDoNotTrack } from './visitor.ts';
+export { isDoNotTrack };
 export interface TrackEvent {
   name: string;
   props?: Record<string, string | number | boolean>;
@@ -36,21 +38,6 @@ function getApiBaseUrl(): string {
   return '';
 }
 
-/**
- * Checks whether the visitor has requested Do Not Track.
- * Returns true if navigator.doNotTrack === '1' (or msDoNotTrack === '1' or window.doNotTrack === '1').
- */
-export function isDoNotTrack(): boolean {
-  if (typeof navigator !== 'undefined') {
-    if (navigator.doNotTrack === '1' || (navigator as unknown as { msDoNotTrack?: string }).msDoNotTrack === '1') {
-      return true;
-    }
-  }
-  if (typeof window !== 'undefined' && (window as unknown as { doNotTrack?: string }).doNotTrack === '1') {
-    return true;
-  }
-  return false;
-}
 
 /**
  * Sanitizes event props:
@@ -110,7 +97,7 @@ export function sanitizeErrorText(text: string): string {
 
 /**
  * Sends queued events to /v1/events in batches of up to 20.
- * Uses fetch with keepalive: true (or navigator.sendBeacon during page unload).
+ * Uses fetch with keepalive: true and x-visitor-id header when available.
  */
 export async function flushEvents(): Promise<void> {
   if (flushTimer) {
@@ -124,25 +111,15 @@ export async function flushEvents(): Promise<void> {
   const url = `${baseUrl}/v1/events`;
   const body = JSON.stringify({ events: batch });
 
-  let beaconSent = false;
-  if (
-    typeof navigator !== 'undefined' &&
-    typeof navigator.sendBeacon === 'function' &&
-    typeof document !== 'undefined' &&
-    document.visibilityState === 'hidden'
-  ) {
+  if (typeof fetch === 'function') {
     try {
-      beaconSent = navigator.sendBeacon(url, new Blob([body], { type: 'application/json' }));
-    } catch {
-      beaconSent = false;
-    }
-  }
-
-  if (!beaconSent && typeof fetch === 'function') {
-    try {
+      const visitorId = getVisitorId();
       await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(visitorId ? { 'x-visitor-id': visitorId } : {}),
+        },
         body,
         keepalive: true,
         credentials: 'include',
@@ -253,9 +230,13 @@ export function reportClientError(errOrInfo: unknown, context?: Partial<ClientEr
   const body = JSON.stringify(payload);
 
   if (typeof fetch === 'function') {
+    const visitorId = getVisitorId();
     fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(visitorId ? { 'x-visitor-id': visitorId } : {}),
+      },
       body,
       keepalive: true,
       credentials: 'include',
