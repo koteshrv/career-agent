@@ -1,0 +1,320 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  cleanDescription,
+  isVisibleJob,
+  jobToMeiliDoc,
+  buildMeiliFilter,
+  buildMeiliQuery,
+  escapeMeiliString,
+  MeiliClient,
+  MeiliSearchError,
+  isMeiliUnavailableError,
+  meiliSearchJobs,
+  syncIncremental,
+  getSyncCursor,
+  saveSyncCursor,
+  MEILI_SEARCHABLE_ATTRIBUTES,
+  MEILI_FILTERABLE_ATTRIBUTES,
+  MEILI_SORTABLE_ATTRIBUTES,
+  MEILI_MAX_TOTAL_HITS,
+} from '../src/meili';
+import type { JobSearch } from '../src/app';
+
+describe('Meilisearch Document Mapper', () => {
+  it('cleanDescription collapses consecutive whitespace and trims', () => {
+    expect(cleanDescription('  Hello   \n\t  World!   ')).toBe('Hello World!');
+    expect(cleanDescription('')).toBe('');
+    expect(cleanDescription(null)).toBe('');
+  });
+
+  it('cleanDescription caps length at 100,000 chars', () => {
+    const longText = 'a'.repeat(120000);
+    const cleaned = cleanDescription(longText);
+    expect(cleaned.length).toBe(100000);
+  });
+
+  it('isVisibleJob checks active status, unflagged, and no hidden_reason', () => {
+    expect(isVisibleJob({ status: 'active', is_flagged: false, hidden_reason: null })).toBe(true);
+    expect(isVisibleJob({ status: 'expired', is_flagged: false, hidden_reason: null })).toBe(false);
+    expect(isVisibleJob({ status: 'active', is_flagged: true, hidden_reason: null })).toBe(false);
+    expect(isVisibleJob({ status: 'active', is_flagged: false, hidden_reason: 'staffing' })).toBe(false);
+  });
+
+  it('jobToMeiliDoc maps db row to complete index doc structure', () => {
+    const row = {
+      id: 'c56a4180-65aa-42ec-a945-5fd21dec0538',
+      title: 'Senior TypeScript Engineer',
+      company: 'Acme Corp (careers)',
+      location: 'Bengaluru, India',
+      country_code: 'IN',
+      workplace_type: 'remote',
+      employment_type: 'full_time',
+      seniority: 'senior',
+      job_category: 'engineering',
+      yoe_min: 5,
+      yoe_max: 8,
+      skills: ['typescript', 'node.js', 'fastify'],
+      cities: ['Bengaluru'],
+      posted_at: '2026-11-15T10:00:00.000Z',
+      cleaned_description: 'We are looking for a Senior   Engineer.\n\nApply now!',
+      status: 'active',
+      is_flagged: false,
+    };
+
+    const doc = jobToMeiliDoc(row);
+
+    expect(doc.id).toBe('c56a4180-65aa-42ec-a945-5fd21dec0538');
+    expect(doc.title).toBe('Senior TypeScript Engineer');
+    expect(doc.company).toBe('Acme Corp (careers)');
+    expect(doc.company_key).toBe('acme corp'); // tag (careers) stripped by companyKey
+    expect(doc.skills).toEqual(['typescript', 'node.js', 'fastify']);
+    expect(doc.desc).toBe('We are looking for a Senior Engineer. Apply now!');
+    expect(doc.location).toBe('Bengaluru, India');
+    expect(doc.country).toBe('IN');
+    expect(doc.cities).toEqual(['Bengaluru']);
+    expect(doc.workplace_type).toBe('remote');
+    expect(doc.employment_type).toBe('full_time');
+    expect(doc.seniority).toBe('senior');
+    expect(doc.job_category).toBe('engineering');
+    expect(doc.yoe_min).toBe(5);
+    expect(doc.yoe_max).toBe(8);
+    expect(doc.posted).toBe(Math.floor(new Date('2026-11-15T10:00:00.000Z').getTime() / 1000));
+    expect(doc.sector).toBeNull();
+  });
+});
+
+describe('Meilisearch Filter Translation', () => {
+  const baseSearch: JobSearch = {
+    qTerms: ['engineer'],
+    countries: [],
+    sort: 'relevance',
+    limit: 20,
+    offset: 0,
+  };
+
+  it('escapes special characters in strings', () => {
+    expect(escapeMeiliString('Hello "World"')).toBe('"Hello \\"World\\""');
+  });
+
+  it('translates single and multiple country codes', () => {
+    const single = buildMeiliFilter({ ...baseSearch, countries: ['IN'] });
+    expect(single).toContain('country = "IN"');
+
+    const multi = buildMeiliFilter({ ...baseSearch, countries: ['IN', 'US'] });
+    expect(multi).toContain('country IN ["IN", "US"]');
+  });
+
+  it('translates workplace_type and remote ok', () => {
+    const remote = buildMeiliFilter({ ...baseSearch, workplaceType: 'remote' });
+    expect(remote).toContain('workplace_type = "remote"');
+
+    const remoteOk = buildMeiliFilter({
+      ...baseSearch,
+      nlf: { remote: true, cities: ['Pune'] },
+    });
+    expect(remoteOk).toContain('(cities = "Pune" OR workplace_type = "remote")');
+  });
+
+  it('translates cities with No city listed fallback', () => {
+    const filter = buildMeiliFilter({
+      ...baseSearch,
+      nlf: { cities: ['Pune', 'Bengaluru', 'No city listed'] },
+    });
+    expect(filter).toContain('(cities IN ["Pune", "Bengaluru"] OR (cities IS EMPTY OR cities IS NULL))');
+  });
+
+  it('translates seniority and job_category', () => {
+    const filter = buildMeiliFilter({
+      ...baseSearch,
+      nlf: { seniority: ['intern', 'entry'], job_category: ['software_development'] },
+    });
+    expect(filter).toContain('seniority IN ["intern", "entry"]');
+    expect(filter).toContain('(job_category = "software_development" OR job_category IS NULL)');
+  });
+
+  it('translates yoe range and fresher filter', () => {
+    const yoe = buildMeiliFilter({
+      ...baseSearch,
+      nlf: { yoe_min: 3, yoe_max: 7 },
+    });
+    expect(yoe).toContain('(yoe_max >= 3 OR yoe_max IS NULL)');
+    expect(yoe).toContain('(yoe_min <= 7 OR yoe_min IS NULL)');
+
+    const fresher = buildMeiliFilter({
+      ...baseSearch,
+      nlf: { fresher: true },
+    });
+    expect(fresher).toContain('(yoe_min <= 1 OR yoe_min IS NULL OR seniority IN ["intern", "entry"])');
+  });
+
+  it('translates must_skills as all-required AND clauses', () => {
+    const filter = buildMeiliFilter({
+      ...baseSearch,
+      mustSkills: ['python', 'aws'],
+    });
+    expect(filter).toContain('skills = "python" AND skills = "aws"');
+  });
+
+  it('translates company using company_key', () => {
+    const filter = buildMeiliFilter({
+      ...baseSearch,
+      company: 'Google (Internal)',
+    });
+    expect(filter).toContain('company_key = "google"');
+  });
+
+  it('translates postedWithinDays into epoch cutoff', () => {
+    const filter = buildMeiliFilter({
+      ...baseSearch,
+      postedWithinDays: 7,
+    });
+    expect(filter).toMatch(/posted >= \d+/);
+  });
+});
+
+describe('Meilisearch Query Translation', () => {
+  it('formats query string with terms, soft terms, and exclusions', () => {
+    const search: JobSearch = {
+      qTerms: ['staff engineer', 'backend'],
+      softTerms: ['python', 'kubernetes'],
+      excludeTerms: ['junior', 'senior intern'],
+      countries: ['IN'],
+      sort: 'relevance',
+      limit: 20,
+      offset: 0,
+    };
+    const q = buildMeiliQuery(search);
+    expect(q).toBe('staff engineer backend python kubernetes -junior -"senior intern"');
+  });
+});
+
+describe('Meilisearch Settings Specification', () => {
+  it('has correct searchable, filterable, sortable attributes and maxTotalHits', () => {
+    expect(MEILI_SEARCHABLE_ATTRIBUTES).toEqual(['title', 'skills', 'company', 'desc']);
+    expect(MEILI_SORTABLE_ATTRIBUTES).toEqual(['posted']);
+    expect(MEILI_MAX_TOTAL_HITS).toBeGreaterThanOrEqual(1000);
+    expect(MEILI_FILTERABLE_ATTRIBUTES).toContain('country');
+    expect(MEILI_FILTERABLE_ATTRIBUTES).toContain('cities');
+    expect(MEILI_FILTERABLE_ATTRIBUTES).toContain('workplace_type');
+    expect(MEILI_FILTERABLE_ATTRIBUTES).toContain('company_key');
+    expect(MEILI_FILTERABLE_ATTRIBUTES).toContain('posted');
+    expect(MEILI_FILTERABLE_ATTRIBUTES).toContain('sector');
+  });
+});
+
+describe('Incremental Sync Logic & Cursor', () => {
+  it('advances cursor and separates visible upserts from invisible deletes', async () => {
+    const mockClient = {
+      index: 'jobs',
+      url: 'http://localhost:7700',
+      getEnqueuedTaskCount: vi.fn().mockResolvedValue(0),
+      addDocuments: vi.fn().mockResolvedValue({ taskUid: 1 }),
+      deleteDocuments: vi.fn().mockResolvedValue({ taskUid: 2 }),
+      getStats: vi.fn().mockResolvedValue({ numberOfDocuments: 10, isIndexing: false, fieldDistribution: {} }),
+    } as unknown as MeiliClient;
+
+    const mockDb = {
+      query: vi.fn().mockImplementation((sql: string, params: any[]) => {
+        if (sql.includes('SELECT value->>\"cursor\"')) {
+          return { rows: [{ cursor: '2026-11-15T12:00:00.000Z' }] };
+        }
+        if (sql.includes('FROM jobs j')) {
+          return {
+            rows: [
+              {
+                id: 'job-1',
+                title: 'Visible Job',
+                company: 'Corp',
+                status: 'active',
+                is_flagged: false,
+                hidden_reason: null,
+                updated_at: '2026-11-15T12:05:00.000Z',
+              },
+              {
+                id: 'job-2',
+                title: 'Expired Job',
+                company: 'Corp',
+                status: 'expired',
+                is_flagged: false,
+                hidden_reason: null,
+                updated_at: '2026-11-15T12:06:00.000Z',
+              },
+            ],
+          };
+        }
+        return { rows: [] };
+      }),
+    } as any;
+
+    const mockRedis = {
+      get: vi.fn().mockResolvedValue(null),
+      set: vi.fn().mockResolvedValue('OK'),
+    } as any;
+
+    const res = await syncIncremental(mockClient, null, {
+      db: mockDb,
+      redisClient: mockRedis,
+    });
+
+    expect(res.upserted).toBe(1);
+    expect(res.deleted).toBe(1);
+    expect(res.cursor).toBe('2026-11-15T12:06:00.000Z');
+    expect(mockClient.addDocuments).toHaveBeenCalledWith('jobs', expect.arrayContaining([expect.objectContaining({ id: 'job-1' })]), 'id');
+    expect(mockClient.deleteDocuments).toHaveBeenCalledWith('jobs', ['job-2']);
+  });
+});
+
+describe('Search Path Ordering & Hydration', () => {
+  it('hydrates Postgres rows in the exact order returned by Meilisearch', async () => {
+    const mockClient = {
+      index: 'jobs',
+      search: vi.fn().mockResolvedValue({
+        hits: [{ id: 'id-b' }, { id: 'id-a' }, { id: 'id-c' }],
+        processingTimeMs: 14,
+        limit: 21,
+        offset: 0,
+        estimatedTotalHits: 42,
+      }),
+    } as unknown as MeiliClient;
+
+    const mockDbReader = {
+      read: vi.fn().mockReturnValue({
+        bind: vi.fn().mockReturnValue({
+          all: vi.fn().mockResolvedValue({
+            // Note db returns rows in unordered/different order
+            results: [
+              { id: 'id-a', title: 'Job A', company: 'Acme', group_id: null },
+              { id: 'id-c', title: 'Job C', company: 'Acme', group_id: null },
+              { id: 'id-b', title: 'Job B', company: 'Acme', group_id: null },
+            ],
+          }),
+        }),
+      }),
+    } as any;
+
+    const res = await meiliSearchJobs(
+      mockClient,
+      {
+        qTerms: ['engineer'],
+        countries: ['IN'],
+        sort: 'relevance',
+        limit: 20,
+        offset: 0,
+      },
+      mockDbReader
+    );
+
+    expect(res.rows.map((r) => r.id)).toEqual(['id-b', 'id-a', 'id-c']);
+    expect(res.total).toBe(42);
+    expect(res.total_estimated).toBe(true);
+    expect(res.search_ms).toBe(14);
+    expect(res.search?.mode).toBe('all');
+  });
+
+  it('identifies Meili unavailable errors properly', () => {
+    const err = new MeiliSearchError('Meilisearch is down', 'search_unavailable', 503);
+    expect(isMeiliUnavailableError(err)).toBe(true);
+    expect(err.statusCode).toBe(503);
+    expect(err.code).toBe('search_unavailable');
+  });
+});

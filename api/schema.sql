@@ -1158,14 +1158,6 @@ CREATE TABLE IF NOT EXISTS user_rank_country (
 );
 CREATE INDEX IF NOT EXISTS idx_user_rank_country_run ON user_rank_country (run_after) WHERE state IN ('queued', 'building', 'failed');
 
--- 0086_jobs_step1_tsv: step 1 typed search index (title + company + skills)
-CREATE OR REPLACE FUNCTION step1_tsv(title text, company text, skills text[])
-RETURNS tsvector AS $$
-  SELECT to_tsvector('english', coalesce(title, '') || ' ' || coalesce(company, '') || ' ' || array_to_string(coalesce(skills, '{}'), ' '))
-$$ LANGUAGE sql IMMUTABLE PARALLEL SAFE;
-
-CREATE INDEX IF NOT EXISTS idx_jobs_step1_tsv ON jobs USING gin (step1_tsv(title, company, skills))
-  WHERE status = 'active' AND is_flagged = false AND hidden_reason IS NULL;
 
 -- 0087 email_campaigns (src/saas/mail.ts)
 CREATE TABLE IF NOT EXISTS email_log (

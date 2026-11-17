@@ -539,6 +539,12 @@ paths:
                   total_capped:
                     type: boolean
                     description: First page only. `total` is a lower bound (the count stopped at the cap, or the planner expected more than 10,000 matches and nothing was counted); show it as "1,000+".
+                  total_estimated:
+                    type: boolean
+                    description: True when total is an estimated total from the search engine.
+                  search_ms:
+                    type: integer
+                    description: Search query execution time in milliseconds.
                   search:
                     type: object
                     description: With free-text `q` only. How the words matched.
@@ -575,11 +581,6 @@ paths:
                         description: >
                           True when the search hit its statement timeout and the list is the best partial result
                           (title matches only). Never an error.
-                      description_from:
-                        type: integer
-                        description: >
-                          0-based index of the first row in the returned page that matched only in the description
-                          (step 2 fallthrough when step 1 yields <= 30 results). Omitted when no step-2 rows are present.
                   total:
                     type: integer
                     description: First page only. Every match, including those past the cap.

@@ -1,3 +1,4 @@
+import { getMeiliSyncStatus } from '../meili';
 import type { FastifyInstance } from 'fastify';
 import { pool } from '../db';
 import { retentionReport } from '../retention';
@@ -77,6 +78,12 @@ export async function adminObsRoutes(app: FastifyInstance) {
     ]);
     reply.header('Cache-Control', 'no-store');
     return { items: runs.rows, summary: summary.rows };
+  });
+
+  app.get('/v1/admin/meili', async (request, reply) => {
+    await requireAdmin(request);
+    reply.header('Cache-Control', 'no-store');
+    return getMeiliSyncStatus();
   });
 
   app.get('/v1/admin/retention', async (request, reply) => {

@@ -1,0 +1,341 @@
+import type { FastifyBaseLogger } from 'fastify';
+import { pool } from '../db';
+import { redis } from '../redis';
+import { recordCron } from '../cronRuns';
+import { withRunLock } from '../saas/matching';
+import { getMeiliClient, type MeiliClient } from './client';
+import { isMeiliEnabled } from './config';
+import { isVisibleJob, jobToMeiliDoc, type MeiliJobDoc } from './mapper';
+
+export const MEILI_SEARCHABLE_ATTRIBUTES = ['title', 'skills', 'company', 'desc'];
+export const MEILI_FILTERABLE_ATTRIBUTES = [
+  'country',
+  'location',
+  'company',
+  'company_key',
+  'cities',
+  'workplace_type',
+  'employment_type',
+  'seniority',
+  'job_category',
+  'yoe_min',
+  'yoe_max',
+  'skills',
+  'posted',
+  'sector',
+];
+export const MEILI_SORTABLE_ATTRIBUTES = ['posted'];
+export const MEILI_MAX_TOTAL_HITS = 1000;
+
+export const OVERLAP_MS = 5000;
+export const BATCH_SIZE = 1000;
+export const MAX_ENQUEUED_TASKS = 2;
+export const MEILI_SYNC_LOCK = 727282;
+export const MEILI_RECONCILE_LOCK = 727283;
+export const RECONCILE_HOUR_UTC = 4;
+
+export const REDIS_CURSOR_KEY = 'meili:sync:cursor';
+export const DB_CURSOR_SETTING_KEY = 'meili_sync_cursor';
+
+export interface MeiliSyncStatus {
+  enabled: boolean;
+  url: string;
+  index: string;
+  last_sync_at: string | null;
+  cursor: string | null;
+  lag_seconds: number | null;
+  doc_count: number | null;
+  is_indexing: boolean | null;
+  last_error: string | null;
+}
+
+let syncStatus: MeiliSyncStatus = {
+  enabled: false,
+  url: '',
+  index: '',
+  last_sync_at: null,
+  cursor: null,
+  lag_seconds: null,
+  doc_count: null,
+  is_indexing: null,
+  last_error: null,
+};
+
+export function getMeiliSyncStatus(): MeiliSyncStatus {
+  return { ...syncStatus, enabled: isMeiliEnabled() };
+}
+
+export async function applyMeiliSettings(
+  client: MeiliClient,
+  log?: FastifyBaseLogger | null
+): Promise<void> {
+  await client.createIndexIfNotExists(client.index, 'id');
+  await client.updateSettings(client.index, {
+    searchableAttributes: MEILI_SEARCHABLE_ATTRIBUTES,
+    filterableAttributes: MEILI_FILTERABLE_ATTRIBUTES,
+    sortableAttributes: MEILI_SORTABLE_ATTRIBUTES,
+    pagination: {
+      maxTotalHits: MEILI_MAX_TOTAL_HITS,
+    },
+  });
+  log?.info({ index: client.index }, 'Meilisearch settings applied idempotently');
+}
+
+export async function getSyncCursor(
+  client?: MeiliClient,
+  db = pool,
+  redisClient = redis
+): Promise<Date> {
+  // 1. Try Redis
+  try {
+    const raw = await redisClient.get(REDIS_CURSOR_KEY);
+    if (raw && !Number.isNaN(Date.parse(raw))) {
+      return new Date(raw);
+    }
+  } catch {}
+
+  // 2. Try Postgres app_settings
+  try {
+    const { rows } = await db.query(
+      'SELECT value->>\'cursor\' AS cursor FROM app_settings WHERE key = $1',
+      [DB_CURSOR_SETTING_KEY]
+    );
+    const dbCursor = rows[0]?.cursor;
+    if (dbCursor && !Number.isNaN(Date.parse(dbCursor))) {
+      return new Date(dbCursor);
+    }
+  } catch {}
+
+  // 3. Fallback / initial setup:
+  // If Meili already has documents, cursor defaults to current time so it doesn't reindex 1M+ docs.
+  if (client) {
+    try {
+      const stats = await client.getStats(client.index);
+      if (stats.numberOfDocuments > 0) {
+        const now = new Date();
+        await saveSyncCursor(now, db, redisClient);
+        return now;
+      }
+    } catch {}
+  }
+
+  // Brand new index: start from epoch 0
+  const epochZero = new Date(0);
+  return epochZero;
+}
+
+export async function saveSyncCursor(
+  cursor: Date,
+  db = pool,
+  redisClient = redis
+): Promise<void> {
+  const iso = cursor.toISOString();
+  try {
+    await redisClient.set(REDIS_CURSOR_KEY, iso);
+  } catch {}
+
+  try {
+    await db.query(
+      `INSERT INTO app_settings (key, value, updated_at)
+       VALUES ($1, jsonb_build_object('cursor', $2::text), now())
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+      [DB_CURSOR_SETTING_KEY, iso]
+    );
+  } catch {}
+}
+
+export async function waitForMeiliBackpressure(
+  client: MeiliClient,
+  maxEnqueued = MAX_ENQUEUED_TASKS,
+  maxWaitMs = 30_000
+): Promise<void> {
+  const start = Date.now();
+  while (Date.now() - start < maxWaitMs) {
+    const count = await client.getEnqueuedTaskCount().catch(() => 0);
+    if (count <= maxEnqueued) return;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+}
+
+export async function syncIncremental(
+  client: MeiliClient,
+  log?: FastifyBaseLogger | null,
+  deps: { db?: typeof pool; redisClient?: typeof redis; batchSize?: number } = {}
+): Promise<{ upserted: number; deleted: number; lag_seconds: number; cursor: string; meili_docs?: number }> {
+  const db = deps.db ?? pool;
+  const redisClient = deps.redisClient ?? redis;
+  const batchSize = deps.batchSize ?? BATCH_SIZE;
+
+  const cursor = await getSyncCursor(client, db, redisClient);
+  const querySince = new Date(cursor.getTime() - OVERLAP_MS);
+
+  await waitForMeiliBackpressure(client);
+
+  const { rows } = await db.query(`
+    SELECT j.id, j.title, j.company, j.location, j.country_code, j.workplace_type, j.employment_type,
+           j.seniority, j.job_category, j.yoe_min, j.yoe_max, j.skills, j.cities, j.status, j.is_flagged,
+           j.hidden_reason, j.updated_at,
+           EXTRACT(EPOCH FROM COALESCE(j.posted_at, j.created_at))::bigint AS posted,
+           LEFT(REGEXP_REPLACE(COALESCE(j.cleaned_description, j.raw_description, ''), '\\s+', ' ', 'g'), 100000) AS "desc"
+    FROM jobs j
+    WHERE j.updated_at >= $1
+    ORDER BY j.updated_at ASC, j.id ASC
+    LIMIT $2
+  `, [querySince, batchSize]);
+
+  let upserted = 0;
+  let deleted = 0;
+  let nextCursor = cursor;
+
+  if (rows.length > 0) {
+    const toUpsertDocs: MeiliJobDoc[] = [];
+    const toDeleteIds: string[] = [];
+
+    for (const r of rows) {
+      if (isVisibleJob(r)) {
+        toUpsertDocs.push(jobToMeiliDoc(r));
+      } else {
+        toDeleteIds.push(String(r.id));
+      }
+    }
+
+    if (toUpsertDocs.length > 0) {
+      await waitForMeiliBackpressure(client);
+      await client.addDocuments(client.index, toUpsertDocs, 'id');
+      upserted += toUpsertDocs.length;
+    }
+
+    if (toDeleteIds.length > 0) {
+      await waitForMeiliBackpressure(client);
+      await client.deleteDocuments(client.index, toDeleteIds);
+      deleted += toDeleteIds.length;
+    }
+
+    const lastRow = rows[rows.length - 1];
+    nextCursor = new Date(lastRow.updated_at);
+  } else {
+    // If no rows were modified, advance cursor to now minus overlap
+    nextCursor = new Date(Date.now() - OVERLAP_MS);
+  }
+
+  await saveSyncCursor(nextCursor, db, redisClient);
+  const lagSeconds = Math.max(0, Math.round((Date.now() - nextCursor.getTime()) / 1000));
+
+  let docCount: number | null = null;
+  let isIndexing: boolean | null = null;
+  try {
+    const stats = await client.getStats(client.index);
+    docCount = stats.numberOfDocuments;
+    isIndexing = stats.isIndexing;
+  } catch {}
+
+  syncStatus = {
+    enabled: true,
+    url: client.url,
+    index: client.index,
+    last_sync_at: new Date().toISOString(),
+    cursor: nextCursor.toISOString(),
+    lag_seconds: lagSeconds,
+    doc_count: docCount,
+    is_indexing: isIndexing,
+    last_error: null,
+  };
+
+  log?.info({ upserted, deleted, lagSeconds, cursor: nextCursor.toISOString(), docCount }, 'Meilisearch incremental sync completed');
+  return {
+    upserted,
+    deleted,
+    lag_seconds: lagSeconds,
+    cursor: nextCursor.toISOString(),
+    meili_docs: docCount ?? undefined,
+  };
+}
+
+export async function reconcileMeili(
+  client: MeiliClient,
+  log?: FastifyBaseLogger | null,
+  db = pool
+): Promise<{ db_docs: number; meili_docs: number; drift: number; repaired: number }> {
+  const { rows: dbCountRow } = await db.query(`
+    SELECT count(*)::int AS count
+    FROM jobs
+    WHERE status = 'active' AND is_flagged = false AND hidden_reason IS NULL
+  `);
+  const dbDocs = Number(dbCountRow[0]?.count ?? 0);
+  const stats = await client.getStats(client.index);
+  const meiliDocs = stats.numberOfDocuments;
+  const drift = Math.abs(dbDocs - meiliDocs);
+
+  let repaired = 0;
+  if (drift > 0) {
+    log?.warn({ dbDocs, meiliDocs, drift }, 'Meilisearch drift detected during nightly reconcile, repairing...');
+    // Repair: select recently updated visible jobs and upsert them
+    const { rows: missing } = await db.query(`
+      SELECT j.id, j.title, j.company, j.location, j.country_code, j.workplace_type, j.employment_type,
+             j.seniority, j.job_category, j.yoe_min, j.yoe_max, j.skills, j.cities, j.status, j.is_flagged,
+             j.hidden_reason, j.updated_at,
+             EXTRACT(EPOCH FROM COALESCE(j.posted_at, j.created_at))::bigint AS posted,
+             LEFT(REGEXP_REPLACE(COALESCE(j.cleaned_description, j.raw_description, ''), '\\s+', ' ', 'g'), 100000) AS "desc"
+      FROM jobs j
+      WHERE j.status = 'active' AND j.is_flagged = false AND j.hidden_reason IS NULL
+      ORDER BY j.updated_at DESC
+      LIMIT 2000
+    `);
+    if (missing.length > 0) {
+      await waitForMeiliBackpressure(client);
+      await client.addDocuments(client.index, missing.map(jobToMeiliDoc), 'id');
+      repaired += missing.length;
+    }
+  }
+
+  log?.info({ dbDocs, meiliDocs, drift, repaired }, 'Meilisearch nightly reconcile completed');
+  return { db_docs: dbDocs, meili_docs: meiliDocs, drift, repaired };
+}
+
+export function startMeiliSync(log: FastifyBaseLogger): void {
+  if (!isMeiliEnabled()) {
+    log.info('Meilisearch sync scheduler disabled (MEILI_URL unset)');
+    return;
+  }
+  const client = getMeiliClient();
+
+  // Apply settings at startup idempotently
+  applyMeiliSettings(client, log).catch((err) => {
+    log.error({ err: (err as Error)?.message }, 'Failed to apply Meilisearch settings at startup');
+  });
+
+  // 1-minute incremental sync
+  const syncTimer = setInterval(() => {
+    withRunLock(MEILI_SYNC_LOCK, () =>
+      recordCron('meili-sync', async () => {
+        try {
+          return await syncIncremental(client, log);
+        } catch (err: any) {
+          syncStatus.last_error = err?.message || String(err);
+          throw err;
+        }
+      })
+    ).catch((err) => log.warn({ err: (err as Error)?.message }, 'Meilisearch sync run failed'));
+  }, 60_000);
+  syncTimer.unref();
+
+  // Nightly reconcile
+  let lastReconcileDay = '';
+  const reconcileTimer = setInterval(() => {
+    const now = new Date();
+    const day = now.toISOString().slice(0, 10);
+    if (now.getUTCHours() !== RECONCILE_HOUR_UTC || day === lastReconcileDay) return;
+    lastReconcileDay = day;
+    withRunLock(MEILI_RECONCILE_LOCK, () =>
+      recordCron('meili-reconcile', async () => {
+        try {
+          return await reconcileMeili(client, log);
+        } catch (err: any) {
+          syncStatus.last_error = err?.message || String(err);
+          throw err;
+        }
+      })
+    ).catch((err) => log.warn({ err: (err as Error)?.message }, 'Meilisearch reconcile failed'));
+  }, 15 * 60_000);
+  reconcileTimer.unref();
+}

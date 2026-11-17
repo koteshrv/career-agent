@@ -92,6 +92,10 @@ export const config = {
   // src/saas/pricing.ts). The whole amount charged: no GST (CareerAgent is not GST-registered).
   priceInrPlusMonthly: int('PRICE_INR_PLUS_MONTHLY', 199),
   priceInrProMonthly: int('PRICE_INR_PRO_MONTHLY', int('PRICE_INR_BASIC_MONTHLY', 299)),
+  // Meilisearch (replaces Postgres free-text search)
+  meiliUrl: process.env.MEILI_URL || '',
+  meiliKey: process.env.MEILI_KEY || '',
+  meiliIndex: process.env.MEILI_INDEX || 'jobs',
 };
 
 checkSecrets(config.jwtSecret, process.env.TURNSTILE_SECRET || '');

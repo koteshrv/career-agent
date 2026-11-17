@@ -383,7 +383,7 @@ export async function topMatches(userId: string): Promise<{ matches: Match[]; ki
   if (!words.length) return { matches: [], kind: 'match' };
   const { rows: jobs } = await pool.query(
     `SELECT j.id, left(j.title, 90) AS title, j.company, 0 AS score FROM jobs j
-     WHERE j.status = 'active' AND j.is_flagged = false AND j.hidden_reason IS NULL AND step1_tsv(j.title, j.company, j.skills) @@ websearch_to_tsquery('english', $2)
+     WHERE j.status = 'active' AND j.is_flagged = false AND j.hidden_reason IS NULL AND j.search_tsv @@ websearch_to_tsquery('english', $2)
        AND NOT EXISTS (SELECT 1 FROM product_events e WHERE e.user_id = $1 AND e.name = 'job_view' AND e.props->>'job_id' = j.id::text)
      ORDER BY j.first_seen_at DESC LIMIT ${LIMIT}`, [userId, words.join(' or ')]);
   return { matches: await withLogos(jobs), kind: 'interest' };

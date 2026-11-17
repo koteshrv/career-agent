@@ -1,5 +1,6 @@
 # docs
 
+- [MEILISEARCH.md](MEILISEARCH.md) Meilisearch free-text search engine, sync cron, nightly reconcile, and rebuild instructions.
 - [RANKING.md](RANKING.md) stored Rank all: depth by plan, floor/cap, cursor, rebuild triggers, timings.
 - [TWO_HOST.md](TWO_HOST.md) laptop primary + Pi replica: env, read/write routing.
 - [CLOUDFLARE_RATE_LIMIT.md](CLOUDFLARE_RATE_LIMIT.md) edge rate-limit rule.

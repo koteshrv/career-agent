@@ -1,3 +1,4 @@
+import { startMeiliSync } from './meili';
 import { startRankScheduler } from './saas/rank-build';
 import app, { bootWarm } from "./app";
 import { config } from "./config";
@@ -31,6 +32,7 @@ async function main() {
   startKeepWarm(app.log, bootWarm);
   startRankScheduler(app.log);
   startRetention(app.log);
+  startMeiliSync(app.log);
 }
 
 // `docker stop` sends SIGTERM. app.close() stops accepting connections, lets
