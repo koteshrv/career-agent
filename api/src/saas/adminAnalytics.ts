@@ -521,4 +521,134 @@ export async function adminAnalyticsRoutes(app: FastifyInstance) {
     reply.header('Cache-Control', 'no-store');
     return metricsCache.data;
   });
+
+  // Visitor analytics summary
+  app.get('/v1/admin/visitors', async (request, reply) => {
+    await requireAdmin(request);
+    const q = request.query as { days?: string };
+    const rawDays = Number(q.days);
+    const days = Math.min(Math.max(Number.isFinite(rawDays) && rawDays >= 1 ? Math.floor(rawDays) : 7, 1), 90);
+
+    const hasEvents = await hasProductEvents();
+    if (!hasEvents) {
+      reply.header('Cache-Control', 'no-store');
+      return {
+        days,
+        visitors: { today: 0, d7: 0, d30: 0 },
+        funnel: [
+          { step: 'visit', visitors: 0 },
+          { step: 'search', visitors: 0 },
+          { step: 'job_view', visitors: 0 },
+          { step: 'upgrade_view', visitors: 0 },
+          { step: 'signup', visitors: 0 },
+        ],
+        by_country: [],
+        by_region: [],
+        by_city: [],
+      };
+    }
+
+    const [visitorsRes, funnelRes, countryRes, regionRes, cityRes] = await Promise.all([
+      pool.query(`
+        SELECT
+          COUNT(DISTINCT visitor_id) FILTER (WHERE at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')::int AS today,
+          COUNT(DISTINCT visitor_id) FILTER (WHERE at >= now() - interval '7 days')::int AS d7,
+          COUNT(DISTINCT visitor_id)::int AS d30
+        FROM product_events
+        WHERE visitor_id IS NOT NULL
+          AND at >= now() - interval '30 days'
+      `),
+
+      pool.query(`
+        SELECT
+          COUNT(DISTINCT visitor_id) FILTER (WHERE name NOT IN ('api_error', 'client_error'))::int AS visit,
+          COUNT(DISTINCT visitor_id) FILTER (WHERE name = 'search')::int AS search,
+          COUNT(DISTINCT visitor_id) FILTER (WHERE name = 'job_view')::int AS job_view,
+          COUNT(DISTINCT visitor_id) FILTER (WHERE name = 'upgrade_view')::int AS upgrade_view,
+          COUNT(DISTINCT visitor_id) FILTER (WHERE name = 'signup')::int AS signup
+        FROM product_events
+        WHERE visitor_id IS NOT NULL
+          AND at >= now() - make_interval(days => $1)
+      `, [days]),
+
+      pool.query(`
+        SELECT
+          country,
+          COUNT(DISTINCT visitor_id)::int AS visitors,
+          COUNT(*)::int AS events
+        FROM product_events
+        WHERE visitor_id IS NOT NULL
+          AND country IS NOT NULL
+          AND at >= now() - make_interval(days => $1)
+        GROUP BY country
+        ORDER BY visitors DESC, events DESC, country ASC
+        LIMIT 100
+      `, [days]),
+
+      pool.query(`
+        SELECT
+          country,
+          region,
+          COUNT(DISTINCT visitor_id)::int AS visitors
+        FROM product_events
+        WHERE visitor_id IS NOT NULL
+          AND region IS NOT NULL
+          AND at >= now() - make_interval(days => $1)
+        GROUP BY country, region
+        ORDER BY visitors DESC, country ASC, region ASC
+        LIMIT 25
+      `, [days]),
+
+      pool.query(`
+        SELECT
+          country,
+          region,
+          city,
+          COUNT(DISTINCT visitor_id)::int AS visitors
+        FROM product_events
+        WHERE visitor_id IS NOT NULL
+          AND city IS NOT NULL
+          AND at >= now() - make_interval(days => $1)
+        GROUP BY country, region, city
+        ORDER BY visitors DESC, country ASC, region ASC, city ASC
+        LIMIT 25
+      `, [days]),
+    ]);
+
+    const vRow = visitorsRes.rows[0] ?? { today: 0, d7: 0, d30: 0 };
+    const fRow = funnelRes.rows[0] ?? { visit: 0, search: 0, job_view: 0, upgrade_view: 0, signup: 0 };
+
+    reply.header('Cache-Control', 'no-store');
+    return {
+      days,
+      visitors: {
+        today: vRow.today ?? 0,
+        d7: vRow.d7 ?? 0,
+        d30: vRow.d30 ?? 0,
+      },
+      funnel: [
+        { step: 'visit', visitors: fRow.visit ?? 0 },
+        { step: 'search', visitors: fRow.search ?? 0 },
+        { step: 'job_view', visitors: fRow.job_view ?? 0 },
+        { step: 'upgrade_view', visitors: fRow.upgrade_view ?? 0 },
+        { step: 'signup', visitors: fRow.signup ?? 0 },
+      ],
+      by_country: countryRes.rows.map((r) => ({
+        country: r.country,
+        visitors: Number(r.visitors),
+        events: Number(r.events),
+      })),
+      by_region: regionRes.rows.map((r) => ({
+        country: r.country,
+        region: r.region,
+        visitors: Number(r.visitors),
+      })),
+      by_city: cityRes.rows.map((r) => ({
+        country: r.country,
+        region: r.region,
+        city: r.city,
+        visitors: Number(r.visitors),
+      })),
+    };
+  });
 }

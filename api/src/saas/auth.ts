@@ -77,7 +77,8 @@ export function ipPrefix(request: FastifyRequest): string | undefined {
 async function upsertUser(
   email: string,
   method: 'email' | 'google' | 'github',
-  profile: { name?: string | null; avatarUrl?: string | null } = {}
+  profile: { name?: string | null; avatarUrl?: string | null } = {},
+  req?: FastifyRequest
 ): Promise<string> {
   const row = await DB.prepare(
     `INSERT INTO users (email, name, avatar_url, email_verified, sign_in_method) VALUES (?, ?, ?, TRUE, ?)
@@ -86,7 +87,7 @@ async function upsertUser(
      RETURNING id, (xmax = 0) AS inserted`
   ).bind(email, profile.name ?? null, profile.avatarUrl ?? null, method).first<{ id: string; inserted: boolean }>();
   if (row!.inserted) {
-    emit({ name: 'signup', userId: row!.id, props: { method } });
+    emit({ name: 'signup', userId: row!.id, props: { method }, req });
   }
   return row!.id;
 }
@@ -179,13 +180,13 @@ function providerFrom(request: FastifyRequest): Provider & { id: 'google' | 'git
 }
 
 /** Finds the user for a provider identity: the identity itself, else a verified-email match, else a new user. */
-async function linkIdentity(provider: 'google' | 'github', p: OAuthProfile & { email: string }): Promise<string> {
+async function linkIdentity(provider: 'google' | 'github', p: OAuthProfile & { email: string }, req?: FastifyRequest): Promise<string> {
   const linked = await DB.prepare(
     `SELECT i.user_id FROM user_identities i JOIN users u ON u.id = i.user_id
      WHERE i.provider = ? AND i.provider_user_id = ? AND u.deleted_at IS NULL`
   ).bind(provider, p.subject).first<{ user_id: string }>();
   if (linked) return linked.user_id;
-  const userId = await upsertUser(p.email.toLowerCase(), provider, p);
+  const userId = await upsertUser(p.email.toLowerCase(), provider, p, req);
   await DB.prepare(
     `INSERT INTO user_identities (provider, provider_user_id, user_id) VALUES (?, ?, ?)
      ON CONFLICT (provider, provider_user_id) DO UPDATE SET user_id = EXCLUDED.user_id`
@@ -276,7 +277,7 @@ export async function authRoutes(app: FastifyInstance) {
     const used = await DB.prepare('DELETE FROM email_codes WHERE email = ? AND code_hash = ?').bind(email, row.code_hash).run();
     if (used.meta.changes !== 1) throw new SaasError(400, 'invalid_code', INVALID_CODE);
 
-    const userId = await upsertUser(email, 'email');
+    const userId = await upsertUser(email, 'email', {}, request);
     await createSession(request, reply, userId);
     return getSessionPayload(userId);
   });
@@ -362,7 +363,7 @@ export async function authRoutes(app: FastifyInstance) {
       return redirectWithError(reply, returnTo, 'unverified_email', 'Your account has no verified email address. Verify one with the provider, or sign in with an email code.');
     }
 
-    const userId = await linkIdentity(provider.id, { ...profile, email: profile.email });
+    const userId = await linkIdentity(provider.id, { ...profile, email: profile.email }, request);
     await createSession(request, reply, userId);
     return reply.redirect(returnTo);
   });

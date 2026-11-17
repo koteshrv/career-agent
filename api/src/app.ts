@@ -186,7 +186,7 @@ const SITE_CORS = {
   // it here the preflight passes but the request itself never leaves the browser.
   // x-node-token is for self-hosted installs, which call server-side; listed so
   // a browser-based tool can send one too.
-  allowedHeaders: ['Content-Type', 'Authorization', 'x-node-id', 'x-node-token'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'x-node-id', 'x-node-token', 'x-visitor-id'],
   methods: ['POST', 'GET', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   // The SaaS routes (src/saas) authenticate with the ca_session cookie.
   credentials: true,
@@ -353,7 +353,7 @@ app.addHook('onResponse', async (request, reply) => {
   recordResponse(route, reply.statusCode, reply.elapsedTime);
   if (reply.statusCode >= 500 && route !== '/health' && Date.now() - lastApiErrorEmit > 1000) {
     lastApiErrorEmit = Date.now(); // at most one api_error row a second: a failing dependency must not flood the table
-    emit({ name: 'api_error', route: `${request.method} ${route}`, status: reply.statusCode });
+    emit({ name: 'api_error', route: `${request.method} ${route}`, status: reply.statusCode, req: request });
   }
   // A 5xx sent without throwing (the error handlers log the thrown ones). Load-shed 503s carry Retry-After and are not errors.
   if (reply.statusCode >= 500 && route !== '/health' && !reply.getHeader('retry-after')) logRequestError(request, reply.statusCode, null, peekUser);

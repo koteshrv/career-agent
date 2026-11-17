@@ -28,7 +28,7 @@ export async function eventRoutes(app: FastifyInstance) {
       if (await allowed(ipHash, EVENTS_PER_MIN, 'events') && (!userId || await allowed(userId, EVENTS_PER_MIN, 'events-user'))) {
         for (const e of events.slice(0, 20)) {
           if (e && typeof e.name === 'string' && EVENT_NAMES.has(e.name) && e.name !== 'client_error' && e.name !== 'api_error') {
-            emit({ name: e.name, userId, props: e.props, route: e.route });
+            emit({ name: e.name, userId, props: e.props, route: e.route, req: request });
           }
         }
       }
@@ -48,6 +48,7 @@ export async function eventRoutes(app: FastifyInstance) {
       emit({
         name: 'client_error', userId, route: b.route, maxBytes: 2400, maxStr: 1500,
         props: { message, source: str(b.source, 200), line: int(b.line), col: int(b.col), stack: str(b.stack, 1500) },
+        req: request,
       });
     }
     return reply.code(204).send();
