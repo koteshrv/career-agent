@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   isRetryableFeedError,
+  isSearchUnavailableError,
   computeRetryDelay,
   canRetryFeed,
   saveLastFeed,
@@ -16,10 +17,23 @@ import type { JobsResponse } from '../src/lib/api.ts';
 test('isRetryableFeedError identifies 503 and busy code as retryable', () => {
   // 503 with body code busy
   assert.equal(isRetryableFeedError({ status: 503, code: 'busy' }), true);
+  // 503 with code search_unavailable
+  assert.equal(isRetryableFeedError({ status: 503, code: 'search_unavailable' }), true);
   // Plain 503 status
   assert.equal(isRetryableFeedError({ status: 503 }), true);
   // Code busy without status
   assert.equal(isRetryableFeedError({ code: 'busy' }), true);
+  // Code search_unavailable without status
+  assert.equal(isRetryableFeedError({ code: 'search_unavailable' }), true);
+});
+
+test('isSearchUnavailableError identifies 503 with code search_unavailable', () => {
+  assert.equal(isSearchUnavailableError({ status: 503, code: 'search_unavailable' }), true);
+  assert.equal(isSearchUnavailableError({ code: 'search_unavailable' }), true);
+  assert.equal(isSearchUnavailableError({ status: 503, code: 'busy' }), false);
+  assert.equal(isSearchUnavailableError({ status: 500 }), false);
+  assert.equal(isSearchUnavailableError(null), false);
+  assert.equal(isSearchUnavailableError(undefined), false);
 });
 
 test('isRetryableFeedError identifies server errors (5xx) as retryable', () => {

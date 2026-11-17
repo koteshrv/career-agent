@@ -2,11 +2,12 @@ export type Count = { key: string; count: number };
 export type Overview = {
   jobs: number; companies: number; sources: number; added_24h?: number; closed_24h?: number; added_1h?: number; updated_at: string | null;
   by_country?: Count[]; by_city: Count[]; by_category: Count[]; by_skill: Count[]; by_seniority: Count[]; by_work_mode: Count[]; by_experience: Count[];
+  by_sector?: Count[]; government_jobs?: number; banking_jobs?: number; sectors?: Record<string, number>;
   added_last_30d: { date: string; count: number }[];
 };
 export const FACETS = ['country', 'city', 'category', 'skill', 'seniority', 'work_mode', 'experience'] as const;
 export type Facet = (typeof FACETS)[number];
-export type Explore = { total: number | null; facets: Record<Facet, Count[]> | null; degraded?: boolean };
+export type Explore = { total: number | null; facets: (Record<Facet, Count[]> & { sector?: Count[]; by_sector?: Count[] }) | null; degraded?: boolean };
 export type StatusState = 'operational' | 'degraded' | 'outage';
 export type StatusBar = StatusState | 'none';
 export type SiteStatus = {
@@ -37,7 +38,7 @@ export function jobsLink(sp: URLSearchParams): string {
   sp.getAll('city').forEach((v) => out.append('cities', v));
   sp.getAll('skill').forEach((v) => out.append('skills', v));
   const one = (from: string, to: string) => { const v = sp.get(from); if (v) out.set(to, v); };
-  one('country', 'country'); one('category', 'job_category'); one('seniority', 'seniority'); one('work_mode', 'workplace_type');
+  one('country', 'country'); one('category', 'job_category'); one('seniority', 'seniority'); one('work_mode', 'workplace_type'); one('sector', 'sector');
   // /jobs reads cities and skills as comma lists
   const joined = new URLSearchParams();
   for (const k of new Set(out.keys())) joined.set(k, out.getAll(k).join(','));

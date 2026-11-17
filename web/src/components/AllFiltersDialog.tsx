@@ -10,6 +10,7 @@ import { fetcher, type JobsResponse } from '../lib/api';
 import { fetchCities, fetchExplore } from '../lib/statsApi';
 import { countText, countUrl, pageFilters, profilePlace, terms } from '../lib/jobQuery';
 import { CATEGORIES, EMPLOYMENT, SENIORITY } from '../lib/searchFilters';
+import { extractSectorFacetCounts, KNOWN_SECTORS, sectorLabel } from '../lib/sectorApi';
 import { profileLadder } from '../lib/profileFilters';
 import { COMPANY_TYPES } from '../lib/jobFacts';
 import { countries, countryName } from '../lib/countries';
@@ -157,6 +158,25 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
   // Facet counts: the index-wide snapshot (public, cached). Not scoped to the pending selection.
   const { data: explore } = useSWR(open ? 'explore-all' : null, () => fetchExplore(new URLSearchParams()), { revalidateOnFocus: false, shouldRetryOnError: false });
   const counts = (f: 'category' | 'seniority' | 'work_mode' | 'skill') => Object.fromEntries((explore?.facets?.[f] ?? []).map((r) => [r.key, r.count]));
+  const sectorCounts = useMemo(() => {
+    const items = extractSectorFacetCounts(explore?.facets);
+    return Object.fromEntries(items.map((r) => [r.key, r.count]));
+  }, [explore]);
+  const sectorOptions = useMemo(() => {
+    const apiSectors = extractSectorFacetCounts(explore?.facets);
+    if (apiSectors.length > 0) {
+      const seen = new Set(apiSectors.map((s) => s.key));
+      const opts = apiSectors.map((s) => ({ value: s.key, label: sectorLabel(s.key) }));
+      for (const val of list('sector')) {
+        if (!seen.has(val)) {
+          opts.push({ value: val, label: sectorLabel(val) });
+        }
+      }
+      return opts;
+    }
+    const keys = [...new Set([...Object.keys(KNOWN_SECTORS), ...list('sector')])];
+    return keys.map((k) => ({ value: k, label: sectorLabel(k) }));
+  }, [explore, draft]);
   const topSkills = useMemo(() => (explore?.facets?.skill ?? []).slice(0, 14).map((r) => r.key), [explore]);
 
   // Pending count: the page's own request (same builder, lib/jobQuery.ts) with limit=1, after a pause, so the button and the
@@ -311,6 +331,9 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
             <Section id="work" title="Work type">
               <div><Sub>Workplace</Sub><Chips label="Workplace" options={WORKPLACE.slice(1)} value={[g('workplace_type')]} onPick={(v) => pickOne('workplace_type', v)} counts={counts('work_mode')} /></div>
               <div><Sub>Employment type</Sub><Chips label="Employment type" options={entries(EMPLOYMENT)} value={[g('employment_type')]} onPick={(v) => pickOne('employment_type', v)} /></div>
+              {sectorOptions.length > 0 && (
+                <div><Sub>Sector</Sub><Chips label="Sector" options={sectorOptions} value={list('sector')} onPick={(v) => toggleList('sector', v)} counts={sectorCounts} /></div>
+              )}
             </Section>
 
             <Section id="pay" title="Pay & notice" hint="Postings that do not state pay or notice are kept.">

@@ -1,22 +1,23 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import useSWR from 'swr';
-import { Search, X, SlidersHorizontal } from 'lucide-react';
+import { Search, X, SlidersHorizontal, RefreshCw } from 'lucide-react';
 import { AllFiltersDialog } from './AllFiltersDialog';
 import { LocationMenu } from './LocationMenu';
 import { appliedFilters } from '../lib/appliedFilters';
 import { countryName } from '../lib/countries';
 import { cn } from '../lib/utils';
-import { detectBox } from '../lib/nlquery';
-import { filtersToParams } from '../lib/searchFilters';
+import { detectSearchHints, type SearchHint } from '../lib/nlquery';
 import { fitChips } from '../lib/searchBar';
 import { paramsFromSaved, savedParamsFromUrl } from '../lib/savedSearch';
+import { isSearchUnavailableError } from '../lib/feedRetry';
 import { useAuth } from '../context/AuthContext';
 import { ApiError, saas } from '../lib/saas/client';
 import { useSearchAlerts } from '../lib/saas/hooks';
 import { LIMIT_MESSAGES } from '../lib/alerts';
 import { useToast } from './ui/toast';
+import { Button } from './ui/button';
 import { track } from '../lib/track';
 
 interface JobsToolbarProps {
@@ -41,16 +42,36 @@ interface JobsToolbarProps {
   onFiltersOpenChange?: (open: boolean) => void;
   /** Shown right of the Filters button from 1280px (the list header carries it below that). */
   afterFilters?: React.ReactNode;
+  /** Search error state (503 search_unavailable) */
+  searchError?: unknown;
+  isAutoRetrying?: boolean;
+  isRetrying?: boolean;
+  retriesExhausted?: boolean;
+  onRetry?: () => void;
 }
 
 /**
- * Location menu, one search box and the Filters button. Free text stays words; only a place, experience and "remote" become
- * filters, shown as compact chips inside the box ("+N" when they overflow) and listed, removable, in the Filters dialog.
+ * Location menu, one search box and the Filters button. Free text stays words; typed query is sent as q exactly as typed.
+ * Structured hints (place, experience, remote) are offered as optional suggestions to click, never auto-applied.
  */
-export function JobsToolbar({ action, note, compact, servedCountry, servedSource, implicitCountry, filtersOpen: controlledFiltersOpen, onFiltersOpenChange, afterFilters }: JobsToolbarProps) {
+export function JobsToolbar({
+  action,
+  note,
+  compact,
+  servedCountry,
+  servedSource,
+  implicitCountry,
+  filtersOpen: controlledFiltersOpen,
+  onFiltersOpenChange,
+  afterFilters,
+  searchError,
+  isAutoRetrying = false,
+  isRetrying = false,
+  retriesExhausted = false,
+  onRetry,
+}: JobsToolbarProps) {
   const [searchParams, setSearchParams] = useSearchParams();
-  // Older links carry comma terms; the box shows them as plain words.
-  const queryParam = (searchParams.get('q') || '').replace(/[,\s]+/g, ' ').trim();
+  const queryParam = searchParams.get('q') || '';
 
   const { session } = useAuth();
   const toast = useToast();
@@ -88,25 +109,42 @@ export function JobsToolbar({ action, note, compact, servedCountry, servedSource
   useEffect(() => setInput(queryParam), [queryParam]);
 
   /**
-   * Enter: the words in the box are the search. Only a place, experience and "remote" are taken out of them and become
-   * removable filters (shown under the box); every other word stays in the box and is ranked, never required.
+   * Enter: the words in the box are sent to the API as `q` exactly as typed (quotes and leading minus preserved).
+   * Free text is never split into skill filters or auto-applied keyword chips.
    */
   const commit = () => {
-    const found = detectBox(input.trim());
-    const q = found.text.replace(/[,\s]+/g, ' ').trim();
+    const raw = input.trim();
     const next = new URLSearchParams(searchParams);
-    // A new place adds to the cities already chosen; the other filters replace their old value.
-    for (const [k, v] of Object.entries(filtersToParams(found.filters))) {
+    if (raw) next.set('q', raw); else next.delete('q');
+    track('search', { has_query: Boolean(raw) });
+    next.delete('job');
+    setInput(raw);
+    setSearchParams(next);
+  };
+
+  const hints = useMemo(() => {
+    return detectSearchHints(queryParam, searchParams);
+  }, [queryParam, searchParams]);
+
+  const applyHint = (hint: SearchHint) => {
+    const next = new URLSearchParams(searchParams);
+    for (const [k, v] of Object.entries(hint.updates)) {
       const old = next.get(k);
       next.set(k, k === 'cities' ? [...new Set([...(old ? old.split(',') : []), ...v.split(',')])].join(',') : v);
     }
-    if (found.filters.country) next.delete('anywhere');
-    if (q) next.set('q', q); else next.delete('q');
-    track('search', { has_query: Boolean(q) });
+    if (hint.cleanQ) {
+      next.set('q', hint.cleanQ);
+      setInput(hint.cleanQ);
+    } else {
+      next.delete('q');
+      setInput('');
+    }
     next.delete('job');
-    setInput(q);
+    track('search', { has_query: Boolean(hint.cleanQ) });
     setSearchParams(next);
   };
+
+  const isSearchUnavailable = isSearchUnavailableError(searchError);
 
 
   const savable = Boolean(session) && !compact && !savedError;
@@ -179,7 +217,7 @@ export function JobsToolbar({ action, note, compact, servedCountry, servedSource
           ref={inputRef}
           type="search"
           enterKeyHint="search"
-          aria-label="Search jobs. Words like a city, years of experience or remote become filters. Press Enter to search."
+          aria-label="Search jobs. Press Enter to search."
           placeholder={chips.length ? 'Search jobs' : 'Search jobs, e.g. java'}
           value={input}
           onChange={(e) => setInput(e.target.value)}
@@ -211,22 +249,78 @@ export function JobsToolbar({ action, note, compact, servedCountry, servedSource
       </form>
   );
 
+  const searchNoticeOrHints = (
+    <>
+      {isSearchUnavailable && (
+        <div
+          role="status"
+          className={cn(
+            "flex items-center justify-between rounded-md border border-border bg-muted/60 px-3 py-1.5 text-xs text-muted-foreground",
+            slot ? "xl:absolute xl:top-full xl:left-0 xl:right-0 xl:mt-1.5 xl:z-40 xl:bg-card xl:border-border-strong xl:shadow-md" : "mt-2"
+          )}
+        >
+          <span className="flex items-center gap-1.5">
+            <RefreshCw className={cn("size-3 shrink-0", (isAutoRetrying || isRetrying) && "animate-spin")} />
+            {retriesExhausted ? 'Search is busy. Please try again.' : 'Search is busy, retrying...'}
+          </span>
+          {onRetry && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-6 px-1.5 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+              onClick={onRetry}
+              disabled={isRetrying}
+            >
+              Retry
+            </Button>
+          )}
+        </div>
+      )}
+
+      {!isSearchUnavailable && hints.length > 0 && (
+        <div
+          role="region"
+          aria-label="Filter suggestions"
+          className={cn(
+            "flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground",
+            slot ? "xl:absolute xl:top-full xl:left-0 xl:right-0 xl:mt-1.5 xl:z-40 xl:bg-card xl:border xl:border-border xl:rounded-md xl:p-2 xl:shadow-md" : "mt-2"
+          )}
+        >
+          <span>Suggestion:</span>
+          {hints.map((hint) => (
+            <button
+              key={hint.id}
+              type="button"
+              onClick={() => applyHint(hint)}
+              className="inline-flex h-6 items-center gap-1 rounded-full border border-border-strong bg-card px-2.5 text-xs font-medium text-foreground hover:bg-muted cursor-pointer transition-colors"
+            >
+              {hint.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+
   const searchRow = (
-    <div className="flex w-full items-center gap-2">
-      <LocationMenu params={searchParams} country={country} onChange={setSearchParams} />
-      {searchForm}
-      <button
-        type="button"
-        aria-haspopup="dialog"
-        aria-label={filterCount ? `Filters, ${filterCount} applied` : 'Filters'}
-        onClick={() => setFiltersOpen(true)}
-        className="inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xs border border-foreground px-3 text-sm font-medium text-foreground hover:bg-muted cursor-pointer min-[1280px]:h-9"
-      >
-        <SlidersHorizontal className="size-3.5" aria-hidden="true" />
-        <span className="hidden sm:inline">Filters</span>
-        {filterCount > 0 && <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-foreground px-1.5 text-[11px] leading-5 text-background">{filterCount}</span>}
-      </button>
-      {afterFilters && <div className="hidden shrink-0 items-center gap-1.5 xl:flex">{afterFilters}</div>}
+    <div className="relative w-full">
+      <div className="flex w-full items-center gap-2">
+        <LocationMenu params={searchParams} country={country} onChange={setSearchParams} />
+        {searchForm}
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-label={filterCount ? `Filters, ${filterCount} applied` : 'Filters'}
+          onClick={() => setFiltersOpen(true)}
+          className="inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xs border border-foreground px-3 text-sm font-medium text-foreground hover:bg-muted cursor-pointer min-[1280px]:h-9"
+        >
+          <SlidersHorizontal className="size-3.5" aria-hidden="true" />
+          <span className="hidden sm:inline">Filters</span>
+          {filterCount > 0 && <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-foreground px-1.5 text-[11px] leading-5 text-background">{filterCount}</span>}
+        </button>
+        {afterFilters && <div className="hidden shrink-0 items-center gap-1.5 xl:flex">{afterFilters}</div>}
+      </div>
+      {searchNoticeOrHints}
     </div>
   );
 

@@ -104,6 +104,7 @@ export interface StructuredMetadata {
   salary_period?: 'year' | 'month' | 'hour' | null;
   notice_period_days?: number | null;
   requirements_summary?: string | null;
+  sector?: string | null;
   /** Fields the posting's own site shows, e.g. { apply_process: 'easy' }. */
   site_fields?: { apply_process?: string | null } & Record<string, unknown>;
 }
@@ -156,9 +157,14 @@ export interface Job {
   source_url?: string | null;
   /** staffing | scam | ghost, on a job returned only because include_hidden=1 was sent. */
   hidden_reason?: string | null;
+  /** Sector slug e.g. 'government', 'banking' (career-agent-api sector contract). */
+  sector?: string | null;
   /** Badge-only listing quality hints from the API (closed, old, wide pay range, reposted). Never used to hide or rank. */
   signals?: { code: string; text: string }[];
 }
+
+export type { SectorFacetCount, SectorLandingStats } from './sectorApi.ts';
+export { extractSectorFacetCounts, extractSectorLandingStats, sectorLabel, KNOWN_SECTORS } from './sectorApi.ts';
 
 export interface CountryFacet {
   code: string;

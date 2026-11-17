@@ -1,6 +1,7 @@
 /** The search box's parsed filters as URL params, and as removable chips. The API applies them; nothing here hides results after the fact. */
 import type { NlFilters } from './nlquery.ts';
 import { COMPANY_TYPES } from './jobFacts.ts';
+import { sectorLabel } from './sectorApi.ts';
 
 export const CATEGORIES: Record<string, string> = {
   software_engineering: 'Software engineering', data_ai: 'Data / AI', devops_cloud: 'DevOps / Cloud', qa_testing: 'QA / Testing', security: 'Security',
@@ -11,7 +12,7 @@ export const SENIORITY: Record<string, string> = { intern: 'Intern', entry: 'Ent
 export const EMPLOYMENT: Record<string, string> = { full_time: 'Full-time', internship: 'Internship', contract: 'Contract', part_time: 'Part-time' };
 
 /** Every URL param a parsed or picked filter can set (workplace_type and date belong to the older toolbar controls). */
-export const FILTER_KEYS = ['cities', 'yoe_min', 'yoe_max', 'salary_lpa_min', 'salary_lpa_max', 'notice_max_days', 'job_category', 'company_type', 'seniority', 'must_skills', 'employment_type'] as const;
+export const FILTER_KEYS = ['cities', 'yoe_min', 'yoe_max', 'salary_lpa_min', 'salary_lpa_max', 'notice_max_days', 'job_category', 'company_type', 'seniority', 'must_skills', 'employment_type', 'sector'] as const;
 
 export function filtersToParams(f: NlFilters): Record<string, string> {
   const o: Record<string, string> = {};
@@ -50,6 +51,7 @@ export function chipsFromParams(sp: URLSearchParams): FilterChip[] {
   if (g('notice_max_days')) out.push({ keys: 'notice_max_days', label: g('notice_max_days') === '0' ? 'Immediate joiners' : `Notice up to ${g('notice_max_days')} days` });
   list('seniority').forEach((s) => out.push({ keys: 'seniority:' + s, label: SENIORITY[s] ?? s }));
   list('job_category').forEach((c) => out.push({ keys: 'job_category:' + c, label: CATEGORIES[c] ?? c }));
+  list('sector').forEach((s) => out.push({ keys: 'sector:' + s, label: sectorLabel(s) }));
   if (g('company_type')) out.push({ keys: 'company_type', label: COMPANY_TYPES[g('company_type')] ?? g('company_type') });
   if (g('employment_type')) out.push({ keys: 'employment_type', label: EMPLOYMENT[g('employment_type')] ?? g('employment_type') });
   return out;

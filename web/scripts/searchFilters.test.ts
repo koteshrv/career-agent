@@ -85,3 +85,40 @@ test('appliedFilters integrates with multi-value seniority and category chips', 
   assert.equal(withoutIntern.get('seniority'), 'lead');
   assert.equal(withoutIntern.get('job_category'), 'product');
 });
+
+test('chipsFromParams returns one chip per sector value with human labels', () => {
+  const sp = new URLSearchParams('sector=government,banking');
+  const chips = chipsFromParams(sp);
+  assert.deepEqual(chips, [
+    { keys: 'sector:government', label: 'Government' },
+    { keys: 'sector:banking', label: 'Banking' },
+  ]);
+});
+
+test('unknown sector values format cleanly', () => {
+  const sp = new URLSearchParams('sector=defense_aerospace');
+  const chips = chipsFromParams(sp);
+  assert.deepEqual(chips, [
+    { keys: 'sector:defense_aerospace', label: 'Defense aerospace' },
+  ]);
+});
+
+test('removeChip removes one sector and deletes param when empty', () => {
+  let sp = new URLSearchParams('sector=government,banking');
+  sp = removeChip(sp, 'sector:government');
+  assert.equal(sp.get('sector'), 'banking');
+
+  sp = removeChip(sp, 'sector:banking');
+  assert.equal(sp.has('sector'), false);
+});
+
+test('appliedFilters integrates with multi-value sector chips', () => {
+  const sp = new URLSearchParams('sector=government,banking');
+  const applied = appliedFilters(sp);
+  assert.deepEqual(applied.map((a) => a.id), ['sector:government', 'sector:banking']);
+  assert.deepEqual(applied.map((a) => a.label), ['Government', 'Banking']);
+
+  const withoutGov = applied[0].without(sp);
+  assert.equal(withoutGov.get('sector'), 'banking');
+});
+

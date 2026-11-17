@@ -668,8 +668,100 @@ export function parseQuery(q: string, only?: ReadonlySet<string>): ParsedQuery {
 }
 
 const BOX = new Set(['location', 'experience', 'remote']);
-/** The search box: place, experience and remote are taken out as filters; every other word stays in `text`, as typed. */
+/** Legacy helper: extracts place, experience and remote filters; kept for backward compatibility. */
 export function detectBox(q: string): ParsedQuery {
   const r = parseQuery(q, BOX);
   return r.explain.length ? r : { text: q.trim(), filters: {}, explain: [] };
+}
+
+export interface SearchHint {
+  id: string;
+  label: string;
+  filterKey: string;
+  filterValue: string;
+  updates: Record<string, string>;
+  cleanQ: string;
+}
+
+/**
+ * Recognised structured hints that are safe and obvious (city, remote, experience).
+ * Offered as optional suggestions to click ("Apply filter: Pune"), never auto-applied.
+ */
+export function detectSearchHints(q: string, currentParams?: URLSearchParams): SearchHint[] {
+  const hints: SearchHint[] = [];
+  const text = (q || '').trim();
+  if (!text) return hints;
+
+  // 1. Location / City
+  const loc = parseQuery(text, new Set(['location']));
+  if (loc.filters.cities?.length) {
+    const activeCities = (currentParams?.get('cities') || '')
+      .split(',')
+      .map((c) => c.trim().toLowerCase())
+      .filter(Boolean);
+    for (const city of loc.filters.cities) {
+      if (!activeCities.includes(city.toLowerCase())) {
+        hints.push({
+          id: `city:${city}`,
+          label: `Apply filter: ${city}`,
+          filterKey: 'cities',
+          filterValue: city,
+          updates: { cities: city },
+          cleanQ: loc.text,
+        });
+      }
+    }
+  }
+
+  // 2. Work mode / Remote
+  const remote = parseQuery(text, new Set(['remote', 'workmode']));
+  const workplace = remote.filters.workplace || (remote.filters.remote ? 'remote' : undefined);
+  if (workplace) {
+    const activeWorkplace = currentParams?.get('workplace_type');
+    if (activeWorkplace !== workplace) {
+      const modeLabel = workplace === 'remote' ? 'Remote' : workplace === 'hybrid' ? 'Hybrid' : 'On-site';
+      hints.push({
+        id: `workplace:${workplace}`,
+        label: `Apply filter: ${modeLabel}`,
+        filterKey: 'workplace_type',
+        filterValue: workplace,
+        updates: { workplace_type: workplace },
+        cleanQ: remote.text,
+      });
+    }
+  }
+
+  // 3. Experience
+  const exp = parseQuery(text, new Set(['experience']));
+  if (exp.filters.yoe_min !== undefined || exp.filters.yoe_max !== undefined || exp.filters.fresher) {
+    const activeMin = currentParams?.get('yoe_min');
+    const activeMax = currentParams?.get('yoe_max');
+    const minStr = exp.filters.yoe_min !== undefined ? String(exp.filters.yoe_min) : undefined;
+    const maxStr = exp.filters.yoe_max !== undefined ? String(exp.filters.yoe_max) : undefined;
+    const alreadyMatches = (minStr === undefined || activeMin === minStr) && (maxStr === undefined || activeMax === maxStr);
+    if (!alreadyMatches) {
+      const expLabel = exp.filters.fresher
+        ? 'Fresher'
+        : exp.filters.yoe_min !== undefined && exp.filters.yoe_max !== undefined
+        ? exp.filters.yoe_min === exp.filters.yoe_max
+          ? `${exp.filters.yoe_min} yrs`
+          : `${exp.filters.yoe_min}–${exp.filters.yoe_max} yrs`
+        : exp.filters.yoe_min !== undefined
+        ? `${exp.filters.yoe_min}+ yrs`
+        : `Up to ${exp.filters.yoe_max} yrs`;
+      hints.push({
+        id: `yoe:${minStr ?? ''}-${maxStr ?? ''}`,
+        label: `Apply filter: ${expLabel}`,
+        filterKey: 'yoe',
+        filterValue: `${minStr ?? ''}-${maxStr ?? ''}`,
+        updates: {
+          ...(minStr !== undefined ? { yoe_min: minStr } : {}),
+          ...(maxStr !== undefined ? { yoe_max: maxStr } : {}),
+        },
+        cleanQ: exp.text,
+      });
+    }
+  }
+
+  return hints;
 }

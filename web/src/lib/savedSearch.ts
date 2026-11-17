@@ -6,9 +6,12 @@ const DAYS_TO_DATE: Record<string, string> = { '1': '24h', '7': 'week', '30': 'm
  * before that carries them as `nl` text, which is parsed again. */
 export function paramsFromSaved(p: Record<string, string>): URLSearchParams {
   const n = new URLSearchParams();
-  // Older searches stored comma terms and a `skills` filter made from typed words; the box is one free-text string now.
-  const words = [...new Set([p.q, p.skills].flatMap((v) => String(v ?? '').split(/[,\s]+/)).filter(Boolean))].join(' ');
-  if (words) n.set('q', words);
+  // The box is one free-text string; older searches stored a `skills` filter or comma terms
+  let qText = (p.q || '').trim();
+  if (p.skills && !qText.includes(p.skills)) {
+    qText = [qText, p.skills].filter(Boolean).join(' ');
+  }
+  if (qText) n.set('q', qText);
   if (p.company) n.set('company', p.company);
   if (p.country) n.set('country', p.country);
   if (p.workplace_type) n.set('workplace_type', p.workplace_type);

@@ -28,13 +28,37 @@ export function pageFilters(sp: URLSearchParams, implicitCountry = ''): PageFilt
 }
 
 /**
+ * Normalizes free text query: preserves quotes and leading minus, collapses excess whitespace.
+ * Preserves exact phrases in quotes and exclusion terms; separates comma-delimited keywords outside quotes.
+ */
+export function normalizeQuery(raw: string): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+  const parts: string[] = [];
+  const quoteRe = /"([^"]*)"/g;
+  let lastIdx = 0;
+  let match: RegExpExecArray | null;
+  while ((match = quoteRe.exec(trimmed)) !== null) {
+    if (match.index > lastIdx) {
+      parts.push(trimmed.slice(lastIdx, match.index).replace(/[,\s]+/g, ' '));
+    }
+    parts.push(`"${match[1]}"`);
+    lastIdx = quoteRe.lastIndex;
+  }
+  if (lastIdx < trimmed.length) {
+    parts.push(trimmed.slice(lastIdx).replace(/[,\s]+/g, ' '));
+  }
+  return parts.join(' ').replace(/\s+/g, ' ').trim();
+}
+
+/**
  * THE one builder of /v1/jobs parameters: the results list, its header count and the filters dialog's count all call this,
- * so they cannot disagree. `q` is free text (one string, no commas; the API ranks, it does not reject). Typed words are never
- * filters. Skills filter only through `must_skills`, set explicitly in More filters. The profile's defaults add nothing.
+ * so they cannot disagree. `q` is free text sent as typed (quotes and leading minus preserved; the API ranks, it does not reject).
+ * Typed words are never filters. Skills filter only through `must_skills`, set explicitly in More filters. The profile's defaults add nothing.
  */
 export function jobsParams(f: PageFilters): URLSearchParams {
   const p = new URLSearchParams();
-  const q = f.q.replace(/[,\s]+/g, ' ').trim();
+  const q = normalizeQuery(f.q);
   if (q) p.set('q', q);
   if (f.company) p.set('company', f.company);
   const days = f.date === '24h' ? 1 : f.date === 'week' ? 7 : f.date === 'month' ? 30 : 0;

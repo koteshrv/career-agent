@@ -12,7 +12,7 @@ import { countryName } from '../lib/countries';
 import { shownScore, sortByShownScore } from '../lib/shownScore';
 import { emptyRelaxations } from '../lib/appliedFilters';
 import { fetcher, ApiError, DEFAULT_FEED_URL, defaultFeedFetcher } from '../lib/api';
-import { isRetryableFeedError, computeRetryDelay, canRetryFeed, saveLastFeed, loadLastFeed } from '../lib/feedRetry';
+import { isRetryableFeedError, isSearchUnavailableError, computeRetryDelay, canRetryFeed, saveLastFeed, loadLastFeed } from '../lib/feedRetry';
 import { cachedFetcher, swrFetch } from '../lib/pageCache';
 import { JobRow, JobRowSkeleton } from '../components/JobRow';
 import { Onboarding } from '../components/Onboarding';
@@ -223,6 +223,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   }, []);
 
   const isRetryable = isRetryableFeedError(error);
+  const isSearchUnavailable = isSearchUnavailableError(error);
 
   // Auto-retry effect with backoff (honoring Retry-After, up to 4 attempts, jittered, capped)
   useEffect(() => {
@@ -436,7 +437,11 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
 
   const isShowingCachedFallback = jobs.length > 0 && (Boolean(fallbackFeed) || Boolean(error) || isAutoRetrying);
   const showingCachedNote = isShowingCachedFallback && (Boolean(error) || isAutoRetrying)
-    ? retriesExhausted
+    ? isSearchUnavailable
+      ? retriesExhausted
+        ? 'Showing the last loaded jobs. Search is busy right now, try again shortly.'
+        : 'Showing the last loaded jobs. Search is busy, retrying...'
+      : retriesExhausted
       ? 'Showing the last loaded jobs. The site is busy right now, try again shortly.'
       : 'Showing the last loaded jobs, refreshing...'
     : null;
@@ -448,6 +453,10 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     : failedEmpty
     ? dailyLimit
       ? 'Daily limit reached'
+      : isSearchUnavailable
+      ? isAutoRetrying
+        ? 'Search is busy, retrying...'
+        : 'Search is busy'
       : isRetryable
       ? isAutoRetrying
         ? 'Busy right now, retrying...'
@@ -481,6 +490,11 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
             filtersOpen={filtersOpen}
             afterFilters={sortMenu}
             onFiltersOpenChange={setFiltersOpen}
+            searchError={isSearchUnavailable ? error : undefined}
+            isAutoRetrying={isAutoRetrying}
+            isRetrying={isRetrying}
+            retriesExhausted={retriesExhausted}
+            onRetry={handleRetry}
           />
         </div>
         {/* One resume prompt at a time: on a phone the list carries it, from lg up the posting's Draft panel does. */}
@@ -546,14 +560,22 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                   <EmptyState
                     icon={<AlertCircle />}
                     title={
-                      isRetryable
+                      isSearchUnavailable
+                        ? isAutoRetrying
+                          ? 'Search is busy, retrying...'
+                          : 'Search is busy right now'
+                        : isRetryable
                         ? isAutoRetrying
                           ? 'Busy right now, retrying...'
                           : 'The site is busy right now'
                         : 'The job feed is not reachable'
                     }
                     body={
-                      isRetryable
+                      isSearchUnavailable
+                        ? isAutoRetrying
+                          ? (error instanceof ApiError && error.serverMessage ? error.serverMessage : 'Search is busy right now, retrying...')
+                          : (error instanceof ApiError && error.serverMessage ? error.serverMessage : 'Search is busy right now. Please try again shortly.')
+                        : isRetryable
                         ? isAutoRetrying
                           ? (error instanceof ApiError && error.serverMessage ? error.serverMessage : 'Busy right now, retrying...')
                           : (error instanceof ApiError && error.serverMessage ? error.serverMessage : 'The site is busy right now. Please try again shortly.')

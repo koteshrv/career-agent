@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseQuery, detectBox } from '../src/lib/nlquery.ts';
+import { parseQuery, detectBox, detectSearchHints } from '../src/lib/nlquery.ts';
 import { chipsFromParams, dropParams, filtersToParams } from '../src/lib/searchFilters.ts';
 
 test('a sentence becomes chips and leftover text', () => {
@@ -27,15 +27,31 @@ test('"20+ lpa" (plus before the unit) is a salary floor', () => {
   assert.equal(parseQuery('react developer 20+ lpa').text, 'developer');
 });
 
-test('the search box takes out only a place, experience and remote; every other word stays text', () => {
+test('detectSearchHints offers optional suggestions for city, remote, experience without auto-applying', () => {
+  const hints = detectSearchHints('azure apim pune 3 years remote');
+  assert.equal(hints.length, 3);
+  assert.equal(hints.some((h) => h.label === 'Apply filter: Pune'), true);
+  assert.equal(hints.some((h) => h.label === 'Apply filter: Remote'), true);
+  assert.equal(hints.some((h) => h.label === 'Apply filter: 3 yrs'), true);
+
+  // Plain query without structured terms has no suggestions
+  assert.deepEqual(detectSearchHints('azure apim'), []);
+  assert.deepEqual(detectSearchHints('"azure apim" -contract'), []);
+});
+
+test('detectSearchHints omits hints already applied in search params', () => {
+  const sp = new URLSearchParams('cities=Pune&workplace_type=remote');
+  const hints = detectSearchHints('azure apim pune remote 3-5 yrs', sp);
+  // Pune and remote are already applied, only experience should be suggested
+  assert.equal(hints.length, 1);
+  assert.equal(hints[0].label, 'Apply filter: 3–5 yrs');
+  assert.equal(hints[0].cleanQ, 'azure apim pune remote');
+});
+
+test('legacy detectBox helper extracts filters for backwards compatibility', () => {
   const r = detectBox('azure apim pune 3 years remote');
   assert.deepEqual(r.filters.cities, ['Pune']);
   assert.equal(r.filters.yoe_min, 3);
   assert.equal(r.filters.workplace, 'remote');
   assert.equal(r.text, 'azure apim');
-  for (const q of ['senior react developer', 'react 20 lpa', 'azure apim']) {
-    const d = detectBox(q);
-    assert.deepEqual(d.filters, {}, q);
-    assert.equal(d.text, q);
-  }
 });

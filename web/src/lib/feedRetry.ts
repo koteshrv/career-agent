@@ -10,10 +10,23 @@ export const BUSY_FEED_TITLE = 'The site is busy right now';
 export const BUSY_FEED_BODY = 'The site is busy right now. Please try again shortly.';
 export const SHOWING_LAST_LOADED_REFRESHING = 'Showing the last loaded jobs, refreshing...';
 export const SHOWING_LAST_LOADED_BUSY = 'Showing the last loaded jobs. The site is busy right now, try again shortly.';
+export const SEARCH_UNAVAILABLE_MESSAGE = 'Search is busy, retrying...';
+export const SEARCH_UNAVAILABLE_TITLE = 'Search is busy right now';
+export const SEARCH_UNAVAILABLE_BODY = 'Search is busy right now. Please try again shortly.';
+
+/**
+ * Returns true if the error is specifically a search_unavailable error (HTTP 503 or code 'search_unavailable').
+ */
+export function isSearchUnavailableError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const status = 'status' in error ? (error as { status: unknown }).status : undefined;
+  const code = 'code' in error ? (error as { code: unknown }).code : undefined;
+  return (status === 503 && code === 'search_unavailable') || code === 'search_unavailable';
+}
 
 /**
  * Returns true if the error is temporary and safe to retry automatically:
- * - HTTP 503 Service Unavailable (with code 'busy' or without)
+ * - HTTP 503 Service Unavailable (with code 'busy' or 'search_unavailable' or without)
  * - 5xx server errors
  * - Network errors (fetch failure, connection dropped)
  * Non-503 4xx client errors (400, 401, 403, 404, 429, etc.) return false.
@@ -39,7 +52,7 @@ export function isRetryableFeedError(error: unknown): boolean {
   // Check machine-readable code
   if (typeof error === 'object' && error !== null && 'code' in error) {
     const code = (error as { code: unknown }).code;
-    if (code === 'busy' || code === 'network_error') {
+    if (code === 'busy' || code === 'network_error' || code === 'search_unavailable') {
       return true;
     }
   }

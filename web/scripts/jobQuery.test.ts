@@ -12,6 +12,14 @@ test('q is one free-text string: no commas, typed words are never filters', () =
   assert.equal(jobsParams(f('')).has('q'), false);
 });
 
+test('q preserves quotes and leading minus as typed for Meilisearch', () => {
+  assert.equal(jobsParams(f('q="azure apim"')).get('q'), '"azure apim"');
+  assert.equal(jobsParams(f('q="azure apim" -intern')).get('q'), '"azure apim" -intern');
+  assert.equal(jobsParams(f('q=-contract python')).get('q'), '-contract python');
+  assert.equal(jobsParams(f('q="staff software engineer" pune -sales')).get('q'), '"staff software engineer" pune -sales');
+  assert.equal(jobsParams(f('q="azure, apim"')).get('q'), '"azure, apim"');
+});
+
 test('skills never reach q or `skills`; only the explicit must-have control sends must_skills', () => {
   const p = jobsParams(f('q=azure apim&must_skills=python,github actions'));
   assert.equal(p.get('q'), 'azure apim');

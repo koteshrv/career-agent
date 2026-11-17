@@ -13,6 +13,7 @@ import { useAuth } from '../context/AuthContext';
 import { countryName } from '../lib/countries';
 import { useOverview } from '../lib/useOverview';
 import { label, type Overview } from '../lib/stats';
+import { extractSectorLandingStats } from '../lib/sectorApi';
 import { cn } from '../lib/utils';
 
 /** The official Chrome logo (public/chrome.svg, from Wikimedia Commons), as the extension's store listing shows it. */
@@ -104,6 +105,7 @@ function Hero({ data, totals }: { data?: Overview; totals?: { active_jobs: numbe
   const name = (k: string) => label(k).replace(/^It /, 'IT '); // "it_support_infra" -> "IT support infra"
   const chip = 'relative hit inline-flex h-8 items-center gap-2 rounded-full border border-border bg-card px-3 text-sm text-foreground hover:bg-muted';
   const categories = data?.by_category.slice(0, 6) ?? [];
+  const sectorStats = extractSectorLandingStats(data);
   // From the public stats snapshot: no bot check, so the first paint never sends a visitor to /verify.
   const places = [...(data?.by_country ?? [])].sort((x, y) => y.count - x.count).slice(0, 6).map((c) => ({ code: c.key, name: countryName(c.key), count: c.count }));
   return (
@@ -142,7 +144,17 @@ function Hero({ data, totals }: { data?: Overview; totals?: { active_jobs: numbe
       <ProductPreview />
       <div className="mx-auto mt-6 flex min-h-[192px] sm:min-h-[72px] max-w-[760px] flex-wrap justify-center gap-2">
         <Link to="/jobs?workplace_type=remote" className={chip}>Remote</Link>
-        {categories.length > 0 || places.length > 0 ? (
+        {sectorStats.government !== undefined && (
+          <Link to="/jobs?sector=government" className={chip}>
+            Government jobs{sectorStats.government !== null ? <span className="tabular-nums text-muted-foreground">{n(sectorStats.government)}</span> : null}
+          </Link>
+        )}
+        {sectorStats.banking !== undefined && (
+          <Link to="/jobs?sector=banking" className={chip}>
+            Banking jobs{sectorStats.banking !== null ? <span className="tabular-nums text-muted-foreground">{n(sectorStats.banking)}</span> : null}
+          </Link>
+        )}
+        {categories.length > 0 || places.length > 0 || sectorStats.government !== undefined || sectorStats.banking !== undefined ? (
           <>
             {places.map((c) => (
               <Link key={c.code} to={`/jobs?country=${c.code}`} className={chip}>
