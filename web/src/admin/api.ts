@@ -368,3 +368,22 @@ export interface CostSummary {
   unpriced: { model: string; requests: number }[];
 }
 export const adminCostSummary = (days: number) => call<CostSummary>(`/v1/admin/cost-summary?days=${days}`);
+
+/** GET /v1/admin/meili: Meilisearch sync health. Any value may be null (never synced, Meilisearch unreachable). */
+export interface AdminMeili {
+  enabled: boolean;
+  url: string | null;
+  index: string | null;
+  last_sync_at: string | null;
+  cursor: string | null;
+  lag_seconds: number | null;
+  doc_count: number | null;
+  is_indexing: boolean | null;
+  last_error: string | null;
+  postgres_docs: number | null;
+  pending_changes: number | null;
+  drift: number | null;
+  enqueued_tasks: number | null;
+  runs: { job: 'meili-sync' | 'meili-reconcile' | string; status: string; started_at: string; finished_at: string | null; error: string | null; stats: Record<string, unknown> | null }[];
+}
+export const adminMeili = () => call<AdminMeili>('/v1/admin/meili');
