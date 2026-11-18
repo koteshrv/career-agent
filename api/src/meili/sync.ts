@@ -25,7 +25,7 @@ export const MEILI_FILTERABLE_ATTRIBUTES = [
   'sector',
 ];
 export const MEILI_SORTABLE_ATTRIBUTES = ['posted'];
-export const MEILI_MAX_TOTAL_HITS = 1000;
+export const MEILI_MAX_TOTAL_HITS = 5000;
 
 export const OVERLAP_MS = 5000;
 export const BATCH_SIZE = 500;
@@ -413,7 +413,10 @@ export async function removeStaleMeiliDocs(
     const live = new Set(rows.map((r: { id: string }) => r.id));
     const stale = ids.filter((id) => !live.has(id));
     if (stale.length) {
-      await waitForMeiliBackpressure(client);
+      if (!(await waitForMeiliBackpressure(client))) {
+        log?.warn('Meilisearch queue is backed up; stopping stale cleanup, next reconcile resumes it');
+        break;
+      }
       await client.deleteDocuments(client.index, stale);
       removed += stale.length;
     }
