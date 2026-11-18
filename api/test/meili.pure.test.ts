@@ -404,3 +404,20 @@ describe('JobToMeiliDoc Mapper Sets Sector', () => {
     expect(genericDoc.sector).toBeNull();
   });
 });
+
+describe('removeStaleMeiliDocs', () => {
+  it('deletes index ids that are not visible in the db', async () => {
+    const { removeStaleMeiliDocs } = await import('../src/meili/sync');
+    const deleted: string[][] = [];
+    const client: any = {
+      index: 'jobs',
+      listDocumentIds: async (_i: string, off: number) => (off === 0 ? ['1', '2', '3'] : []),
+      deleteDocuments: async (_i: string, ids: string[]) => void deleted.push(ids),
+      getStats: async () => ({ numberOfDocuments: 3 }),
+      getEnqueuedTaskCount: async () => 0,
+    };
+    const db: any = { query: async () => ({ rows: [{ id: '1' }, { id: '3' }] }) };
+    expect(await removeStaleMeiliDocs(client, null, db)).toBe(1);
+    expect(deleted).toEqual([['2']]);
+  });
+});

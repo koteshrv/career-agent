@@ -176,6 +176,15 @@ export class MeiliClient {
     );
   }
 
+  /** Page through document ids only (fields=id). */
+  async listDocumentIds(index = this.index, offset: number, limit: number): Promise<string[]> {
+    const r = await this.request<{ results: { id: string }[] }>(
+      `/indexes/${encodeURIComponent(index)}/documents?fields=id&offset=${offset}&limit=${limit}`,
+      { method: 'GET', timeoutMs: 30000 }
+    );
+    return r.results.map((d) => String(d.id));
+  }
+
   async getSettings(index = this.index): Promise<Record<string, unknown>> {
     return this.request<Record<string, unknown>>(`/indexes/${encodeURIComponent(index)}/settings`, {
       method: 'GET',

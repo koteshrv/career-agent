@@ -255,7 +255,7 @@ export async function reconcileMeili(
   client: MeiliClient,
   log?: FastifyBaseLogger | null,
   db = pool
-): Promise<{ db_docs: number; meili_docs: number; drift: number; repaired: number }> {
+): Promise<{ db_docs: number; meili_docs: number; drift: number; repaired: number; removed: number }> {
   const { rows: dbCountRow } = await db.query(`
     SELECT count(*)::int AS count
     FROM jobs
@@ -288,8 +288,10 @@ export async function reconcileMeili(
     }
   }
 
-  log?.info({ dbDocs, meiliDocs, drift, repaired }, 'Meilisearch nightly reconcile completed');
-  return { db_docs: dbDocs, meili_docs: meiliDocs, drift, repaired };
+  const removed = await removeStaleMeiliDocs(client, log, db);
+
+  log?.info({ dbDocs, meiliDocs, drift, repaired, removed }, 'Meilisearch nightly reconcile completed');
+  return { db_docs: dbDocs, meili_docs: meiliDocs, drift, repaired, removed };
 }
 
 export function startMeiliSync(log: FastifyBaseLogger): void {
@@ -338,4 +340,33 @@ export function startMeiliSync(log: FastifyBaseLogger): void {
     ).catch((err) => log.warn({ err: (err as Error)?.message }, 'Meilisearch reconcile failed'));
   }, 15 * 60_000);
   reconcileTimer.unref();
+}
+
+/** Delete index docs whose job is gone or no longer visible in Postgres. */
+export async function removeStaleMeiliDocs(
+  client: MeiliClient,
+  log?: FastifyBaseLogger | null,
+  db = pool,
+  pageSize = 5000
+): Promise<number> {
+  let removed = 0;
+  for (let offset = 0; ; offset += pageSize) {
+    const ids = await client.listDocumentIds(client.index, offset, pageSize);
+    if (ids.length === 0) break;
+    const { rows } = await db.query(
+      `SELECT id::text AS id FROM jobs
+       WHERE id::text = ANY($1) AND status = 'active' AND is_flagged = false AND hidden_reason IS NULL`,
+      [ids]
+    );
+    const live = new Set(rows.map((r: { id: string }) => r.id));
+    const stale = ids.filter((id) => !live.has(id));
+    if (stale.length) {
+      await waitForMeiliBackpressure(client);
+      await client.deleteDocuments(client.index, stale);
+      removed += stale.length;
+    }
+    if (ids.length < pageSize) break;
+  }
+  if (removed) log?.warn({ removed }, 'Meilisearch reconcile removed stale docs');
+  return removed;
 }
