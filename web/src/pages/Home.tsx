@@ -87,7 +87,9 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   // The Jobs list uses the server ranking when signed in with a profile, so a reload shows the same order; filters the
   // ranking cannot apply (city, seniority, hidden, anywhere) fall back to the latest-first search.
   // Newest is the server's too: the newest of every ranked match, not of the rows loaded so far.
-  const [sort, setSort] = useState<SortKey>('best');
+  const isUnsignedDefault = !session && !hasActiveFilters;
+  const [userSort, setUserSort] = useState<SortKey | null>(null);
+  const sort: SortKey = isUnsignedDefault ? 'newest' : (userSort ?? 'best');
   const [aiOnly, setAiOnly] = useState(false);
   const candFilters = { ...(sort !== 'best' ? { sort } : {}), ...(aiOnly ? { ai_only: true } : {}), q: filters.q, company: filters.company, country: filters.country, workplace: filters.workplace, date: filters.date, cities: filters.extra!.get('cities') || '' };
   const candQuery = JSON.stringify(candFilters);
@@ -116,7 +118,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const selectedJobId = pathId || searchParams.get('job') || '';
   const baseKey = jobsParams(filters).toString();
   // Pages remember the feed that produced them: the same filters as Ranked and as All jobs are different lists.
-  const feedKey = baseKey + (allJobs ? '#all' : '');
+  const feedKey = baseKey + (allJobs ? '#all' : '') + (sort !== 'best' ? `#sort=${sort}` : '');
 
   const searchedRef = useRef<string | null>(null);
   useEffect(() => {
@@ -149,15 +151,15 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   }, [setJob]);
 
   // Jobs with no filters is the default feed: one public, uncounted list, the same for everyone.
-  const defaultFeed = !baseKey && !allJobs; // All jobs asks for newest first, which the default feed (round-robin per company) is not
+  const defaultFeed = !baseKey && !allJobs && !isUnsignedDefault && sort !== 'newest'; // All jobs asks for newest first, which the default feed (round-robin per company) is not
   // Each page starts where the last one ended, so this works whether the API serves 20 or 50 per page.
   const getKey = (_pageIndex: number, prev: JobsResponse | null) => {
     if (candPending || fromCand) return null;
     if (prev && !prev.has_more) return null;
     if (defaultFeed) return prev ? null : DEFAULT_FEED_URL;
     // Signed in with a profile: the API orders every page by the score the rows show (a keyword search is otherwise relevance-ordered).
-    // All jobs: strictly newest first, also with a search typed (the API otherwise orders a search by relevance).
-    return listUrl(filters, { ...(allJobs ? { sort: 'recent' } : session && profileReady ? { sort: 'match' } : {}), limit: String(PAGE_SIZE), offset: String(prev ? prev.offset + prev.limit : 0) });
+    // All jobs or newest sort: strictly newest first, also with a search typed (the API otherwise orders a search by relevance).
+    return listUrl(filters, { ...(allJobs || sort === 'newest' ? { sort: 'recent' } : session && profileReady ? { sort: 'match' } : {}), limit: String(PAGE_SIZE), offset: String(prev ? prev.offset + prev.limit : 0) });
   };
 
   // Each page remembers the search that produced it (`_k`), so a page kept from the previous search is told apart.
@@ -476,7 +478,18 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
 
   // Sort menu: in the header beside Filters from 1280px, in the list header below that.
   const canAi = Boolean(session) && hasProfile && (fromCand || reviewedCount > 0);
-  const sortMenu = allJobs ? null : <SortMenu sort={sort} onSort={setSort} aiOnly={aiOnly} onAiOnly={setAiOnly} canAi={canAi} />;
+  const sortMenu = allJobs ? null : (
+    <SortMenu
+      sort={sort}
+      onSort={(k) => {
+        if (!isUnsignedDefault) setUserSort(k);
+      }}
+      aiOnly={aiOnly}
+      onAiOnly={setAiOnly}
+      canAi={canAi}
+      disableBest={isUnsignedDefault}
+    />
+  );
 
   return (
     <div className="flex-1 min-h-0 flex flex-col">
@@ -492,7 +505,6 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
             filtersOpen={filtersOpen}
             afterFilters={sortMenu}
             onFiltersOpenChange={setFiltersOpen}
-            searchError={isSearchUnavailable ? error : undefined}
             isAutoRetrying={isAutoRetrying}
             isRetrying={isRetrying}
             retriesExhausted={retriesExhausted}

@@ -1,12 +1,28 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { countText, countUrl, jobsParams, listUrl, pageFilters } from '../src/lib/jobQuery.ts';
+import { countText, countUrl, jobsParams, listUrl, pageFilters, splitQueryPills, joinQueryPills, normalizeQuery } from '../src/lib/jobQuery.ts';
 
 const f = (qs: string, implicit = '') => pageFilters(new URLSearchParams(qs), implicit);
 
-test('q is one free-text string: no commas, typed words are never filters', () => {
-  assert.equal(jobsParams(f('q=azure, apim')).get('q'), 'azure apim');
+test('splitQueryPills treats multi-word phrases as one pill and splits by commas outside quotes', () => {
+  assert.deepEqual(splitQueryPills('azure apim'), ['azure apim']);
+  assert.deepEqual(splitQueryPills('azure apim, python'), ['azure apim', 'python']);
+  assert.deepEqual(splitQueryPills('"azure apim"'), ['"azure apim"']);
+  assert.deepEqual(splitQueryPills('"azure, apim", python'), ['"azure, apim"', 'python']);
+  assert.deepEqual(splitQueryPills(''), []);
+});
+
+test('joinQueryPills joins pills with comma space', () => {
+  assert.equal(joinQueryPills(['azure apim']), 'azure apim');
+  assert.equal(joinQueryPills(['azure apim', 'python']), 'azure apim, python');
+  assert.equal(joinQueryPills(['"azure apim"']), '"azure apim"');
+});
+
+test('q preserves multi-word terms and separates comma-delimited terms outside quotes', () => {
+  assert.equal(jobsParams(f('q=azure apim')).get('q'), 'azure apim');
+  assert.equal(jobsParams(f('q=azure, apim')).get('q'), 'azure, apim');
   assert.equal(jobsParams(f('q=  azure   apim  ')).get('q'), 'azure apim');
+  assert.equal(jobsParams(f('q=azure apim, python')).get('q'), 'azure apim, python');
   const p = jobsParams(f('q=azure apim python'));
   assert.deepEqual([...p.keys()], ['q']);
   assert.equal(jobsParams(f('')).has('q'), false);

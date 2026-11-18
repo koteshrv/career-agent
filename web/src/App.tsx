@@ -80,8 +80,8 @@ function LandingFallback() {
     <div className="relative flex-1 min-h-0 overflow-y-auto">
       <div className="flex min-h-full flex-col">
         <div className="mx-auto flex w-full max-w-[1760px] flex-1 flex-col px-4 sm:px-6 xl:px-10">
-          <div className="w-full flex-1 pt-8 pb-12">
-            <div className="pt-2 sm:pt-8">
+          <div className="w-full flex-1 pt-3 sm:pt-4 pb-12">
+            <div>
               <div className="relative mx-auto max-w-[760px] text-center">
                 <h1 className="text-[32px] font-semibold leading-[1.08] tracking-[-0.02em] text-foreground sm:text-[48px]">
                   Every job, straight from the company.

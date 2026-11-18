@@ -28,11 +28,43 @@ export function pageFilters(sp: URLSearchParams, implicitCountry = ''): PageFilt
 }
 
 /**
- * Normalizes free text query: preserves quotes and leading minus, collapses excess whitespace.
- * Preserves exact phrases in quotes and exclusion terms; separates comma-delimited keywords outside quotes.
+ * Splits a search query into pills by commas outside quotes.
+ * Multi-word phrases like 'azure apim' stay as one pill unless separated by commas.
+ * A phrase wrapped in double quotes is preserved as one exact-phrase pill.
  */
-export function normalizeQuery(raw: string): string {
+export function splitQueryPills(raw: string): string[] {
   const trimmed = (raw || '').trim();
+  if (!trimmed) return [];
+  const pills: string[] = [];
+  let current = '';
+  let inQuotes = false;
+  for (let i = 0; i < trimmed.length; i++) {
+    const char = trimmed[i];
+    if (char === '"') {
+      inQuotes = !inQuotes;
+      current += char;
+    } else if (char === ',' && !inQuotes) {
+      const part = current.trim();
+      if (part) pills.push(part);
+      current = '';
+    } else {
+      current += char;
+    }
+  }
+  const last = current.trim();
+  if (last) pills.push(last);
+  return pills;
+}
+
+/**
+ * Joins query pills with commas for URL and backend API query param.
+ */
+export function joinQueryPills(pills: string[]): string {
+  return pills.map((p) => p.trim()).filter(Boolean).join(', ');
+}
+
+function normalizeTerm(raw: string): string {
+  const trimmed = raw.trim();
   if (!trimmed) return '';
   const parts: string[] = [];
   const quoteRe = /"([^"]*)"/g;
@@ -40,15 +72,27 @@ export function normalizeQuery(raw: string): string {
   let match: RegExpExecArray | null;
   while ((match = quoteRe.exec(trimmed)) !== null) {
     if (match.index > lastIdx) {
-      parts.push(trimmed.slice(lastIdx, match.index).replace(/[,\s]+/g, ' '));
+      const before = trimmed.slice(lastIdx, match.index).replace(/\s+/g, ' ').trim();
+      if (before) parts.push(before);
     }
     parts.push(`"${match[1]}"`);
     lastIdx = quoteRe.lastIndex;
   }
   if (lastIdx < trimmed.length) {
-    parts.push(trimmed.slice(lastIdx).replace(/[,\s]+/g, ' '));
+    const after = trimmed.slice(lastIdx).replace(/\s+/g, ' ').trim();
+    if (after) parts.push(after);
   }
   return parts.join(' ').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Normalizes free text query: preserves quotes and leading minus, collapses excess whitespace.
+ * Preserves exact phrases in quotes and exclusion terms; separates comma-delimited keywords outside quotes.
+ */
+export function normalizeQuery(raw: string): string {
+  const pills = splitQueryPills(raw);
+  if (!pills.length) return '';
+  return pills.map(normalizeTerm).filter(Boolean).join(', ');
 }
 
 /**

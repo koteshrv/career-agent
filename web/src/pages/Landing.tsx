@@ -317,9 +317,9 @@ export function Landing() {
   if (session) return <Navigate to="/jobs" replace />;
 
   return (
-    <Page width="full">
+    <Page width="full" className="pt-3 sm:pt-4">
       <InviteBanner />
-      <div className="pt-2 sm:pt-8">
+      <div>
         <Hero data={overview} totals={totals} />
         <Catalogue data={overview} />
       </div>
