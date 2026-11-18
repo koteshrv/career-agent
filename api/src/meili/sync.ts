@@ -35,6 +35,7 @@ export const MEILI_RECONCILE_LOCK = 727283;
 export const RECONCILE_HOUR_UTC = 4;
 
 export const REDIS_CURSOR_KEY = 'meili:sync:cursor';
+export const REDIS_CURSOR_ID_KEY = 'meili:sync:cursor_id';
 export const DB_CURSOR_SETTING_KEY = 'meili_sync_cursor';
 
 export interface MeiliSyncStatus {
@@ -81,32 +82,35 @@ export async function applyMeiliSettings(
   log?.info({ index: client.index }, 'Meilisearch settings applied idempotently');
 }
 
+/** The cursor as stored: an ISO string (microseconds when it came from a row) and the id of the last row copied, if known. */
+export async function getSyncPosition(redisClient = redis, db = pool): Promise<{ ts: string; id: string | null } | null> {
+  try {
+    const raw = await redisClient.get(REDIS_CURSOR_KEY);
+    if (raw && !Number.isNaN(Date.parse(raw))) {
+      const id = await redisClient.get(REDIS_CURSOR_ID_KEY).catch(() => null);
+      return { ts: raw, id: id || null };
+    }
+  } catch {}
+  try {
+    const { rows } = await db.query(
+      'SELECT value->>\'cursor\' AS cursor, value->>\'id\' AS id FROM app_settings WHERE key = $1',
+      [DB_CURSOR_SETTING_KEY]
+    );
+    const c = rows[0]?.cursor;
+    if (c && !Number.isNaN(Date.parse(c))) return { ts: c, id: rows[0]?.id || null };
+  } catch {}
+  return null;
+}
+
 export async function getSyncCursor(
   client?: MeiliClient,
   db = pool,
   redisClient = redis
 ): Promise<Date> {
-  // 1. Try Redis
-  try {
-    const raw = await redisClient.get(REDIS_CURSOR_KEY);
-    if (raw && !Number.isNaN(Date.parse(raw))) {
-      return new Date(raw);
-    }
-  } catch {}
+  const pos = await getSyncPosition(redisClient, db);
+  if (pos) return new Date(pos.ts);
 
-  // 2. Try Postgres app_settings
-  try {
-    const { rows } = await db.query(
-      'SELECT value->>\'cursor\' AS cursor FROM app_settings WHERE key = $1',
-      [DB_CURSOR_SETTING_KEY]
-    );
-    const dbCursor = rows[0]?.cursor;
-    if (dbCursor && !Number.isNaN(Date.parse(dbCursor))) {
-      return new Date(dbCursor);
-    }
-  } catch {}
-
-  // 3. Fallback / initial setup:
+  // Fallback / initial setup:
   // If Meili already has documents, cursor defaults to current time so it doesn't reindex 1M+ docs.
   if (client) {
     try {
@@ -120,26 +124,27 @@ export async function getSyncCursor(
   }
 
   // Brand new index: start from epoch 0
-  const epochZero = new Date(0);
-  return epochZero;
+  return new Date(0);
 }
 
 export async function saveSyncCursor(
-  cursor: Date,
+  cursor: Date | string,
   db = pool,
-  redisClient = redis
+  redisClient = redis,
+  id: string | null = null
 ): Promise<void> {
-  const iso = cursor.toISOString();
+  const iso = typeof cursor === 'string' ? cursor : cursor.toISOString();
   try {
     await redisClient.set(REDIS_CURSOR_KEY, iso);
+    await redisClient.set(REDIS_CURSOR_ID_KEY, id ?? '');
   } catch {}
 
   try {
     await db.query(
       `INSERT INTO app_settings (key, value, updated_at)
-       VALUES ($1, jsonb_build_object('cursor', $2::text), now())
+       VALUES ($1, jsonb_build_object('cursor', $2::text, 'id', $3::text), now())
        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
-      [DB_CURSOR_SETTING_KEY, iso]
+      [DB_CURSOR_SETTING_KEY, iso, id]
     );
   } catch {}
 }
@@ -167,7 +172,11 @@ export async function syncIncremental(
   const batchSize = deps.batchSize ?? BATCH_SIZE;
 
   const cursor = await getSyncCursor(client, db, redisClient);
-  const querySince = new Date(cursor.getTime() - OVERLAP_MS);
+  // Page by (updated_at, id) at microsecond precision: bulk updates stamp 1,000+ rows with one timestamp, and a
+  // timestamp-only cursor re-read the same batch forever.
+  const pos = await getSyncPosition(redisClient, db);
+  const sinceTs = pos?.ts ?? cursor.toISOString();
+  const sinceId = pos?.id ?? null;
 
   await waitForMeiliBackpressure(client);
 
@@ -175,17 +184,19 @@ export async function syncIncremental(
     SELECT j.id, j.title, j.company, j.location, j.country_code, j.workplace_type, j.employment_type,
            j.seniority, j.job_category, j.yoe_min, j.yoe_max, j.skills, j.cities, j.status, j.is_flagged,
            j.hidden_reason, j.updated_at,
+           to_char(j.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_ts,
            EXTRACT(EPOCH FROM COALESCE(j.posted_at, j.created_at))::bigint AS posted,
            LEFT(REGEXP_REPLACE(COALESCE(j.cleaned_description, j.raw_description, ''), '\\s+', ' ', 'g'), 100000) AS "desc"
     FROM jobs j
-    WHERE j.updated_at >= $1
+    WHERE j.updated_at > $1::timestamptz OR (j.updated_at = $1::timestamptz AND j.id > $3)
     ORDER BY j.updated_at ASC, j.id ASC
     LIMIT $2
-  `, [querySince, batchSize]);
+  `, [sinceTs, batchSize, sinceId]);
 
   let upserted = 0;
   let deleted = 0;
-  let nextCursor = cursor;
+  let nextCursor: Date | string = cursor;
+  let nextId: string | null = sinceId;
 
   if (rows.length > 0) {
     const toUpsertDocs: MeiliJobDoc[] = [];
@@ -212,14 +223,17 @@ export async function syncIncremental(
     }
 
     const lastRow = rows[rows.length - 1];
-    nextCursor = new Date(lastRow.updated_at);
+    nextCursor = lastRow.cursor_ts ?? new Date(lastRow.updated_at).toISOString();
+    nextId = String(lastRow.id);
   } else {
     // If no rows were modified, advance cursor to now minus overlap
     nextCursor = new Date(Date.now() - OVERLAP_MS);
+    nextId = null;
   }
 
-  await saveSyncCursor(nextCursor, db, redisClient);
-  const lagSeconds = Math.max(0, Math.round((Date.now() - nextCursor.getTime()) / 1000));
+  await saveSyncCursor(nextCursor, db, redisClient, nextId);
+  const cursorDate = new Date(nextCursor);
+  const lagSeconds = Math.max(0, Math.round((Date.now() - cursorDate.getTime()) / 1000));
 
   let docCount: number | null = null;
   let isIndexing: boolean | null = null;
@@ -234,19 +248,19 @@ export async function syncIncremental(
     url: client.url,
     index: client.index,
     last_sync_at: new Date().toISOString(),
-    cursor: nextCursor.toISOString(),
+    cursor: cursorDate.toISOString(),
     lag_seconds: lagSeconds,
     doc_count: docCount,
     is_indexing: isIndexing,
     last_error: null,
   };
 
-  log?.info({ upserted, deleted, lagSeconds, cursor: nextCursor.toISOString(), docCount }, 'Meilisearch incremental sync completed');
+  log?.info({ upserted, deleted, lagSeconds, cursor: cursorDate.toISOString(), docCount }, 'Meilisearch incremental sync completed');
   return {
     upserted,
     deleted,
     lag_seconds: lagSeconds,
-    cursor: nextCursor.toISOString(),
+    cursor: cursorDate.toISOString(),
     meili_docs: docCount ?? undefined,
   };
 }

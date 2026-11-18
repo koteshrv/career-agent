@@ -272,6 +272,37 @@ describe('Incremental Sync Logic & Cursor', () => {
   });
 });
 
+describe('Incremental sync with tied timestamps', () => {
+  it('walks 2,500 rows sharing one updated_at without re-reading any batch', async () => {
+    const ts = '2026-11-17T14:21:13.146219Z';
+    const all = Array.from({ length: 2500 }, (_, i) => ({
+      id: 'id' + String(i).padStart(5, '0'), title: 'T', company: 'C', status: 'expired', is_flagged: false,
+      hidden_reason: null, updated_at: new Date(ts), cursor_ts: ts,
+    }));
+    const store = new Map<string, string>([['meili:sync:cursor', '2026-11-17T14:21:13.146Z']]);
+    const redisMock = { get: async (k: string) => store.get(k) ?? null, set: async (k: string, v: string) => { store.set(k, v); } } as any;
+    const db = {
+      query: async (sql: string, params: any[]) => {
+        if (!sql.includes('FROM jobs j')) return { rows: [] };
+        const [since, limit, afterId] = params;
+        // legacy ms cursor sits below the row's microseconds, so those rows pass the strict ">"
+        const us = (v: string) => v.replace(/\.(\d{3})Z$/, '.$1000Z'); // Postgres compares microseconds
+        const rows = all.filter((r) => r.cursor_ts > us(since) || (r.cursor_ts === us(since) && afterId != null && r.id > afterId));
+        return { rows: rows.slice(0, limit) };
+      },
+    } as any;
+    const deleted: string[] = [];
+    const client = {
+      index: 'jobs', url: 'x', getEnqueuedTaskCount: async () => 0,
+      deleteDocuments: async (_i: string, ids: string[]) => { deleted.push(...ids); },
+      addDocuments: async () => ({}), getStats: async () => ({ numberOfDocuments: 1, isIndexing: false }),
+    } as unknown as MeiliClient;
+    for (let i = 0; i < 4; i++) await syncIncremental(client, null, { db, redisClient: redisMock });
+    expect(deleted.length).toBe(2500);
+    expect(new Set(deleted).size).toBe(2500);
+  });
+});
+
 describe('Search Path Ordering & Hydration', () => {
   it('hydrates Postgres rows in the exact order returned by Meilisearch', async () => {
     const mockClient = {
