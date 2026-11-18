@@ -545,10 +545,11 @@ export async function adminAnalyticsRoutes(app: FastifyInstance) {
         by_country: [],
         by_region: [],
         by_city: [],
+        by_source: [],
       };
     }
 
-    const [visitorsRes, funnelRes, countryRes, regionRes, cityRes] = await Promise.all([
+    const [visitorsRes, funnelRes, countryRes, regionRes, cityRes, sourceRes] = await Promise.all([
       pool.query(`
         SELECT
           COUNT(DISTINCT visitor_id) FILTER (WHERE at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')::int AS today,
@@ -613,6 +614,21 @@ export async function adminAnalyticsRoutes(app: FastifyInstance) {
         ORDER BY visitors DESC, country ASC, region ASC, city ASC
         LIMIT 25
       `, [days]),
+      // Sources: each visitor's first visit in the window, by utm_source (else referring host, else direct) and campaign; signed up = that visitor has a signup event.
+      pool.query(`
+        WITH first_visit AS (
+          SELECT DISTINCT ON (visitor_id) visitor_id,
+            COALESCE(NULLIF(props->>'utm_source', ''), NULLIF(props->>'ref_host', ''), 'direct') AS source,
+            COALESCE(NULLIF(props->>'utm_medium', ''), '') AS medium,
+            COALESCE(NULLIF(props->>'utm_campaign', ''), '') AS campaign
+          FROM product_events
+          WHERE name = 'visit' AND visitor_id IS NOT NULL AND at >= now() - make_interval(days => $1::int)
+          ORDER BY visitor_id, at ASC
+        )
+        SELECT f.source, f.medium, f.campaign, COUNT(*)::int AS visitors,
+          COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM product_events s WHERE s.visitor_id = f.visitor_id AND s.name = 'signup' AND s.at >= now() - make_interval(days => $1::int)))::int AS signups
+        FROM first_visit f GROUP BY 1, 2, 3 ORDER BY visitors DESC, source LIMIT 50
+      `, [days]),
     ]);
 
     const vRow = visitorsRes.rows[0] ?? { today: 0, d7: 0, d30: 0 };
@@ -649,6 +665,7 @@ export async function adminAnalyticsRoutes(app: FastifyInstance) {
         city: r.city,
         visitors: Number(r.visitors),
       })),
+      by_source: sourceRes.rows.map((r) => ({ source: r.source, medium: r.medium, campaign: r.campaign, visitors: Number(r.visitors), signups: Number(r.signups) })),
     };
   });
 }
