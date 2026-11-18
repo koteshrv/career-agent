@@ -113,7 +113,7 @@ export function Privacy() {
           To count how many different people visit and where from, the site sends a random anonymous visitor ID, created
           in your browser and not linked to your name or email, with basic usage events (such as a page visit or a search).
           With each event we record the approximate location Cloudflare derives from your connection (country, state or
-          region, and city), not your IP address. These records are deleted after 90 days. The ID and the events are not
+          region, and city), not your IP address. A visit also notes which site or campaign link brought you (the utm_ tags in the link, or the referring site's name only, never its full address). These records are deleted after 90 days. The ID and the events are not
           sent if your browser's Do Not Track setting is on, and you can clear the ID any time by clearing this site's
           browser storage.
         </p>
