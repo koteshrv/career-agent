@@ -297,7 +297,7 @@ describe('Incremental sync with tied timestamps', () => {
       deleteDocuments: async (_i: string, ids: string[]) => { deleted.push(...ids); },
       addDocuments: async () => ({}), getStats: async () => ({ numberOfDocuments: 1, isIndexing: false }),
     } as unknown as MeiliClient;
-    for (let i = 0; i < 4; i++) await syncIncremental(client, null, { db, redisClient: redisMock });
+    for (let i = 0; i < 6; i++) await syncIncremental(client, null, { db, redisClient: redisMock });
     expect(deleted.length).toBe(2500);
     expect(new Set(deleted).size).toBe(2500);
   });

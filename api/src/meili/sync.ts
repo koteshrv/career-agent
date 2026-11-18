@@ -28,7 +28,7 @@ export const MEILI_SORTABLE_ATTRIBUTES = ['posted'];
 export const MEILI_MAX_TOTAL_HITS = 1000;
 
 export const OVERLAP_MS = 5000;
-export const BATCH_SIZE = 1000;
+export const BATCH_SIZE = 500;
 export const MAX_ENQUEUED_TASKS = 2;
 export const MEILI_SYNC_LOCK = 727282;
 export const MEILI_RECONCILE_LOCK = 727283;
@@ -186,9 +186,11 @@ export async function syncIncremental(
            j.hidden_reason, j.updated_at,
            to_char(j.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_ts,
            EXTRACT(EPOCH FROM COALESCE(j.posted_at, j.created_at))::bigint AS posted,
-           LEFT(REGEXP_REPLACE(COALESCE(j.cleaned_description, j.raw_description, ''), '\\s+', ' ', 'g'), 100000) AS "desc"
+           CASE WHEN j.status = 'active' AND NOT j.is_flagged AND j.hidden_reason IS NULL
+                THEN LEFT(REGEXP_REPLACE(COALESCE(j.cleaned_description, j.raw_description, ''), '\\s+', ' ', 'g'), 100000)
+                ELSE '' END AS "desc"
     FROM jobs j
-    WHERE j.updated_at > $1::timestamptz OR (j.updated_at = $1::timestamptz AND j.id > $3)
+    WHERE j.updated_at >= $1::timestamptz AND (j.updated_at > $1::timestamptz OR j.id > $3)
     ORDER BY j.updated_at ASC, j.id ASC
     LIMIT $2
   `, [sinceTs, batchSize, sinceId]);
