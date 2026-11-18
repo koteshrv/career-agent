@@ -463,3 +463,11 @@ describe('drainIncremental', () => {
     expect(calls).toBe(3);
   });
 });
+
+describe('waitForMeiliBackpressure', () => {
+  it('reports whether the queue drained below the limit', async () => {
+    const { waitForMeiliBackpressure } = await import('../src/meili/sync');
+    expect(await waitForMeiliBackpressure({ getEnqueuedTaskCount: async () => 1 } as any, 2, 50)).toBe(true);
+    expect(await waitForMeiliBackpressure({ getEnqueuedTaskCount: async () => 63 } as any, 2, 50)).toBe(false);
+  });
+});

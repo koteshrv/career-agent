@@ -153,13 +153,14 @@ export async function waitForMeiliBackpressure(
   client: MeiliClient,
   maxEnqueued = MAX_ENQUEUED_TASKS,
   maxWaitMs = 30_000
-): Promise<void> {
+): Promise<boolean> {
   const start = Date.now();
   while (Date.now() - start < maxWaitMs) {
     const count = await client.getEnqueuedTaskCount().catch(() => 0);
-    if (count <= maxEnqueued) return;
+    if (count <= maxEnqueued) return true;
     await new Promise((r) => setTimeout(r, 500));
   }
+  return false; // still backed up: the caller decides (the incremental sync skips this run instead of piling on more tasks)
 }
 
 /** The sync batch reads big descriptions from disk; on a busy Pi that outruns the pool's 10 s limit meant for user requests. */
@@ -195,7 +196,10 @@ export async function syncIncremental(
   const sinceTs = pos?.ts ?? cursor.toISOString();
   const sinceId = pos?.id ?? null;
 
-  await waitForMeiliBackpressure(client);
+  if (!(await waitForMeiliBackpressure(client))) {
+    log?.warn('Meilisearch queue is backed up; skipping this incremental sync run');
+    return { upserted: 0, deleted: 0, lag_seconds: Math.max(0, Math.round((Date.now() - new Date(sinceTs).getTime()) / 1000)), cursor: new Date(sinceTs).toISOString() };
+  }
 
   const { rows } = await queryUpTo(db, `
     SELECT j.id, j.title, j.company, j.location, j.country_code, j.workplace_type, j.employment_type,
