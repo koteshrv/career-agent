@@ -99,7 +99,7 @@ export function Privacy() {
         <p>
           Job search and filters work without signing in. Your profile, pipeline, follow-ups, match scores and drafts
           need an account, where they are kept (see below). Without one, the app keeps only display preferences, such as
-          the theme, in your browser's local storage. If this browser still holds a profile or pipeline saved before
+          the theme, and a random anonymous visitor ID (see below), in your browser's local storage. If this browser still holds a profile or pipeline saved before
           accounts kept them, it stays there until you sign in; it is then moved into your account and deleted from the
           browser. You can erase it sooner from <Link to="/settings#data" className={a}>Settings</Link>.
         </p>
@@ -108,6 +108,14 @@ export function Privacy() {
           tab a short-lived token, kept in session storage, that the index accepts. Client IP addresses are never stored
           as addresses: when one is needed — to tell reporters of a bad posting apart, or to rate-limit abuse — it is
           first hashed with HMAC-SHA256 under a secret only the server holds.
+        </p>
+        <p>
+          To count how many different people visit and where from, the site sends a random anonymous visitor ID, created
+          in your browser and not linked to your name or email, with basic usage events (such as a page visit or a search).
+          With each event we record the approximate location Cloudflare derives from your connection (country, state or
+          region, and city), not your IP address. These records are deleted after 90 days. The ID and the events are not
+          sent if your browser's Do Not Track setting is on, and you can clear the ID any time by clearing this site's
+          browser storage.
         </p>
       </section>
 
