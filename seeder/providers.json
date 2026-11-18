@@ -12485,5 +12485,260 @@
     "transport": "http",
     "max_notices": 50,
     "notes": "Central government scientific research network (37 national laboratories); official recruitment table with notice PDFs."
+  },
+  {
+    "company": "Bharat Electronics Limited",
+    "provider": "bel-notices",
+    "careers_url": "https://bel-india.in/job-notifications/",
+    "domain": "defence-psu",
+    "country_code": "IN",
+    "transport": "http",
+    "max_notices": 50,
+    "notes": "Navratna defence PSU; engineers, apprentices, scientists across units."
+  },
+  {
+    "company": "Bihar Public Service Commission",
+    "provider": "bpsc",
+    "careers_url": "https://bpsc.bihar.gov.in/",
+    "api": "https://bpsc.bihar.gov.in/wp-admin/admin-ajax.php",
+    "domain": "state-government",
+    "transport": "http",
+    "country": "India",
+    "country_code": "IN",
+    "location": "Patna, Bihar, India",
+    "max_notices": 50,
+    "notes": "JSON notices via admin-ajax.php with direct PDFs."
+  },
+  {
+    "company": "Rajasthan Public Service Commission",
+    "provider": "rpsc",
+    "careers_url": "https://rpsc.rajasthan.gov.in/viewcommon?Slice=RA",
+    "domain": "state-government",
+    "transport": "http",
+    "country": "India",
+    "country_code": "IN",
+    "location": "Ajmer, Rajasthan, India",
+    "max_notices": 50,
+    "notes": "Server-rendered .release-row cards linking advertisement PDFs."
+  },
+  {
+    "company": "Tamil Nadu Public Service Commission",
+    "provider": "tnpsc",
+    "careers_url": "https://www.tnpsc.gov.in/English/Notification.aspx",
+    "domain": "government-state",
+    "transport": "http",
+    "country_code": "IN",
+    "max_notices": 50,
+    "notes": "Server-rendered table; Open Data Policy; direct notification PDFs."
+  },
+  {
+    "company": "National Bank for Agriculture and Rural Development",
+    "provider": "nabard",
+    "careers_url": "https://www.nabard.org/careers-notices1.aspx?cid=693&id=26",
+    "domain": "banking",
+    "transport": "http",
+    "country_code": "IN",
+    "max_notices": 50,
+    "notes": "Officer/specialist notices with PDFs and IBPS apply links."
+  },
+  {
+    "company": "Bhabha Atomic Research Centre (BARC)",
+    "provider": "barc",
+    "careers_url": "https://recruit.barc.gov.in/barcrecruit/",
+    "domain": "government-research",
+    "country_code": "IN",
+    "transport": "http",
+    "max_notices": 50,
+    "all_posts": true,
+    "notes": "Central DAE recruitment notice board (unit=ADV)."
+  },
+  {
+    "company": "Bharat Petroleum Corporation Limited",
+    "provider": "bpcl",
+    "careers_url": "https://www.bharatpetroleum.in/careers/job-openings",
+    "domain": "energy-psu",
+    "country_code": "IN",
+    "transport": "http",
+    "max_notices": 50,
+    "all_posts": true,
+    "notes": "Maharatna PSU; one job per enumerated post."
+  },
+  {
+    "company": "Uttar Pradesh Public Service Commission (UPPSC)",
+    "provider": "uppsc",
+    "careers_url": "https://uppsc.up.nic.in/CandidatePages/Notifications.aspx",
+    "domain": "state-government",
+    "country_code": "IN",
+    "transport": "http",
+    "max_notices": 50,
+    "location": "Prayagraj, Uttar Pradesh, India"
+  },
+  {
+    "company": "Kerala Public Service Commission (KPSC)",
+    "provider": "keralapsc",
+    "careers_url": "https://www.keralapsc.gov.in/notifications",
+    "domain": "state-government",
+    "country_code": "IN",
+    "transport": "http",
+    "max_notices": 50,
+    "location": "Thiruvananthapuram, Kerala, India"
+  },
+  {
+    "company": "Power Grid Corporation of India Limited (POWERGRID)",
+    "provider": "powergrid",
+    "careers_url": "https://www.powergrid.in/en/job-opportunities1",
+    "domain": "energy-psu",
+    "country_code": "IN",
+    "transport": "browser",
+    "max_notices": 50
+  },
+  {
+    "company": "Indian Oil Corporation Limited (IOCL)",
+    "provider": "iocl",
+    "careers_url": "https://iocl.com/latest-job-opening",
+    "domain": "energy-psu",
+    "country_code": "IN",
+    "transport": "http",
+    "max_notices": 50
+  },
+  {
+    "company": "Defence Research and Development Organisation (DRDO) - RAC",
+    "provider": "drdo-rac",
+    "careers_url": "https://rac.gov.in/index.php?lang=en&id=0",
+    "domain": "defence-psu",
+    "country_code": "IN",
+    "transport": "http",
+    "max_notices": 50
+  },
+  {
+    "company": "Union Public Service Commission (UPSC)",
+    "provider": "upsc",
+    "careers_url": "https://www.upsc.gov.in/recruitment/recruitment-advertisement",
+    "domain": "government",
+    "country_code": "IN",
+    "transport": "http",
+    "max_notices": 50
+  },
+  {
+    "company": "NHPC Limited",
+    "provider": "nhpc",
+    "careers_url": "https://www.nhpcindia.com/welcome/job",
+    "domain": "energy-psu",
+    "country_code": "IN",
+    "transport": "http",
+    "max_notices": 50
+  },
+  {
+    "company": "Coal India Limited",
+    "provider": "coal-india",
+    "careers_url": "https://www.coalindia.in/career-cil/jobs-coal-india/",
+    "domain": "mining-psu",
+    "country_code": "IN",
+    "transport": "http",
+    "max_notices": 50
+  },
+  {
+    "company": "Hindustan Petroleum Corporation Limited",
+    "provider": "hpcl",
+    "careers_url": "https://www.hindustanpetroleum.com/job-openings",
+    "domain": "energy-psu",
+    "country_code": "IN",
+    "transport": "http",
+    "max_notices": 50
+  },
+  {
+    "company": "Haryana Public Service Commission",
+    "provider": "hpsc",
+    "careers_url": "https://hpsc.gov.in/en-us/Instructions",
+    "domain": "state-government",
+    "country_code": "IN",
+    "transport": "http",
+    "max_notices": 50,
+    "notes": "Link-only: /Portals/ PDFs are robots-disallowed, never fetch."
+  },
+  {
+    "company": "NTPC Limited",
+    "provider": "ntpc-notices",
+    "careers_url": "https://careers.ntpc.co.in/recruitment/",
+    "domain": "energy-psu",
+    "country_code": "IN",
+    "transport": "http",
+    "max_notices": 50
+  },
+  {
+    "company": "Bharat Heavy Electricals Limited",
+    "provider": "bhel-notices",
+    "careers_url": "https://careers.bhel.in/index.jsp",
+    "domain": "energy-psu",
+    "country_code": "IN",
+    "transport": "http",
+    "max_notices": 50
+  },
+  {
+    "company": "Oil and Natural Gas Corporation",
+    "provider": "ongc-notices",
+    "careers_url": "https://ongcindia.com/web/eng/career/recruitment-notice",
+    "domain": "energy-psu",
+    "country_code": "IN",
+    "transport": "http",
+    "max_notices": 50
+  },
+  {
+    "company": "GAIL (India) Limited",
+    "provider": "gail-notices",
+    "careers_url": "https://www.gailonline.com/Vacancies.html",
+    "domain": "energy-psu",
+    "country_code": "IN",
+    "transport": "http",
+    "max_notices": 50,
+    "notes": "Needs browser UA (project UA gets 406)."
+  },
+  {
+    "company": "Steel Authority of India Limited (SAIL)",
+    "provider": "sail",
+    "careers_url": "https://sailcareers.com/Archive.aspx?Section=Jobs",
+    "domain": "psu-steel",
+    "country_code": "IN",
+    "transport": "http",
+    "max_notices": 200,
+    "notes": "robots.txt 500 error page, owner-approved."
+  },
+  {
+    "company": "Uttarakhand Public Service Commission (UKPSC)",
+    "provider": "ukpsc",
+    "careers_url": "https://psc.uk.gov.in/",
+    "domain": "state-government",
+    "country_code": "IN",
+    "transport": "http",
+    "max_notices": 50
+  },
+  {
+    "company": "Reserve Bank of India",
+    "provider": "rbi",
+    "careers_url": "https://opportunities.rbi.org.in/scripts/vacancies.aspx",
+    "domain": "banking",
+    "country_code": "IN",
+    "transport": "http",
+    "max_notices": 50,
+    "notes": "Own headed Chrome (Xvfb when no DISPLAY); returns 0 jobs on captcha."
+  },
+  {
+    "company": "NMDC Limited",
+    "provider": "nmdc",
+    "careers_url": "https://www.nmdc.co.in/careers",
+    "domain": "mining-psu",
+    "country_code": "IN",
+    "transport": "http",
+    "max_notices": 50
+  },
+  {
+    "company": "National Career Service (NCS) - Government jobs",
+    "provider": "ncs",
+    "careers_url": "https://ncs.gov.in/job-listing?isGovernmentJob=true",
+    "domain": "government",
+    "country_code": "IN",
+    "transport": "http",
+    "max_notices": 50,
+    "notes": "Aggregator of govt listings; reads rendered cards; own Chrome."
   }
 ]

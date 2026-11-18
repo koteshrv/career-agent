@@ -1,0 +1,1980 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+    <meta http-equiv="x-ua-compatible" content="ie=edge">
+    <link rel="icon" href="/images/favicon.ico">
+    <style type="text/css">@font-face {font-family:'Montserrat';font-style:normal;font-weight:100;src:url(/cf-fonts/v/montserrat/5.2.8/cyrillic-ext/wght/normal.woff2);unicode-range:U+0460-052F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:100;src:url(/cf-fonts/v/montserrat/5.2.8/latin/wght/normal.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:100;src:url(/cf-fonts/v/montserrat/5.2.8/latin-ext/wght/normal.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:100;src:url(/cf-fonts/v/montserrat/5.2.8/vietnamese/wght/normal.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:100;src:url(/cf-fonts/v/montserrat/5.2.8/cyrillic/wght/normal.woff2);unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:200;src:url(/cf-fonts/v/montserrat/5.2.8/cyrillic/wght/normal.woff2);unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:200;src:url(/cf-fonts/v/montserrat/5.2.8/cyrillic-ext/wght/normal.woff2);unicode-range:U+0460-052F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:200;src:url(/cf-fonts/v/montserrat/5.2.8/vietnamese/wght/normal.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:200;src:url(/cf-fonts/v/montserrat/5.2.8/latin/wght/normal.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:200;src:url(/cf-fonts/v/montserrat/5.2.8/latin-ext/wght/normal.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:300;src:url(/cf-fonts/v/montserrat/5.2.8/vietnamese/wght/normal.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:300;src:url(/cf-fonts/v/montserrat/5.2.8/cyrillic-ext/wght/normal.woff2);unicode-range:U+0460-052F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:300;src:url(/cf-fonts/v/montserrat/5.2.8/latin/wght/normal.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:300;src:url(/cf-fonts/v/montserrat/5.2.8/cyrillic/wght/normal.woff2);unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:300;src:url(/cf-fonts/v/montserrat/5.2.8/latin-ext/wght/normal.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:400;src:url(/cf-fonts/v/montserrat/5.2.8/latin/wght/normal.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:400;src:url(/cf-fonts/v/montserrat/5.2.8/latin-ext/wght/normal.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:400;src:url(/cf-fonts/v/montserrat/5.2.8/cyrillic-ext/wght/normal.woff2);unicode-range:U+0460-052F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:400;src:url(/cf-fonts/v/montserrat/5.2.8/cyrillic/wght/normal.woff2);unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:400;src:url(/cf-fonts/v/montserrat/5.2.8/vietnamese/wght/normal.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:500;src:url(/cf-fonts/v/montserrat/5.2.8/cyrillic/wght/normal.woff2);unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:500;src:url(/cf-fonts/v/montserrat/5.2.8/latin/wght/normal.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:500;src:url(/cf-fonts/v/montserrat/5.2.8/vietnamese/wght/normal.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:500;src:url(/cf-fonts/v/montserrat/5.2.8/latin-ext/wght/normal.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:500;src:url(/cf-fonts/v/montserrat/5.2.8/cyrillic-ext/wght/normal.woff2);unicode-range:U+0460-052F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:600;src:url(/cf-fonts/v/montserrat/5.2.8/cyrillic/wght/normal.woff2);unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:600;src:url(/cf-fonts/v/montserrat/5.2.8/vietnamese/wght/normal.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:600;src:url(/cf-fonts/v/montserrat/5.2.8/latin-ext/wght/normal.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:600;src:url(/cf-fonts/v/montserrat/5.2.8/latin/wght/normal.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:600;src:url(/cf-fonts/v/montserrat/5.2.8/cyrillic-ext/wght/normal.woff2);unicode-range:U+0460-052F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:700;src:url(/cf-fonts/v/montserrat/5.2.8/vietnamese/wght/normal.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:700;src:url(/cf-fonts/v/montserrat/5.2.8/cyrillic-ext/wght/normal.woff2);unicode-range:U+0460-052F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:700;src:url(/cf-fonts/v/montserrat/5.2.8/latin/wght/normal.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:700;src:url(/cf-fonts/v/montserrat/5.2.8/latin-ext/wght/normal.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:700;src:url(/cf-fonts/v/montserrat/5.2.8/cyrillic/wght/normal.woff2);unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:800;src:url(/cf-fonts/v/montserrat/5.2.8/cyrillic-ext/wght/normal.woff2);unicode-range:U+0460-052F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:800;src:url(/cf-fonts/v/montserrat/5.2.8/cyrillic/wght/normal.woff2);unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:800;src:url(/cf-fonts/v/montserrat/5.2.8/latin/wght/normal.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:800;src:url(/cf-fonts/v/montserrat/5.2.8/latin-ext/wght/normal.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:800;src:url(/cf-fonts/v/montserrat/5.2.8/vietnamese/wght/normal.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:900;src:url(/cf-fonts/v/montserrat/5.2.8/vietnamese/wght/normal.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:900;src:url(/cf-fonts/v/montserrat/5.2.8/cyrillic/wght/normal.woff2);unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:900;src:url(/cf-fonts/v/montserrat/5.2.8/cyrillic-ext/wght/normal.woff2);unicode-range:U+0460-052F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:900;src:url(/cf-fonts/v/montserrat/5.2.8/latin/wght/normal.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Montserrat';font-style:normal;font-weight:900;src:url(/cf-fonts/v/montserrat/5.2.8/latin-ext/wght/normal.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}</style>
+    <link rel="stylesheet" type="text/css" href="/css/bootstrap.min.css?v=pUdlKUPhHdIeegw5-uN7hMbdJ95e__fqT0XN5DyTj4k">
+    <link rel="stylesheet" type="text/css" href="/css/icons.css?v=Ta0g3fzKCF4L2YjkD1fiZyUxHRU98veqYvI9P-vgQOg" />
+    <link rel="stylesheet" type="text/css" href="/css/slick.css?v=3yB_xIqfyxemOQjS9A2isp84OUDndGHQys9La9sugHA" />
+    <link rel="stylesheet" type="text/css" href="/css/slick-theme.css?v=_iNuk-kxEek1EqVxjb5syBLZ3EwryWeCSjK1GvYjtyE" />
+    <link rel="stylesheet" type="text/css" href="/css/slick-lightbox.css?v=MwjAHvB6zaLc8VEOElQkbX7ICfdu4YcvLIbMqNZIhcQ" />
+    <link rel="stylesheet" type="text/css" href="/css/style.css?v=yMq7hFQyKUG-vWS_t0NCUd-fZn87et76jaCFx6L9f-Y" />
+    <link rel="stylesheet" type="text/css" href="/css/common.css?v=7Hd740IX2NVQ9l6VugwIggd4CQp-U85kdFOyHxuiuxE" />
+    
+
+    <link rel="stylesheet" type="text/css" href="/css/who-we-are.css?v=ftuKLc9luBwtaY1ZZ9vJYB3YduzFU-KmKXcnGnB77KU">
+    <link rel="stylesheet" type="text/css" href="/css/board-members.css?v=5mLehALEf_a-M8BH4rNabw-5hdBn_LXzH9thpmBB0vU">
+    <link rel="stylesheet" type="text/css" href="/css/financial.css?v=wCf0e3j02lI2I7Fr4YQNm1TDMbqt13cQuIAlPwoyQxg">
+    <link rel="stylesheet" type="text/css" href="/css/heritage.css?v=UhBefZzwXmf7KWO7EWxMomMtV2_CJV8t_WT-T-Vfzzc">
+    <link rel="stylesheet" type="text/css" href="/css/timeline.css?v=m-ZLMq2EQr7sxKf1ZqWm_dw8DryMycvJ4EmZDPWuggQ">
+    <link rel="stylesheet" type="text/css" href="/css/vision-mission.css?v=lm1O5IxSmAVsJk6tIS4L3VFLp30mOXKlmLgEiFGSbeE">
+    <link rel="stylesheet" type="text/css" href="/css/direct-sales.css?v=GUlb1fnWgZwgvGrUQExY0ditlDewgMWjUe2jOLWj0LI">
+    <link rel="stylesheet" type="text/css" href="/css/hp-gas.css?v=9yH1q-gaw2MH4895N2Cn9U0kZlwukff_GEUuoyJjZRA">
+    <link rel="stylesheet" type="text/css" href="/css/hp-retail.css?v=SXV5m7-E9qXlQCmjmzjihQ98lpKKFG83Mck1WGjYb1c">
+    <link rel="stylesheet" type="text/css" href="/css/rti.css?v=HSxR5z1_qxxjUTJPgtkG_X-lEOIsqSWMaUbisR4nH8w" />
+    <link rel="stylesheet" type="text/css" href="/css/substainability.css?v=flLpPFR7-4fz80bMF1lMNccdhUlk-xS1LQ2YNjzanOA">
+
+
+
+    
+                <title>Job Opening | HPCL Careers | Oil Gas Industry Jobs</title>
+                <meta name="description" content="HPCL current opening - Find HPCL vacancies across India here which Hindustan Petroleum Corporation Limited post on its official website.">
+                <meta name="keywords" content="HPCL, Oil And Gas Companies In India, Petrol Pump, Maharatna Company, Retail Petrol Pump, LPG Gas, Auto Gas, Natural Gas, Aviation Fuel, Furnace Oil, Industrial Fuel, Diesel Engine Oil, Petroleum Refinery">
+        
+    <!-- Google Tag Manager -->
+    <script type="ff7ff21a3078923c015db347-text/javascript">
+        (function (w, d, s, l, i) {
+            w[l] = w[l] || []; w[l].push({
+                'gtm.start':
+                    new Date().getTime(), event: 'gtm.js'
+            }); var f = d.getElementsByTagName(s)[0],
+                j = d.createElement(s), dl = l != 'dataLayer' ? '&l=' + l : ''; j.async = true; j.src =
+                    ' https://www.googletagmanager.com/gtm.js?id=' + i + dl; f.parentNode.insertBefore(j, f);
+        })(window, document, 'script', 'dataLayer', 'G-G3VPXLQQ45');</script>
+    <!-- End Google Tag Manager -->
+    <style>
+    </style>
+</head>
+<body>
+    <!-- Google Tag Manager (noscript) -->
+    <noscript>
+        <iframe src="https://www.googletagmanager.com/ns.html?id=G-G3VPXLQQ45"
+                height="0" width="0" style="display:none;visibility:hidden"></iframe>
+    </noscript>
+    <!-- End Google Tag Manager (noscript) -->
+    <script async src="https://cse.google.com/cse.js?cx=5d4af4a838b05851e" type="ff7ff21a3078923c015db347-text/javascript"></script>
+    <div id="loaderOverlay"><div class="custom-loader"><img src="/images/Loding1.gif" alt="loader" /> <span>Loading<span class="one">.</span><span class="two">.</span><span class="three">.</span></span></div></div>
+    <div class="wrapper home-wrapper">
+        <div class="support" style="right: 45px; bottom: 180px;">
+            <p>happy to help!</p>
+        </div>
+        <div class="support" style="right: 35px!important;">
+            
+            <p>click to start chat</p>
+        </div>
+        <a href="javascript:void(0)" id="return-to-top" class="scroll-top" title="scroll page up" style="z-index: 9999999999999999;">
+            <span class="scroll-inner d-flex align-items-center justify-content-center w-100 h-100">
+                <i class="icon icon-banner-arrow-left"></i>
+            </span>
+        </a>
+        <nav class="navbar navbar-expand-lg navbar-dark fixed-top" id="mainNav">
+            <div class="navbar-outer d-flex flex-column w-100">
+                <div class="navbar-top-section">
+                    <div class="container-fluid">
+                        <div class="d-flex justify-content-between flex-lg-row flex-column w-100">
+                            <div class="nav-logo-outer d-flex align-items-center">
+                                <a class="navbar-brand" href="../" title="Official Website of Hindustan Petroleum Corporation Limited, India">
+                                    <img src="/images/logo.png" loading="lazy" class="logo-light" alt="Official Website of Hindustan Petroleum Corporation Limited, India">
+                                </a>
+                                <hr class="nav-vertical-hr" />
+                            </div>
+                            <div class="collapse navbar-collapse navbar-secondary-menu" id="navbarSecondaryMenu">
+                                <div class="nav-right d-flex align-items-lg-center flex-column flex-lg-row ml-auto">
+                                    <div class="top-help-nav py-2 py-md-0">
+                                            <ul class="navbar-nav align-items-center flex-row">
+                                                <li class="nav-item active">
+                                                    <a class="nav-link" href="/pages/Complaints-and-Feedback">
+                                                        Complaints & Feedback
+                                                    </a>
+                                                </li>
+                                                <li class="nav-item">
+                                                    |
+                                                </li>
+                                                <li class="nav-item">
+                                                    <a class="nav-link" target="_blank" href="https://sales.hpcl.co.in/bportal/index_main.jsp">Login Dealer/Vendor</a>
+                                                </li>
+                                                <li class="nav-item">
+                                                    |
+                                                </li>
+                                                <li class="nav-item">
+                                                    <a class="nav-link" href="/contactus">Contact Us</a>
+                                                </li>
+                                            </ul>
+                                    </div>
+                                    <div class="delivering-hapiness-logo ml-lg-3 px-2 px-lg-0 text-left">
+                                        <a href="https://www.indiaenergyweek.com/" target="_blank"><img src="/images/IEW_Logo.jpg" loading="lazy" title="IEW_Logo" alt="IEW_Logo" /></a>
+                                    </div>
+                                    <div class="delivering-hapiness-logo ml-lg-3 px-2 px-lg-0 text-left">
+                                        <img src="/images/DHFPvajUQAAn58L-2.jpg" loading="lazy" title="emergency-helpline-dial-1906" alt="image of emergency-helpline-dial-1906" />
+                                    </div>
+                                    <div class="delivering-hapiness-logo ml-lg-3 px-2 px-lg-0 text-left">
+                                        <img src="/images/delivering-happiness.png" loading="lazy" alt="image of delivering happiness" title="delivering happiness" />
+                                    </div>
+                                    <hr class="nav-vertical-hr">
+                                    <div class="d-flex align-items-center px-2 px-lg-0">
+                                        <div class="theme-change">
+                                            <ul class="mb-0 d-flex">
+                                                <li>
+                                                    <div class="theme-item theme-1 dark" title="High Contrast view"></div>
+                                                </li>
+                                                <li>
+                                                    <div class="theme-item theme-2 light" title="Standard view"></div>
+                                                </li>
+                                            </ul>
+                                        </div>
+                                        <div class="font-adjust">
+                                            <ul class="d-flex mb-0">
+                                                <li>
+                                                    <a href="javascript:void(0);" id="max" onclick="if (!window.__cfRLUnblockHandlers) return false; set_font_size('increase')" title="Increase Font Size" data-cf-modified-ff7ff21a3078923c015db347-="">A+</a>
+                                                </li>
+                                                <li>
+                                                    <a href="javascript:void(0);" id="normal" onclick="if (!window.__cfRLUnblockHandlers) return false; set_font_size('')" title="Default Font Size" data-cf-modified-ff7ff21a3078923c015db347-="">A</a>
+                                                </li>
+                                                <li>
+                                                    <a href="javascript:void(0);" id="min" onclick="if (!window.__cfRLUnblockHandlers) return false; set_font_size('decrease')" title="Decrease Font Size" data-cf-modified-ff7ff21a3078923c015db347-="">A-</a>
+                                                </li>
+                                            </ul>
+                                        </div>
+                                        <div class="news-lang align-items-center">
+                                            <ul class="d-flex mb-0 align-items-center">
+                                                <li>
+                                                    <a href="/pages/screen-reader-access" title="screen reader access">
+                                                        <span hidden>screen reader access</span>
+                                                        <span class="icon icon-news"></span>
+                                                    </a>
+                                                </li>
+                                                <li class="dropdown lang-dropdown">
+                                                    <a class="dropdown-toggle" title="Change language in Hindi" onclick="if (!window.__cfRLUnblockHandlers) return false; return confirm('Do you want to change website language in Hindi?');" role="button" id="language" href="/Language?ReturnUrl=%2Fjob-openings&amp;handler=Return" data-cf-modified-ff7ff21a3078923c015db347-="">
+                                                            <span class="icon icon-language-hindi"></span>
+                                                    </a>
+                                                </li>
+                                            </ul>
+                                        </div>
+                                    </div>
+                                    <div class="nav-social-links mr-3 py-2 px-2 px-lg-0">
+                                        <ul class="d-flex mb-0">
+                                            <li>
+                                                <a href="https://twitter.com/HPCL" target="_blank" title="twitter" onclick="if (!window.__cfRLUnblockHandlers) return false; return confirm('This is external link, Are you sure you want to continue?');" data-cf-modified-ff7ff21a3078923c015db347-="">
+                                                    <span class="icon icon-twitter"></span>
+                                                </a>
+                                            </li>
+                                            <li>
+                                                <a href="https://www.facebook.com/hpcl" target="_blank" title="facebook" onclick="if (!window.__cfRLUnblockHandlers) return false; return confirm('This is external link, Are you sure you want to continue?');" data-cf-modified-ff7ff21a3078923c015db347-="">
+                                                    <span class="icon icon-facebook"></span>
+                                                </a>
+                                            </li>
+                                            <li>
+                                                <a href="https://www.instagram.com/hpcl/" target="_blank" title="instagram" onclick="if (!window.__cfRLUnblockHandlers) return false; return confirm('This is external link, Are you sure you want to continue?');" data-cf-modified-ff7ff21a3078923c015db347-="">
+                                                    <span class="icon icon-Instagram"></span>
+                                                </a>
+                                            </li>
+                                            <li>
+                                                <a href="https://in.linkedin.com/company/hpcl" target="_blank" title="linkedin" onclick="if (!window.__cfRLUnblockHandlers) return false; return confirm('This is external link, Are you sure you want to continue?');" data-cf-modified-ff7ff21a3078923c015db347-="">
+                                                    <span class="icon icon-linkedin"></span>
+                                                </a>
+                                            </li>
+                                            <li>
+                                                <a href="https://www.youtube.com/hindustanpetroleum74/" target="_blank" title="youtube" onclick="if (!window.__cfRLUnblockHandlers) return false; return confirm('This is external link, Are you sure you want to continue?');" data-cf-modified-ff7ff21a3078923c015db347-="">
+                                                    <span class="icon icon-video-play"></span>
+                                                </a>
+                                            </li>
+                                        </ul>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="navbar-menu-section menu-area" id="menu_area">
+                    <div class="container-fluid px-0 mainmenu">
+                        <div class="d-flex justify-content-between w-100">
+                            <button class="navbar-toggler hamburger-menu-button" onclick="if (!window.__cfRLUnblockHandlers) return false; navclick('navbarPrimaryMenu')" id="hamburger-menu" type="button" data-toggle="collapse" data-target="#navbarSecondaryMenu" aria-controls="navbarSecondaryMenu" aria-expanded="false" aria-label="Toggle navigation" data-cf-modified-ff7ff21a3078923c015db347-="">
+                                <!-- <span class="navbar-toggler-icon"></span> -->
+                                <span class="hamburger-menu-button-open">Menu</span>
+                            </button>
+                            <button class="navbar-toggler hamburger-menu-button" onclick="if (!window.__cfRLUnblockHandlers) return false; navclick('navbarSecondaryMenu')" id="hamburger-menu1" type="button" data-toggle="collapse" data-target="#navbarPrimaryMenu" aria-controls="navbarPrimaryMenu" aria-expanded="false" aria-label="Toggle navigation" data-cf-modified-ff7ff21a3078923c015db347-="">
+                                <!-- <span class="navbar-toggler-icon"></span> -->
+                                <span class="hamburger-menu-button-open">Menu</span>
+                            </button>
+                        </div>
+                        <div id="navbarPrimaryMenu" class="collapse navbar-collapse">
+                            
+<ul class="navbar-nav flex-grow-1 main-menu-nav-wrap">
+    <li class="nav-item active">
+            <a id="lnkHome" href="../" class="nav-link">Home </a>
+    </li>
+
+
+                    <li class="nav-item dropdown">
+                                <a class="nav-link dropdown-toggle" href="javascript:void(0);" title="About Us">
+                                    About Us
+                                    <div class="nav-item-arrow"></div>
+                                </a>
+
+                            <ul>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/who-we-are">
+                                                            Who We Are
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/hp-heritage">
+                                                            HP Heritage
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/vision-and-mission">
+                                                            Vision and Mission
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/board-of-directors">
+                                                            Board of Directors
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/awards-and-accolades">
+                                                            Awards and Accolades
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/pages/organisational-chart">
+                                                            Organisational Chart
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/joint-ventures-and-subsidiaries">
+                                                            Joint Ventures and subsidiaries
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/right-to-information">
+                                                            Right to Information
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/pages/vigilance">
+                                                            Vigilance
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/corporategovernance">
+                                                            Corporate Governance
+                                                        </a>
+                                            </li>
+                            </ul>
+                    </li>
+                    <li class="nav-item dropdown">
+                                <a class="nav-link dropdown-toggle" href="javascript:void(0);" title="Our Operations">
+                                    Our Operations
+                                    <div class="nav-item-arrow"></div>
+                                </a>
+
+                            <ul>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/hp-refineries">
+                                                            HP Refineries
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/pages/hp-supplies-operations-and-distribution">
+                                                            HP Supplies, Operations and Distribution (SOD)
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/hp-research-and-development">
+                                                            HP Research and Development
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/hp-international-trade">
+                                                            HP International Trade
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item dropdown">
+                                                    <a class="nav-link" href="javascript:void(0);">
+                                                        HP Projects and Pipelines
+                                                        <div class="nav-item-arrow"></div>
+                                                    </a>
+                                                <ul>
+
+                                                            <li class="nav-item">
+                                                                        <a class="nav-link" href="/hp-pipeline-projects-and-operations">
+                                                                            HP Pipeline Projects and Operations
+                                                                        </a>
+                                                            </li>
+                                                            <li class="nav-item">
+                                                                        <a class="nav-link" href="/hp-engineering-and-projects">
+                                                                            HP Engineering and Projects
+                                                                        </a>
+                                                            </li>
+                                                            <li class="nav-item">
+                                                                        <a class="nav-link" href="/common-carrier-product-pipelines">
+                                                                            Common Carrier Product Pipelines
+                                                                        </a>
+                                                            </li>
+                                                            <li class="nav-item">
+                                                                        <a class="nav-link" href="/pipeline-safety">
+                                                                            Pipeline Safety
+                                                                        </a>
+                                                            </li>
+                                                            <li class="nav-item">
+                                                                        <a class="nav-link" href="https://pipelinenoc.hpcl.co.in">
+                                                                            Pipeline Crossing Permission Portal
+                                                                        </a>
+                                                            </li>
+                                                </ul>
+                                            </li>
+                            </ul>
+                    </li>
+                    <li class="nav-item dropdown">
+                                <a class="nav-link dropdown-toggle" href="javascript:void(0);" title="Our Businesses">
+                                    Our Businesses
+                                    <div class="nav-item-arrow"></div>
+                                </a>
+
+                            <ul>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/hp-biofuels-and-renewables">
+                                                            HP Biofuels and Renewables
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/hp-retail" onclick="if (!window.__cfRLUnblockHandlers) return false; return confirm('This is an external link, Are you sure you want to continue?');" target="_blank" data-cf-modified-ff7ff21a3078923c015db347-="">
+                                                            HP Retail (Petrol Pumps)
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/hp-gas">
+                                                            HP Gas (LPG)
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="http://www.hplubricants.in/&#xD;&#xA;" onclick="if (!window.__cfRLUnblockHandlers) return false; return confirm('This is an external link, Are you sure you want to continue?');" target="_blank" data-cf-modified-ff7ff21a3078923c015db347-="">
+                                                            HP Lubricants
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/hp-aviation" onclick="if (!window.__cfRLUnblockHandlers) return false; return confirm('This is an external link, Are you sure you want to continue?');" target="_blank" data-cf-modified-ff7ff21a3078923c015db347-="">
+                                                            HP Aviation
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/hp-directsales" onclick="if (!window.__cfRLUnblockHandlers) return false; return confirm('This is an external link, Are you sure you want to continue?');" target="_blank" data-cf-modified-ff7ff21a3078923c015db347-="">
+                                                            HP Direct Sales
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/hp-natural-gas">
+                                                            HP Natural Gas
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/hp-petrochemicals">
+                                                            HP Petrochemicals
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/hp-non-fuel-business">
+                                                            HP Non Fuel Business
+                                                        </a>
+                                            </li>
+                            </ul>
+                    </li>
+                    <li class="nav-item dropdown">
+                                <a class="nav-link dropdown-toggle" href="javascript:void(0);" title="Sustainability &amp; CSR">
+                                    Sustainability &amp; CSR
+                                    <div class="nav-item-arrow"></div>
+                                </a>
+
+                            <ul>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="https://csr.hindustanpetroleum.com/dashboard/">
+                                                            CSR Projects Map
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/corporate-social-responsibility">
+                                                            Corporate Social Responsibility
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/health-at-hpcl">
+                                                            Health at HPCL
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/safety-at-hpcl">
+                                                            Safety at HPCL
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/environment-at-hpcl">
+                                                            Environment at HPCL
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/pages/sustainability">
+                                                            Overview
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/pages/Regulatory-Requirements">
+                                                            Regulatory Requirements
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="https://www.hindustanpetroleum.com/pages/un-global-compact">
+                                                            UNGC (GLOBAL COMPACT)
+                                                        </a>
+                                            </li>
+                            </ul>
+                    </li>
+                    <li class="nav-item dropdown">
+                                <a class="nav-link dropdown-toggle" href="javascript:void(0);" title="Media &amp; Updates">
+                                    Media &amp; Updates
+                                    <div class="nav-item-arrow"></div>
+                                </a>
+
+                            <ul>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/media-kit">
+                                                            Media Kit
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/newsroom">
+                                                            Newsroom
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/major-ongoing-projects">
+                                                            Major Ongoing Projects
+                                                        </a>
+                                            </li>
+                            </ul>
+                    </li>
+                    <li class="nav-item dropdown">
+                                <a class="nav-link dropdown-toggle" href="javascript:void(0);" title="Investors">
+                                    Investors
+                                    <div class="nav-item-arrow"></div>
+                                </a>
+
+                            <ul>
+                                            <li class="nav-item dropdown">
+                                                    <a class="nav-link" href="javascript:void(0);">
+                                                        Disclosures for Investors-Reg. 46 and 62 of SEBI (LODR)
+                                                        <div class="nav-item-arrow"></div>
+                                                    </a>
+                                                <ul>
+
+                                                            <li class="nav-item">
+                                                                        <a class="nav-link" href="analystsinstitutionalinvestorsmeet">
+                                                                            Analysts / Institutional Investors
+                                                                        </a>
+                                                            </li>
+                                                            <li class="nav-item dropdown">
+                                                                <a class="nav-link dropdown-toggle" href="javascript:void(0);">
+                                                                    Shareholders Information
+                                                                    <div class="nav-item-arrow"></div>
+                                                                </a>
+                                                                <ul style="max-height: 450px; overflow-y: auto;">
+                                                                        <li class="nav-item">
+                                                                                <a class="nav-link" href="/pages/Unclaimed-Dividend">
+                                                                                    Unclaimed Dividend
+                                                                                </a>
+                                                                        </li>
+                                                                        <li class="nav-item">
+                                                                                <a class="nav-link" href="/pages/depository-system">
+                                                                                    Depository System
+                                                                                </a>
+                                                                        </li>
+                                                                        <li class="nav-item">
+                                                                                <a class="nav-link" href="/memorandum-of-association-and-articles-of-association">
+                                                                                    Memorandum of Association and Articles of Association
+                                                                                </a>
+                                                                        </li>
+                                                                        <li class="nav-item">
+                                                                                <a class="nav-link" href="/annual-reports">
+                                                                                    Annual Reports
+                                                                                </a>
+                                                                        </li>
+                                                                        <li class="nav-item">
+                                                                                <a class="nav-link" href="/dividend-information">
+                                                                                    Dividend Information
+                                                                                </a>
+                                                                        </li>
+                                                                        <li class="nav-item">
+                                                                                <a class="nav-link" href="/hpcl-buy-back-of-shares">
+                                                                                    HPCL Buy Back of Shares
+                                                                                </a>
+                                                                        </li>
+                                                                        <li class="nav-item">
+                                                                                <a class="nav-link" href="https://www.bseindia.com/stockinfo/index.htm?scrip_cd=500104" onclick="if (!window.__cfRLUnblockHandlers) return false; return confirm('This is an external link, Are you sure you want to continue?');" target="_blank" data-cf-modified-ff7ff21a3078923c015db347-="">
+                                                                                    BSE Stockwatch
+                                                                                </a>
+                                                                        </li>
+                                                                        <li class="nav-item">
+                                                                                <a class="nav-link" href="https://www1.nseindia.com/companytracker/cmtracker.jsp?symbol=hindpetro" onclick="if (!window.__cfRLUnblockHandlers) return false; return confirm('This is an external link, Are you sure you want to continue?');" target="_blank" data-cf-modified-ff7ff21a3078923c015db347-="">
+                                                                                    NSE Market Tracker
+                                                                                </a>
+                                                                        </li>
+                                                                        <li class="nav-item">
+                                                                                <a class="nav-link" href="/AGMDetails">
+                                                                                     AGM Details
+                                                                                </a>
+                                                                        </li>
+                                                                        <li class="nav-item">
+                                                                                <a class="nav-link" href="/shareholding-profile">
+                                                                                    Shareholding Profile
+                                                                                </a>
+                                                                        </li>
+                                                                        <li class="nav-item">
+                                                                                <a class="nav-link" href="/pages/Special-Window-for-Transfer-Requests">
+                                                                                    Special Window for Transfer Requests
+                                                                                </a>
+                                                                        </li>
+                                                                        <li class="nav-item">
+                                                                                <a class="nav-link" href="/terms-and-conditions-of-appointment-of-independent-directors">
+                                                                                    Terms And Conditions of Appointment of Independent Directors
+                                                                                </a>
+                                                                        </li>
+                                                                        <li class="nav-item">
+                                                                                <a class="nav-link" href="/saksham-niveshak">
+                                                                                    Saksham Niveshak
+                                                                                </a>
+                                                                        </li>
+                                                                        <li class="nav-item">
+                                                                                <a class="nav-link" href="/financial">
+                                                                                    Financial Performance
+                                                                                </a>
+                                                                        </li>
+                                                                        <li class="nav-item">
+                                                                                <a class="nav-link" href="/forms-for-kyc-updation-&amp;-other-service-requests">
+                                                                                    Forms for KYC Updation &amp; Other Service Requests
+                                                                                </a>
+                                                                        </li>
+                                                                        <li class="nav-item">
+                                                                                <a class="nav-link" href="https://www.hindustanpetroleum.com/postalballot">
+                                                                                    Postal Ballot
+                                                                                </a>
+                                                                        </li>
+                                                                        <li class="nav-item">
+                                                                                <a class="nav-link" href="/shareprice">
+                                                                                     Share Price &amp; Crude Oil Price
+                                                                                </a>
+                                                                        </li>
+                                                                        <li class="nav-item">
+                                                                                <a class="nav-link" href="/investors-guide">
+                                                                                    Investors Guide
+                                                                                </a>
+                                                                        </li>
+                                                                        <li class="nav-item">
+                                                                                <a class="nav-link" href="/iepf">
+                                                                                    IEPF
+                                                                                </a>
+                                                                        </li>
+                                                                </ul>
+                                                            </li>
+                                                            <li class="nav-item">
+                                                                        <a class="nav-link" href="https://www.hindustanpetroleum.com/documents/pdf/DISCLOSURES_UNDER_REGULATION_46__62_of_SEBI_LODR.pdf">
+                                                                            Quick links for Disclosures under Reg. 46 and 62 of SEBI(LODR)
+                                                                        </a>
+                                                            </li>
+                                                            <li class="nav-item">
+                                                                        <a class="nav-link" href="https://hindustanpetroleum.com/pages/Debentureholder-Information">
+                                                                            Debenture-Holders-Information
+                                                                        </a>
+                                                            </li>
+                                                            <li class="nav-item dropdown">
+                                                                <a class="nav-link dropdown-toggle" href="javascript:void(0);">
+                                                                    Overview
+                                                                    <div class="nav-item-arrow"></div>
+                                                                </a>
+                                                                <ul style="max-height: 450px; overflow-y: auto;">
+                                                                        <li class="nav-item">
+                                                                                <a class="nav-link" href="/pages/Contact-for-Shareholder">
+                                                                                    Contact for Shareholder
+                                                                                </a>
+                                                                        </li>
+                                                                        <li class="nav-item">
+                                                                                <a class="nav-link" href="/board-level-committees">
+                                                                                    Board Level Committees
+                                                                                </a>
+                                                                        </li>
+                                                                        <li class="nav-item">
+                                                                                <a class="nav-link" href="/pages/corporate-information">
+                                                                                    Corporate information
+                                                                                </a>
+                                                                        </li>
+                                                                        <li class="nav-item">
+                                                                                <a class="nav-link" href="/pages/equityhistory">
+                                                                                    Equity History
+                                                                                </a>
+                                                                        </li>
+                                                                </ul>
+                                                            </li>
+                                                            <li class="nav-item">
+                                                                        <a class="nav-link" href="/stockexchange">
+                                                                            Stock Exchange Filings
+                                                                        </a>
+                                                            </li>
+                                                            <li class="nav-item">
+                                                                        <a class="nav-link" href="/policies">
+                                                                            Policies
+                                                                        </a>
+                                                            </li>
+                                                </ul>
+                                            </li>
+                            </ul>
+                    </li>
+                    <li class="nav-item dropdown">
+                                <a class="nav-link dropdown-toggle" href="/pages/vigilance" title="Vigilance">
+                                    Vigilance
+                                    <div class="nav-item-arrow"></div>
+                                </a>
+
+                            <ul>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/guidelines">
+                                                            Guidelines
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/vigilance-vision">
+                                                            Vigilance Vision
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item dropdown">
+                                                    <a class="nav-link" href="javascript:void(0);">
+                                                        Chief Vigilance Officer
+                                                        <div class="nav-item-arrow"></div>
+                                                    </a>
+                                                <ul>
+
+                                                            <li class="nav-item">
+                                                                        <a class="nav-link" href="/message-from-cvo">
+                                                                            Message from CVO
+                                                                        </a>
+                                                            </li>
+                                                            <li class="nav-item">
+                                                                        <a class="nav-link" href="/roles-appointment-&amp;-functions">
+                                                                            Roles Appointment &amp; Functions
+                                                                        </a>
+                                                            </li>
+                                                            <li class="nav-item">
+                                                                        <a class="nav-link" href="/cvo-profile">
+                                                                            CVO Profile
+                                                                        </a>
+                                                            </li>
+                                                            <li class="nav-item">
+                                                                        <a class="nav-link" href="/contact-cvo">
+                                                                            Contact CVO
+                                                                        </a>
+                                                            </li>
+                                                </ul>
+                                            </li>
+                                            <li class="nav-item dropdown">
+                                                    <a class="nav-link" href="javascript:void(0);">
+                                                        Online Complaint
+                                                        <div class="nav-item-arrow"></div>
+                                                    </a>
+                                                <ul>
+
+                                                            <li class="nav-item">
+                                                                        <a class="nav-link" href=" https://www.hindustanpetroleum.com/viewvigilancestatus">
+                                                                            Check Status of Complaint (Prior to 26-10-2026)
+                                                                        </a>
+                                                            </li>
+                                                            <li class="nav-item">
+                                                                        <a class="nav-link" href="https://vigilancegrievance.hpcl.co.in/vigilanceGrievance/complaints/start">
+                                                                            Complaint Registration
+                                                                        </a>
+                                                            </li>
+                                                            <li class="nav-item">
+                                                                        <a class="nav-link" href="https://vigilancegrievance.hpcl.co.in/vigilanceGrievance/complaints/status">
+                                                                            Check Status of Complaint
+                                                                        </a>
+                                                            </li>
+                                                </ul>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/vigilance-events">
+                                                            Vigilance Events
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item dropdown">
+                                                    <a class="nav-link" href="javascript:void(0);">
+                                                        Vigilance Awareness Week
+                                                        <div class="nav-item-arrow"></div>
+                                                    </a>
+                                                <ul>
+
+                                                            <li class="nav-item">
+                                                                        <a class="nav-link" href="/vaw-2025">
+                                                                            VAW 2025
+                                                                        </a>
+                                                            </li>
+                                                            <li class="nav-item">
+                                                                        <a class="nav-link" href="/vaw-2026">
+                                                                            VAW 2026
+                                                                        </a>
+                                                            </li>
+                                                            <li class="nav-item">
+                                                                        <a class="nav-link" href="/integrity-pledge">
+                                                                            Integrity Pledge
+                                                                        </a>
+                                                            </li>
+                                                </ul>
+                                            </li>
+                            </ul>
+                    </li>
+                    <li class="nav-item dropdown">
+                                <a class="nav-link dropdown-toggle" href="javascript:void(0);" title="Careers">
+                                    Careers
+                                    <div class="nav-item-arrow"></div>
+                                </a>
+
+                            <ul>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/job-openings">
+                                                            Job Openings
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/careers">
+                                                            Careers Overview
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/career-contactus">
+                                                            Contact Us
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item dropdown">
+                                                    <a class="nav-link" href="javascript:void(0);">
+                                                        Life at HPCL
+                                                        <div class="nav-item-arrow"></div>
+                                                    </a>
+                                                <ul>
+
+                                                            <li class="nav-item">
+                                                                        <a class="nav-link" href="/swayam">
+                                                                            Swayam
+                                                                        </a>
+                                                            </li>
+                                                </ul>
+                                            </li>
+                            </ul>
+                    </li>
+                    <li class="nav-item dropdown">
+                                <a class="nav-link dropdown-toggle" href="javascript:void(0);" title="Quick Links">
+                                    Quick Links
+                                    <div class="nav-item-arrow"></div>
+                                </a>
+
+                            <ul>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/our-is-offerings">
+                                                            Our IS Offerings
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="https://www.hindustanpetroleum.com/pages/Stakeholder-Portal">
+                                                            Stakeholder Portal
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/pages/navya">
+                                                            HP Navya
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/hp-alumni">
+                                                            HP Alumni
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/pages/business-opportunities">
+                                                            Business Opportunities
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="https://hproroute.hpcl.co.in/StateDistrictMap_4/index.jsp" onclick="if (!window.__cfRLUnblockHandlers) return false; return confirm('This is an external link, Are you sure you want to continue?');" target="_blank" data-cf-modified-ff7ff21a3078923c015db347-="">
+                                                            Prices of Petrol/Diesel
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/purchase-procurement">
+                                                            Procurement
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="https://vendor.hpcl.co.in/vendor_reg/" onclick="if (!window.__cfRLUnblockHandlers) return false; return confirm('This is an external link, Are you sure you want to continue?');" target="_blank" data-cf-modified-ff7ff21a3078923c015db347-="">
+                                                            Vendor Registration
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/pages/transparency-portal">
+                                                            Transparency Portal
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="/pages/Regulatory-Requirements">
+                                                            Regulatory Requirements
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="https://lpgprice.hpcl.co.in/lpgprice/lpgprice">
+                                                            Prices of LPG (Domestic / Non-Domestic)
+                                                        </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                        <a class="nav-link" href="https://www.hindustanpetroleum.com/shareprice">
+                                                            Share Price &amp; Crude Oil Price
+                                                        </a>
+                                            </li>
+                            </ul>
+                    </li>
+</ul>
+                            <div class="nav-search pr-4 pl-lg-4 pl-2 py-2">
+                                <div class="form-inline my-2 my-lg-0 ml-2" id="search">
+                                    <div class="d-flex nav-search-outer">
+                                        <input class="form-control flex-grow-1" type="search" placeholder="Search" aria-label="Search" id="output" name="output">
+                                        <a class="btn btn-primary" id="datasubmit" href="javascript:void(0)" title="search">
+                                            <span class="icon icon-search"> </span>
+                                        </a>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </nav>
+        
+<style type="text/css">@font-face {font-family:'Nunito Sans';font-style:normal;font-weight:600;src:url(/cf-fonts/v/nunito-sans/5.2.7/vietnamese/wght/normal.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;font-display:swap;}@font-face {font-family:'Nunito Sans';font-style:normal;font-weight:600;src:url(/cf-fonts/v/nunito-sans/5.2.7/cyrillic/wght/normal.woff2);unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;font-display:swap;}@font-face {font-family:'Nunito Sans';font-style:normal;font-weight:600;src:url(/cf-fonts/v/nunito-sans/5.2.7/latin/wght/normal.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Nunito Sans';font-style:normal;font-weight:600;src:url(/cf-fonts/v/nunito-sans/5.2.7/cyrillic-ext/wght/normal.woff2);unicode-range:U+0460-052F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F;font-display:swap;}@font-face {font-family:'Nunito Sans';font-style:normal;font-weight:600;src:url(/cf-fonts/v/nunito-sans/5.2.7/latin-ext/wght/normal.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Nunito Sans';font-style:normal;font-weight:900;src:url(/cf-fonts/v/nunito-sans/5.2.7/latin-ext/wght/normal.woff2);unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;font-display:swap;}@font-face {font-family:'Nunito Sans';font-style:normal;font-weight:900;src:url(/cf-fonts/v/nunito-sans/5.2.7/latin/wght/normal.woff2);unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-display:swap;}@font-face {font-family:'Nunito Sans';font-style:normal;font-weight:900;src:url(/cf-fonts/v/nunito-sans/5.2.7/cyrillic/wght/normal.woff2);unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;font-display:swap;}@font-face {font-family:'Nunito Sans';font-style:normal;font-weight:900;src:url(/cf-fonts/v/nunito-sans/5.2.7/cyrillic-ext/wght/normal.woff2);unicode-range:U+0460-052F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F;font-display:swap;}@font-face {font-family:'Nunito Sans';font-style:normal;font-weight:900;src:url(/cf-fonts/v/nunito-sans/5.2.7/vietnamese/wght/normal.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;font-display:swap;}</style>
+<script src="https://kit.fontawesome.com/4b9ba14b0f.js" crossorigin="anonymous" type="ff7ff21a3078923c015db347-text/javascript"></script>
+<style>
+
+
+    .mainbox {
+        background-color: #95c2de;
+        margin: auto;
+        height: 600px;
+        width: 600px;
+        position: relative;
+    }
+
+    .err {
+        color: #ffffff;
+        font-family: 'Nunito Sans', sans-serif;
+        font-size: 11rem;
+        position: absolute;
+        left: 20%;
+        top: 8%;
+    }
+
+    .far {
+        position: absolute;
+        font-size: 8.5rem;
+        left: 42%;
+        top: 15%;
+        color: #ffffff;
+    }
+
+    .err2 {
+        color: #ffffff;
+        font-family: 'Nunito Sans', sans-serif;
+        font-size: 11rem;
+        position: absolute;
+        left: 68%;
+        top: 8%;
+    }
+
+    .msg {
+        /*   text-align: center;*/
+        text-align: left;
+        font-family: 'Nunito Sans', sans-serif;
+        font-size: 1.6rem;
+        position: absolute;
+        left: 16%;
+        top: 45%;
+        width: 75%;
+    }
+
+    a {
+        text-decoration: none;
+        /* color: white;*/
+    }
+
+        a:hover {
+            text-decoration: underline;
+        }
+</style>
+
+
+    
+
+
+
+<header class="header header-without-slider CurrentOpenings-header d-flex align-items-end pb-0">
+<img src="/images/our-current-openings.jpg" alt="banner of Job Openings" class="header-banner" loading="lazy">
+<div class="inner-header-content w-100 h-100 d-flex align-items-center px-3">
+<div class="row w-100">
+<div class="col-md-6">
+<div class="inner-header-items">
+<div class="breadcrumbs">
+<nav aria-label="breadcrumb">
+<ol class="breadcrumb mb-1">
+<li class="breadcrumb-item"><a href="/" class="js-qwynlraxz">Home</a></li>
+<li class="breadcrumb-item active" aria-current="page"><a href="/careers">Careers</a></li>
+</ol>
+</nav>
+</div>
+<h3 class="inner-page-heading">Job Openings</h3>
+</div>
+</div>
+</div>
+</div>	
+</header>
+
+<section class="how-to-apply-section">
+<h2 hidden="">Job Openings</h2>
+<div class="container">
+<div class="sprt-container py-4">
+<div class="row">
+<div class="col-md-12">
+<div id="accordion" class="accordion">	
+<!-- <p><font color="red">Message for Outside India Candidates</font>&nbsp;<marquee>Candidates who are applying from Outside India are requested to send an email to careers@hpcl.in to inform us about your interest in the position and provide access to apply for the current openings. Such candidates to mention the details of the position, country and phone number in the email. Our team will revert within 48 hours and provide access to apply on the Application Portal. No email requests for application access (outside India candidates) will be entertained beyond 12th July 2025. *Please note that all candidates will have to apply through the online application portal. Only sending email will not be considered as confirmed candidature, unless the application has been filled thru Application Portal”</marquee></p>				 -->
+<h4 class="inner-page-block-heading">Our Current Openings</h4>
+
+<div class="card">
+<div class="card-header" id="headingTwoltd">
+<h5 class="mb-0">
+<div class="btn btn-link" data-toggle="collapse" data-target="#collapseRecruitment" aria-expanded="true" aria-controls="collapseTwoHMEL">
+<span>Recruitment</span><br>									
+<div><span class="icon icon-Minus"></span></div>
+</div></h5>
+</div>
+<div id="collapseRecruitment" class="collapse show" aria-labelledby="headingTwoltd" data-parent="#accordion" style="">
+<div class="card-body">
+<ul class="bullet">
+
+
+<li><a title="Engagement of Ex-Employees as TA Consultant for Visakh Refinery – English Advt." class="aLink" href="../documents/pdf/English Advertisement - VR TA Consultant 2026 v1.pdf" target="_blank">Engagement of Ex-Employees as TA Consultant for Visakh Refinery – English Advt.&nbsp;<img src="/images/pdf-ico.png" alt="PDF File">&nbsp;<img src="../images/new_window_icon.gif" alt="Opens in a new window"></a></li> 
+
+<li><a title="Engagement of Ex-Employees as TA Consultant for Visakh Refinery – Hindi Advt." class="aLink" href="../documents/pdf/Hindi Advertisement - VR TA Consultant 2026 v1.pdf" target="_blank">Engagement of Ex-Employees as TA Consultant for Visakh Refinery – Hindi Advt.&nbsp;<img src="/images/pdf-ico.png" alt="PDF File">&nbsp;<img src="../images/new_window_icon.gif" alt="Opens in a new window"></a></li> 
+
+<li><a title="Download Application and Declarations Format (Word Files)_Engagement of Ex-Employees as TA Consultant for Visakh Refinery." class="aLink" href="../documents/pdf/Annexure II, III and IV.docx" target="_blank">Download Application and Declarations Format (Word Files)_Engagement of Ex-Employees as TA Consultant for Visakh Refinery.&nbsp;<img src="/images/pdf-ico.png" alt="PDF File">&nbsp;<img src="../images/new_window_icon.gif" alt="Opens in a new window"></a></li> 
+
+</ul>
+</div>
+</div>
+</div>
+
+<div class="card">
+<div class="card-header" id="headingTwoltd">
+<h5 class="mb-0">
+<div class="btn btn-link" data-toggle="collapse" data-target="#collapseOfficers2627" aria-expanded="true" aria-controls="collapseTwoHMEL">
+<span>Recruitment of Officers 2026-27</span><br>									
+<div><span class="icon icon-Minus"></span></div>
+</div></h5>
+</div>
+<div id="collapseOfficers2627" class="collapse show" aria-labelledby="headingTwoltd" data-parent="#accordion" style="">
+<div class="card-body">
+<ul class="bullet">
+
+
+<li><a title="Details of Applications Received" class="aLink" href="../documents/pdf/Position Wise Application Count.pdf" target="_blank">Details of Applications Received</a></li>
+
+<li><a title="Download Admit Card for Computer-Based Test (CBT) for the Position of Junior Executive – Chemical, Junior Executive – Fire &amp; Safety and Assistant Manager / Manager – Projects." class="aLink" href="http://ibpsreg.ibps.in/hpcldaug26/oecla_aug26/login.php?appid=ca1f40e1c9c68c98fd23625f608a9000" target="_blank">Download Admit Card for Computer-Based Test (CBT) for the Position of Junior Executive – Chemical, Junior Executive – Fire &amp; Safety and Assistant Manager / Manager – Projects.</a></li>
+
+<li>CBT will be conducted online in venues given in the respective admit card. Any request for change of venue/ date for CBT will not be entertained.</li> 
+
+<li>Computer-Based Test (CBT) for the Position of Junior Executive – Chemical, Junior Executive – Fire &amp; Safety and Assistant Manager / Manager – Projects will be conducted on 23rd August, 2026.</li> 
+
+<li><a title="Selection Methodology for Recruitment of Officers" class="aLink" href="../documents/pdf/Selection Methodology for Recruitment of Officers.pdf" target="_blank">Selection Methodology for Recruitment of Officers&nbsp;<img src="/images/pdf-ico.png" alt="PDF File">&nbsp;<img src="../images/new_window_icon.gif" alt="Opens in a new window"></a></li> 
+
+<li><a title="Syllabus for Junior Executive – Chemical" class="aLink" href="../documents/pdf/Junior Executive - Chemical Syllabus.pdf" target="_blank">Syllabus for Junior Executive – Chemical &nbsp;<img src="/images/pdf-ico.png" alt="PDF File">&nbsp;<img src="../images/new_window_icon.gif" alt="Opens in a new window"></a></li> 
+
+<li><a title="Syllabus for Junior Executive – Fire &amp; Safety &amp; Safety" class="aLink" href="../documents/pdf/Junior Executive Fire and Safety Syllabus.pdf" target="_blank">Syllabus for Junior Executive – Fire &amp; Safety &amp; Safety&nbsp;<img src="/images/pdf-ico.png" alt="PDF File">&nbsp;<img src="../images/new_window_icon.gif" alt="Opens in a new window"></a></li> 
+
+<li><a title="Syllabus for Assistant Manager / Manager – Projects" class="aLink" href="../documents/pdf/Assistant Manager- Manager Projects Syllabus.pdf" target="_blank">Syllabus for Assistant Manager / Manager – Projects&nbsp;<img src="/images/pdf-ico.png" alt="PDF File">&nbsp;<img src="../images/new_window_icon.gif" alt="Opens in a new window"></a></li>
+
+<li><a title="Corrigendum/ Addendum dated 2nd July, 2026" class="aLink" href="../documents/pdf/140X160 MM AD.pdf" target="_blank">Corrigendum/ Addendum dated 2nd July, 2026&nbsp;<img src="/images/pdf-ico.png" alt="PDF File">&nbsp;<img src="../images/new_window_icon.gif" alt="Opens in a new window"></a></li>
+
+<li><a title="View Window Advertisement" class="aLink" href="../documents/pdf/Officers 26-27.pdf" target="_blank">View Window Advertisement &nbsp;<img src="/images/pdf-ico.png" alt="PDF File">&nbsp;<img src="../images/new_window_icon.gif" alt="Opens in a new window"></a></li>
+<li><a title="Detailed Advertisement (pdf attached)" class="aLink" href="../documents/pdf/Recruitment of Officers- July-26_Final_1.pdf" target="_blank">Detailed Advertisement (pdf attached) &nbsp;<img src="/images/pdf-ico.png" alt="PDF File">&nbsp;<img src="../images/new_window_icon.gif" alt="Opens in a new window"></a></li>
+<li><a title="Detailed Advertisement (pdf attached)" class="aLink" href="../documents/pdf/Recruitment of Officers- July-26_2_Hindi.pdf" target="_blank">Detailed Advertisement (pdf attached) &nbsp;<img src="/images/pdf-ico.png" alt="PDF File">&nbsp; (Content is in Hindi)</a></li>
+<li><a title="Click here to Apply" class="aLink" href="https://jobs.hpcl.co.in/Recruit_New/recruitlogin.jsp" target="_blank">Click here to Apply</a></li>
+<li>Online Application will be accepted from 1600 hrs on 1st July 2026 till 1500 hrs on 20th July 2026.</li>
+<!-- <li><a title="Click here to Apply" class="aLink" href="https://pesb.gov.in/UserAccount/Login" target="_blank">Click here to Apply</a></li> -->
+</ul>
+</div>
+</div>
+</div>
+
+<div class="card">
+<div class="card-header" id="headingTwoltd">
+<h5 class="mb-0">
+<div class="btn btn-link" data-toggle="collapse" data-target="#collapseDirectorMarketing" aria-expanded="true" aria-controls="collapseTwoHMEL">
+<span>Advertisement for the Selection for the post for Director (Marketing), HPCL, a scheduled 'A' CPSE</span><br>									
+<div><span class="icon icon-Minus"></span></div>
+</div></h5>
+</div>
+<div id="collapseDirectorMarketing" class="collapse show" aria-labelledby="headingTwoltd" data-parent="#accordion" style="">
+<div class="card-body">
+<ul class="bullet">
+<li><a title="View Window Advertisement" class="aLink" href="../documents/pdf/Advertisement -Dir Marketing.pdf" target="_blank">View Window Advertisement &nbsp;<img src="/images/pdf-ico.png" alt="PDF File">&nbsp;<img src="../images/new_window_icon.gif" alt="Opens in a new window"></a></li>
+<li><a title="Click here to Apply" class="aLink" href="https://pesb.gov.in/UserAccount/Login" target="_blank">Click here to Apply</a></li>
+</ul>
+</div>
+</div>
+</div>
+
+
+
+
+<div class="card">
+<div class="card-header" id="headingTwoltd">
+<h5 class="mb-0">
+<div class="btn btn-link collapsed" data-toggle="collapse" data-target="#collapseResearchAssociates6" aria-expanded="false" aria-controls="collapseTwoHMEL">
+<span>Engagement of HPCL Graduate Apprentice Trainees (2026-27) for Refineries Division</span><br>									
+<div><span class="icon icon-Minus"></span></div>
+</div></h5>
+</div>
+<div id="collapseResearchAssociates6" class="collapse" aria-labelledby="headingTwoltd" data-parent="#accordion">
+<div class="card-body">
+<ul class="bullet"> 
+<li><a title="View Window Advertisement" class="aLink" href="../documents/pdf/Advertisement of  HPCL GAT - Refineries Division FY26-27.pdf" target="_blank">View Window Advertisement &nbsp;<img src="/images/pdf-ico.png" alt="PDF File">&nbsp;<img src="../images/new_window_icon.gif" alt="Opens in a new window"></a></li>
+<li><a title="View Window Advertisement" class="aLink" href="../documents/pdf/Advertisement of  HPCL GAT - Refineries Division FY26-27 Hindi.pdf" target="_blank">View Window Advertisement &nbsp;<img src="/images/pdf-ico.png" alt="PDF File">&nbsp;(Content in Hindi)</a></li>
+<li><a title="Click here to Apply" class="aLink" href="https://jobs.hpcl.co.in/Recruit_New/recruitlogin.jsp" target="_blank">Click here to Apply</a></li>
+</ul>
+</div>
+</div>
+</div>
+
+
+<div class="card">
+<div class="card-header" id="headingTwoltd">
+<h5 class="mb-0">
+<div class="btn btn-link collapsed" data-toggle="collapse" data-target="#collapseResearchAssociates6" aria-expanded="false" aria-controls="collapseTwoHMEL">
+<span>Job Updates Form</span><br>									
+<div><span class="icon icon-Minus"></span></div>
+</div></h5>
+</div>
+<div id="collapseResearchAssociates6" class="collapse" aria-labelledby="headingTwoltd" data-parent="#accordion">
+<div class="card-body">
+<ul class="bullet"> 
+<li><a title="Click here" class="aLink" href="https://careerpages.hpcl.co.in/CareerPages/preContactForm" target="_blank">Click here</a></li>
+</ul>
+</div>
+</div>
+</div>
+
+
+
+<div class="card">
+<div class="card-header" id="headingTwoltd">
+<h5 class="mb-0">
+<div class="btn btn-link collapsed" data-toggle="collapse" data-target="#collapseResearchAssociates8" aria-expanded="false" aria-controls="collapseTwoHMEL">
+<span>Documents</span><br>									
+<div><span class="icon icon-Minus"></span></div>
+</div></h5>
+</div>
+<div id="collapseResearchAssociates8" class="collapse" aria-labelledby="headingTwoltd" data-parent="#accordion">
+<div class="card-body">
+<ul class="bullet">
+<li><a title="PwBD Disability Certificate Format" class="aLink" href="../documents/pdf/PwBD Disability Certificate Format.pdf" target="_blank">PwBD Disability Certificate Format <img src="../images/pdf-ico.png" alt="PDF File"><img src="../images/new_window_icon.gif" alt="Opens in a new window"></a></li>
+<li><a title="Letter of Undertaking for Using Own Scribe" class="aLink" href="../documents/pdf//Letter of Undertaking for Using Own Scribe.pdf" target="_blank">Letter of Undertaking for Using Own Scribe <img src="../images/pdf-ico.png" alt="PDF File"><img src="../images/new_window_icon.gif" alt="Opens in a new window"></a></li>
+<li><a title="Certificate regarding Physical Limitation in an Examinee to Write" class="aLink" href="../documents/pdf/Certificate regarding physical limitation in an examinee to write.pdf" target="_blank">Certificate regarding Physical Limitation in an Examinee to Write<img src="../images/pdf-ico.png" alt="PDF File"><img src="../images/new_window_icon.gif" alt="Opens in a new window"></a></li>
+<li><a title="Pre-Employment-Medical-Examination" class="aLink" href="../images/Pre-Employment-Medical-Examination.pdf" target="_blank">Pre-Employment-Medical-Examination (700 KB) <img src="../images/pdf-ico.png" alt="PDF File"><img src="../images/new_window_icon.gif" alt="Opens in a new window"></a></li>
+<li><a title="Download Certificate Format for EWS" class="aLink" href="../images/ANNEURE-IV_Format_of_EWS_certificate.pdf" target="_blank">Download Certificate Format for EWS (412 KB) <img src="../images/pdf-ico.png" alt="PDF File"> <img src="../images/new_window_icon.gif" alt="Opens in a new window"></a></li>
+<li><a title="Download Caste Certificate Format for SC/ST" class="aLink" href="../images/HP_SCST.pdf" target="_blank">Download Caste Certificate Format for SC/ST (223 KB) <img src="../images/pdf-ico.png" alt="PDF File"> <img src="../images/new_window_icon.gif" alt="Opens in a new window"></a></li>
+<li><a title="Download Caste Certificate format for OBC" class="aLink" href="../images/HP_OBC.pdf" target="_blank">Download Caste Certificate format for OBC (105 KB)<img src="../images/pdf-ico.png" alt="PDF File"> <img src="../images/new_window_icon.gif" alt="Opens in a new window"></a></li>
+<li><a title="Download Declaration format for OBC-Non Creamy" class="aLink" href="../images/HP_OBC_Declaration.pdf" target="_blank">Download Declaration format for OBC-Non Creamy (160 KB)<img src="../images/pdf-ico.png" alt="PDF File"> <img src="../images/new_window_icon.gif" alt="Opens in a new window"></a></li>
+<li><a title="Guidelines for using scribe for Computer Based Test" class="aLink" href="../images/Guidelines-for-using-scribe-for-Computer-Based-Test.pdf" target="_blank">Guidelines for using scribe for Computer Based Test (781 KB)<img src="../images/pdf-ico.png" alt="PDF File"> <img src="../images/new_window_icon.gif" alt="Opens in a new window"></a></li>
+<li><a title="Download Declaration format for Scribes, Candidates" class="aLink" href="../images/HP_Scribe_declaration.pdf" target="_blank">Download Declaration format for Scribes, Candidates (128 KB)<img src="../images/pdf-ico.png" alt="PDF File"> <img src="../images/new_window_icon.gif" alt="Opens in a new window"></a></li>
+<li><a title="Download Undertaking to be Submitted by Jat Community" class="aLink" href="../images/UT_JAT_Community.pdf" target="_blank">Download Undertaking to be Submitted by "Jat Community" (233 KB)<img src="../images/pdf-ico.png" alt="PDF File"> <img src="../images/new_window_icon.gif" alt="Opens in a new window"></a></li>
+</ul>
+<p><strong>Downloads for Apprentices</strong></p>
+<ul class="bullet">
+<li><a title="Download Caste Certificate format for SC/ST" class="aLink" href="../images/Download_Caste_Certificate_Format_for_SC_or_ST.pdf" target="_blank">Download Caste Certificate format for SC/ST (23 KB) <img src="../images/pdf-ico.png" alt="PDF File"> <img src="../images/new_window_icon.gif" alt="Opens in a new window"></a></li>
+<li><a title="Download Caste Certificate format for OBC" class="aLink" href="../images/Download_Caste_Certificate_Format_for_OBC.pdf" target="_blank">Download Caste Certificate format for OBC (11 KB) <img src="../images/pdf-ico.png" alt="PDF File"> <img src="../images/new_window_icon.gif" alt="Opens in a new window"></a></li>
+<li><a title="Download Declaration format for OBC Non Creamy" class="aLink" href="../images/Download_Declaration_Format_for_OBC_Non_Creamy.pdf" target="_blank">Download Declaration format for OBC Non Creamy (16 KB) <img src="../images/pdf-ico.png" alt="PDF File"> <img src="../images/new_window_icon.gif" alt="Opens in a new window"></a></li>
+<li><a title="Download Disability Certificate Format for PwBD" class="aLink" href="../images/Download_Disability_Certificate_Format_for_PwBD.pdf" target="_blank">Download Disability Certificate Format for PwBD (213 KB) <img src="../images/pdf-ico.png" alt="PDF File"> <img src="../images/new_window_icon.gif" alt="Opens in a new window"></a></li>
+<li><a title="Travel Reimbursement Form for Apprentice" class="aLink" href="../images/Travel_Reimbursement_Form_for_Apprentice.pdf" target="_blank">Travel Reimbursement Form for Apprentice (314 KB) <img src="../images/pdf-ico.png" alt="PDF File"> <img src="../images/new_window_icon.gif" alt="Opens in a new window"></a></li>
+</ul>
+</div>
+</div>
+</div>
+
+<div class="content_width">
+<p><strong>Note: 1.</strong>. All applications will be considered in line with the eligibility criteria mentioned in the advertisement. Any request for relaxation/ consideration w.r.t maximum age, application fees, and education qualifications or any deviation in eligibility criteria will not be entertained. </p>
+<p><strong>2.</strong> Candidates are requested to go through the FAQ document &amp; Advertisement before reaching out to HPCL Careers for clarifications </p>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+
+<section class="service-types" id="latest" style="right: -350px;">
+<div class="container">
+<div class="sprt-container px-2 px-md-2 py-2">
+<h3 class="inner-page-block-heading m-0">
+<a href="/career-contactus" title="Contact Us" class="aLink"><span class="icon icon-mail_mail" style=""></span></a> <span class="icon icon-banner-arrow-right" style="display: none;"></span> <a href="/career-contactus" title=" " class="aLink">Contact Us</a>
+</h3>
+                  
+
+ </div>
+</div>
+</section>
+
+
+<style>
+#latest .icon-mail_mail{
+    position: absolute;
+    left: -45px;
+    padding: 7px;
+    background: #df1a14;
+    top: 0;
+    cursor: pointer;
+    width: 45px;
+    text-align: center;
+    font-size: 30px;
+}
+</style>
+<script src="/plugins/jquery/jquery.js" async="" defer="" type="ff7ff21a3078923c015db347-text/javascript"></script>
+<script type="ff7ff21a3078923c015db347-text/javascript" src="/js/jquery-1.2.6.min.js"></script>
+<script type="ff7ff21a3078923c015db347-text/javascript">
+      $(document).ready(function () {
+            $("#latest .icon-Important-Updates").click(function () {
+                $("#latest").css("right", "0");
+            });
+
+            $("#latest .icon-banner-arrow-right").click(function () {
+                $("#latest").css("right", "-350px");
+            });
+
+            $('.carousel').carousel({     
+                interval: 3000 	
+            })
+        });		
+		    
+</script>
+
+
+
+    </div>
+    <footer class="footer collapsed">
+        <div class="footer-link-wrapper">
+            <div class="container px-lg-5">
+                <div class="section-container py-5">
+                    <div class="footer-toggle-btn">
+                        +
+                    </div>
+                    <div class="row">
+        <div class="col-sm-3 mb-3 mb-md-0">
+                <div class="mb-4">
+                            <h3>About Us</h3>
+                        <ul class="list-inline mb-0 footer-menu text-left">
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/who-we-are">Who We Are</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/vision-and-mission">Vision and Mission</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/hp-heritage">HP Heritage</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/our-board-of-directors">Our Board of Directors</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/major-ongoing-projects">Major Ongoing Projects</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/jvs-&amp;-subsidiaries">JVs &amp; Subsidiaries</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/corporate-governance">Corporate Governance</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/rti">RTI</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/pages/vigilance">Vigilance</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/awards-and-accolades">Awards and Accolades</a>
+                                </li>
+                        </ul>
+                </div>
+                <div class="mb-4">
+                            <h3>Our Businesses</h3>
+                        <ul class="list-inline mb-0 footer-menu text-left">
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/hp-refineries">HP Refineries</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/hp-retail">Hp Retail(Petrol Pumps)</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/hp-gas">HP Gas (LPG)</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="https://www.hplubricants.in/">HP Lubricants</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/HP-aviation">HP Aviation </a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/Hp-directsales">HP Direct Sales</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1">HP Projects and Pipelines</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/hp-pipeline-projects-and-operations">HP Pipeline Projects and Operations</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/hp-engineering-and-projects">HP Engineering and Projects</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/pages/hp-supplies-operations-and-distribution">HP Supplies, Operations and Distribution (SOD)</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/hp-international-trade">HP International Trade</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/hp-natural-gas-and-renewables">HP Natural Gas and Renewables</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="hp-petrochemicals">HP Petrochemicals</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/hp-research-and-development">HP Research and Development</a>
+                                </li>
+                        </ul>
+                </div>
+        </div>
+        <div class="col-sm-3 mb-3 mb-md-0">
+                <div class="mb-4">
+                            <h3>Miscellaneous</h3>
+                        <ul class="list-inline mb-0 footer-menu text-left">
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/pages/code-of-conduct">Code of Conduct</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/pages/Complaints-and-Feedback">Complaints &amp; Feedback</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/ContactUs">Contact Us</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/photogallery">Photo Gallery</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="https://www.youtube.com/hindustanpetroleum74">Video Gallery</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/pages/Integrity-Pact">Integrity Pact</a>
+                                </li>
+                        </ul>
+                </div>
+        </div>
+        <div class="col-sm-3 mb-3 mb-md-0">
+                <div class="mb-4">
+                            <h3>Sustainability</h3>
+                        <ul class="list-inline mb-0 footer-menu text-left">
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/pages/sustainability">Overview</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/health-at-hpcl">Health at HPCL</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/safety-at-hpcl">Safety at HPCL</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/environment-at-hpcl">Environment at HPCL</a>
+                                </li>
+                        </ul>
+                </div>
+                <div class="mb-4">
+                            <h3>Careers</h3>
+                        <ul class="list-inline mb-0 footer-menu text-left">
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/careers">Overview</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/job-openings">Job Openings</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/career-contactus">Contact Us</a>
+                                </li>
+                        </ul>
+                </div>
+        </div>
+        <div class="col-sm-3 mb-3 mb-md-0">
+                <div class="mb-4">
+                            <h3>Investors</h3>
+                        <ul class="list-inline mb-0 footer-menu text-left">
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/investors">Overview</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1">Shareholders Information</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/financialsannual">Financial and Annual Reports</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/shareholding-profile">Shareholders Profile</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/shareprice">Share Price &amp; Crude Oil Price</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/dividend-information">Dividend Information</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/postal-ballot">Postal Ballot</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/AGMDetails">AGM Details</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/analystsinstitutionalinvestorsmeet">Analysts Institutional Investor Meets</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/investors-guide">Investors Guide</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/hpcl-buy-back-of-shares">HPCL Buy Back of Shares</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/policies">Policies</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/stockexchange">Stock Exchange</a>
+                                </li>
+                        </ul>
+                </div>
+                <div class="mb-4">
+                            <a href="/newsroom"><h3>Newsroom</h3></a>
+                </div>
+                <div class="mb-4">
+                            <a href="/csr"><h3>CSR</h3></a>
+                </div>
+                <div class="mb-4">
+                            <h3>Quick Links</h3>
+                        <ul class="list-inline mb-0 footer-menu text-left">
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/pages/business-opportunities">Business Opportunities</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/purchase-procurement">Purchase &amp; Procurement</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="https://vendor.hpcl.co.in/vendor_reg/">Vendor Registration</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="https://hproroute.hpcl.co.in/StateDistrictMap_4/index.jsp">Prices of Petrol/Diesel</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/hp-alumni">HP Alumni</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1">Life at HPCL</a>
+                                </li>
+                                <li class="list-inline-item">
+                                        <a class="py-1" href="/pages/swayam">Swayam</a>
+                                </li>
+                        </ul>
+                </div>
+        </div>
+</div>
+
+
+
+
+
+                </div>
+            </div>
+        </div>
+            <div class="footer-menus text-center">
+                <ul class="nav justify-content-center">
+                    <li class="nav-item">
+                        <a class="nav-link active" href="/pages/WebPolicy">Website Policy</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/pages/Support">Help</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/pages/accessibility-statement">Accessibility Statement</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/sitemap">Sitemap</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="#" target="_blank" onclick="if (!window.__cfRLUnblockHandlers) return false; return confirm('This is external link, Are you sure you want to continue?');" title="UN IYC" data-cf-modified-ff7ff21a3078923c015db347-=""><img alt="UN IYC" src="/images/UNIYC_logo.png" class="img-fluid" style="background-color:white" /></a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="https://www.india.gov.in/" target="_blank" onclick="if (!window.__cfRLUnblockHandlers) return false; return confirm('This is external link, Are you sure you want to continue?');" title="India Govnment" data-cf-modified-ff7ff21a3078923c015db347-=""><img alt="India Government" src="/images/india_gov_in.png" class="img-fluid" style="background-color:white" /></a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="https://crminterface.hpcl.co.in/CRMInterface/SBAFeedback.aspx" target="_blank" onclick="if (!window.__cfRLUnblockHandlers) return false; return confirm('This is external link, Are you sure you want to continue?');" title="swachh bharat" data-cf-modified-ff7ff21a3078923c015db347-=""><img alt="swachh bharat" src="/images/swachh-bharat.png" class="img-fluid" style="background-color:white" /></a>
+                    </li>
+                </ul>
+                <p style="color:white; font-size:0.9rem; padding-bottom:0.6rem">
+                        <span>Last updated on 10/09/2026 12:04 PM</span>
+                        <br />
+                    Copyright © 2023 - All Rights Reserved - Official Website of Hindustan Petroleum Corporation Limited, India   <br />
+                    Content on this website is Published and Managed by Hindustan Petroleum Corporation Limited<br />
+                    For any query regarding this website, please contact the "Web Information Manager" Mr. Vinod P Salunke (Public Relations & Corporate Communications Department),<br />
+                    Contact No.: +91-22-22863900, +91-22-22008243 Email ID: corphqo[at]hpcl[dot]in <br />
+                    Best viewed on "Google chrome v 80+, Firefox v 80+ and Microsoft edge".<br />
+                    Site designed & developed by <a style="text-decoration:underline" href="https://teckat.com/" onclick="if (!window.__cfRLUnblockHandlers) return false; return confirm('This is an external link, Are you sure you want to continue?');" target="_blank" data-cf-modified-ff7ff21a3078923c015db347-="">Teckat.com</a>
+                </p>
+            </div>
+    </footer>
+    <script src="/js/jquery.min.js?v=eqaw4I9IoPldjffqieTL_h7z0ejA9zc_fyXt-05KMl4" type="ff7ff21a3078923c015db347-text/javascript"></script>
+    <script src="/js/jquery-validate/jquery.validate.min.js?v=IiyCP9TzC8f6UbVDNIGarPDr_1vNZpHQwHbSy-PyGvw" type="ff7ff21a3078923c015db347-text/javascript"></script>
+    <script src="/js/jquery-validate/jquery.validate.unobtrusive.min.js?v=Yzg2IHO_hahO3fZVEzA5Z6YO6hF695wNXRIFI0SCUrg" type="ff7ff21a3078923c015db347-text/javascript"></script>
+    <script src="/js/bootstrap.bundle.min.js?v=UP0y3a5y6_bfe9Ph85BPXznimcqGflY_rlMTDH819WM" type="ff7ff21a3078923c015db347-text/javascript"></script>
+    <script src="/js/slick.js?v=5U5kTpB0pYYBpGZ9fTFcAguAoo079YSQa7NYreWDoGI" type="ff7ff21a3078923c015db347-text/javascript"></script>
+    <script src="/js/slick-lightbox.js?v=YibgdTr4WWf-G9z9rrEesXN1LzhLAh-lc87jy0LY19I" type="ff7ff21a3078923c015db347-text/javascript"></script>
+    <script src="/js/scrollreveal/scrollreveal.min.js?v=SDKDHU0lE3Q1tYhe8x3nqrEl15dwjAM3sEIP0G50RBc" type="ff7ff21a3078923c015db347-text/javascript"></script>
+    <script src="/js/hammer.min.js?v=3HDSH0r_gwYSX4FTdgIFq3LSz1bVN9d7MaK1xG8fSmw" type="ff7ff21a3078923c015db347-text/javascript"></script>
+    <script src="/js/timeline.js?v=JL_orlL7ckMW9ySnJwoUjQdRdsZvIU8n-VBRD6iSS_I" type="ff7ff21a3078923c015db347-text/javascript"></script>
+    <script src="/js/main.js?v=NgJgqUODvydWkv-y9uVidzclZ477ZJRPv6uVdGM46aE" type="ff7ff21a3078923c015db347-text/javascript"></script>
+    <script src="/js/blissaccess.js?v=ukZm6JO9_piE4DGLT8lIBRErqEvP6w9ZjUhJQfyjW-U" type="ff7ff21a3078923c015db347-text/javascript"></script>
+    <script src="/js/jquery-ui.min.js" type="ff7ff21a3078923c015db347-text/javascript"></script>
+    <script type="ff7ff21a3078923c015db347-text/javascript">
+    </script>
+    <script type="ff7ff21a3078923c015db347-text/javascript">
+        $(document).ready(function () {
+            $(".support").on("click", function () {
+                $("#form").animate({
+                    right: 0
+                }, 600);
+            });
+            $(".close").on("click", function () {
+                $("#form").animate({
+                    right: "-526px"
+                }, 1000);
+            });
+            if (location.hash) {
+                setTimeout(function () {
+                    window.scrollTo(0, 0);
+                    $('html,body').animate({
+                        scrollTop: $(window.location.hash).offset().top - 170
+                    });
+                }, 1);
+            }
+        });
+        $('#datasubmit').click(function () {
+          
+            var getinput = $('#output').val();
+            if (getinput != null && getinput != "") {
+                window.location = '/SearchResults?output=' + getinput;
+            }
+            else {
+                alert('Search Field Can not be blank !');
+                // window.location = '/';
+            }
+        });
+        $(document).on("keypress", "input", function (e) {
+          
+            if (e.which == 13) {
+                var getinput = $('#output').val();
+                if (getinput != '') {
+                    window.location = '/SearchResults?output=' + getinput;
+                }
+                else {
+                    window.location = '/';
+                }
+            }
+        });
+    </script>
+    
+    <script type="ff7ff21a3078923c015db347-text/javascript">
+        $('.read-more').popover({
+            container: 'body'
+        });
+        var timelineTextHeight = $('.timeline-text p').height();
+
+        $('#timelineMobileSlider').find('li').each(function () {
+            if (($(this).find('.timeline-text p').height()) > 60) {
+                $(this).find('.timeline-text').addClass('timeline-ellipsis');
+            }
+        });
+        $('#walkDownSlider').slick({
+            dots: false,
+            infinite: false,
+            arrows: true,
+            speed: 300,
+            slidesToShow: 4,
+            slidesToScroll: 1,
+            responsive: [
+                {
+                    breakpoint: 1366,
+                    settings: {
+                        slidesToShow: 4,
+                        slidesToScroll: 1,
+                    }
+                },
+                {
+                    breakpoint: 1200,
+                    settings: {
+                        slidesToShow: 3,
+                        slidesToScroll: 1,
+                    }
+                },
+                {
+                    breakpoint: 992,
+                    settings: {
+                        slidesToShow: 2,
+                        slidesToScroll: 1
+                    }
+                },
+                {
+                    breakpoint: 768,
+                    settings: {
+                        dots: false,
+                        infinite: true,
+                        autoplay: true,
+                        slidesToShow: 2,
+                        slidesToScroll: 1,
+                    }
+                },
+                {
+                    breakpoint: 576,
+                    settings: {
+                        slidesToShow: 1,
+                        slidesToScroll: 1,
+                        arrows: false,
+                        dots: true
+                    }
+                }
+            ]
+        });
+
+        $('.slickPlayBtn').on('click', function (e) {
+            e.preventDefault();
+            if ($(this).hasClass("pause")) { // add class where you want to add class active for process
+                $(this).removeClass("pause");
+                $('#headerImageSlider').slick('slickPause');
+                $(this).addClass("play");
+            } else {
+                $(this).removeClass("play");
+                $(this).addClass("pause");
+                $('#headerImageSlider').slick('slickPlay');
+            }
+        });
+
+        $('#keyperformanceSlider').slick({
+            dots: false,
+            infinite: false,
+            arrows: true,
+            speed: 300,
+            slidesToShow: 6,
+            slidesToScroll: 1,
+            responsive: [
+                {
+                    breakpoint: 1600,
+                    settings: {
+                        slidesToShow: 5,
+                        slidesToScroll: 1,
+                    }
+                },
+                {
+                    breakpoint: 1366,
+                    settings: {
+                        slidesToShow: 4,
+                        slidesToScroll: 1,
+                    }
+                },
+                {
+                    breakpoint: 1200,
+                    settings: {
+                        slidesToShow: 3,
+                        slidesToScroll: 1,
+                    }
+                },
+                {
+                    breakpoint: 992,
+                    settings: {
+                        slidesToShow: 3,
+                        slidesToScroll: 1
+                    }
+                },
+                {
+                    breakpoint: 768,
+                    settings: {
+                        dots: false,
+                        infinite: true,
+                        autoplay: true,
+                        slidesToShow: 2,
+                        slidesToScroll: 1,
+                    }
+                },
+                {
+                    breakpoint: 576,
+                    settings: {
+                        slidesToShow: 2,
+                        slidesToScroll: 1,
+                        arrows: true,
+                        dots: true
+                    }
+                },
+                {
+                    breakpoint: 475,
+                    settings: {
+                        slidesToShow: 1,
+                        slidesToScroll: 1,
+                        arrows: true,
+                        dots: true
+                    }
+                }
+            ]
+        });
+    </script>
+
+    <script type="ff7ff21a3078923c015db347-text/javascript">
+        $(".readmore-btn").on("click", function () {
+            $(".paragraph-readmore").slideToggle();
+            if ($(this).text() == "Read More") {
+                $(this).text("Read Less")
+            } else {
+                $(this).text("Read More");
+            }
+        })
+        $('#initiativeSlider').slick({
+            dots: false,
+            infinite: false,
+            arrows: true,
+            speed: 300,
+            slidesToShow: 5,
+            slidesToScroll: 1,
+            responsive: [
+                {
+                    breakpoint: 1366,
+                    settings: {
+                        slidesToShow: 5,
+                        slidesToScroll: 1,
+                    }
+                },
+                {
+                    breakpoint: 1200,
+                    settings: {
+                        slidesToShow: 4,
+                        slidesToScroll: 1,
+                    }
+                },
+                {
+                    breakpoint: 992,
+                    settings: {
+                        slidesToShow: 3,
+                        slidesToScroll: 1
+                    }
+                },
+                {
+                    breakpoint: 768,
+                    settings: {
+                        dots: false,
+                        infinite: true,
+                        autoplay: true,
+                        slidesToShow: 2,
+                        slidesToScroll: 1,
+                    }
+                },
+                {
+                    breakpoint: 576,
+                    settings: {
+                        slidesToShow: 1,
+                        slidesToScroll: 1,
+                        arrows: false,
+                        dots: true
+                    }
+                }
+            ]
+        });
+
+        $('#initiativeSlider').slickLightbox({
+            itemSelector: 'a',
+            navigateByKeyboard: true,
+            infinite: false,
+            closeOnBackdropClick: true,
+            caption: 'caption'
+        });
+
+        $('#leaderSpeaksSlider').slick({
+            dots: false,
+            infinite: false,
+            arrows: true,
+            speed: 300,
+            slidesToShow: 5,
+            slidesToScroll: 1,
+            responsive: [
+                {
+                    breakpoint: 1366,
+                    settings: {
+                        slidesToShow: 5,
+                        slidesToScroll: 1,
+                    }
+                },
+                {
+                    breakpoint: 1200,
+                    settings: {
+                        slidesToShow: 4,
+                        slidesToScroll: 1,
+                    }
+                },
+                {
+                    breakpoint: 992,
+                    settings: {
+                        slidesToShow: 3,
+                        slidesToScroll: 1
+                    }
+                },
+                {
+                    breakpoint: 768,
+                    settings: {
+                        dots: false,
+                        infinite: true,
+                        autoplay: true,
+                        slidesToShow: 2,
+                        slidesToScroll: 1,
+                    }
+                },
+                {
+                    breakpoint: 576,
+                    settings: {
+                        slidesToShow: 1,
+                        slidesToScroll: 1,
+                        arrows: false,
+                        dots: true
+                    }
+                }
+            ]
+        });
+
+    </script>
+
+    <script type="ff7ff21a3078923c015db347-text/javascript">
+        $('#walkDownSlider').slick({
+            dots: false,
+            infinite: false,
+            arrows: true,
+            speed: 300,
+            slidesToShow: 4,
+            slidesToScroll: 1,
+            responsive: [
+                {
+                    breakpoint: 1366,
+                    settings: {
+                        slidesToShow: 4,
+                        slidesToScroll: 1,
+                    }
+                },
+                {
+                    breakpoint: 1200,
+                    settings: {
+                        slidesToShow: 3,
+                        slidesToScroll: 1,
+                    }
+                },
+                {
+                    breakpoint: 992,
+                    settings: {
+                        slidesToShow: 2,
+                        slidesToScroll: 1
+                    }
+                },
+                {
+                    breakpoint: 768,
+                    settings: {
+                        dots: false,
+                        infinite: true,
+                        autoplay: true,
+                        slidesToShow: 2,
+                        slidesToScroll: 1,
+                    }
+                },
+                {
+                    breakpoint: 576,
+                    settings: {
+                        slidesToShow: 1,
+                        slidesToScroll: 1,
+                        arrows: false,
+                        dots: true
+                    }
+                }
+            ]
+        });
+
+    </script>
+
+    <script type="ff7ff21a3078923c015db347-text/javascript">
+        $('#headerImageSlider').slick({
+            dots: true,
+            infinite: true,
+            arrows: true,
+            autoplay: true,
+            speed: 300,
+            slidesToShow: 1,
+            adaptiveHeight: true,
+            pauseOnFocus: false,
+            pauseOnHover: false,
+            responsive: [
+                {
+                    breakpoint: 1200,
+                    settings: {
+                        slidesToShow: 1,
+                        slidesToScroll: 1,
+                    }
+                },
+                {
+                    breakpoint: 992,
+                    settings: {
+                        slidesToShow: 1,
+                        slidesToScroll: 1
+                    }
+                },
+                {
+                    breakpoint: 768,
+                    settings: {
+                        slidesToShow: 1,
+                        slidesToScroll: 1,
+                        dots: true,
+                        arrows: true,
+                    }
+                },
+                {
+                    breakpoint: 576,
+                    settings: {
+                        slidesToShow: 1,
+                        slidesToScroll: 1,
+                        arrows: true,
+                        dots: true
+                    }
+                }
+            ]
+        });
+
+        $('.slickPlayBtn').on('click', function (e) {
+            e.preventDefault();
+            if ($(this).hasClass("pause")) { // add class where you want to add class active for process
+                $(this).removeClass("pause");
+                $('#headerImageSlider').slick('slickPause');
+                $(this).addClass("play");
+            } else {
+                $(this).removeClass("play");
+                $(this).addClass("pause");
+                $('#headerImageSlider').slick('slickPlay');
+            }
+
+        });
+
+        $('#serviceTypeSlider').slick({
+            dots: false,
+            infinite: false,
+            arrows: true,
+            speed: 300,
+            slidesToShow: 3,
+            adaptiveHeight: true,
+            responsive: [
+                {
+                    breakpoint: 1200,
+                    settings: {
+                        slidesToShow: 3,
+                        slidesToScroll: 1,
+                    }
+                },
+                {
+                    breakpoint: 992,
+                    settings: {
+                        slidesToShow: 2,
+                        slidesToScroll: 1
+                    }
+                },
+                {
+                    breakpoint: 768,
+                    settings: {
+                        slidesToShow: 1,
+                        slidesToScroll: 1,
+                        dots: true,
+                    }
+                },
+                {
+                    breakpoint: 576,
+                    settings: {
+                        slidesToShow: 1,
+                        slidesToScroll: 1,
+                        arrows: false,
+                        dots: true
+                    }
+                }
+            ]
+        });
+
+
+
+
+        $('#quickAccessSlider').slick({
+            dots: false,
+            infinite: false,
+            arrows: false,
+            speed: 300,
+            slidesToShow: 6,
+            adaptiveHeight: true,
+            responsive: [
+                {
+                    breakpoint: 1200,
+                    settings: {
+                        slidesToShow: 5,
+                        slidesToScroll: 1,
+                        dots: true,
+                    }
+                },
+                {
+                    breakpoint: 992,
+                    settings: {
+                        slidesToShow: 5,
+                        slidesToScroll: 1,
+                        dots: true,
+                    }
+                },
+                {
+                    breakpoint: 768,
+                    settings: {
+                        slidesToShow: 5,
+                        slidesToScroll: 1,
+                        dots: true,
+                    }
+                },
+                {
+                    breakpoint: 576,
+                    settings: {
+                        slidesToShow: 2,
+                        slidesToScroll: 1,
+                        arrows: false,
+                        dots: true
+                    }
+                }
+            ]
+        });
+    </script>
+
+    <script src="https://gpt.hpcl.co.in/hpchatbot/embedded-bot/integration/fluid-gpt.js" chatBotUrl="https://gpt.hpcl.co.in/hpchatbot/embedded-bot/?tenant=hpcl-vigilance" welcomeMsg="Hi, I am a Fluid GPT" logoUrl="https://gpt.hpcl.co.in/hpchatbot/embedded-bot/images/logo.png" showReferences="true" showFeedback="true" tenant="hpcl-vigilance" accessPrivateFolder="false" chatBotGreetingMsg="Hi, how may I help you?" workflowName="HP_Pay_Web" headerColor="#004e8f" baseUrl="https://gpt.hpcl.co.in/hpchatbot/backend/hpcl-vigilance/public-embed" darkHeadercolor="#1C3150" headerTextColor="#FFFFFF" darkHeaderTextColor="rgb(249 250 251)" footerColor="#F2F2F2" darkFooterColor="#1C3150" footerTextColor="#858585" darkFooterTextColor="rgb(249 250 251)" bodyBackgroundColor="#FFFFFF" darkBodyBackgroundColor="rgb(17 24 39)" botMessageBackgroundColor="#F8F8F8" darkBotMessageBackgroundColor="#3A4D6A" botMessageTextColor="#037CC2" darkBotMessageTextColor="rgb(243 244 246)" userMessageTextColor="#FFFFFF" darkUserMessageTextColor="rgb(243 244 246)" userMessageBackgroundColor="#037CC2" darkUserMessageBackgroundColor="#3A4D6A" sendButtonColor="#c11032" darkSendButtonColor="rgb(249 250 251)" crossorigin="anonymous" autoOpen="false" sessionTimeoutSeconds="300" hidePoweredBy="true" workflowStreamResponse="true" multiBotButtonOne="LPG" multiBotButtonOneWorkflow="HP_Pay_Web" multiBotButtonOnedescription="एलपीजी (एचपी गैस संबंधित)" multiBotButtonTwo="Retail" multiBotButtonTwoWorkflow="HP_Pay_Retail_Workflow" multiBotButtonTwodescription="रिटेल (पेट्रोल पंप संबंधित)" multiBotButtonThree="Lubes" multiBotButtonThreeWorkflow="HP_Pay_Lubes_Workflow" multiBotButtonThreedescription="ल्यूब्स (लुब्रिकेंट्स और ऑयल संबंधित)" multiBot="true" floaterBot="true" workflowStreamResponse="true" botName="Customer Service Assisstant" botPositionX="0%" botPositionY="0%" type="ff7ff21a3078923c015db347-text/javascript"></script>
+<script src="/cdn-cgi/scripts/7d0fa10a/cloudflare-static/rocket-loader.min.js" data-cf-settings="ff7ff21a3078923c015db347-|49" defer></script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a5c3c84c7b477eaf',t:'MTc5NDk3MTQyOQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a5c3c84c7b477eaf',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>

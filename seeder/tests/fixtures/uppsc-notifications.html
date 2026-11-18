@@ -1,0 +1,717 @@
+
+
+<!DOCTYPE html>
+<html ng-app="MultilingualApp">
+<head id="ctl00_Head1" lang="en"><meta charset="utf-8" /><script src="/Scripts/modernizr-2.5.3.js"></script>
+<meta http-equiv="CACHE-CONTROL" content="no-store, no-cache, must-revalidate" /><meta http-equiv="PRAGMA" content="no-store, no-cache, must-revalidate" /><meta http-equiv="cache-control" content="no-cache" /><meta http-equiv="expires" content="0" /><meta http-equiv="pragma" content="no-cache" /><meta charset="utf-8" /><meta http-equiv="X-UA-Compatible" content="IE=edge" /><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" /><meta name="format-detection" content="telephone=no" /><meta name="description" /><meta name="author" /><link rel="apple-touch-icon" href="../Assets/image/favicon/apple-touch-icon.png" /><link rel="icon" href="../Assets/image/favicon/favicon.png" /><title>
+	All Notifications
+</title>
+    
+    <!-- Custom styles for this template -->
+    <link href="../Assets/css/base.css" rel="stylesheet" media="all" /><link href="../Assets/css/base-responsive.css" rel="stylesheet" media="all" /><link href="../Assets/css/grid.css" rel="stylesheet" media="all" /><link href="../Assets/css/font.css" rel="stylesheet" media="all" /><link href="../Assets/css/flexslider.css" rel="stylesheet" media="all" /><link href="../Assets/css/print.css" rel="stylesheet" media="print" />
+    <!-- Theme styles for this template -->
+    <link href="../theme/css/site.css" rel="stylesheet" media="all" /><link href="../theme/css/site-responsive.css" rel="stylesheet" media="all" />
+    <!-- Bootstrap -->
+    <link rel="stylesheet" href="../Assets/css/custom_style.css" /><link rel="stylesheet" href="../Assets/css/custom_responsive.css" /><link rel="stylesheet" href="../Assets/css/bootstrap.min.css" /><link href="../Assets/css/bootstrap-datepicker.css" rel="stylesheet" />
+    <!-- Google Fonts -->
+    <link href="../Assets/css/google_fonts.css" rel="stylesheet" type="text/css" /><link rel="stylesheet" href="../Assets/css/font-awesome.min.css" />
+    <!-- Owl Carousel -->
+    <link rel="stylesheet" href="../Assets/css/owl.carousel.min.css" /><link rel="stylesheet" href="../Assets/css/scuba-blue.css" /><link href="../Assets/css/bootstrap-modalpopup.css" rel="stylesheet" /><link href="../Assets/css/Loader.css" rel="stylesheet" /><link href="../Assets/css/Error_Pop.css" rel="stylesheet" /><link href="../Assets/css/custom_responsive.css" rel="stylesheet" /><link href="../Assets/css/theme_css.css" rel="stylesheet" /><link id="ctl00_theme_css" rel="stylesheet" href="#" />
+
+
+     <style>
+        
+
+        @media screen and (max-width: 970px) {
+  #Img_logo {
+    display: none;
+  }
+        
+
+       
+}
+        @media screen and (min-width: 992px) {
+  #nav {
+    display:inline-block !important;
+  }
+   /*#for_mobile {
+   display: none;
+  }*/
+}
+    </style>
+
+
+    <script type="text/javascript">
+        window.onload = function () { Clear(); }
+        function Clear() {
+            var Backlen = history.length;
+            if (Backlen > 0) history.go(-Backlen);
+        }
+    </script>
+    <script type="text/javascript">
+        if (window.history.forward(1) != null)
+            window.history.forward(1);
+    </script>
+    <div id="LoaderBody" class="LoaderBody">
+        <br />
+        <br />
+        <div id="preloader" class="multi-spinner-container">
+            <div class="multi-spinner">
+                <div class="multi-spinner">
+                    <div class="multi-spinner">
+                        <div class="multi-spinner">
+                            <div class="multi-spinner">
+                                <div class="multi-spinner">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <br />
+        <br />
+    </div>
+
+<link href="/WebResource.axd?d=UT1Cj7SEzX8U-GEgOjD-q2D4_pi_ZGeMpmAK_uXvUmZ0Wk9HdRbzcADdyTpj8rGZc1z52hY2xtgLIJEfib9K9UsU4CQ531YcHdXePFGg-unNYP1JRVYQufKMVcZolpzzyiJdaA2&amp;t=636452157040000000" type="text/css" rel="stylesheet" /></head>
+<body ng-controller="MultilingualController">
+    <div id="page">
+        <form name="aspnetForm" method="post" action="./Notifications.aspx" id="aspnetForm" autocomplete="off">
+<div>
+<input type="hidden" name="__EVENTTARGET" id="__EVENTTARGET" value="" />
+<input type="hidden" name="__EVENTARGUMENT" id="__EVENTARGUMENT" value="" />
+<input type="hidden" name="__VIEWSTATE" id="__VIEWSTATE" value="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" />
+</div>
+
+<script type="text/javascript">
+//<![CDATA[
+var theForm = document.forms['aspnetForm'];
+if (!theForm) {
+    theForm = document.aspnetForm;
+}
+function __doPostBack(eventTarget, eventArgument) {
+    if (!theForm.onsubmit || (theForm.onsubmit() != false)) {
+        theForm.__EVENTTARGET.value = eventTarget;
+        theForm.__EVENTARGUMENT.value = eventArgument;
+        theForm.submit();
+    }
+}
+//]]>
+</script>
+
+
+
+<script src="/bundles/MsAjaxJs?v=J4joXQqg80Lks57qbGfUAfRLic3bXKGafmR6wE4CFtc1" type="text/javascript"></script>
+<script type="text/javascript">
+//<![CDATA[
+if (typeof(Sys) === 'undefined') throw new Error('ASP.NET Ajax client-side framework failed to load.');
+//]]>
+</script>
+
+<script src="../Scripts/jquery-3.7.1.min.js" type="text/javascript"></script>
+<script src="../Scripts/jquery-ui-1.14.1.min.js" type="text/javascript"></script>
+<script src="../Assets/js/popper.min.js" type="text/javascript"></script>
+<script src="../Assets/js/bootstrap.min.js" type="text/javascript"></script>
+<script src="../Assets/js/owl.carousel.min.js" type="text/javascript"></script>
+<script src="../Assets/js/jquery.flexslider.js" type="text/javascript"></script>
+<script src="../Assets/js/custom.js" type="text/javascript"></script>
+<script src="../Assets/js/easyResponsiveTabs.js" type="text/javascript"></script>
+<script src="../Assets/js/swithcer.js" type="text/javascript"></script>
+<script src="../Assets/js/Loader.js" type="text/javascript"></script>
+<script src="../Assets/js/Web_Plugin.js" type="text/javascript"></script>
+<script src="../Assets/js/Theme_Setting.js" type="text/javascript"></script>
+<script src="../Assets/js/bootstrap-datepicker.js" type="text/javascript"></script>
+<script src="../Assets/js/inputmask.js" type="text/javascript"></script>
+<script src="../Assets/js/Angular/angular.min.js?v=1.8.3" type="text/javascript"></script>
+<script src="../Assets/js/Angular/angular-resource.min.js?v=1.8.3" type="text/javascript"></script>
+<script src="../Assets/js/Angular/angular-ui-router.min.js" type="text/javascript"></script>
+<script src="../Assets/js/Angular/angular-translate.js" type="text/javascript"></script>
+<script src="../Assets/js/Angular/angular-translate-loader-partial.min.js" type="text/javascript"></script>
+<script src="../App/app.js" type="text/javascript"></script>
+<script src="/bundles/WebFormsJs?v=q9E9g87bUDaS624mcBuZsBaM8xn2E5zd-f4FCdIk2cA1" type="text/javascript"></script>
+<script src="/ScriptResource.axd?d=vrI32z0INVyeIryknN4aqPvACGdyix48wMbD-IWJBMwgB1QxO8H80XymMzDNV8W-U7YH-1M3Tqaee8kxMgmWYyVhJywOAEBLfzZlHOuFLqxcN8J3_t8fwGy6ymzJtDk_GxH3mQ2&amp;t=27679117" type="text/javascript"></script>
+<script src="/ScriptResource.axd?d=tSrSkOzyXNNqivKjZl4B2RX_8gUS8nBNKcrU7qQ1qhk5s6HIIMhF95vzSulSi_q5LiY5pcFtadAFRziKyln-56Vnfwq3_-IiXFr48KoEuXjdU-iK0&amp;t=27679117" type="text/javascript"></script>
+<script src="/ScriptResource.axd?d=upCFl-A7tF3ecexwmJuc0lHsOYIraQaF06lzU6h_ICDLWRXdxAO4jVb9bJqSCP_-_-a_tQK9G_Erf9wgNJWTPOrl5Andq9P8uY2zaGxSvkUN4Zt20&amp;t=27679117" type="text/javascript"></script>
+<script src="/ScriptResource.axd?d=5lEWy3-d71fLxCVY2nJLz8IFtHYLv9tWcYjpgV4zAwTlJIqnAbSsCqD-anzxa3czSOL9REeRgz4ouqXXHzJba0QOSFe-U73QOeHMy2iJOIuxMs_z0&amp;t=27679117" type="text/javascript"></script>
+<script src="/ScriptResource.axd?d=ARPv0flDUICfBxjIcsXB1Hyli4VDiR2aZYBjTed1pMuuFJ-l4nmgTvmj7DoAslb5sEAXgyvTW5oJ0i65XDTssRYT09ds5WrAgb38fdouqxo3ixrN0&amp;t=27679117" type="text/javascript"></script>
+<script src="/ScriptResource.axd?d=q1K-66DjbeGDfNwjLlzy5Ya_w7M-fqbLnjz7Bcq_UX7ClkeucYUSYNrJTI5JguoRFgXdUts5rEIynyobLK8BZkXd1Wj46OvcCIXIBCZ1WOZP21al0&amp;t=27679117" type="text/javascript"></script>
+<script src="/ScriptResource.axd?d=hOE2R60rniA7A8jD67HfFEbC1pJ237OURTjKDEIXEPusreI4Hj8TKq-Vx7jLQrGDwQI1ZVudsxCWEI_l_N7a-BpgvefK8jqQ8JFg1p3mwcZ_9zU60&amp;t=27679117" type="text/javascript"></script>
+<script src="/ScriptResource.axd?d=zZnwUah9EnFr3kYMQOr6Pqzu08Xum2-ft5POqJZjQ4dVNWdkOohEk1HkoaWoplNHi1lAFr3JPolpvJXn2WRae_KCS8dQ9t-048ZR7HDO7hknnXgO0&amp;t=27679117" type="text/javascript"></script>
+<script src="/ScriptResource.axd?d=04WQS7qyeaF2LP634c_DGGQqEWSNCQ3gaj5YbMwBWWRwHgcGezDeI0fFOUeD6SXPmnvKzRlI2a5TNlHQ5i40X1wY_DOfDTMJ9zW8BHKME5TnjGgQ0&amp;t=27679117" type="text/javascript"></script>
+<script src="/ScriptResource.axd?d=2OxvNvGAFdgBSUqhQ81_gLNp6tCUHtw-S447Gp2YCaoF0agFXaXUNBFYIaprlqtEoLTPzgy8ew995iGHrvVzjoRTGzwG3YMrTNUSAumffun9pid10&amp;t=27679117" type="text/javascript"></script>
+<script src="/ScriptResource.axd?d=fnBmOFJtBMBkbNeB_w3xTq9PT83rBzE1K2qmX23w7L3j1d9fzGMqI5wAIJOfxy_mIF1WRJevXLrUSohhepfG3cDNuKD04sCiausbOJBRibDP98j80&amp;t=27679117" type="text/javascript"></script>
+<script src="/ScriptResource.axd?d=TuHVGcME1l0INu-jL55TiGCEpP-dtF3ymjV9dAdGCmVApyzAEjTvTLMqey40VMA_Dx542WVs-JdBo-J3ThceNy6ZuQVmEMcrPPb13AXfHMr3BNi10&amp;t=27679117" type="text/javascript"></script>
+<script src="/ScriptResource.axd?d=vqTJXdLQf5gtmOtj2rzj1CXPjGvH6NI6NMuwNDMAX_tGQ4dvUltZJ3r6YKqrtFKDUyHFX7YMEvbsRUZK6kIJUZF61QCXZEmFRHqOb7mYKZDLn6rk0&amp;t=27679117" type="text/javascript"></script>
+<div>
+
+	<input type="hidden" name="__VIEWSTATEGENERATOR" id="__VIEWSTATEGENERATOR" value="EB3DD895" />
+	<input type="hidden" name="__VIEWSTATEENCRYPTED" id="__VIEWSTATEENCRYPTED" value="" />
+	<input type="hidden" name="__EVENTVALIDATION" id="__EVENTVALIDATION" value="SQ4YVISCM4ernaC62SXbxMnNblWrDrhA6hRni+zdGLahLl3PhnySPZs9AVvJhPSf/x9ZOyyxfLO6ZkNdydMwFxMWz9APcDyCg4f2Gn4bEQAUbC/3urlo84KmsEdegNehMy4PmnLZDgVRdnBhEwcp2GrqD4XegjmaMUxc4bgsl7Ffg9QIueGJul2homOx3GY/iCw3jOQpmCx3XdsXaqB2CAS0n7E4xxi227rQzv9+58VklXSwKlEkiYOhxEpFf/072zD2Z7O4x6mp99Y77KjD1dljUCE=" />
+</div>
+            <script type="text/javascript">
+//<![CDATA[
+Sys.WebForms.PageRequestManager._initialize('ctl00$ScriptManager2', 'aspnetForm', ['tctl00$MainContent$UpdatePanel1','','tctl00$MainContent$UpdatePanel8','','tctl00$MainContent$UpdatePanel2',''], [], [], 90, 'ctl00');
+//]]>
+</script>
+
+
+            <div class="wrapper common-wrapper">
+                <div class="col-xs-12 col-sm-12 col-md-12 col-lg-12 common-container">
+                    <div class="hidden-xs col-sm-4 col-md-3 col-lg-3 padd_l_r common-left clearfix">
+                        <ul>
+                            <li class="gov-india" style="display:none;">
+                                <a title="{{'GOI_F_HM' | translate }}, {{'GOI_F_HM' | translate }}" href="http://india.gov.in" class="dark_color" target="_blank" 
+                                    style="border-right: 1px solid white;" onclick="return confirm('You are being redirected to an external website. Please note that UPPSC, Prayagraj cannot be held responsible for external websites content & privacy policies.');">
+                                    <span> भारत सरकार </span> GOVERNMENT OF INDIA
+                                </a>
+                            </li>
+                            <li class="ministry" style="display:none;">
+                                <a class="dark_color" title="{{'GOU_HM' | translate }}, {{'GOI_F_HM' | translate }}" href="http://up.gov.in/" target="_blank" onclick="return confirm('You are being redirected to an external website. Please note that UPPSC, Prayagraj cannot be held responsible for external websites content & privacy policies.');">
+                                    <span> उत्तर प्रदेश </span> Uttar Pradesh
+                                </a>
+                            </li>
+                        </ul>
+                    </div>
+                    <div class="col-xs-12 col-sm-8 col-md-9 col-lg-9 padd_l_r common-right clearfix">
+                        <ul id="header-nav">
+                            <li class="ico-color ico-skip">
+                                <span class="dark_color clock">
+                                    <span id="clockDisplay"></span>
+                                </span>
+                            </li>
+                            <li class="ico-color ico-skip">
+                                <a href="https://www.nic.in/" class="text-center" title="{{'NICGOV_HM' | translate }}" style="width: 100px;" target="_blank">
+                                    <img id="ctl00_Image5" title="{{&#39;NICLOGO_HM&#39; | translate }}" alt="{{&#39;NICLOGO_HM&#39; | translate }}" src="" style="border-width:0px;" />
+                                </a>
+                            </li>
+                            <li class="ico-accessibility setting">
+                                <a title="Color Setting" class="dark_color" id="A5" data-toggle="collapse" href="#siteSettings" role="button" aria-expanded="false" aria-controls="collapseExample">
+                                    <i class="color_setting_btn fa fa-cog" aria-hidden="true"></i><span title="{{'Setting_HM' | translate }}">{{'Setting_HM' | translate }} </span>
+                                </a>
+                            </li>
+                            <li>
+                                
+                            </li>
+                            
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <div class="wrapper common-wrapper">
+                <div class="site-settings section section-standout collapsed collapse" role="alert" id="siteSettings">
+                    <div class="container p-y">
+                        <div class="btn-group btn-group-justified-sm contrast_setting" role="group" aria-label="contrastMode">
+                            <div class="btn-group">
+                                <button type="button" data-id="sierra" class="btn btn-primary no-border ng-binding" title="{{'Normal_HM' | translate }}">{{'Normal_HM' | translate }}</button>
+                            </div>
+                            <div class="btn-group">
+                                <button type="button" data-id="mono" class="btn btn-primary no-border ng-binding" title="{{'HIGHCONT_HM' | translate }}">{{'HIGHCONT_HM' | translate }}</button>
+                            </div>
+                        </div>
+                        <div class="btn-group" role="group" aria-label="textSizeMode">
+                            <div class="btn-group">
+                                <button type="button" class="btn btn-primary no-border resetTextSize ng-binding" title="{{'RESET_HM' | translate }}">{{'RESET_HM' | translate }}</button>
+                            </div>
+                            <div class="btn-group">
+                                <button type="button" class="btn btn-primary no-border increaseTextSize">
+                                    <span class="hidden-xs ng-binding">
+                                        <span class="fa fa-plus" aria-hidden="true"></span>{{'INFS_HM' | translate }}
+                                    </span>
+                                    <span class="visible-xs">{{'FONT_HM' | translate }} 
+                                        <span class="sr-only">{{'IN_HM' | translate }}</span><span class="fa fa-plus font-size-sm" aria-hidden="true">
+                                        </span>
+                                    </span>
+                                </button>
+                            </div>
+                            <div class="btn-group">
+                                <button type="button" class="btn btn-primary no-border decreaseTextSize">
+                                    <span class="hidden-xs ng-binding">
+                                        <span class="fa fa-minus" aria-hidden="true"></span>{{'DNFS_HM' | translate }}
+                                    </span>
+                                    <span class="visible-xs">{{'FONT_HM' | translate }}
+                                        <span class="sr-only">{{'DE_HM' | translate }}</span>
+                                        <span class="fa fa-minus font-size-sm" aria-hidden="true"></span>
+                                    </span>
+                                </button>
+                            </div>
+                        </div>
+                        <div id="ctl00_Div_theme_mngt" class="btn-group theme_color_setting" role="group" aria-label="textSizeMode"><div class='btn-group eureka' title='Eureka'><i class='fa fa-square' data-id='eureka' data-color='#3E4B4D'></i></div><div class='btn-group mono' title='Mono'><i class='fa fa-square' data-id='mono' data-color='#545351'></i></div><div class='btn-group oceanside' title='Ocean Side'><i class='fa fa-square' data-id='oceanside' data-color='#046B99'></i></div><div class='btn-group orangecounty' title='Orange County'><i class='fa fa-square' data-id='orangecounty' data-color='#A15801'></i></div><div class='btn-group sacramento' title='Sacramento'><i class='fa fa-square' data-id='sacramento' data-color='#153554'></i></div><div class='btn-group santabarbara' title='Santa Barbara'><i class='fa fa-square' data-id='santabarbara' data-color='#60617d'></i></div><div class='btn-group sierra' title='Sierra'><i class='fa fa-square' data-id='sierra' data-color='#447766'></i></div><div class='btn-group trinity' title='Trinity'><i class='fa fa-square' data-id='trinity' data-color='#446A7C'></i></div></div>
+                        <button type="button" class="close" data-toggle="collapse" data-target="#siteSettings" aria-expanded="false"
+                            aria-controls="siteSettings" aria-label="Close">
+                            <span aria-hidden="true">&times;</span></button>
+                    </div>
+                </div>
+            </div>
+
+            <section id="scroll_Header" class="col-xs-12 col-sm-12 col-md-12 col-lg-offset-1 col-lg-10 col-lg-offset-1_update col-lg-10_update wrapper">
+                <div id="scroll_Header_2">
+                    <div class="wrapper header-wrapper">
+                        <div class="col-xs-12 col-sm-12 col-md-12 col-lg-12 logoNavRow" style="border: 1px solid #E1E1E1;">
+                            <div class="cf">
+                                <div class="col-xs-3 col-sm-3 col-md-2 col-lg-2 padd_l_r">
+                                    <h1 id="logo">
+                                        <a href="#" class="header_top_heading" title="{{'Heading1_HM' | translate }}" rel="home">
+                                            <img id="ctl00_Img_head_logo" title="{{&#39;Heading1_HM&#39; | translate }}" alt="{{&#39;Heading1_HM&#39; | translate }}" src="https://uppsc.up.nic.in/Assets/image/theme/psc_sierra.png" style="border-width:0px;" />
+                                        </a>
+                                    </h1>
+                                </div>
+                                <div class="col-xs-9 col-sm-9 col-md-8 col-lg-8 padd_l_r ">
+                                    <div class="col-xs-12 col-sm-12 col-md-12 col-lg-12 padd_l_r">
+                                        <div class="nationInfo">
+                                            <div id="header_Above_text" class="strongText dark_color" title="{{'Heading1_HM' | translate }}">
+                                                {{'Heading1_HM' | translate }}
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="hidden-xs hidden-sm col-md-12 col-lg-12 padd_l_r">
+                                        <div class="nationInfo_2 dark_color">
+                                            <span id="header_below_text" title="{{'Heading2_HM' | translate }}">{{'Heading2_HM' | translate }}</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                 <div class="col-xs-3 col-sm-3 col-md-2 col-lg-2 padd_l_r">
+                                    <h1 id="Img_logo" style="margin-top:1px;">
+                                        <a href="#" class="header_top_heading" title="{{'Heading1_HM' | translate }}" rel="home">
+                                            <img id="ctl00_Img_head_logo_right" title="{{&#39;Heading1_HM&#39; | translate }}" alt="{{&#39;Heading1_HM&#39; | translate }}" src="https://uppsc.up.nic.in/Assets/image/theme/Satyanishtha/Logo_sierra.jpg" style="border-width:0px;" />
+                                        </a>
+                                    </h1>
+                                </div>
+
+                                <div class="col-xs-12 col-sm-12 padd_l_r hidden-md hidden-lg">
+                                    <div class="col-xs-11 col-sm-11 padd_l_r">
+                                        <div class="nationInfo_2 text-centre">
+                                            <span id="Span1" title="{{'Heading2_HM' | translate }}">{{'Heading2_HM' | translate }}</span>
+                                        </div>
+                                    </div>
+                                   
+                                </div>
+
+                                <div class="col-xs-12 col-sm-2 col-md-2 col-lg-2 text-center Uppsc_logo_cls">
+                                    <img id="ctl00_Uppsc_logo" alt="{{&#39;UPPSC_HM&#39; | translate }}" title="{{&#39;UPPSC_HM&#39; | translate }}" src="../Assets/image/UPPSC.png" style="border-width:0px;display: none;" />
+                                </div>
+                                <div class="headerLeft">
+                                </div>
+                                <!--.headerLeft-->
+                                <div class="headerRight">
+                                    <div class="hrTopLinks">
+                                        <div class="frontmessage">
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <!--/.header-wrapper-->
+                <div class="col-xs-12 col-sm-12 col-md-12 col-lg-12 padd_l_r">
+                    <div class="panel text-left custom_site_map">
+                        <i class="fa fa-home">&nbsp;</i>
+                        <span id="ctl00_SiteMapPath1" title="Uttar Pradesh Public Service Commission :- Website Navigation Bar"><a href="#ctl00_SiteMapPath1_SkipLink"><img alt="Skip Navigation Links" src="/WebResource.axd?d=rKN1opQVoh180LaGjXZZkHSahFiurrDjwB3MOmzZ5KQUDtBCbnLXUEhRk26AJ0RC_PYQow2&amp;t=639192171026372022" width="0" height="0" style="border-width:0px;" /></a><span><a href="/Home">Home Page</a></span><span> &gt; </span><span>Notifications/Advertisements</span><a id="ctl00_SiteMapPath1_SkipLink"></a></span>
+                    </div>
+                </div>
+            </section>
+
+            
+
+    <style>
+        .btn-OTR {
+            /*color: #fff;
+    background-color: #0B0B45;*/
+            color: black;
+            background-color: lightgray;
+            border-color: #fff;
+        }
+
+        .btn-Fresh {
+            color: #333;
+            background-color: #fff;
+            border-color: #333;
+        }
+
+        .custom_table {
+            color: white !important;
+        }
+
+        .Model_Preview {
+            padding-top: 10px !important;
+            top: 10px !important;
+        }
+    </style>
+
+
+    <script type="text/javascript">
+
+        function showpage1() {
+            debugger;
+            var mydiv = $('#poppage');
+            mydiv.dialog({
+                autoOpen: false, modal: true, title: 'My cool other page', width: '50%',
+                position: { my: 'top', at: 'top+150' }
+            });
+            // Open the dialog
+            mydiv.dialog('open');
+        }
+
+
+
+    </script>
+
+    <link href="../Assets/css/stylish_control.css" rel="stylesheet" />
+    <div id="ctl00_MainContent_UpdatePanel1">
+	
+            <div id="bg">
+                <section class="wrapper banner-wrapper">
+                    <div class="col-xs-12 col-sm-12 col-md-12 col-lg-offset-1 col-lg-10 col-lg-offset-1_update col-lg-10_update">
+
+                        <div class="col-xs-12 col-sm-12 col-md-12 col-lg-12 padd_l_r boxSecond min_height">
+
+                            <div class="col-xs-12 col-sm-12 col-md-12 col-lg-12 panel panel-heading">
+                                <h1 class="page-header-new text-left">
+                                    <span id="ctl00_MainContent_lbl_GridCaption">Advertisement applicable for online submission only (Notification appearing light grey colour is based on OTR process)</span>
+                                    <a id="ctl00_MainContent_HyperLink3" class="btn btn-danger pull-right" href="../Default.aspx" style="font-weight:bold;">
+                                        << Go to Home
+                                    </a>
+
+
+                                    <a id="ctl00_MainContent_HyperLink4" class="btn btn-OTR pull-right" href="javascript:void();" style="font-weight:bold;">
+                                       Notification Based On OTR <i class="fa fa-arrow-down" aria-hidden="true"></i>
+                                    </a>
+
+                                    
+
+                                </h1>
+                                <div class="text-center">
+
+                                    
+                                </div>
+                            </div>
+
+                            <div class="col-xs-12 col-sm-12 col-md-12 col-lg-12">
+
+                                <div class="col-xs-12 col-sm-12 col-md-12 col-lg-12 padd_l_r table-responsive">
+                                    <div class="bg-danger text-center">
+                                        <span id="ctl00_MainContent_lbl_msg" class="Error_msg_page"></span>
+                                    </div>
+                                    <div>
+		<table class="table table-bordered" cellspacing="0" rules="all" border="1" id="ctl00_MainContent_GridView1" style="width:100%;border-collapse:collapse;width: 100%">
+			<tr class="bg-primary" align="left">
+				<th scope="col">Mode of Recruitment</th><th scope="col">Examination Name</th><th scope="col">
+                                                    
+                                                </th><th scope="col">Advt. Number <br/> Date</th><th scope="col">Application Filling<br/> Start Date</th><th scope="col">Application Filling</br>Last Date</th><th scope="col">Fee Deposition</br>Last Date</th><th scope="col">Last Date of </br>Fee Reconciliation</th><th scope="col">Modification </br>Start Date</br>Last Date</th><th scope="col">&nbsp;</th><th scope="col">&nbsp;</th><th scope="col">&nbsp;</th>
+			</tr><tr style="color:Black;background-color:LightGrey;">
+				<td>
+                                                    <span id="ctl00_MainContent_GridView1_ctl02_Lbl_Mode" title="Mode of Recruitment">Examination</span>
+                                                </td><td>
+                                                    
+                                                    
+                                                    <span id="ctl00_MainContent_GridView1_ctl02_Lbl_Exam_Name_Other" title="Examination Description">MISCELLANEOUS EXAMINATION</span>
+                                                </td><td>
+                                                    
+                                                    
+                                                </td><td>
+                                                    <span id="ctl00_MainContent_GridView1_ctl02_Lbl_Adv_number" title="Advertisement Number">A-5/E-1/2026</span>
+                                                    <strong><span style="font-size: 14pt">,</span></strong><br />
+                                                    <span id="ctl00_MainContent_GridView1_ctl02_Lbl_adv_date" title="Advertisement Date">04/11/2026</span>
+                                                </td><td>
+                                                    <span id="ctl00_MainContent_GridView1_ctl02_Lbl_Gazette_Date" title="Online Application Form Filling Process Start Date">04/11/2026</span>
+                                                </td><td>
+                                                    <span id="ctl00_MainContent_GridView1_ctl02_Lbl_ApplicationFormRegistration_LastDate" title="Online Application Form Filling Process Last Date">04/12/2026</span>
+                                                </td><td>
+                                                    <span id="ctl00_MainContent_GridView1_ctl02_Lbl_ApplicationFormFeeDeposition_LastDate" title="Required Fee Deposition Last Date">04/12/2026</span>
+                                                </td><td>
+                                                    <span id="ctl00_MainContent_GridView1_ctl02_Lbl_ApplicationFormSubmission_LastDate" title="Last Date of Fee Reconciliation under Onilne Application">11/12/2026</span>
+                                                </td><td>
+                                                    <span id="ctl00_MainContent_GridView1_ctl02_Lbl_ApplicationFormModification_StartDate" title="Start Date of Modification in submitted Application Form">04/11/2026</span><br />
+                                                    <span id="ctl00_MainContent_GridView1_ctl02_Lbl_ApplicationFormModification_LastDate" title="Last Date of Modification in submitted Application Form">11/12/2026</span>
+                                                </td><td><a class="btn btn-warning" href="../OuterPages/UserHelp.aspx?ID=751" target="_self">User Instructions</a></td><td><a class="btn btn-info" href="../OuterPages/View_Advertisement.aspx?ID=751&amp;flag=E" target="_New">View Advertisement</a></td><td><a class="btn btn-success" href="javascript:__doPostBack(&#39;ctl00$MainContent$GridView1&#39;,&#39;Select$0&#39;)" style="color:Black;">Apply</a></td>
+			</tr><tr style="color:Black;background-color:LightGrey;">
+				<td>
+                                                    <span id="ctl00_MainContent_GridView1_ctl03_Lbl_Mode" title="Mode of Recruitment">Examination</span>
+                                                </td><td>
+                                                    
+                                                    <span id="ctl00_MainContent_GridView1_ctl03_Lbl_Exam_Name" title="Examination Name">SAMIKSHA ADHIKARI/ SAHAYAK SAMIKSHA ADHIKARI</span>
+                                                    
+                                                </td><td>
+                                                    
+                                                    
+                                                </td><td>
+                                                    <span id="ctl00_MainContent_GridView1_ctl03_Lbl_Adv_number" title="Advertisement Number">A-4/E-1/2026</span>
+                                                    <strong><span style="font-size: 14pt">,</span></strong><br />
+                                                    <span id="ctl00_MainContent_GridView1_ctl03_Lbl_adv_date" title="Advertisement Date">26/10/2026</span>
+                                                </td><td>
+                                                    <span id="ctl00_MainContent_GridView1_ctl03_Lbl_Gazette_Date" title="Online Application Form Filling Process Start Date">26/10/2026</span>
+                                                </td><td>
+                                                    <span id="ctl00_MainContent_GridView1_ctl03_Lbl_ApplicationFormRegistration_LastDate" title="Online Application Form Filling Process Last Date">26/11/2026</span>
+                                                </td><td>
+                                                    <span id="ctl00_MainContent_GridView1_ctl03_Lbl_ApplicationFormFeeDeposition_LastDate" title="Required Fee Deposition Last Date">26/11/2026</span>
+                                                </td><td>
+                                                    <span id="ctl00_MainContent_GridView1_ctl03_Lbl_ApplicationFormSubmission_LastDate" title="Last Date of Fee Reconciliation under Onilne Application">03/12/2026</span>
+                                                </td><td>
+                                                    <span id="ctl00_MainContent_GridView1_ctl03_Lbl_ApplicationFormModification_StartDate" title="Start Date of Modification in submitted Application Form">26/10/2026</span><br />
+                                                    <span id="ctl00_MainContent_GridView1_ctl03_Lbl_ApplicationFormModification_LastDate" title="Last Date of Modification in submitted Application Form">03/12/2026</span>
+                                                </td><td><a class="btn btn-warning" href="../OuterPages/UserHelp.aspx?ID=307" target="_self">User Instructions</a></td><td><a class="btn btn-info" href="../OuterPages/View_Advertisement.aspx?ID=307&amp;flag=E" target="_New">View Advertisement</a></td><td><a class="btn btn-success" href="javascript:__doPostBack(&#39;ctl00$MainContent$GridView1&#39;,&#39;Select$1&#39;)" style="color:Black;">Apply</a></td>
+			</tr>
+		</table>
+	</div>
+                                </div>
+                            </div>
+
+                            <div class="col-xs-12 col-sm-12 col-md-12 col-lg-12">
+                                <div class="col-xs-12 col-sm-12 col-md-12 col-lg-12 padd_l_r text-center">
+
+                                    <div class="col-xs-12 col-sm-12 col-md-12 col-lg-12 padd_l_r">
+                                        <link href="../Assets/css/blinker.css" rel="stylesheet" />
+                                        <p class="text-center alert alert-danger">
+                                            <b style="color: red;" class="blink_me">Applicant's OTR number is the only regsitration number for submitting application form against any post published by the Commission. Kindly login in to 'Candidate Dashboard' to know the details regarding Application Form, Examination, Interview etc...</b>
+                                        </p>
+                                    </div>
+
+
+                                    
+                                    
+                                    
+                                </div>
+
+                                <div class="panel panel-heading text-center">
+                                    
+                                </div>
+
+                                <div class="col-xs-12 col-sm-12 col-md-12 col-lg-12 padd_l_r table-responsive">
+                                    <div>
+
+	</div>
+                                </div>
+
+                                <br />
+                                <input type="hidden" name="ctl00$MainContent$HDF_cutofage_Date" id="ctl00_MainContent_HDF_cutofage_Date" />
+                                <input type="hidden" name="ctl00$MainContent$previousval" id="ctl00_MainContent_previousval" value="-1" />
+                                <input type="hidden" name="ctl00$MainContent$previousvalisotr" id="ctl00_MainContent_previousvalisotr" value="No" />
+                                
+                            </div>
+
+                        </div>
+
+                    </div>
+                </section>
+            </div>
+
+
+            <input type="hidden" name="ctl00$MainContent$hpl_Detail" id="ctl00_MainContent_hpl_Detail" />
+            <!-- ModalPopupExtender -->
+            
+
+            <div id="ctl00_MainContent_PNL_DIV_Affirmation" class="modalPopup" align="center" style="width:1450px;display: none">
+		
+                <div class="panel panel-info">
+                    <div class="panel-heading">
+                    </div>
+                    <div class="panel-body">
+                        <iframe id="ctl00_MainContent_Iframe1" width="1400" height="500"></iframe>
+                    </div>
+                    <div class="col-xs-12 col-sm-12 col-lg-12 col-md-12 padd_l_r bg-danger">
+
+                        <div class="col-xs-12 col-sm-12 col-lg-12 col-md-12 form-group">
+
+                            <input type="submit" name="ctl00$MainContent$btnClose" value="Close" id="ctl00_MainContent_btnClose" class="btn btn-danger" />
+                        </div>
+                    </div>
+
+                </div>
+            
+	</div>
+
+
+
+
+
+            <input type="submit" name="ctl00$MainContent$Button1" value="Filter" id="ctl00_MainContent_Button1" class="btn btn-warning" style="display: none;" />
+            <!-- ModalPopupExtender -->
+            
+
+            <div id="ctl00_MainContent_panel_popup" class="Model_Preview" align="center" style="display: none; min-width: 50%; max-width: 70%; height: 50%; padding-top: 10px">
+		
+
+                <div id="ctl00_MainContent_UpdatePanel8">
+			
+
+
+
+
+
+
+                        <div id="Div1">
+                            <section class="wrapper banner-wrapper">
+                                <div class="col-xs-12 col-sm-12 col-md-12 col-lg-offset-1 col-lg-10 col-lg-offset-1_update col-lg-10_update">
+                                    <div id="ctl00_MainContent_UpdatePanel2">
+				
+
+
+
+
+
+                                            <div class="col-xs-12 col-sm-12 col-md-12 col-lg-12 padd_l_r boxSecond min_height" style="background-color: #7c6868">
+                                                <div class="col-xs-12 col-sm-12 col-md-12 col-lg-12 padd_l_r panel panel-info" style="margin-left: 13px; width: 97%;">
+                                                    <h1 class="page-header-new text-center">
+                                                        <span>View Advertisement Details </span>
+                                                        <button onclick="__doPostBack('ctl00$MainContent$btn_close_model','')" id="ctl00_MainContent_btn_close_model" class="close pull-right" style="opacity: 1; margin-top: 1px;">
+                                                            <span aria-hidden="true" style="font-size: 30px; color: red; opacity: 1;">&times;</span>
+                                                        </button>
+                                                    </h1>
+                                                    <div class="text-center">
+                                                        
+                                                    </div>
+
+
+                                                </div>
+                                                <div class="col-xs-12 col-sm-12 col-md-12 col-lg-12" style="height: 600px; overflow-y: scroll;">
+
+                                                    <div class="col-xs-12 col-sm-12 col-md-12 col-lg-12 padd_l_r panel panel-info">
+                                                        <div class="panel-heading">
+                                                            <span id="ctl00_MainContent_lbl_deptName" class="lbl_css" style="font-size:15px;font-weight:bold;"></span><br />
+                                                            <span id="ctl00_MainContent_lbl_postname" class="lbl_css"></span><br />
+
+                                                        </div>
+
+                                                        <div class="col-xs-12 col-sm-12 col-md-12 col-lg-12">
+
+
+                                                            <div id="ctl00_MainContent_postdiv" class="col-md-12">
+                                                                <span id="ctl00_MainContent_lbl_totalpost" class="lbl_css" style="color:Green;"></span>
+                                                            </div>
+
+
+
+
+                                                        </div>
+
+                                                        <div class="col-xs-12 col-sm-12 col-md-12 col-lg-12 bg-info">
+                                                            
+
+                                                            
+                                                        </div>
+
+
+                                                        <div class="col-xs-12 col-sm-12 col-md-12 col-lg-12 padd_l_r panel-body">
+
+                                                            <div class="col-xs-12 col-sm-12 col-md-12 col-lg-12 table-responsive">
+                                                                
+                                                                <br />
+
+                                                                <a id="ctl00_MainContent_A_Post_BifurcationLink" title="Click here to view Complete Vacancy details of each Subject/Post under various Departments" class="btn btn-sm btn-success"> Post/Vacancy Bifurcation Details </a>
+
+
+                                                                
+                                                                <div>
+
+				</div>
+                                                                <div>
+
+				</div>
+                                                                <div>
+
+				</div>
+                                                            </div>
+
+                                                            
+
+
+                                                            <div class="table table-responsive">
+                                                                
+                                                            </div>
+
+
+
+                                                            <div class="col-xs-12 col-sm-12 col-md-12 col-lg-12">
+                                                                <div class="col-xs-12 col-sm-12 col-md-12 col-lg-12" style="background-color: #f3f3f3;">
+                                                                    <span id="ctl00_MainContent_Label1" style="color:Red;font-weight:bold;">Note :-</span>
+                                                                    <br />
+                                                                    <span id="ctl00_MainContent_lbl_Note" class="lbl_css" style="font-weight:bold;font-style:italic;"></span>
+                                                                    <span id="ctl00_MainContent_Label3" class="lbl_css" style="color:Red;background-color:LightYellow;"></span>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        
+			</div>
+                                </div>
+                            </section>
+                        </div>
+
+
+
+
+
+                    
+		</div>
+
+            
+	</div>
+
+
+
+
+
+        
+</div>
+
+
+            <div class="popup" id="ErrorBox" style="display: none;">
+                <div class="close ns-close" id="Error_close" style="opacity: 1"></div>
+                <h3 class="ErrorMsg"></h3>
+            </div>
+            <footer class="footer-section section no-padding-bottom footer-wrapper">
+                <div class="wrapper bottom-wrapper">
+                    <div class="container footer-container padd_l_r">
+                        <div class="bottom-right">
+                            <div class="region region-footer-thirdcolumn">
+                                <nav id='block-menu-menu-secondary-menu' class='block block-menu' role='navigation'><div class='content'><ul class='menu clearfix'><li class='leaf'> <a href='https://uppsc.up.nic.in/Home' title='{{'Home_HM' | translate }}'>{{'Home_HM' | translate }}</a></li><li class='leaf'> <a href='https://uppsc.up.nic.in/FooterPages/tnc.aspx' title='{{'TNC_HM' | translate }}'>{{'TNC_HM' | translate }}</a></li><li class='leaf'> <a href='https://uppsc.up.nic.in/FooterPages/PrivacyPolicy.aspx' title='{{'PP_HM' | translate }}'>{{'PP_HM' | translate }}</a></li><li class='leaf'> <a href='https://uppsc.up.nic.in/FooterPages/hlp.aspx' title='{{'HLP_HM' | translate }}'>{{'HLP_HM' | translate }}</a></li><li class='leaf'> <a href='https://uppsc.up.nic.in/FooterPages/CopyrightPolicy.aspx' title='{{'CP_HM' | translate }}'>{{'CP_HM' | translate }}</a></li><li class='leaf'> <a href='https://uppsc.up.nic.in/FooterPages/ScreenAccess.aspx' title='{{'SCA_HM' | translate }}'>{{'SCA_HM' | translate }}</a></li><li class='leaf'> <a href='https://uppsc.up.nic.in/FooterPages/Disclaimer.aspx' title='{{'DIS_HM' | translate }}'>{{'DIS_HM' | translate }}</a></li><li class='leaf'> <a href='https://uppsc.up.nic.in/FooterPages/RTI.aspx' title='{{'RTI_HM' | translate }}'>{{'RTI_HM' | translate }}</a></li><li class='leaf'> <a href='https://uppsc.up.nic.in/FooterPages/SiteMap.aspx' title='{{'SiteMap_HM' | translate }}'>{{'SiteMap_HM' | translate }}</a></li><li class='leaf'> <a href='https://uppsc.up.nic.in/FooterPages/Tenders' title='{{'Tenders_HM' | translate }}'>{{'Tenders_HM' | translate }}</a></li><li class='leaf'> <a href='https://uppsc.up.nic.in/PublicPages/Contus.aspx' title='{{'ContactUs_HM' | translate }}'>{{'ContactUs_HM' | translate }}</a></li></ul></div></nav>
+                                
+                                <div id="block-common-utils-developed-by-block" class="block block-common-utils">
+                                    <div class="content developed">
+                                        <div id="block-block-25">
+                                            <div class="content">
+                                                <div class="col-xs-12 col-sm-12 col-md-12 col-lg-12 padd_l_r" style="margin-bottom: 5px;">
+                                                    <div class="col-xs-12 col-sm-12 col-md-4 col-lg-4 padd_l_r">
+                                                        <a href="http://www.nic.in" target="_blank" title="{{'NICLOGO_HM' | translate }}" style="text-decoration: none;" onclick="return confirm('You are being redirected to an external website. Please note that UPPSC, Prayagraj cannot be held responsible for external websites content & privacy policies.');">
+                                                            <span>
+                                                                <img id="ctl00_Img1" title="{{&#39;NICLOGO_HM&#39; | translate }}" alt="{{&#39;NICLOGO_HM&#39; | translate }}" src="../Assets/image/nic_logo.png" style="border-width:0px;" />
+                                                            </span>
+                                                        </a>
+                                                    </div>
+                                                    <div class="col-xs-12 col-sm-12 col-md-8 col-lg-8 padd_l_r">
+                                                    </div>
+                                                </div>
+                                                <p class="text-justify">
+                                                    <span>&copy; {{'FooterNote_HM' | translate }} :- <b>online[dot]uppsc[at]nic[dot]in </b>
+                                                    </span>
+                                                </p>
+                                            </div>
+
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </footer>
+        
+
+<script type="text/javascript">
+//<![CDATA[
+Sys.Application.add_init(function() {
+    $create(Sys.Extended.UI.ModalPopupBehavior, {"backgroundCssClass":"modalBackground","cancelControlID":"ctl00_MainContent_btnClose","dropShadow":true,"dynamicServicePath":"/CandidatePages/Notifications.aspx","id":"ctl00_MainContent_MPE_Affirmation","popupControlID":"ctl00_MainContent_PNL_DIV_Affirmation"}, null, null, $get("ctl00_MainContent_hpl_Detail"));
+});
+Sys.Application.add_init(function() {
+    $create(Sys.Extended.UI.ModalPopupBehavior, {"backgroundCssClass":"modalBackground","dynamicServicePath":"/CandidatePages/Notifications.aspx","id":"ctl00_MainContent_ModalPopupExtender2","popupControlID":"ctl00_MainContent_panel_popup"}, null, null, $get("ctl00_MainContent_Button1"));
+});
+//]]>
+</script>
+</form>
+    </div>
+</body>
+</html>

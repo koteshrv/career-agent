@@ -1,0 +1,751 @@
+
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+    <meta charset="utf-8" />
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SAIL: Career Page</title>
+﻿<link href="css/bootstrap.min.css" rel="stylesheet">
+    <link href="include/sail.css" rel="stylesheet">
+    <script src="js/bootstrap.bundle.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+
+    <!-- Owl Carousel CSS -->
+    <link rel="stylesheet" href="css/owl.carousel.min.css">
+    <link rel="stylesheet" href="css/owl.theme.default.min.css">
+
+    <script src="js/jquery-3.6.0.min.js"></script>
+    <script src="js/owl.carousel.min.js"></script>
+
+
+<style>
+/* Footer Styling */
+.footer {
+    background-color: #033557; /* Light Gray */
+    color: white;
+    padding: 20px 0;
+    font-size: 12px;
+    text-align: center;
+    border-top: 1px solid #ddd;
+
+}
+
+/* Footer Links */
+.footer a {
+    color: #007bff;
+    text-decoration: none;
+    transition: color 0.3s ease-in-out;
+}
+
+.footer a:hover {
+    color: #0056b3;
+}
+
+/* Social Icons */
+.footer .social-icons a {
+    margin: 0 10px;
+    display: inline-block;
+    font-size: 24px;
+    color: #007bff;
+    transition: transform 0.3s ease-in-out;
+}
+
+.footer .social-icons a:hover {
+    transform: scale(1.2);
+    color: #0056b3;
+}
+
+</style>
+
+
+    <style>
+/* Scroll to Top Button */
+#scrollTop {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    width: 50px;
+    height: 50px;
+
+    color: blue;
+    border: none;
+    border-radius: 50%;
+    font-size: 24px;
+    text-align: center;
+    line-height: 50px;
+    cursor: pointer;
+    transition: opacity 0.3s ease-in-out, transform 0.3s ease-in-out;
+    opacity: 0;
+    visibility: hidden;
+    z-index: 1000;
+}
+
+/* Show button when scrolled */
+#scrollTop.show {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+}
+
+/* Hover effect */
+#scrollTop:hover {
+    background-color: #0056b3;
+}
+</style>
+    <style>
+        /* Fixed height for cards */
+        .card {
+            height: 350px; /* Adjust height as needed */
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Scrollable content inside the card body */
+        .card-body {
+            flex-grow: 1;
+            overflow-y: auto;
+            max-height: 200px; /* Adjust height as needed */
+        }
+
+        /* Card hover effect */
+        .card:hover {
+            transform: scale(1.05);
+            transition: transform 0.3s ease-in-out;
+        }
+    </style>
+
+
+    <style>
+        /* Carousel container */
+        .owl-carousel .item {
+            position: relative;
+            padding: 10px;
+            text-align: center;
+        }
+
+        /* Image Styling */
+        .owl-carousel .item img {
+            width: 100%;
+            height: auto;
+            border-radius: 10px;
+            transition: transform 0.3s ease-in-out;
+        }
+
+        /* Image Hover Effect */
+        .owl-carousel .item img:hover {
+            transform: scale(1.05);
+        }
+
+        /* Caption Styling */
+        .caption {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.7);
+            color: white;
+            padding: 5px 15px;
+            border-radius: 5px;
+            transition: background 0.3s ease-in-out;
+        }
+
+        /* Hyperlink Styling */
+        .caption a {
+            color: #fff;
+            text-decoration: none;
+            font-weight: bold;
+            transition: color 0.3s ease-in-out;
+        }
+
+        /* Hyperlink Hover Effect */
+        .caption a:hover {
+            color: #ffc107;
+            text-decoration: underline;
+        }
+
+        /* Customizing Owl Carousel Navigation */
+        .owl-prev, .owl-next {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            background: rgba(0, 0, 0, 0.5);
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            font-size: 20px;
+            cursor: pointer;
+        }
+
+        .owl-prev { left: -40px; }
+        .owl-next { right: -40px; }
+    </style>
+
+
+    <style>
+        .navbar-brand img {
+            height: 100px;
+        }
+        .carousel-item img {
+            height: 400px;
+            object-fit: cover;
+        }
+        /* Navbar Animation */
+        .navbar-nav {
+            position: relative;
+        }
+        .nav-item {
+            position: relative;
+            padding-bottom: 5px;
+        }
+        .nav-link {
+            position: relative;
+            font-size: 18px;
+            font-weight: 500;
+            color: #333;
+            transition: color 0.3s ease-in-out;
+        }
+        .nav-link:hover, .nav-link.active {
+            color: #007bff;
+        }
+        /* Slider Animation */
+        .nav-underline {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            height: 3px;
+            background-color: #007bff;
+            width: 0;
+            transition: all 0.3s ease-in-out;
+        }
+    </style>
+
+<style>
+.blink-soft {
+  animation: blinker 1.5s linear infinite;
+}
+
+@keyframes blinker {
+  50% {
+    opacity: 0;
+  }
+}
+
+.blink-soft{font-size:15px;}
+@media only screen and (max-width: 767px) {
+    .blink-soft{font-size:13px;}
+
+}
+ 
+</style>
+
+
+
+<style>
+  body {
+    font-family: "Noto Sans Devanagari", "Mangal", Arial, sans-serif;
+  }
+  
+  a:link {
+    text-decoration: none;
+    color: #007bff; /* Bootstrap primary blue */
+    font-size: 10pt;
+    transition: color 0.3s ease-in-out;
+}
+
+/* Hover effect to change color */
+a:hover {
+    color: #0056b3; /* Darker blue on hover */
+}
+
+/* Underline effect */
+
+/* Expand underline from center on hover */
+a:hover::after {
+    width: 100%;
+}
+
+/* Alternative: Slide-in underline effect */
+a.slide::after {
+    left: 0;
+    transform: none;
+}
+
+a.slide:hover::after {
+    width: 100%;
+}
+
+
+</style>
+
+</head>
+<body>
+
+    <!-- Navbar -->
+    <nav class="navbar navbar-expand-lg bg-light">
+        <div class="container">
+            <!-- Logo on Left -->
+            
+            <a class="navbar-brand" href="#">
+                <img src="images/1.gif" alt="Logo">
+            </a>
+            <!-- Navbar Toggle for Mobile -->
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+
+            <!-- Navbar Links -->
+            
+            
+            <div class="collapse navbar-collapse justify-content-end" id="navbarNav">
+            
+            
+                <ul class="navbar-nav" id="navMenu">
+                    <li class="nav-item"><a class="nav-link active" href="Default.aspx">Home</a></li>
+                    <li class="nav-item"><a class="nav-link" href="#Notification">Notification</a></li>
+                    <li class="nav-item"><a class="nav-link" href="Gallery.aspx">Gallery</a></li>
+                    <li class="nav-item"><a class="nav-link" href="https://www.sail.co.in">SAIL Website</a></li>
+                    <div class="nav-underline"></div>
+                </ul>
+            </div>
+            <div class='pull-right'>
+            <!--<a href=Apply.aspx class='btn btn-primary justify-content-end'>Register/Login</a>-->
+            </div>
+            
+        </div>
+    </nav>
+    <hr />
+    <!-- Slider (Carousel) -->
+    <div id="carouselExample" class="carousel slide" data-bs-ride="carousel">
+        <div class="carousel-inner">
+               <div class="carousel-item active">
+                <img src="SliderImage/1.jpg" class="d-block w-100" alt="">
+            </div>
+            <div class="carousel-item">
+                <img src="SliderImage/2.jpg" class="d-block w-100" alt="">
+            </div>
+            <div class="carousel-item">
+                <img src="SliderImage/3.jpg" class="d-block w-100" alt="">
+            </div>
+            <div class="carousel-item">
+                <img src="SliderImage/4.jpg" class="d-block w-100" alt="">
+            </div>
+
+            <div class="carousel-item">
+                <img src="SliderImage/5.jpg" class="d-block w-100" alt="">
+            </div>
+
+            <div class="carousel-item">
+                <img src="SliderImage/6.jpg" class="d-block w-100" alt="">
+            </div>
+
+            <div class="carousel-item">
+                <img src="SliderImage/7.jpg" class="d-block w-100" alt="">
+            </div>
+         
+        </div>
+        <button class="carousel-control-prev" type="button" data-bs-target="#carouselExample" data-bs-slide="prev">
+            <span class="carousel-control-prev-icon"></span>
+        </button>
+        <button class="carousel-control-next" type="button" data-bs-target="#carouselExample" data-bs-slide="next">
+            <span class="carousel-control-next-icon"></span>
+        </button>
+    </div>
+
+    <!-- Page Content -->
+    <br />
+    <div align=center><font class='heading' style='padding-bottom:10px'>Steel Authority of India Limited - A Maharatna</font></div>
+                            <br /><br />
+                            
+<div class="row">
+<div class="col-md-6 col-sm-6 col-xs-12">
+                        <div class="td2">
+
+                            <p>SAIL, a Central Public Sector Enterprises (CPSE) is India's largest steel producer with around 17.43 MT of Hot Metal and 16.15 MT of Crude Steel production. With Annual Turnover of more than Rs. 61000 crores in 2019-20, SAIL is one of the â€˜Maharatna CPSEâ€™ of country and has been the pivot of the domestic steel industry has continuously moved with the times to carve a niche for itself among the leading steel producers of the World.</p>
+                            <p>SAIL Plants together produce the widest spectrum of steel products in the country, covering both flat and long product segments, providing cost-effective and superior quality of products and services.</p>
+                            <p>SAIL has completed a massive expansion plan and increased its crude steel production capacity to 21 million tonnes (MT) enabling its steel plants to produce 100% steel through the basic oxygen furnace-continuous casting route and an expanded product mix with a larger proportion of value-added items. A long term strategic plan has been worked out to steer the company towards a target of 50 MT of hot metal production by 2031, thereby meeting the strategic objectives of maintaining leadership position in Indian steel sector and a position amongst the top steel companies globally and makes its steel available at customersâ€™ doorsteps through one of the most extensive warehouse, distributor and dealer networks.</p>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6 col-sm-6 col-xs-12">
+                    <img src="images/sailAbout.jpg" alt="" height=400>
+</div>
+</div>
+
+   
+   <div class="row">
+   <div class="col-md-7  col-sm-7 col-xs-7">
+                    <div class='bg-warning' >
+                                    <div >
+                                        <div class="icon-title">
+                                            <font color=white size=2px style="padding-top: 12px;"><strong><img src=images/AlertIcon.png height=30 />Fraud alert :</strong> Public notice/Caution against fraudulent communication by unscrupulous elements.</font>
+                                        </div>
+                                    </div>
+                    </div>
+   </div>
+   </div>
+                    <br />
+   <div align=center>
+    <font class="heading">Job Openings</font></div>
+<br>
+<div align=center>
+<img src="images/handArrowIcon.gif" height=20><a href=/SAIL2026YPCMO/Default.aspx><span style='font-size:large;color:red'>Application window (Online Link) to apply for Young Professionals at CENTRAL MARKETING ORGANISATION & ENVIRONMENT MANAGEMENT DIVISION agst Advt. No CMO/YP/2026-01</span></a>
+<hr />
+<img src="images/handArrowIcon.gif" height=20><a href=/SAIL2026YPROURKELA/default.aspx><span style='font-size:large;color:red'>Application window (Online Link) to apply for Young Professionals at RSP/MTI, Ranchi/SSO Ranchi/SDTD, Ranchi Unit agst Advt. No RSP/R-YP/2026-01</span></a>
+<br /><img src="images/handArrowIcon.gif" height=20><a href=/SAIL2026YPBOKARO/default.aspx><span style='font-size:large;color:red'>Application window (Online Link) to apply for Young Professionals at Bokaro Steel Plant Advt. No BSL/R-YP/2026-01</span></a>
+<br /><img src="images/handArrowIcon.gif" height=20><a href=/SAIL2026YP/default.aspx><span style='font-size:large;color:red'>Application window (Online Link) to apply for Young Professionals at ISP/DSP/ASP Advt. No ISP/YP/2026/01</span></a>
+<br /><img src="images/handArrowIcon.gif" height=20><a href=/SAIL2025MT/default.aspx><span style='font-size:large;color:red'>Application window (Online Link) to apply for MTT advt. No HR/REC/C-97/MTT/2025</span></a>
+<br /><img src="images/handArrowIcon.gif" height=20><a href=/SAIL2025MT/DownloadPerformaInterview.htm>Bio Data Form and Other Relevant documents for GD/Interview shortlisted candidates of MTT Posts</span></a>
+<!--<br /><img src="images/handArrowIcon.gif" height=20><a href="/sail2025mt/GD_Interview_ScheduleMTT.pdf" target=_blank>GD/Interview Schedule for MTT Recruitment</a>
+<br /><img src="images/handArrowIcon.gif" height=20><a href="sail2025MT/SAIL2026MTIntCallLetter.aspx" >Click here to download GD / Interview Call Letter for Post of MTT</a></font>
+-->
+<br /><marquee><a href='http://ibpsreg.ibps.in/saildsep26/scda_sep26/login.php?appid=52b0e8656b5eea048641ced3b62a69ee' target=_blank>SCORE CARD for MTT-2026</a> &nbsp;&nbsp;|&nbsp;&nbsp;<a href=download/CutOffMTT23Feb26.pdf target=_blank>CUT OFF Marks</a></marquee>
+
+</div>
+<!--<br /><marquee><font color=red size=+2>Last date for submission of MTT application extended to 15.12.2025<br /><a href=CorrigendumMTT2025.pdf target=_blank><font color=red size=+2>View Corrigendum to the HR/REC/C-97/MTT/2025 dated 12.11.2025</a></font></marquee>
+-->
+
+<div class="row">
+<div class="col-md-12 col-sm-12 col-xs-12 td2">
+    Bhilai, Durgapur, Rourkela, Bokaro, Burnpur, Salem, Durgapur, Bhadravati separate units engaged in Research & Development, Engineering & Technology, Consultancy, Environment Management, Coal Supply , Logistics & Management Training
+</div></div>
+
+
+<input name="PlantName" type="hidden" id="PlantName" value="BSP" />
+<div class="container mt-5">
+    <div class="owl-carousel owl-theme mt-4">
+        <!-- Slide 1 -->
+        <div class="item">
+            <img src="OwlThemeImg/central.jpg" alt="Central Recruitment">
+            <div class="caption"><a href="Default.aspx?PlantName=CR">Central Recruitment</a></div>
+        </div>
+
+        <!-- Slide 2 -->
+        <div class="item">
+            <img src="OwlThemeImg/central-marketing.jpg" alt="Central Marketing">
+            <div class="caption"><a href="Default.aspx?PlantName=CM">Central Marketing</a></div>
+        </div>
+
+        <!-- Slide 3 -->
+        <div class="item">
+            <img src="OwlThemeImg/raw-materials.jpg" alt="Raw Materials Division">
+            <div class="caption"><a href="Default.aspx?PlantName=RMD">Raw Materials Division</a></div>
+        </div>
+
+        <!-- Slide 4 -->
+        <div class="item">
+            <img src="OwlThemeImg/mt-recruitment.jpg" alt="MT Recruitment">
+            <div class="caption"><a href="Default.aspx?PlantName=MTR">MT Recruitment</a></div>
+        </div>
+
+        <!-- Slide 5 -->
+        <div class="item">
+            <img src="OwlThemeImg/bhilai-steel.jpg" alt="Bhilai Steel Plant">
+            <div class="caption"><a href="Default.aspx?PlantName=BHILAI">Bhilai Steel Plant</a></div>
+        </div>
+
+        <!-- Slide 6 -->
+        <div class="item">
+            <img src="OwlThemeImg/durgapur-steel.jpg" alt="Durgapur Steel Plant">
+            <div class="caption"><a href="Default.aspx?PlantName=DSP">Durgapur Steel Plant</a></div>
+        </div>
+
+
+        <!-- Slide 6 -->
+        <div class="item">
+            <img src="OwlThemeImg/rourkela-steel.jpg" alt="Rourkela Steel Plant">
+            <div class="caption"><a href="Default.aspx?PlantName=RSP">Rourkela Steel Plant</a></div>
+        </div>
+        <!-- Slide 7 -->
+        <div class="item">
+            <img src="OwlThemeImg/CFA1.jpg" alt="SAIL-CFP, Chandrapur">
+            <div class="caption"><a href="Default.aspx?PlantName=SAIL-CFP">SAIL-CFP, Chandrapur</a></div>
+        </div>
+        <!-- Slide 8 -->
+        <div class="item">
+            <img src="OwlThemeImg/salemsteelplant.jpg" alt="Salem Steel Plant">
+            <div class="caption"><a href="Default.aspx?PlantName=SSP">Salem Steel Plant</a></div>
+        </div>
+        <!-- Slide 9 -->
+        <div class="item">
+            <img src="OwlThemeImg/rourkela-steel.jpg" alt="SAIL-Units-Operator">
+            <div class="caption"><a href="Default.aspx?PlantName=SAIL-UNITS">SAIL-Units-Operator</a></div>
+        </div>
+        <!-- Slide 10 -->
+        <div class="item">
+            <img src="OwlThemeImg/bokaro.jpg" alt="Bokaro Steel Plant">
+            <div class="caption"><a href="Default.aspx?PlantName=BSP">Bokaro Steel Plant</a></div>
+        </div>
+        <!-- Slide 11-->
+        <div class="item">
+            <img src="OwlThemeImg/issco.jpg" alt="IISCO Steel Plant">
+            <div class="caption"><a href="Default.aspx?PlantName=IISCO">IISCO Steel Plant</a></div>
+        </div>
+        <!-- Slide 12 -->
+        <div class="item">
+            <img src="OwlThemeImg/special.jpg" alt="Special Steel Plant">
+            <div class="caption"><a href="Default.aspx?PlantName=SPECIALPLANT">Special Steel Plant</a></div>
+        </div>
+        <!-- Slide 13 -->
+        <div class="item">
+            <img src="OwlThemeImg/other.jpg" alt="Other Units">
+            <div class="caption"><a href="Default.aspx?PlantName=OTHERUNITS">Other Units</a></div>
+        </div>
+    </div>
+</div>
+
+
+
+<br />
+<a name=Notification />
+<div class="container">
+<div class="row">
+        <!-- Card 1 -->
+
+
+
+        <!---------------------------------------NEWS Section------------------------------------>
+        <!---------------------------------------NEWS Section------------------------------------>
+        <!---------------------------------------NEWS  Section------------------------------------>
+        <div class="col-md-4">
+            <div class="card">
+            <div class="cardtitle"><img src="images/newsIcon.png"  height=40 alt="News"> NEWS</div>
+
+                <div class="card-body">  
+                    <span id="lblNewsLinks"><a class=hcatlist href='https://aima-web-images.s3.ap-south-1.amazonaws.com/sailcareers.com/Downloads/BSP_News & Jobs_28102026_095823.pdf' target=_blank><img src=images/handArrowIcon.gif height=15 />BSL: WALK-IN-INTERVIEW FOR ENGAGEMENT OF CONSULTANTS (DOCTORS IN MEDICAL DISCIPLINE) FOR BOKARO GENERAL HOSPITAL</a><div align=right><a href='Archive.aspx?Section=News'> More »</a></div></span>
+                </div>
+            </div>
+        </div>
+
+
+        
+
+
+
+        <!---------------------------------------JOBS Section------------------------------------>
+        <!---------------------------------------JOBS Section------------------------------------>
+        <!---------------------------------------JOBS Section------------------------------------>
+        <div class="col-md-4">
+            <div class="card">
+            <div class="cardtitle"><img src="images/JobIcon.png"  height=30 alt="Jobs"> JOBS</div>
+                <div class="card-body">
+                <span id="lblJobLinks"><a class=hcatlist href='https://aima-web-images.s3.ap-south-1.amazonaws.com/sailcareers.com/Downloads/BSP_News & Jobs_28102026_095823.pdf' target=_blank><img src=images/handArrowIcon.gif height=15 />BSL: WALK-IN-INTERVIEW FOR ENGAGEMENT OF CONSULTANTS (DOCTORS IN MEDICAL DISCIPLINE) FOR BOKARO GENERAL HOSPITAL</a><div align=right><a href='Archive.aspx?Section=Jobs'> More »</a></div></span>
+                </div>
+            </div>
+        </div>
+
+
+         
+
+        <!---------------------------------------DOWNLOAD Section------------------------------------>
+        <!---------------------------------------DOWNLOAD Section------------------------------------>
+        <!---------------------------------------DOWNLOAD Section------------------------------------>
+        <!-- Card 2 -->
+<div class="col-md-4">
+            <div class="card">
+            <div class="cardtitle"><img src="images/downloadIcon.png"  height=40 alt="News"> DOWNLOADS</div>
+                <div class="card-body">                
+<span id="lblDownloadLinks"><div align=right><a href='Archive.aspx?Section=Downloads'> More »</a></div></span>
+
+                </div>
+            </div>
+        </div>
+        
+        <!-- Card 3 -->
+        </div><!--row-->
+</div>
+        <!--â¬†-->
+<button id="scrollTop"><i class="fas fa-angle-double-up"></i></button>
+    
+    <br />
+<footer class="footer">
+    <div class="container">
+        <div class="row">
+            <!-- Contact Info -->
+            <div class="col-md-6">
+                <h5><a href=https://sail.co.in/en/contact-us target=_blank>Contact Us</a></h5>
+                <p>Email: <a href="mailto:sail@jobapply.in">sail@jobapply.in</a></p>
+                <!--<p>Telephone: <a href="tel:+1800 000 xxx">1800 000 xxx</a></p>-->
+                
+                <!--Technical/general related queries/ helpline: 1800xxx xxx <br />Timing: 10:00 am to 4:30 pm)</font>&nbsp;&nbsp;
+                <a href="tel:+1800 000 xxx" class='btn btn-primary' style='color:White!Important'>CALL NOW</a>
+                -->
+            </div>
+            <!-- Social Icons -->
+            <div class="col-md-6">
+                <h5>Follow Us</h5>
+                <div class="social-icons">
+                    <a href="https://www.facebook.com/SAILsteelofficial/"><i class="fab fa-facebook"></i></a>
+                    <a href="https://x.com/SAILsteel"><i class="fab fa-x-twitter"></i></a>
+                    <a href="https://www.instagram.com/steelauthority/"><i class="fab fa-instagram"></i></a>
+                    <a href="href="https://www.linkedin.com/company/steel-authority-of-india-limited/"><i class="fab fa-linkedin"></i></a>
+                    <a href="https://www.youtube.com/channel/UCdJHO2kdM8ceS4pJuT_5JFw"><i class="fab fa-youtube"></i></a>
+                    <a href="https://t.me/SteelAuthorityofIndiaLimited"><i class="fab fa-telegram"></i></a>
+                    <a href="https://sailsuraksha.com"><img src="images/sail_surakhsha_logo.png" height=30   /></a>
+                    
+                    
+                </div>
+            </div>
+        </div>
+        <hr>
+        <p>&copy; 2025 SAIL. All Rights Reserved.</p>
+    </div>
+</footer>
+
+    <!------------------------scripts-------------------->
+    <!------------------------scripts-------------------->
+    <!------------------------scripts-------------------->
+    <!------------------------scripts-------------------->
+
+    <script>
+        // Cursor Animation for Navbar
+        document.addEventListener("DOMContentLoaded", function () {
+            const navMenu = document.querySelector("#navMenu");
+            const navItems = document.querySelectorAll(".nav-link");
+            const slider = document.querySelector(".nav-underline");
+
+            function moveSlider(link) {
+                const { left, width } = link.getBoundingClientRect();
+                const menuLeft = navMenu.getBoundingClientRect().left;
+                slider.style.width = `${width}px`;
+                slider.style.transform = `translateX(${left - menuLeft}px)`;
+            }
+
+            navItems.forEach(item => {
+                item.addEventListener("mouseenter", () => moveSlider(item));
+            });
+
+            navMenu.addEventListener("mouseleave", () => {
+                slider.style.width = "0";
+            });
+        });
+    </script>
+
+
+
+
+
+
+
+    <!-- Trigger Button (Optional) -->
+    <button type="button" class="btn btn-primary d-none" id="openModalBtn" data-bs-toggle="modal" data-bs-target="#mymodal">
+        Open Modal
+    </button>
+
+    <!-- Modal -->
+    <div class="modal fade" id="mymodal" tabindex="-1" aria-labelledby="modalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h4 class="modal-title">SAIL Notice</h4>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="bootbox-body">
+                        <form method="post">
+                        </form>
+                        <table width="100%" border="3" cellspacing="2" cellpadding="8" style="font-size:12px; font-family: Arial, Helvetica, sans-serif; border-collapse: collapse;">
+                            <tbody>
+                                <tr align="center">
+                                    <td colspan="2">
+                                        <img src="images/bspLogo.png" alt="sail.logo" height="50" width="50">
+                                        <img src="images/greatPlace.png" alt="sail.logo" height="40" width="40">
+                                    </td>
+                                </tr>
+                                <tr valign="top" style="text-align: justify;">
+                                    <td width="50%" style="padding: 10px">
+                                        <p>
+                                            It has come to our notice that some unscrupulous agencies/person(s), purporting to represent Steel Authority of India Ltd. (SAIL) are fraudulently offering false employment opportunities in SAIL.
+                                        </p>
+                                        <p>
+                                            The general public is hereby informed that the vacancies in SAIL are notified in leading newspapers and the Employment News/Rozgar Samachar, through detailed job advertisements mentioning the eligibility criteria (including academic qualifications, permissible age, experience requirement, if any, relaxations extended to reserved category candidates, etc., for any such vacancies) and the selection procedure. The same are also hosted on SAILâ€™s official website (career page on www.sail.co.in).
+                                        </p>
+                                        <p>
+                                            It is to be noted that SAIL does not solicit any money whatsoever from any candidate at any stage of the recruitment process, other than the prescribed application fee, if mentioned, in such job advertisements.
+                                        </p>
+                                    </td> 
+                                    <!--<td width="50%" style="padding: 10px">
+                                        <p>
+                                            à¤¯à¤¹ à¤¹à¤®à¤¾à¤°à¥‡ à¤¸à¤‚à¤œà¥à¤žà¤¾à¤¨ à¤®à¥‡à¤‚ à¤†à¤¯à¤¾ à¤¹à¥ˆ à¤•à¤¿ à¤•à¥à¤› à¤«à¤°à¥à¤œà¥€ à¤à¤œà¥‡à¤‚à¤¸à¤¿à¤¯à¥‹à¤‚/à¤µà¥à¤¯à¤•à¥à¤¤à¤¿ (à¤µà¥à¤¯à¤•à¥à¤¤à¤¿à¤¯à¥‹à¤‚) à¤¦à¥à¤µà¤¾à¤°à¤¾ à¤¸à¥à¤Ÿà¥€à¤² à¤…à¤¥à¥‰à¤°à¤¿à¤Ÿà¥€ à¤‘à¤« à¤‡à¤‚à¤¡à¤¿à¤¯à¤¾ à¤²à¤¿à¤®à¤¿à¤Ÿà¥‡à¤¡ (à¤¸à¥‡à¤²) à¤•à¤¾ à¤ªà¥à¤°à¤¤à¤¿à¤¨à¤¿à¤§à¤¿à¤¤à¥à¤µ à¤•à¤°à¤¨à¥‡ à¤”à¤° à¤¸à¥‡à¤² à¤®à¥‡à¤‚ à¤°à¥‹à¤œà¤—à¤¾à¤° à¤•à¥‡ à¤à¥‚à¤ à¥‡ à¤…à¤µà¤¸à¤° à¤ªà¥à¤°à¤¦à¤¾à¤¨ à¤•à¤°à¤¨à¥‡ à¤•à¤¾ à¤µà¤¾à¤¦à¤¾ à¤•à¤¿à¤¯à¤¾ à¤œà¤¾ à¤°à¤¹à¤¾ à¤¹à¥ˆà¥¤
+                                        </p>
+                                        <p> 
+                                            à¤†à¤® à¤œà¤¨à¤¤à¤¾ à¤•à¥‹ à¤à¤¤à¤¦à¥à¤¦à¥à¤µà¤¾à¤°à¤¾ à¤¸à¥‚à¤šà¤¿à¤¤ à¤•à¤¿à¤¯à¤¾ à¤œà¤¾à¤¤à¤¾ à¤¹à¥ˆ à¤•à¤¿ à¤¸à¥‡à¤² à¤®à¥‡à¤‚ à¤°à¤¿à¤•à¥à¤¤à¤¿à¤¯à¥‹à¤‚ à¤•à¥‹ à¤µà¤¿à¤¸à¥à¤¤à¥ƒà¤¤ à¤¨à¥Œà¤•à¤°à¥€ à¤µà¤¿à¤œà¥à¤žà¤¾à¤ªà¤¨à¥‹à¤‚ à¤•à¥‹ à¤®à¥à¤–à¥à¤¯ à¤¸à¤®à¤¾à¤šà¤¾à¤° à¤ªà¤¤à¥à¤°à¥‹à¤‚/à¤°à¥‹à¤œà¤—à¤¾à¤° à¤¸à¤®à¤¾à¤šà¤¾à¤° à¤•à¥‡ à¤®à¤¾à¤§à¥à¤¯à¤® à¤¸à¥‡ à¤…à¤§à¤¿à¤¸à¥‚à¤šà¤¿à¤¤ à¤•à¤¿à¤¯à¤¾ à¤œà¤¾à¤¤à¤¾ à¤¹à¥ˆà¥¤
+                                        </p>
+                                        <p>
+                                            à¤¯à¤¹ à¤­à¥€ à¤§à¥à¤¯à¤¾à¤¨ à¤¦à¤¿à¤¯à¤¾ à¤œà¤¾à¤¨à¤¾ à¤šà¤¾à¤¹à¤¿à¤ à¤•à¤¿ à¤¸à¥‡à¤² à¤¨à¥Œà¤•à¤°à¥€ à¤µà¤¿à¤œà¥à¤žà¤¾à¤ªà¤¨à¥‹à¤‚ à¤®à¥‡à¤‚ à¤‰à¤²à¥à¤²à¤¿à¤–à¤¿à¤¤ à¤¨à¤¿à¤°à¥à¤§à¤¾à¤°à¤¿à¤¤ à¤†à¤µà¥‡à¤¦à¤¨ à¤¶à¥à¤²à¥à¤• à¤•à¥‡ à¤…à¤²à¤¾à¤µà¤¾, à¤­à¤°à¥à¤¤à¥€ à¤ªà¥à¤°à¤•à¥à¤°à¤¿à¤¯à¤¾ à¤•à¥‡ à¤•à¤¿à¤¸à¥€ à¤­à¥€ à¤šà¤°à¤£ à¤®à¥‡à¤‚ à¤•à¤¿à¤¸à¥€ à¤­à¥€ à¤‰à¤®à¥à¤®à¥€à¤¦à¤µà¤¾à¤° à¤¸à¥‡ à¤•à¥‹à¤ˆ à¤ªà¥ˆà¤¸à¤¾ à¤¨à¤¹à¥€à¤‚ à¤®à¤¾à¤‚à¤—à¤¤à¤¾ à¤¹à¥ˆà¥¤
+                                        </p>
+                                    </td>-->
+                                </tr>
+                            </tbody>
+                        </table>
+                        <table width="100%" cellspacing="2" cellpadding="10">
+                            <tbody>
+                                <tr>
+                                    <td width="50%" align="left">
+                                        <input type="checkbox" name="chk" id="chkAbove">
+                                        <label for="chkAbove"> I confirm the above. </label>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-success" data-bs-dismiss="modal">Please click here to proceed</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Auto-show modal on page load
+        document.addEventListener("DOMContentLoaded", function () {
+            var myModal = new bootstrap.Modal(document.getElementById('mymodal'), {
+                backdrop: 'static', // Prevent closing on clicking outside
+                keyboard: false     // Disable closing with 'Esc' key
+            });
+            if (document.getElementById("PlantName").value == '') myModal.show();
+        });
+    </script>
+<script>
+    $(document).ready(function () {
+        $(".owl-carousel").owlCarousel({
+            loop: true,  // Infinite loop
+            margin: 10,  // Space between items
+            nav: true,   // Show navigation arrows
+            autoplay: true,  // Auto-scroll enabled
+            autoplayTimeout: 3000,  // 3 seconds per slide
+            autoplayHoverPause: true, // Pause on hover
+            navText: ["&#10094;", "&#10095;"], // Custom navigation arrows
+            responsive: {
+                300: { items: 1 },  // 1 image at a time on small screens
+                600: { items: 2 }, // 2 images on medium screens
+                1000: { items: 3}, // 3 images on large screens
+                1200: { items: 5} // 3 images on large screens
+            }
+        });
+    });
+</script>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    let scrollTopBtn = document.getElementById("scrollTop");
+
+    window.addEventListener("scroll", function () {
+        if (window.scrollY > 300) { // Show when scrolled 300px
+            scrollTopBtn.classList.add("show");
+        } else {
+            scrollTopBtn.classList.remove("show");
+        }
+    });
+
+    scrollTopBtn.addEventListener("click", function () {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+});
+</script>
+
+</body>
+</html>

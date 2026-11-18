@@ -1,0 +1,20 @@
+{
+  "note": "Request as sent by the careers page (plain headless Chrome). Header values redacted; only names kept.",
+  "method": "GET",
+  "url": "https://www.nmdc.co.in/cms-admin/api/others/Careers?lang=En",
+  "headerNames": [
+    "accept",
+    "accept-encoding",
+    "accept-language",
+    "apikey",
+    "connection",
+    "host",
+    "sec-fetch-dest",
+    "sec-fetch-mode",
+    "sec-fetch-site",
+    "user-agent",
+    "sec-ch-ua",
+    "sec-ch-ua-mobile",
+    "sec-ch-ua-platform"
+  ]
+}
