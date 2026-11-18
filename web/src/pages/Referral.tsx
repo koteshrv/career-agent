@@ -16,7 +16,7 @@ type State =
   | { s: 'done'; days: number; credits: number }
   | { s: 'error'; message: string };
 
-/** /r/:code: an owner pass link. Counts the click, then redeems once for a signed-in visitor. */
+/** /invite/:code (and the older /r/:code, same page): an owner pass link. Counts the click, then redeems once for a signed-in visitor. */
 export function Referral() {
   const { code = '' } = useParams();
   const { session, loading, refresh } = useAuth();

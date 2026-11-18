@@ -304,7 +304,7 @@ function InviteBanner() {
         </p>
         <p className="mt-0.5 text-sm text-muted-foreground">Create an account and it starts right away. No card needed.</p>
       </div>
-      <Button size="sm" asChild><Link to={`/signin?next=${encodeURIComponent(`/r/${code}`)}`}>Claim it</Link></Button>
+      <Button size="sm" asChild><Link to={`/signin?next=${encodeURIComponent(`/invite/${code}`)}`}>Claim it</Link></Button>
     </div>
   );
 }

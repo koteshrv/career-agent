@@ -187,6 +187,7 @@ function App() {
                         {HOSTED && <Route path="/report" element={<Report />} />}
                         <Route path="/share" element={<Share />} />
                         <Route path="/r/:code" element={<Referral />} />
+                        <Route path="/invite/:code" element={<Referral />} />
                         <Route path="/pricing" element={BETA_FREE ? <Navigate to="/" replace /> : <Pricing />} />
                         <Route path="/checkout" element={BETA_FREE ? <Navigate to="/" replace /> : <RequireAuth><Checkout /></RequireAuth>} />
                         <Route path="/account" element={<RequireAuth><Account /></RequireAuth>} />

@@ -6,5 +6,5 @@ const CODE_RE = /^[0-9a-z]{7,8}$/i;
 
 export function captureRef(): void {
   const code = new URL(window.location.href).searchParams.get('ref');
-  if (code !== null && CODE_RE.test(code) && !window.location.pathname.startsWith('/r/')) window.location.replace(`/r/${code.toLowerCase()}`);
+  if (code !== null && CODE_RE.test(code) && !/^\/(r|invite)\//.test(window.location.pathname)) window.location.replace(`/invite/${code.toLowerCase()}`);
 }

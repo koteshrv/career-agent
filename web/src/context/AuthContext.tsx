@@ -105,7 +105,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // say what happened, drop the key whatever the answer. The /r/ page itself redeems for the visitor it shows.
   useEffect(() => {
     const code = userId ? pendingRefLink() : null;
-    if (!code || linkTried || window.location.pathname.startsWith('/r/')) return;
+    if (!code || linkTried || /^\/(r|invite)\//.test(window.location.pathname)) return;
     linkTried = true;
     redeemOnce(code).then(
       (r) => { toast(r.credits ? `You got ${r.credits} free AI credits.` : `Your ${r.days} days of full AI access start now.`, 'success'); void refresh(); },
