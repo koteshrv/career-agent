@@ -50,7 +50,7 @@ async function limited(request: FastifyRequest, bucket: string, max: number) {
 }
 
 const LINK_COLS = 'id, code, note, plan, days, max_redemptions, expires_at, active, created_by, created_at';
-const urlOf = (code: string) => `${config.webAppUrl}/r/${code}`;
+const urlOf = (code: string) => `${config.webAppUrl}/invite/${code}`;
 const linkId = (request: FastifyRequest) => {
   const id = (request.params as { id: string }).id;
   if (!isValidUuid(id)) throw new SaasError(404, 'not_found', 'Not found.');

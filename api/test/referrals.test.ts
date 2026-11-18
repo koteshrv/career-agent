@@ -41,7 +41,7 @@ describe('referral links', () => {
     expect(r.statusCode).toBe(201);
     const b = r.json();
     expect(b.code).toMatch(/^[A-Za-z0-9_-]{10}$/);
-    expect(b.url).toMatch(new RegExp(`/r/${b.code}$`));
+    expect(b.url).toMatch(new RegExp(`/invite/${b.code}$`));
     expect((await as('POST', '/v1/admin/referrals', { note: '  ', days: 3 })).statusCode).toBe(400);
     expect((await pool.query(`SELECT 1 FROM admin_audit WHERE action = 'create_referral'`)).rowCount).toBe(1);
   });
