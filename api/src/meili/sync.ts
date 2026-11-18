@@ -162,6 +162,23 @@ export async function waitForMeiliBackpressure(
   }
 }
 
+/** The sync batch reads big descriptions from disk; on a busy Pi that outruns the pool's 10 s limit meant for user requests. */
+async function queryUpTo(db: typeof pool, sql: string, params: unknown[], ms: number) {
+  if (typeof (db as any).connect !== 'function') return db.query(sql, params as any[]);
+  const c = await db.connect();
+  try {
+    await c.query(`BEGIN; SET LOCAL statement_timeout = ${ms}`);
+    const res = await c.query(sql, params as any[]);
+    await c.query('COMMIT');
+    return res;
+  } catch (e) {
+    await c.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    c.release();
+  }
+}
+
 export async function syncIncremental(
   client: MeiliClient,
   log?: FastifyBaseLogger | null,
@@ -180,7 +197,7 @@ export async function syncIncremental(
 
   await waitForMeiliBackpressure(client);
 
-  const { rows } = await db.query(`
+  const { rows } = await queryUpTo(db, `
     SELECT j.id, j.title, j.company, j.location, j.country_code, j.workplace_type, j.employment_type,
            j.seniority, j.job_category, j.yoe_min, j.yoe_max, j.skills, j.cities, j.status, j.is_flagged,
            j.hidden_reason, j.updated_at,
@@ -193,7 +210,7 @@ export async function syncIncremental(
     WHERE j.updated_at >= $1::timestamptz AND (j.updated_at > $1::timestamptz OR j.id > $3)
     ORDER BY j.updated_at ASC, j.id ASC
     LIMIT $2
-  `, [sinceTs, batchSize, sinceId]);
+  `, [sinceTs, batchSize, sinceId], 90_000);
 
   let upserted = 0;
   let deleted = 0;
