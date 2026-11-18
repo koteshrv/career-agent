@@ -294,6 +294,21 @@ export async function reconcileMeili(
   return { db_docs: dbDocs, meili_docs: meiliDocs, drift, repaired, removed };
 }
 
+/** Run syncIncremental back to back while batches come back full, so a backlog drains instead of crawling at one batch a minute. */
+export async function drainIncremental(
+  client: MeiliClient,
+  log?: FastifyBaseLogger | null,
+  budgetMs = 10 * 60_000,
+  run: typeof syncIncremental = syncIncremental
+) {
+  const start = Date.now();
+  let res = await run(client, log);
+  while (res.upserted + res.deleted >= BATCH_SIZE && Date.now() - start < budgetMs) {
+    res = await run(client, log);
+  }
+  return res;
+}
+
 export function startMeiliSync(log: FastifyBaseLogger): void {
   if (!isMeiliEnabled()) {
     log.info('Meilisearch sync scheduler disabled (MEILI_URL unset)');
@@ -311,7 +326,7 @@ export function startMeiliSync(log: FastifyBaseLogger): void {
     withRunLock(MEILI_SYNC_LOCK, () =>
       recordCron('meili-sync', async () => {
         try {
-          return await syncIncremental(client, log);
+          return await drainIncremental(client, log);
         } catch (err: any) {
           syncStatus.last_error = err?.message || String(err);
           throw err;

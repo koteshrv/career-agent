@@ -421,3 +421,14 @@ describe('removeStaleMeiliDocs', () => {
     expect(deleted).toEqual([['2']]);
   });
 });
+
+describe('drainIncremental', () => {
+  it('keeps going while batches are full, stops on a short one', async () => {
+    const { drainIncremental, BATCH_SIZE } = await import('../src/meili/sync');
+    const sizes = [BATCH_SIZE, BATCH_SIZE, 3];
+    let calls = 0;
+    const run: any = async () => ({ upserted: sizes[calls++], deleted: 0, lag_seconds: 0, cursor: '' });
+    await drainIncremental({} as any, null, 60_000, run);
+    expect(calls).toBe(3);
+  });
+});
