@@ -207,6 +207,10 @@ export interface JobsResponse {
   total?: number;
   /** The count stopped at its cap, so `total` is a floor: shown as "1,000+". */
   total_capped?: boolean;
+  /** Text searches: `total` is the search engine's estimate, shown as "About N results". */
+  total_estimated?: boolean;
+  /** Search engine time in milliseconds. */
+  search_ms?: number;
   max_depth?: number;
   /** ISO code the API applied (from the visitor's IP when the request named none). */
   country?: string | null;

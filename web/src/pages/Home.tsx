@@ -463,7 +463,9 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
         : 'Site busy'
       : 'Feed unavailable'
     : total !== undefined
-    ? allJobs ? `${countText(total, countSource?.total_capped)} ${total === 1 ? 'job' : 'jobs'}, newest first` : `${countText(total, countSource?.total_capped)} ${total === 1 ? 'match' : 'matches'}`
+    ? allJobs ? `${countText(total, countSource?.total_capped)} ${total === 1 ? 'job' : 'jobs'}, newest first` : countSource?.total_estimated && countSource.search_ms != null
+      ? `About ${countText(total, countSource.total_capped)} results (${(countSource.search_ms / 1000).toFixed(2)} s)`
+      : `${countText(total, countSource?.total_capped)} ${total === 1 ? 'match' : 'matches'}`
     : allJobs
     ? 'All jobs, newest first'
     : !hasActiveFilters
