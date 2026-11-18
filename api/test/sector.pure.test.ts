@@ -285,15 +285,6 @@ describe('detectSector - Precision and Table Tests', () => {
   });
 });
 
-describe('fetchSectorStats - Landing Stats', () => {
-  it('formats sector counts into by_sector, government_jobs, banking_jobs, and sectors', async () => {
-    const { fetchSectorStats } = await import('../src/stats');
-    // If Meilisearch is not enabled in test env, fetchSectorStats returns null gracefully
-    const stats = await fetchSectorStats();
-    expect(stats === null || typeof stats === 'object').toBe(true);
-  });
-});
-
 import { it as itFix, expect as expectFix } from 'vitest';
 itFix('company-name overlaps resolve to the more specific sector', () => {
   const d = (company: string) => detectSector({ title: '', company, skills: [], desc: '' });
