@@ -1,12 +1,10 @@
 import { NavLink, Link, useLocation } from 'react-router-dom';
-import { useState } from 'react';
-import { X } from 'lucide-react';
 import { EXTENSION_INSTALL_URL } from '../lib/extensionBridge';
 import { Logo } from './Logo';
 import { AccountMenu } from './account/AccountMenu';
 import { useStoredApplications } from '../lib/useStoredApplications';
 import { useExtensionStatus } from '../lib/useExtensionStatus';
-import { canInstallExtension, INSTALL_DISMISSED_KEY } from '../lib/extensionInstall';
+import { canInstallExtension } from '../lib/extensionInstall';
 import { groupFollowUps } from '../lib/followups';
 import { cn } from '../lib/utils';
 import { useAuth } from '../context/AuthContext';
@@ -26,14 +24,6 @@ export function Header() {
   const [apps] = useStoredApplications();
   const dueCount = groupFollowUps(apps).actionable;
   const extension = useExtensionStatus();
-  // Desktop Chromium only, and once dismissed it stays away (a private window may bring it back).
-  const [dismissed, setDismissed] = useState(() => {
-    try { return localStorage.getItem(INSTALL_DISMISSED_KEY) === '1'; } catch { return false; }
-  });
-  const dismiss = () => {
-    setDismissed(true);
-    try { localStorage.setItem(INSTALL_DISMISSED_KEY, '1'); } catch { /* shown again next visit */ }
-  };
   const { session, loading } = useAuth();
   const { pathname } = useLocation();
 
@@ -76,7 +66,7 @@ export function Header() {
         <div className="flex shrink-0 items-center gap-2 xl:justify-self-end">
           {/* Blog and Help live in the footer. */}
           {/* Only an invitation to install: once the extension is connected, Settings shows its state. */}
-          {extension === false && !dismissed && canInstallExtension(navigator.userAgent) && (
+          {extension === false && canInstallExtension(navigator.userAgent) && (
             <>
             <div className="mx-2 hidden sm:block h-4 w-px bg-border" aria-hidden="true" />
             <a
@@ -93,9 +83,6 @@ export function Header() {
               <span aria-hidden="true" className="size-2 rounded-full bg-muted-foreground/60" />
               <span className="whitespace-nowrap">Install extension</span>
             </a>
-            <button type="button" onClick={dismiss} aria-label="Hide the install extension button" className="hidden sm:inline-flex size-6 items-center justify-center rounded-xs text-muted-foreground hover:text-foreground">
-              <X className="size-3.5" aria-hidden="true" />
-            </button>
             </>
           )}
           <AccountMenu />

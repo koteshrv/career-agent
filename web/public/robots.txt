@@ -1,4 +1,4 @@
-# Search engines and link-preview bots that send visitors are welcome; every other crawler is not.
+# Search engines, AI assistants that read pages for a user, and link-preview bots are welcome; every other crawler is not.
 User-agent: Googlebot
 User-agent: Googlebot-Image
 User-agent: Google-InspectionTool
@@ -11,6 +11,16 @@ User-agent: Twitterbot
 User-agent: LinkedInBot
 User-agent: Slackbot
 User-agent: WhatsApp
+User-agent: Google-Extended
+User-agent: GoogleOther
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: GPTBot
+User-agent: Claude-User
+User-agent: Claude-SearchBot
+User-agent: ClaudeBot
+User-agent: PerplexityBot
+User-agent: Perplexity-User
 User-agent: TelegramBot
 User-agent: Discordbot
 Allow: /
