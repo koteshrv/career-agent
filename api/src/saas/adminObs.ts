@@ -1,4 +1,4 @@
-import { getMeiliSyncStatus } from '../meili';
+import { getMeiliClient, getMeiliSyncStatus, getSyncCursor, isMeiliEnabled } from '../meili';
 import type { FastifyInstance } from 'fastify';
 import { pool } from '../db';
 import { retentionReport } from '../retention';
@@ -83,7 +83,41 @@ export async function adminObsRoutes(app: FastifyInstance) {
   app.get('/v1/admin/meili', async (request, reply) => {
     await requireAdmin(request);
     reply.header('Cache-Control', 'no-store');
-    return getMeiliSyncStatus();
+    const status = getMeiliSyncStatus();
+    if (!isMeiliEnabled()) return { ...status, postgres_docs: null, pending_changes: null, drift: null, enqueued_tasks: null, runs: [] };
+    const client = getMeiliClient();
+    // The in-memory status is per process and empty right after a restart, so read the live numbers here.
+    const cursor = await getSyncCursor(client).catch(() => null);
+    const [pg, pending, stats, enqueued, runs] = await Promise.all([
+      pool.query(`SELECT count(*)::int AS n FROM jobs WHERE status = 'active' AND is_flagged = false AND hidden_reason IS NULL`).catch(() => null),
+      cursor
+        ? pool.query(`SELECT count(*)::int AS n FROM jobs WHERE updated_at > $1`, [cursor]).catch(() => null)
+        : Promise.resolve(null),
+      client.getStats(client.index).catch(() => null),
+      client.getEnqueuedTaskCount().catch(() => null),
+      pool
+        .query(
+          `SELECT job, status, started_at, finished_at, error, stats FROM (
+             SELECT *, row_number() OVER (PARTITION BY job ORDER BY started_at DESC) rn
+             FROM cron_runs WHERE job IN ('meili-sync', 'meili-reconcile')
+           ) t WHERE rn <= 5 ORDER BY started_at DESC`
+        )
+        .catch(() => ({ rows: [] })),
+    ]);
+    const postgresDocs = pg?.rows[0]?.n ?? null;
+    const docCount = stats?.numberOfDocuments ?? status.doc_count;
+    return {
+      ...status,
+      cursor: cursor ? cursor.toISOString() : status.cursor,
+      lag_seconds: cursor ? Math.max(0, Math.round((Date.now() - cursor.getTime()) / 1000)) : status.lag_seconds,
+      doc_count: docCount,
+      is_indexing: stats?.isIndexing ?? status.is_indexing,
+      postgres_docs: postgresDocs,
+      pending_changes: pending?.rows[0]?.n ?? null,
+      drift: postgresDocs != null && docCount != null ? postgresDocs - docCount : null,
+      enqueued_tasks: enqueued,
+      runs: runs.rows,
+    };
   });
 
   app.get('/v1/admin/retention', async (request, reply) => {
