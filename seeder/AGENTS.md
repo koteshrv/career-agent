@@ -4,7 +4,7 @@ Job-board enumeration, pull and enrichment pipeline for CareerAgent (careeragent
 
 ## Layout
 - `runner.py` - orchestrator and CLI (discovery, fetch, enrich, sync, closures). `load_all_providers()` reads the target lists.
-- `providers.json` (curated, 1914 entries; India-only filters removed 2026-11-14 = worldwide; Amazon sharded by country as the API stops at 10,000 offsets), `providers-enumerated.json` (2596 mechanically found boards), `providers-seeded.json` + `providers-seeded-review.json` (opt-in `--tier seeded`, from `scripts/emit_seeded.py`). All are runner/Dockerfile.enricher INPUTS: do not delete.
+- `providers.json` (curated, 1940 entries, 26 of them official Indian government/PSU/PSC sources, see `docs/gov-sources-research.md`; India-only filters removed 2026-11-14 = worldwide; Amazon sharded by country as the API stops at 10,000 offsets), `providers-enumerated.json` (2596 mechanically found boards), `providers-seeded.json` + `providers-seeded-review.json` (opt-in `--tier seeded`, from `scripts/emit_seeded.py`). All are runner/Dockerfile.enricher INPUTS: do not delete.
 - `sources/` - Node provider layer: `bridge.mjs`, `providers/*` (listing), `detail/*` (per-platform JD fetch), `fetch-playwright.mjs`. Mirrored with career-agent's `sources/`: diff both ways before syncing either direction.
 - `fetcher/` (HTTP/browser JD fetch, `jd_quality.assess`, host limits), `extractor/` (AI + rules metadata), `database/` (SQLite `db.py`, Postgres `pg.py`, freshness, geo), `config/` (JD rules, cleaning, quality, slicing, India places), `scripts/` (one-shot tools: canary, reports, push_global, harvest/probe boards), `docs/` (see `docs/README.md`).
 - `Dockerfile` (seeder: Node + Chromium, runs behind VPN), `Dockerfile.enricher` (Python only, writes Postgres). `.github/workflows/docker-publish.yml` tests, then publishes both images to GHCR on push to main.
@@ -30,7 +30,7 @@ Local state is ignored by git: `.data/` (SQLite `seeder.db`, raw dumps), `temp/`
 ```bash
 python3 -m venv venv && venv/bin/pip install -r requirements.txt pytest pytest-asyncio
 venv/bin/python -m pytest -q tests                       # ~95 s, ~500 tests
-node --test tests/providers/*.test.mjs tests/detail/*.test.mjs tests/*.test.mjs   # ~725 tests, needs `cd sources && npm ci`
+node --test tests/providers/*.test.mjs tests/detail/*.test.mjs tests/*.test.mjs   # ~1,100 tests, needs `cd sources && npm ci`
 ```
 Offline only: fixtures live in `tests/fixtures/`. `TEST_DATABASE_URL` enables the Postgres write test in `tests/test_seeder.py`: point it at a throwaway database, never the live one. CI runs only `tests/providers/*.test.mjs` and `tests/test_seeder.py`.
 Known failing on main (Nov 2026): `test_measure_script_with_mocked_call`, and the two offline-canary tests (tech-mahindra rule canary).

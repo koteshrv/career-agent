@@ -6,7 +6,7 @@ Autonomous, rate-limited, multi-worker job discovery and extraction engine for C
 
 ## 🌟 Key Features
 
-1. **Unfiltered Multi-ATS Discovery**: Two tiers of targets — 1,914 curated employer boards in `providers.json` (Lever, Greenhouse, SmartRecruiters, Workday, Jobsoid, Paylocity, Manatal, Dover, TCS, Infosys, Tech Mahindra, the Muse/Remotive/Jobicy/RemoteOK/Arbeitnow aggregators, etc.) plus 2,596 mechanically discovered public boards in `providers-enumerated.json`. `--tier curated|enumerated|all` picks which set a run uses.
+1. **Unfiltered Multi-ATS Discovery**: Two tiers of targets — 1,940 curated employer boards in `providers.json` (Lever, Greenhouse, SmartRecruiters, Workday, Jobsoid, Paylocity, Manatal, Dover, TCS, Infosys, Tech Mahindra, the Muse/Remotive/Jobicy/RemoteOK/Arbeitnow aggregators, etc.) plus 2,596 mechanically discovered public boards in `providers-enumerated.json`. `--tier curated|enumerated|all` picks which set a run uses.
 2. **3-Stage Quality-Gated Content Retriever** (`fetcher/jd_fetcher.py`):
    - **Stage 1 (Platform detail fetcher)**: Per-platform job-detail endpoints return the real JD without rendering a page. Each site is a rule file in `config/jd_rules/` (25 today: SuccessFactors, Phenom, Radancy, Eightfold, Oracle Cloud, Greenhouse, Lever, SmartRecruiters, Darwinbox, TCS, Infosys, Google, ...) run by `sources/detail/_rules.mjs` — see [JD rules](#-jd-rules-adding-or-fixing-a-site).
    - **Stage 2 (Fast HTTP)**: Fetches static job postings in < 150ms.
@@ -206,7 +206,7 @@ shows what the gate decides on a DB.
 
 ## 🌐 Enumerated boards (25k-company tier)
 
-Besides the curated `providers.json` (1,708 entries), the seeder loads
+Besides the curated `providers.json` (1,940 entries), the seeder loads
 `providers-enumerated.json` — 2,596 live public ATS boards (~244k open jobs) found
 mechanically; entries carry `tier: "enumerated"` and run once a day, spread across the
 24 hourly runs. Regenerate it:
@@ -363,7 +363,7 @@ The same rule is implemented in career-agent-api and career-agent;
 python -m pytest tests/ -q                                    # ~500 tests: fingerprint, closures, push
                                                               # queue, tiering, fetcher, enricher,
                                                               # JD quality, config, canary, discovery scripts
-node --test tests/providers/*.test.mjs tests/detail/*.test.mjs tests/*.test.mjs  # ~725 tests: provider + detail rules
+node --test tests/providers/*.test.mjs tests/detail/*.test.mjs tests/*.test.mjs  # ~1,100 tests: provider + detail rules
 # Postgres write path too (empty DB with career-agent-api's schema):
 TEST_DATABASE_URL=postgresql://user:pass@localhost:5432/db python tests/test_seeder.py
 ```
@@ -398,3 +398,25 @@ for company, title, url, meta in c.execute('SELECT company, title, url, structur
 sqlite3 -header -column .data/seeder.db "SELECT id, company, title, workplace, created_at FROM seeded_jobs;"
 ```
 
+
+## Government sources
+
+26 official Indian government, PSU and public-service-commission sources are curated providers (RBI, UPSC, NMDC, NTPC, BHEL, ONGC, GAIL, NHPC, Coal India, HPCL, SAIL, UKPSC, HPSC, NCS and others), each `sources/providers/<name>.mjs` with fixtures in `tests/fixtures/`. They run in the normal four pipeline batches. Rules: a known closing date keeps a job open until the end of that day; with none it stays open while listed, capped at 6 months from its posted date (`sources/providers/_gov-expiry.mjs`). A missing or broken robots.txt means allowed; only real Disallow rules bind (HPSC `/Portals/` is link-only, never fetched). RBI needs a headed Chrome and uses Xvfb when there is no display (installed in the Dockerfile); it returns 0 jobs if it meets a captcha. NMDC replays the site's own API request headers; NCS reads the rendered cards, so it depends on CSS class names. Research: `docs/gov-sources-research*.md`, `docs/gov-recheck/`.
+
+## Documentation
+
+Full technical documentation lives in Notion: [Documentation index](https://app.notion.com/p/41a7f1944091818cb7cefc1825500324). Matching page: [06 Seeder LLD](https://app.notion.com/p/41a7f194409181d28701cab81cdb3d37).
+
+```mermaid
+flowchart LR
+  Boards[company boards] --> Fetch[fetcher]
+  Fetch --> Extract[extractor]
+  Extract --> Enrich[enricher]
+  Enrich -->|"DATABASE_URL (seeder_writer)"| PG[(Postgres jobs)]
+```
+
+Commands (see above in this README): `python3 runner.py --company "Meesho" --max-jobs 5 --concurrency 2 --no-push`, `python3 runner.py --concurrency 4`, `python -m pytest tests/ -q`.
+
+Environment variable names (examples; many more are read in code): `DATABASE_URL`, `SEEDER_CONCURRENCY`, `SEEDER_TARGET_COUNTRIES`, `GEMINI_API_KEY`, `AI_API_KEY`, `BROWSER_SERVICE_URL`, `HOST_LANE`.
+
+Key directories: `fetcher/`, `extractor/`, `database/`, `config/`, `scripts/`, `sources/`, `tests/`, `docs/`.
