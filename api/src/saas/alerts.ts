@@ -5,7 +5,7 @@ import { DEFAULT_MIN_SCORE, type Profile } from './profile';
 import { stage1, cronAuthorized, withRunLock, type Candidate } from './matching';
 import { matchesUrl, matchPushText, pushToUser, type NewMatch } from './push';
 import { sendFollowAlerts, sendInstantAlerts, type AlertJob } from './telegram';
-import { recordCron, setCronStage, noteCronError } from '../cronRuns';
+import { recordCron, setCronStage, noteCronError, isTimeout } from '../cronRuns';
 import { type AlertGroup, sinceFor, TICK_JOB_LIMIT } from './followAlerts';
 import { newJobsSince, type Source } from './follows';
 
@@ -50,7 +50,7 @@ export async function runAlerts(log: FastifyBaseLogger): Promise<{ users: number
       const profile = row.profile;
       const minScore = profile.min_score ?? DEFAULT_MIN_SCORE;
       setCronStage('alerts.stage1');
-      const s1 = await stage1(row.user_id, profile, { limit: 100, unscored: false, minScore }, log);
+      const s1 = await stage1(row.user_id, profile, { limit: 100, unscored: false, minScore, background: true }, log);
 
       const since = row.last_alert_at ? new Date(row.last_alert_at) : new Date(Date.now() - 24 * 3600 * 1000);
 
@@ -188,7 +188,9 @@ export async function alertsRoutes(app: FastifyInstance) {
 
     cron.post('/v1/cron/alerts', async (request, reply) => {
       if (!cronAuthorized(request, reply)) return reply;
-      const result = await runAlertsLocked(request.log);
+      let result;
+      try { result = await runAlertsLocked(request.log); }
+      catch (err) { if (isTimeout(err)) return { skipped: 'DB busy' }; throw err; }
       if (!result) return reply.code(409).send({ error: 'An alerts run is already in progress.', code: 'conflict' });
       return result;
     });

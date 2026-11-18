@@ -1,11 +1,11 @@
-import { recordCron, noteCronError, setCronStage, withStage } from '../cronRuns';
+import { recordCron, noteCronError, setCronStage, withStage, isTimeout } from '../cronRuns';
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { singleFlight } from './singleflight';
 import { mark, timed } from '../timing';
 import { inBackground, keepWarmStarted } from '../warm';
 import { config } from '../config';
 import { createHash } from 'node:crypto';
-import { pool } from '../db';
+import { pool, bgPool } from '../db';
 import { redis } from '../redis';
 import { filtersFromParams } from '../search/nlquery';
 import { escapeLike, INDIA_PLACE_SQL_RE, locationPattern, secretEquals } from '../app';
@@ -237,8 +237,24 @@ function shape(p: Profile, rows: any[]): Candidate[] {
  * `unscored`: leave out jobs this user already has a score for (the NOT EXISTS, not a "since the last run" bound, is
  * what makes a re-run safe and lets jobs left over by a cap be picked up next time).
  */
+async function bgQuery(sql: string, params: unknown[]) {
+  const c = await bgPool.connect();
+  try {
+    await c.query('BEGIN');
+    await c.query(`SET LOCAL statement_timeout = ${Math.floor(envInt('MATCH_BG_TIMEOUT_MS', 60_000))}`);
+    const res = await c.query(sql, params);
+    await c.query('COMMIT');
+    return res;
+  } catch (e) {
+    await c.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    c.release();
+  }
+}
+
 export async function stage1(
-  userId: string, p: Profile, opts: { limit: number; offset?: number; unscored: boolean; filters?: CandidateFilters; minScore?: number; belowMin?: number }, log: FastifyBaseLogger
+  userId: string, p: Profile, opts: { limit: number; offset?: number; unscored: boolean; filters?: CandidateFilters; minScore?: number; belowMin?: number; background?: boolean }, log: FastifyBaseLogger
 ): Promise<{ mode: 'hybrid' | 'vector' | 'keyword'; jobs: Candidate[]; has_more: boolean; below_min: Candidate[]; hidden_below_min: number }> {
   const { limit, offset = 0, unscored, filters: f = {} } = opts;
   const params: unknown[] = [userId];
@@ -324,10 +340,11 @@ export async function stage1(
           WHERE ${where} AND to_tsvector('english', coalesce(j.title, '')) @@ websearch_to_tsquery('english', ${nextK(titleQuery)})
           ORDER BY j.created_at DESC LIMIT ${nextK(fetch)})`);
     }
-    const { rows } = await withStage('stage1.keyword_pools', pool.query(
-      `WITH top AS (${pools.join(' UNION ')})
-       ${select} ${from} JOIN top ON top.id = j.id ORDER BY ${overlap} DESC, j.created_at DESC, j.id`, kp
-    ));
+    const poolsSql = `WITH top AS (${pools.join(' UNION ')})
+       ${select} ${from} JOIN top ON top.id = j.id ORDER BY ${overlap} DESC, j.created_at DESC, j.id`;
+    // Cron runs (alerts, match) have nobody waiting: they get MATCH_BG_TIMEOUT_MS (default 60 s) on the background pool
+    // instead of the request pool's 10 s, which this query overran on every busy-DB run.
+    const { rows } = await withStage('stage1.keyword_pools', opts.background ? bgQuery(poolsSql, kp) : pool.query(poolsSql, kp));
     return rows;
   };
   const vector = async (): Promise<any[] | null> => {
@@ -499,7 +516,7 @@ async function matchUser(
   // Stage 2 scores the best stage2N() of stage 1's stage1K(), within the run and daily allowances.
   const budget = Math.min(maxPerUser(), stage2N(), (pro ? dailyPerUser() : dailyFree()) - (await scoredToday(userId)));
   if (budget <= 0) return 0;
-  const jobs: Job[] = (await stage1(userId, profile, { limit: stage1K(), unscored: true }, log)).jobs.slice(0, budget)
+  const jobs: Job[] = (await stage1(userId, profile, { limit: stage1K(), unscored: true, background: true }, log)).jobs.slice(0, budget)
     .map(({ id, title, company, location, description, pay_lpa }) => ({ id, title, company, location, description, pay_lpa }));
   // The model sees what describes the candidate: not the digest, push and location settings, and of pay only the
   // expected CTC, which the rubric compares with a posting's stated pay (evaluatePrompt drops the current CTC).
@@ -1059,7 +1076,9 @@ export async function matchingRoutes(app: FastifyInstance, opts: { model?: Model
     // Run before /v1/cron/match: stage 1 only ranks jobs and profiles that have embeddings.
     cron.post('/v1/cron/embed', async (request, reply) => {
       if (!cronAuthorized(request, reply)) return reply;
-      const result = await runEmbeddingLocked(request.log);
+      let result;
+      try { result = await runEmbeddingLocked(request.log); }
+      catch (err) { if (isTimeout(err)) return { skipped: 'DB busy' }; throw err; } // recorded as a timeout in cron_runs; a retry next tick, not a 500
       if (!result) return reply.code(409).send({ error: 'An embedding run is already in progress.', code: 'conflict' });
       return result;
     });
