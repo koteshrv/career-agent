@@ -2030,9 +2030,9 @@ app.get('/v1/seo/sitemap.xml', sitemapIndexHandler);
 app.get('/sitemap.xml', sitemapIndexHandler);
 
 // :name is "fresh.xml" (posted in the last 3 days, newest first) or "<shard>.xml".
-const sitemapJobsHandler = async (request: FastifyRequest, reply: FastifyReply) => {
-  const pub = !request.url.startsWith('/v1/');
-  const name = String((request.params as any)?.name ?? '');
+// The XML is built once and kept warm (stale-while-revalidate, refreshed by the sweep), so Googlebot gets a fast 200
+// from memory/Redis instead of a live query that times out when the database is busy.
+async function buildSitemapJobs(name: string, pub: boolean): Promise<string | null> {
   const lastmod = `COALESCE(last_verified_at, posted_at, created_at)`;
   if (name === 'fresh.xml') {
     const rows = await DB.read(
@@ -2040,17 +2040,27 @@ const sitemapJobsHandler = async (request: FastifyRequest, reply: FastifyReply) 
        WHERE ${VISIBLE} AND COALESCE(posted_at, created_at) > now() - interval '${FRESH_DAYS} days'
        ORDER BY COALESCE(posted_at, created_at) DESC LIMIT ${SITEMAP_SHARD}`
     ).all<any>();
-    return sendXml(reply, urlset(rows.results, pub));
+    return urlset(rows.results, pub);
   }
   const m = /^(\d{1,4})\.xml$/.exec(name);
   const starts = await getShardStarts();
   const i = m ? Number(m[1]) : -1;
-  if (i < 0 || i >= starts.length) return reply.status(404).send({ error: 'No such sitemap' });
+  if (i < 0 || i >= starts.length) return null;
   const end = starts[i + 1];
   const rows = await DB.read(
     `SELECT id, ${lastmod} AS lastmod FROM jobs WHERE ${VISIBLE} AND id >= ?${end ? ' AND id < ?' : ''} ORDER BY id LIMIT ${SITEMAP_SHARD}`
   ).bind(...(end ? [starts[i], end] : [starts[i]])).all<any>();
-  return sendXml(reply, urlset(rows.results, pub));
+  return urlset(rows.results, pub);
+}
+const sitemapJobsHandler = async (request: FastifyRequest, reply: FastifyReply) => {
+  const pub = !request.url.startsWith('/v1/');
+  const name = String((request.params as any)?.name ?? '');
+  const shard = /^(\d{1,4})\.xml$/.exec(name);
+  // Only real shards get a (pinned) cache entry, so a made-up number cannot grow the cache.
+  if (name !== 'fresh.xml' && (!shard || Number(shard[1]) >= (await getShardStarts()).length)) return reply.status(404).send({ error: 'No such sitemap' });
+  const xml = await warmCached(`sitemap-xml:${pub ? 'pub' : 'v1'}:${name}`, name === 'fresh.xml' ? 3600_000 : SITEMAP_TTL_MS, () => buildSitemapJobs(name, pub), true);
+  if (xml === null) return reply.status(404).send({ error: 'No such sitemap' });
+  return sendXml(reply, xml);
 };
 app.get('/v1/seo/sitemap-jobs/:name', sitemapJobsHandler);
 app.get('/sitemap-jobs/:name', sitemapJobsHandler);
