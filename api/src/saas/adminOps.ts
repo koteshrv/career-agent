@@ -40,7 +40,7 @@ const hrefOk = (h: string) => /^\/(?![/\\])\S*$/.test(h) || (() => { try { retur
 const oneLine = (v: unknown) => sanitizeText(String(v ?? '')).replace(/\s+/g, ' ');
 
 // ---------- activity ----------
-const ACTIVITY_TYPES = ['account', 'signin', 'resume', 'ai', 'draft', 'pipeline', 'payment', 'referral', 'report', 'admin', 'event'] as const;
+const ACTIVITY_TYPES = ['account', 'signin', 'resume', 'ai', 'draft', 'pipeline', 'payment', 'referral', 'email', 'report', 'admin', 'event'] as const;
 const C = `COLLATE "C"`;
 // One bounded branch per type: at, k (stable unique key), type, title, meta. Each takes the newest $3 rows at or before the cursor.
 const branch = (type: string, from: string, atCol: string, keyExpr: string, title: string, meta: string, where: string) =>
@@ -73,6 +73,8 @@ const BRANCHES: Record<(typeof ACTIVITY_TYPES)[number], string> = {
   referral: `(SELECT at, k, 'referral' AS type, 'Referral redeemed' AS title, jsonb_build_object('code', code, 'kind', kind, 'reward', reward_status) AS meta
     FROM (SELECT r.redeemed_at AS at, 'referral:' || r.link_id AS k, l.code, l.kind, r.reward_status FROM referral_redemptions r JOIN referral_links l ON l.id = r.link_id WHERE r.user_id = $1) t
     WHERE ($2::timestamptz IS NULL OR at <= $2::timestamptz) ORDER BY at DESC, k ${C} DESC LIMIT $3)`,
+  email: branch('email', 'email_log', 'sent_at', `'email:' || id`, `'Email: ' || campaign`,
+    `jsonb_build_object('campaign', campaign, 'status', status, 'opened_at', opened_at, 'clicked_at', clicked_at)`, 'user_id = $1'),
   report: branch('report', 'app_feedback', 'created_at', `'report:' || id`, `'Report filed: ' || kind`,
     `jsonb_build_object('kind', kind, 'status', status, 'job_id', job_id)`, 'user_id = $1'),
   event: branch('event', 'product_events', 'at', `'event:' || id`,
