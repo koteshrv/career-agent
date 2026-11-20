@@ -1,6 +1,6 @@
 import { BETA_FREE } from './lib/beta';
 import { BrowserRouter as Router, Routes, Route, Navigate, useParams } from 'react-router-dom';
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Header } from './components/Header';
 import { AnnouncementBanner } from './components/AnnouncementBanner';
 import { BottomTabs } from './components/BottomTabs';
@@ -100,6 +100,13 @@ function LandingFallback() {
 }
 
 function App() {
+  // The resume-import dialog's chunk loads only when something asks to open it.
+  const [importMounted, setImportMounted] = useState(false);
+  useEffect(() => {
+    const on = () => setImportMounted(true);
+    window.addEventListener('open_onboarding_modal', on);
+    return () => window.removeEventListener('open_onboarding_modal', on);
+  }, []);
   // When the tab regains focus: what another device changed in the account, then what the extension saved meanwhile.
   // (Sign-in loads the account, in AuthProvider.)
   useEffect(() => {
@@ -128,9 +135,11 @@ function App() {
                   <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-xs focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:text-primary-foreground">Skip to content</a>
                   <AnnouncementBanner />
                   <Header />
-                  <Suspense fallback={null}>
-                    <ResumeImportDialog />
-                  </Suspense>
+                  {importMounted && (
+                    <Suspense fallback={null}>
+                      <ResumeImportDialog startOpen />
+                    </Suspense>
+                  )}
                   <ErrorBoundary>
                     <main id="main" tabIndex={-1} className="flex-1 min-h-0 flex flex-col focus:outline-none">
                       <Suspense fallback={<PageSkeleton />}>

@@ -62,7 +62,8 @@ const filtersFrom = (p: ResumeImport['profile']) => ({
   location: p.location?.trim() || '',
 });
 
-export function ResumeImportDialog() {
+/** startOpen: App mounts this lazily on the open event, which has already fired by the time the chunk is here. */
+export function ResumeImportDialog({ startOpen = false }: { startOpen?: boolean }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   // Which step is running while busy: the file is read in this browser, then the AI extracts the fields.
@@ -92,6 +93,7 @@ export function ResumeImportDialog() {
       setOpen(true);
     };
     window.addEventListener('open_onboarding_modal', onOpen);
+    if (startOpen) onOpen();
     return () => window.removeEventListener('open_onboarding_modal', onOpen);
   }, [signedIn]);
 

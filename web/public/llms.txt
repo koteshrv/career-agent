@@ -4,8 +4,8 @@
 
 ## Web application
 - URL: https://careeragent.fyi
-- Job pages: https://careeragent.fyi/jobs/{id}
-- Free: every feature is free
+- Job pages: https://careeragent.fyi/jobs/{id} (shared links: https://jobs.careeragent.fyi/j/{id})
+- Plans: Free (search, ranking, pipeline, extension autofill, a few AI credits), Plus and Pro (more monthly AI credits; Pro adds instant job-match alerts). Paid plans are one-time passes with no auto-renew: https://careeragent.fyi/pricing
 - Help: https://careeragent.fyi/help
 - Blog: https://careeragent.fyi/blog
 - Browser extension: autofills job application forms; it never signs in or submits for the user (https://careeragent.fyi/help/browser-extension)
@@ -16,7 +16,7 @@
 ## Core features
 - Postings straight from employers' own career sites, not job-board reposts; roles that close are removed
 - Filters for seniority, years of experience, stack, salary, workplace and visa details
-- Match scores and application drafts with AI; background matching and alerts for the best new matches (coming soon)
+- Match scores and application drafts with AI; background matching, and instant alerts for new matches on Pro
 - Application pipeline and follow-ups, kept in the user's account so every device shows the same
 - Never applies to jobs on the user's behalf
 

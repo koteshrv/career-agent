@@ -348,13 +348,9 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const [rankedLocal, setRankedLocal] = useState(false);
   const ranked = !allJobs && (rankedLocal || candPages?.[0]?.mode === 'exact');
 
-  // Fetch the description renderer once a list is on screen, so the first posting opens without a chunk wait.
-  const haveRows = rawJobs.length > 0;
-  useEffect(() => {
-    if (!haveRows) return;
-    const t = setTimeout(() => void import('../components/Markdown'), 800);
-    return () => clearTimeout(t);
-  }, [haveRows]);
+  // Fetch the description renderer on the first row hover or focus (not for every visitor, not on Save-Data); opening a posting loads it anyway.
+  const prefetchMarkdown = useCallback(() => { if (!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData) void import('../components/Markdown'); }, []);
+  const rowQuery = useMemo(() => { const q = searchParams.toString(); return q ? '?' + q : ''; }, [searchParams]);
 
   // The one count: the search response's total. A ranked (candidate) list carries none, so it asks the same search for just the count.
   const storedTotal = fromCand ? candPages?.[0]?.total : undefined;
@@ -622,9 +618,9 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                 )}
 
                 {shownJobs.length > 0 && !isLoadingInitialData && (
-                  <ul className={cn(stale && 'opacity-60 transition-opacity')} aria-busy={stale || undefined}>
+                  <ul className={cn(stale && 'opacity-60 transition-opacity')} aria-busy={stale || undefined} onPointerOver={prefetchMarkdown} onFocus={prefetchMarkdown}>
                     {shownJobs.map((job) => (
-                      <JobRow key={job.id} selecting={pickedIds.size > 0} checked={pickedIds.has(job.id)} onCheck={canBulk ? toggleJob : undefined} estimate={estimateOf[job.id]} evaluation={evaluationOf(job)} job={job} selected={selectedJob?.id === job.id} hasProfile={hasProfile && !allJobs} href={'/jobs/' + job.id + (searchParams.toString() ? '?' + searchParams.toString() : '')} onSelect={handleSelectJob} />
+                      <JobRow key={job.id} selecting={pickedIds.size > 0} checked={pickedIds.has(job.id)} onCheck={canBulk ? toggleJob : undefined} estimate={estimateOf[job.id]} evaluation={evaluationOf(job)} job={job} selected={selectedJob?.id === job.id} hasProfile={hasProfile && !allJobs} href={'/jobs/' + job.id + rowQuery} onSelect={handleSelectJob} />
                     ))}
                     {!isReachingEnd && !error && !fromCand && <LoadingMore />}
                   </ul>
