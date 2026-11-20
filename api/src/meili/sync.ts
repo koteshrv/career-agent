@@ -5,6 +5,7 @@ import { recordCron } from '../cronRuns';
 import { withRunLock } from '../saas/matching';
 import { getMeiliClient, type MeiliClient } from './client';
 import { isMeiliEnabled } from './config';
+import { diffMeiliSettings } from './drift';
 import { DESC_CHARS, isVisibleJob, jobToMeiliDoc, type MeiliJobDoc } from './mapper';
 import { INDIA_PLACE_SQL_RE } from '../app';
 
@@ -71,26 +72,42 @@ export function getMeiliSyncStatus(): MeiliSyncStatus {
   return { ...syncStatus, enabled: isMeiliEnabled() };
 }
 
-export async function applyMeiliSettings(
-  client: MeiliClient,
-  log?: FastifyBaseLogger | null
-): Promise<void> {
-  await client.createIndexIfNotExists(client.index, 'id');
-  await client.updateSettings(client.index, {
+/** Facet values: most frequent first, and room for the largest vocabulary (skills is cut to the top few in the route). */
+export const MEILI_MAX_VALUES_PER_FACET = 200;
+
+/** Every setting we own, as sent to Meilisearch. The drift check (diffMeiliSettings) compares the live index against this. */
+export function desiredMeiliSettings(): Record<string, unknown> {
+  return {
     searchableAttributes: MEILI_SEARCHABLE_ATTRIBUTES,
     filterableAttributes: MEILI_FILTERABLE_ATTRIBUTES,
     sortableAttributes: MEILI_SORTABLE_ATTRIBUTES,
     pagination: {
       maxTotalHits: MEILI_MAX_TOTAL_HITS,
     },
+    faceting: { maxValuesPerFacet: MEILI_MAX_VALUES_PER_FACET, sortFacetValuesBy: { '*': 'count' } },
     // Smaller, cheaper index with the same results for ordinary queries: word proximity per attribute, typos only on longer
     // words and never on skills, newest first among equally good matches, and a hard stop on slow searches.
     proximityPrecision: 'byAttribute',
     typoTolerance: { enabled: true, minWordSizeForTypos: { oneTypo: 6, twoTypos: 10 }, disableOnAttributes: ['skills'] },
     rankingRules: ['words', 'typo', 'proximity', 'attribute', 'sort', 'exactness', 'posted:desc'],
     searchCutoffMs: 1500,
-  });
-  log?.info({ index: client.index }, 'Meilisearch settings applied idempotently');
+  };
+}
+
+/** Sends the settings only when the live index differs (so a restart enqueues nothing, and a settings change never rewrites what it need not). */
+export async function applyMeiliSettings(
+  client: MeiliClient,
+  log?: FastifyBaseLogger | null
+): Promise<void> {
+  await client.createIndexIfNotExists(client.index, 'id');
+  const desired = desiredMeiliSettings();
+  const drift = await client.getSettings(client.index).then((live) => diffMeiliSettings(live, desired)).catch(() => null);
+  if (drift && drift.length === 0) {
+    log?.info({ index: client.index }, 'Meilisearch settings already match');
+    return;
+  }
+  await client.updateSettings(client.index, desired);
+  log?.info({ index: client.index, changed: drift?.map((d) => d.setting) }, 'Meilisearch settings applied idempotently');
 }
 
 /** The cursor as stored: an ISO string (microseconds when it came from a row) and the id of the last row copied, if known. */

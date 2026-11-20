@@ -8,6 +8,7 @@ import { GROUP_KEY, JOB_FLAG_COLUMNS, MAX_GROUP_MEMBERS, withGroupInfo, type Loc
 import { listingSignals } from './saas/listing-signals';
 import { statsRoutes } from './stats';
 import { citiesRoutes } from './cities';
+import { jobStatsRoutes } from './jobStats';
 import { logoRoutes } from './logos';
 import { feedSnapshotRoutes, snapKeyFor, snapshotFresh } from './feedSnapshots';
 import { checkRateLimit, incrementCounter, redis } from './redis';
@@ -26,6 +27,9 @@ import { peekUser, readCookie, sha256, SESSION_COOKIE } from './saas/session';
 import { logRequestError } from './errorLog';
 import { payCond, noticeCond } from './search/pay';
 import { filtersFromParams, parseQuery, type NlFilters } from './search/nlquery';
+import { parseOperators } from './search/operators';
+import { checkParams } from './search/queryParams';
+import { parseFacetsParam } from './search/facets';
 import { meiliSearchJobs, isMeiliEnabled, isMeiliUnavailableError, getMeiliClient, MeiliSearchError } from './meili';
 import { buildPlan, cheapPlan, flagsSql, hasQuoted, isFull, loosePlan, rankRows, rarity, scoreCand, strongestUnits, suggestions, textCond, windowHits, windowSize, windowTier, type Cand, type Frag, type Plan } from './search/rank';
 import {
@@ -768,6 +772,10 @@ export interface JobSearch {
   nlf?: NlFilters; city?: string; atsProvider?: string; postedWithinDays?: number;
   includeExcerpt?: boolean; includeHidden?: boolean; sort: 'relevance' | 'recent' | 'diverse'; limit: number; offset: number; pref?: LocationPref;
   sector?: string[];
+  /** Opt-in facet counts (src/search/facets.ts), first page of a Meilisearch search only. */
+  facets?: string[];
+  /** A leading `title:` in q: search the title only (src/search/operators.ts). */
+  titleOnly?: boolean;
 }
 
 /** The one job search: up to limit + 1 rows (one per group), and the total on the first page (null on later ones). */
@@ -1053,7 +1061,8 @@ async function searchJobRowsUncached(search: JobSearch): Promise<SearchResult> {
 app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (request, reply) => {
   trackRead(request, 'list');
   const query = (request.query ?? {}) as Record<string, unknown>;
-  const rawQ = typeof query.q === 'string' ? query.q : '';
+  const ops = parseOperators(typeof query.q === 'string' ? query.q : '');
+  const rawQ = ops.q;
   // nl=<text>: the natural-language parser (src/search/nlquery.ts). Its filters apply where the jobs table has a column
   // for them and explicit parameters win; the leftover words join the keyword terms.
   const nlText = typeof query.nl === 'string' ? query.nl.trim().slice(0, 300) : '';
@@ -1088,6 +1097,13 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
     .map((s) => s.trim().toLowerCase())
     .filter((s) => isValidSectorId(s));
   const hasSector = sectorList.length > 0;
+  const facetNames = parseFacetsParam(query.facets);
+  // Unknown parameters and vocabulary values are named back (additive), never an error.
+  const ignored = checkParams(query);
+  const ignoredFields = {
+    ...(ignored.ignored_params.length ? { ignored_params: ignored.ignored_params } : {}),
+    ...(ignored.ignored_values.length ? { ignored_values: ignored.ignored_values } : {}),
+  };
   // Title words to leave out, e.g. "Junior, Intern". Search has no negation, so this is its own parameter.
   const excludeTerms = (typeof query.exclude === 'string' ? query.exclude : '')
     .split(',')
@@ -1140,7 +1156,10 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
   // location=India (no country) has always meant country IN.
   const effectiveCountries = country ? countries : isIndia ? ['IN'] : impliedCountry ? [impliedCountry] : [];
   if (!country && isIndia) countrySource = 'request';
-  const countryFields = { country: effectiveCountries.join(',') || null, country_source: countrySource };
+  const countryFields = {
+    country: effectiveCountries.join(',') || null, country_source: countrySource, ...ignoredFields,
+    ...(ops.alternatives > 1 || ops.titleOnly ? { operators: { ...(ops.alternatives > 1 ? { or: ops.alternatives } : {}), ...(ops.titleOnly ? { title: true } : {}) } } : {}),
+  };
   const nlFields = nl ? { parsed: { text: nl.text, filters: nlf, explain: nl.explain, ignored: NL_NOOP.filter((k) => (nlf as any)[k] !== undefined) } } : {};
   // A response that depends on who asked must not sit in a shared cache.
   const cacheFor = (principal: Awaited<ReturnType<typeof principalFor>>) =>
@@ -1194,6 +1213,7 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
     nlf, city: hasCity ? city : undefined, atsProvider, postedWithinDays: hasPostedWithin ? postedWithinDays : undefined,
     includeExcerpt, includeHidden, sort: poolMode ? 'diverse' : sort, limit: searchLimit, offset: poolMode ? 0 : offset, pref,
     sector: hasSector ? sectorList : undefined,
+    ...(facetNames.length ? { facets: facetNames } : {}), ...(ops.titleOnly ? { titleOnly: true } : {}),
   });
   const countryOnly = (offset === 0 || poolMode) && Boolean(country) && !nl && !hasText && !mustSkills.length && !company && !hasWorkplaceType &&
     !rawLocation && !atsProvider && !hasPostedWithin && excludeTerms.length === 0 && !Object.keys(explicitFilters).length && !hasSector;
@@ -1236,8 +1256,8 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
     offset,
     has_more: hasMore,
     ...(searchMeta ? { search: searchMeta } : {}),
-    ...(offset === 0 && (hasText || hasSector) && found.facets?.sector
-      ? { facets: { sector: found.facets.sector } }
+    ...(offset === 0 && (hasText || hasSector) && found.facets && Object.keys(found.facets).length
+      ? { facets: found.facets }
       : {}),
     ...capFields(capped),
     ...(total !== undefined ? { total, ...(totalCapped ? { total_capped: true } : {}), max_depth: cap === null ? depthMax : Math.min(depthMax, cap) } : {}),
@@ -2115,6 +2135,7 @@ app.post('/v1/telemetry/autofill', { config: { budget: BUDGETS.autofill } }, asy
 app.register(saasPlugin);
 app.register(statsRoutes);
 app.register(citiesRoutes);
+app.register(jobStatsRoutes);
 app.register(feedSnapshotRoutes);
 app.register(logoRoutes);
 
