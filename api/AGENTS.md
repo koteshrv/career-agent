@@ -47,3 +47,7 @@ Push to `main` -> CI (`ci.yml`: typecheck + tests) -> `docker-publish.yml` on `w
 ## Keeping docs current
 
 Any change to behavior, commands, schema, env vars, deploy steps or architecture MUST update this file and the relevant `docs/` file in the same commit. Record status changes in `career-agent-infra/docs/STATUS.md` (owned by the coordinator; propose lines rather than editing).
+
+## Notion documentation
+The system docs live in Notion under "CareerAgent Documentation" (index page id `41a7f194-4091-818c-b7ce-fc1825500324`; page ids are listed in `career-agent-ops/.docs-staging/_publish-ledger.md`, or find them with the Notion search tool). When a change here alters what a page describes, update that Notion page in the same piece of work, not later: this repo's pages are 04a API routes and auth, 04b API services/AI/billing, 04c Jobs/Search/Ranking (incl. Meilisearch), 08 Data Model (08a/08b/08c), 09 End-to-End Flows, 11 Architecture Decisions, and 01/02 when the system shape changes. Edit the existing page in place, keep claims tied to code (`path:line` or marked [INFERRED]/[UNKNOWN]), and set its "Last verified" date. Add a new ADR in page 11 for any decision that replaces an earlier one. If you cannot reach Notion, say so in your report and name the page that is now stale instead of skipping it.
+
