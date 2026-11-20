@@ -1094,11 +1094,17 @@ CREATE TABLE IF NOT EXISTS product_events (
     name TEXT NOT NULL,
     props JSONB NOT NULL DEFAULT '{}',
     route TEXT,
-    status INT
+    status INT,
+    -- 0088: anonymous visitor id and approximate location
+    visitor_id UUID,
+    country TEXT,
+    region TEXT,
+    city TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_product_events_at ON product_events (at DESC);
 CREATE INDEX IF NOT EXISTS idx_product_events_user ON product_events (user_id, at DESC);
 CREATE INDEX IF NOT EXISTS idx_product_events_name ON product_events (name, at DESC);
+CREATE INDEX IF NOT EXISTS idx_product_events_visitor ON product_events (visitor_id, at DESC) WHERE visitor_id IS NOT NULL;
 
 -- 0085_error_log: admin observability (src/errorLog.ts, src/cronRuns.ts).
 CREATE TABLE IF NOT EXISTS error_log (
