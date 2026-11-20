@@ -986,10 +986,11 @@ async function searchJobRowsUncached(search: JobSearch): Promise<SearchResult> {
   const order = sort === 'diverse' ? `(company_rank - 1) / ${PER_COMPANY_ROUND}, ` : '';
   // One result per group: the newest matching member represents it (DISTINCT ON over the filtered set), then
   // the employer interleaving ranks groups, not postings. A posting without group_id is its own group.
-  const memberOrder = `COALESCE(posted_at, created_at) DESC NULLS LAST, id`;
+  // "recent" is newest first seen (created_at): a posting's own date is often old when we ingest it late.
+  const memberOrder = sort === 'recent' ? `created_at DESC, id` : `COALESCE(posted_at, created_at) DESC NULLS LAST, id`;
   // Only what ranking needs goes through the sort and the window, over every match; the columns a card shows are read
   // for the page's rows at the end.
-  const pageOrder = `${order}posted_at DESC NULLS LAST, created_at DESC, id`;
+  const pageOrder = sort === 'recent' ? `created_at DESC, id` : `${order}posted_at DESC NULLS LAST, created_at DESC, id`;
   const sql = `
     WITH matched AS (
       SELECT id, ${GROUP_KEY()} AS gk, company, COALESCE(posted_at, created_at) AS posted_at, created_at
