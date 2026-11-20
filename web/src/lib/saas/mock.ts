@@ -322,7 +322,9 @@ export const mockClient: SaasClient = {
     return s.signedIn ? delay(s.invoices) : Promise.reject(new ApiError(401, 'Sign in first.'));
   },
 
-  deleteAccount: () => {
+  deleteAccount: (confirm) => {
+    const email = load().account?.user.email;
+    if (!email || confirm.trim().toLowerCase() !== email.toLowerCase()) return Promise.reject(new ApiError(400, 'Type your account email to confirm.'));
     localStorage.removeItem(KEY);
     return delay(undefined);
   },

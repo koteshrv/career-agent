@@ -98,6 +98,12 @@ export function isExtensionApiAvailable(): boolean {
 /** The id of an unpacked/dev build (the manifest's pinned key); the Web Store build has its own. Either may be what is installed. */
 export const DEV_EXTENSION_ID = 'plkniphjimejobodnkckdjndalimcicp';
 let answeringId: string | null = null;
+const DEV_ID_OPT_IN_KEY = 'careeragent_try_dev_extension';
+/** The dev build's id is tried only in `vite dev` or when localStorage `careeragent_try_dev_extension` is '1'. */
+function tryDevId(): boolean {
+  if (import.meta.env?.DEV) return true;
+  try { return localStorage.getItem(DEV_ID_OPT_IN_KEY) === '1'; } catch { return false; }
+}
 
 function sendTo<T>(runtime: ChromeRuntime, extensionId: string, request: BridgeRequest, timeoutMs: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -119,11 +125,11 @@ function sendTo<T>(runtime: ChromeRuntime, extensionId: string, request: BridgeR
   });
 }
 
-/** Tries the id that answered last, then the configured one, then the dev build's: whichever is installed is used. */
+/** Tries the id that answered last, then the configured one, then (dev only) the dev build's: whichever is installed is used. */
 export async function sendExtensionMessage<T = unknown>(request: BridgeRequest, timeoutMs = 15_000): Promise<T> {
   const runtime = (globalThis as { chrome?: { runtime?: ChromeRuntime } }).chrome?.runtime;
   if (!runtime?.sendMessage) throw new Error('EXTENSION_NOT_INSTALLED');
-  const ids = [...new Set([answeringId, getExtensionId(), DEV_EXTENSION_ID].filter((x): x is string => Boolean(x)))];
+  const ids = [...new Set([answeringId, getExtensionId(), tryDevId() ? DEV_EXTENSION_ID : null].filter((x): x is string => Boolean(x)))];
   let last: unknown = new Error('EXTENSION_NOT_INSTALLED');
   for (const id of ids) {
     try {

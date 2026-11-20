@@ -233,7 +233,7 @@ function TelegramRow({ hasAlerts, isPlus }: { hasAlerts: boolean; isPlus: boolea
     setBusy(true);
     try {
       const { url } = await saas().telegramLink();
-      if (tab) tab.location.href = url;
+      if (tab) { tab.opener = null; tab.location.href = url; }
       else window.location.href = url;
       setWaiting(true);
       setTimeout(() => setWaiting(false), 15 * 60_000); // the code's lifetime

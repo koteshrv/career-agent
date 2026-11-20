@@ -45,7 +45,8 @@ export interface SaasClient {
   confirmCheckout(input: { orderId: string; paymentId: string; signature: string }): Promise<Session>;
   cancelSubscription(): Promise<Session>;
   listInvoices(): Promise<Invoice[]>;
-  deleteAccount(): Promise<void>;
+  /** DELETE /v1/account; the API wants the account's own email as the confirmation. */
+  deleteAccount(confirm: string): Promise<void>;
   // AI (contract 6.1). 403 = the plan has no AI, 402 = out of credits (an older API: allowance used up), 502 = model failed (refunded).
   // creditsLeft: AI credits left this month (an older API: what is left of that feature's allowance).
   evaluate(input: { jobs: AiJob[]; profile: AiProfile & { expectedCtcLpa?: number | null } }): Promise<{ results: JobEvaluation[]; creditsLeft: number }>;
@@ -364,7 +365,7 @@ const http: SaasClient = {
   confirmCheckout: (input) => call('/v1/billing/confirm', { method: 'POST', body: JSON.stringify(input) }),
   cancelSubscription: () => call('/v1/billing/subscription/cancel', { method: 'POST' }),
   listInvoices: () => call('/v1/billing/invoices'),
-  deleteAccount: () => call('/v1/account', { method: 'DELETE' }),
+  deleteAccount: (confirm) => call('/v1/account', { method: 'DELETE', body: JSON.stringify({ confirm }) }),
   evaluate: (input) => call('/v1/ai/evaluate', { method: 'POST', body: JSON.stringify(input) }),
   draft: (input) => call('/v1/ai/draft', { method: 'POST', body: JSON.stringify(input) }),
   resumeImport: (input) => call('/v1/ai/resume-import', { method: 'POST', body: JSON.stringify(input) }),

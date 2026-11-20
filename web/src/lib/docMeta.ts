@@ -33,3 +33,13 @@ export function jobMeta(job: Job): { title: string; description: string } {
   const base = requirementsLine(job) ?? `${job.title} at ${job.company}${city ? ` in ${city}` : ''}.${facts ? ` ${facts}.` : ''} Apply from the employer's own page.`;
   return { title, description: base.length > 158 ? `${base.slice(0, 157).trimEnd()}…` : base };
 }
+
+/** A page that exists as a URL but has nothing to index (a closed posting): noindex, and no canonical or og:url. Navigation re-runs SEOUpdater, which restores the route's own tags. */
+export function useNoIndex(active: boolean) {
+  useEffect(() => {
+    if (!active) return;
+    document.head.querySelector('link[rel="canonical"]')?.remove();
+    document.head.querySelector('meta[property="og:url"]')?.remove();
+    set('meta[name="robots"]', meta('name', 'robots'), 'noindex');
+  }, [active]);
+}

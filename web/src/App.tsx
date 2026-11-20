@@ -103,8 +103,12 @@ function App() {
   // When the tab regains focus: what another device changed in the account, then what the extension saved meanwhile.
   // (Sign-in loads the account, in AuthProvider.)
   useEffect(() => {
+    let lastRun = 0;
     const onVisible = () => {
-      if (document.visibilityState === 'visible') void refreshAccount().then(hydrateFromExtension);
+      // At most once a minute: tab switching must not hammer the API.
+      if (document.visibilityState !== 'visible' || Date.now() - lastRun < 60_000) return;
+      lastRun = Date.now();
+      void refreshAccount().then(hydrateFromExtension);
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);

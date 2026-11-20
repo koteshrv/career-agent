@@ -1,6 +1,11 @@
 import { BETA_FREE } from '../../lib/beta';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { LogOut } from 'lucide-react';
+import { Download, LogOut } from 'lucide-react';
+import { saas } from '../../lib/saas/client';
+import { Dialog } from '../../components/ui/dialog';
+import { Field, Input } from '../../components/ui/field';
+import { useToast } from '../../components/ui/toast';
 import { useAuth } from '../../context/AuthContext';
 import { planById } from '../../lib/saas/plans';
 import { Page, PageHeader, Section } from '../../components/ui/page';
@@ -23,13 +28,55 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
+/** This app's own localStorage keys (not the colour palette, which is a device preference). */
+function clearAppStorage() {
+  try {
+    for (const k of Object.keys(localStorage)) if (/^(careeragent|ca_)/.test(k) && k !== 'careeragent-palette') localStorage.removeItem(k);
+  } catch { /* storage blocked */ }
+}
+
 export function Account() {
   const { session, signOut } = useAuth();
   const navigate = useNavigate();
+  const toast = useToast();
+  const [exporting, setExporting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   if (!session) return null; // RequireAuth in App.tsx handles loading and signed-out
   const { user, subscription, usage } = session;
   const plan = planById(subscription.plan);
   const isPro = subscription.plan !== 'free';
+
+  const download = async () => {
+    setExporting(true);
+    try {
+      const blob = await saas().exportAccount();
+      const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `careeragent-data-${new Date().toISOString().slice(0, 10)}.json` });
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    } catch {
+      toast('Could not prepare your data. Try again in a moment.', 'error');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const deleteAccount = async () => {
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await saas().deleteAccount(typed.trim());
+    } catch (e) {
+      setDeleteError(e instanceof Error && e.message ? e.message : 'Could not delete the account. Try again.');
+      setDeleting(false);
+      return;
+    }
+    await signOut();
+    clearAppStorage();
+    window.location.assign('/'); // a full load drops everything still in memory
+  };
 
   return (
     <Page>
@@ -91,6 +138,39 @@ export function Account() {
       </Section>}
 
       <InvitePassCard />
+
+      <Section id="data" title="Your data" description="Download everything we keep for your account, or delete the account and all of it." panel>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={download} loading={exporting}>
+            <Download />
+            Download my data
+          </Button>
+          <Button variant="danger" onClick={() => { setTyped(''); setDeleteError(''); setConfirmDelete(true); }}>
+            Delete account
+          </Button>
+        </div>
+      </Section>
+
+      <Dialog
+        open={confirmDelete}
+        onClose={() => !deleting && setConfirmDelete(false)}
+        dismissible={!deleting}
+        size="sm"
+        title="Delete your account?"
+        description="This removes your profile, pipeline, drafts, scores and saved documents, and cancels any subscription. It cannot be undone. Invoices are kept, as tax law requires."
+        footer={
+          <>
+            <Button onClick={() => setConfirmDelete(false)} disabled={deleting}>Keep my account</Button>
+            <Button variant="danger" onClick={deleteAccount} loading={deleting} disabled={typed.trim().toLowerCase() !== user.email.toLowerCase()}>
+              Delete account
+            </Button>
+          </>
+        }
+      >
+        <Field label={`Type ${user.email} to confirm`} error={deleteError}>
+          <Input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" spellCheck={false} />
+        </Field>
+      </Dialog>
     </Page>
   );
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { saas, type CandidatesResponse } from '../lib/saas/client';
 import { Link } from 'react-router-dom';
+import { usePoll } from '../lib/usePoll';
 import { useAuth } from '../context/AuthContext';
 import {
   type RankAllStatus,
@@ -26,17 +27,11 @@ export function RankAllControl({ mode, onReady, onRanked, country, countryName, 
   const [status, setStatus] = useState<RankAllStatus | null>(null);
 
   const mountedRef = useRef(true);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const retryCountRef = useRef(0);
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      if (timerRef.current) {
-        clearTimeout(timerRef.current);
-        timerRef.current = null;
-      }
     };
   }, []);
 
@@ -59,44 +54,15 @@ export function RankAllControl({ mode, onReady, onRanked, country, countryName, 
     };
   }, [session]);
 
-  // Polling loop when state is 'running': every 5s with backoff on errors
-  useEffect(() => {
-    if (status?.state !== 'running' && !status?.refreshing) return;
-
-    let active = true;
-
-    const poll = async () => {
-      try {
-        const next = await saas().rankAllStatus();
-        if (!active) return;
-        retryCountRef.current = 0;
-        setStatus(next);
-        if (next.state === 'ready' && !next.refreshing) {
-          onReady();
-          return;
-        }
-        if (next.state === 'idle') {
-          return;
-        }
-        timerRef.current = setTimeout(poll, 5000);
-      } catch {
-        if (!active) return;
-        retryCountRef.current += 1;
-        const delay = Math.min(30000, 5000 * Math.pow(2, retryCountRef.current - 1));
-        timerRef.current = setTimeout(poll, delay);
-      }
-    };
-
-    timerRef.current = setTimeout(poll, 5000);
-
-    return () => {
-      active = false;
-      if (timerRef.current) {
-        clearTimeout(timerRef.current);
-        timerRef.current = null;
-      }
-    };
-  }, [status?.state, status?.refreshing, onReady]);
+  // While running (or refreshing): paused when the tab is hidden, backed off, capped. Home already polls a running
+  // extra-country ranking, so this one stays quiet then.
+  usePoll((status?.state === 'running' || Boolean(status?.refreshing)) && country?.state !== 'running', async () => {
+    const next = await saas().rankAllStatus();
+    if (!mountedRef.current) return true;
+    setStatus(next);
+    if (next.state === 'ready' && !next.refreshing) { onReady(); return true; }
+    return next.state === 'idle';
+  });
 
   const isExact = mode === 'exact' || mode === 'skill_overlap' || status?.state === 'ready';
   useEffect(() => { onRanked?.(isExact); }, [isExact, onRanked]);

@@ -19,6 +19,8 @@ import { ReportModal } from './ReportModal';
 import { useToast } from './ui/toast';
 import { Link } from 'react-router-dom';
 import { formatFullDate, formatSalary, cn } from '../lib/utils';
+/** Where shared job links point (the host that serves crawler job pages). */
+const JOBS_HOST = String(import.meta.env.VITE_JOBS_HOST || 'https://jobs.careeragent.fyi').replace(/\/+$/, '');
 import { jobMeta, useDocumentMeta } from '../lib/docMeta';
 import { allowJobPostingLd, applyTarget, freshness, hiddenReason, jobChips, locationSummary, requirementsLine, salaryLpa, sourceCredit } from '../lib/jobFacts';
 import { useReportedJobs } from '../lib/useReportedJobs';
@@ -122,16 +124,14 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
   const workplace = (current.workplace_type || meta?.remote_policy || '').toLowerCase();
   const posted = current.posted_at || current.created_at;
   
-  const decodeHtml = (html: string) => {
-    if (typeof document === 'undefined') return html;
-    const txt = document.createElement('textarea');
-    txt.innerHTML = html;
-    return txt.value;
-  };
-
   // Past the daily quota the full posting does not load; the feed's excerpt, when it sent one, stands in.
   const rawDesc = current.description || current.cleaned_description || current.raw_description || (detailQuota && current.excerpt) || '';
-  const description = decodeHtml(rawDesc);
+  const description = useMemo(() => {
+    if (typeof document === 'undefined') return rawDesc;
+    const txt = document.createElement('textarea');
+    txt.innerHTML = rawDesc;
+    return txt.value;
+  }, [rawDesc]);
   
 
 
@@ -150,7 +150,16 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
   ].filter(Boolean) as string[];
 
   const handleCopyLink = async () => {
-    const cleanUrl = `https://careeragent.fyi/jobs/${encodeURIComponent(current.id)}`;
+    const cleanUrl = `${JOBS_HOST}/j/${encodeURIComponent(current.id)}`;
+    // Phones and other devices with a share sheet get it; cancelling it is not an error. Anything else copies.
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: `${current.title} at ${current.company}`, url: cleanUrl });
+        return;
+      } catch (e) {
+        if ((e as Error).name === 'AbortError') return;
+      }
+    }
     try {
       await navigator.clipboard.writeText(cleanUrl);
       setCopied(true);

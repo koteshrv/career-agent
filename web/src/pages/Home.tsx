@@ -2,6 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useSearchParams, useParams, useNavigate, useLocation } from 'react-router-dom';
 import useSWR from 'swr';
 import useSWRInfinite from 'swr/infinite';
+import { usePoll } from '../lib/usePoll';
+import { useNoIndex } from '../lib/docMeta';
 import { Search, AlertCircle, Loader2, RefreshCw, ArrowLeft, SearchX } from 'lucide-react';
 import { searchNotice } from '../lib/searchNotice';
 import { fromServerMatch, useEvaluations } from '../lib/evaluations';
@@ -364,11 +366,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const total = hasStoredTotal ? storedTotal : countSource?.total;
   // An extra country being ranked: look again every few seconds until its list is ready.
   const countryBusy = countryRank?.state === 'running';
-  useEffect(() => {
-    if (!countryBusy) return;
-    const t = setInterval(() => { void candMutate(undefined, { revalidate: true }); }, 5000);
-    return () => clearInterval(t);
-  }, [countryBusy, candMutate]);
+  usePoll(countryBusy, async () => { await candMutate(undefined, { revalidate: true }); });
   const last = data?.[data.length - 1];
   const isLoadingInitialData = candPending || (!fromCand && !data && !error);
   const isLoadingMore = isLoadingInitialData || (fromCand ? candLoadingMore : size > 0 && data !== undefined && typeof data[size - 1] === 'undefined');
@@ -436,6 +434,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const selectedJob = candidateJob;
   const linkGone = !selectedJob && linkedError instanceof ApiError && (linkedError.status === 404 || linkedError.status === 400);
   const detailOpen = Boolean(selectedJobId);
+  useNoIndex(linkGone);
 
   const isShowingCachedFallback = jobs.length > 0 && (Boolean(fallbackFeed) || Boolean(error) || isAutoRetrying);
   const showingCachedNote = isShowingCachedFallback && (Boolean(error) || isAutoRetrying)
