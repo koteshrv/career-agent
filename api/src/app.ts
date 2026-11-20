@@ -840,6 +840,8 @@ export interface SearchMeta {
   full_matches?: number;
   /** A time budget ran out: this is the best found so far, not everything. */
   partial?: true;
+  /** `slower_outside_india`: the words were searched in the database, not the search engine, because the country is not India (beta). */
+  note?: 'slower_outside_india';
 }
 export type SearchResult = {
   rows: any[];
@@ -959,14 +961,21 @@ async function searchJobRowsUncached(search: JobSearch): Promise<SearchResult> {
   const { qTerms, softTerms = [], includeExcerpt = false, sort, limit, offset, pref = {}, countries, sector } = search;
   const hasSector = Boolean(sector && sector.length > 0);
   const hasText = qTerms.length + softTerms.length > 0;
-  if (hasText || hasSector) {
+  // The search index holds India only; words searched for another country run in Postgres (full-text, slower) with a note.
+  const outsideIndia = hasText && countries.length > 0 && !countries.includes('IN');
+  if ((hasText || hasSector) && !outsideIndia) {
     if (!isMeiliEnabled()) {
       throw new MeiliSearchError('Search is temporarily unavailable. Please try again in a few moments.', 'search_unavailable', 503);
     }
     return meiliSearchJobs(getMeiliClient(), search);
   }
   const filter = jobFilter(search, false);
-  const { where, params } = filter;
+  let { where } = filter;
+  const params = [...filter.params];
+  if (outsideIndia) {
+    where += ` AND search_tsv @@ websearch_to_tsquery('english', ?)`;
+    params.push([...qTerms, ...softTerms].join(' '));
+  }
 
   // No words: the feed order (newest, or employers interleaved), count and list from the same WHERE.
   const excerptCols = includeExcerpt
@@ -997,7 +1006,7 @@ async function searchJobRowsUncached(search: JobSearch): Promise<SearchResult> {
 
   // A precomputed ranked list (feedSnapshots.ts) answers the broad default-order feeds with a 51-row key range; any other
   // search, a stale or missing snapshot, or an error runs the live query below.
-  const snapKey = search.mustSkills?.length ? null : snapKeyFor({ ...search, countries });
+  const snapKey = search.mustSkills?.length || outsideIndia ? null : snapKeyFor({ ...search, countries });
   const fromSnapshot = async (): Promise<any[] | null> => {
     if (!snapKey || !(await snapshotFresh(snapKey))) return null;
     try {
@@ -1019,7 +1028,10 @@ async function searchJobRowsUncached(search: JobSearch): Promise<SearchResult> {
   // No count within budget: the page is returned without a total rather than held (or failed) for it.
   const c = counted ?? undefined;
   const totalCapped = Boolean(c && Number(c.n) > COUNT_CAP);
-  return { rows: dedupeRows(found, (r: any) => Date.parse(r.posted_at) || 0), total: c ? (totalCapped ? COUNT_CAP : Number(c.total ?? 0)) : null, ...(totalCapped ? { totalCapped } : {}) };
+  return {
+    rows: dedupeRows(found, (r: any) => Date.parse(r.posted_at) || 0), total: c ? (totalCapped ? COUNT_CAP : Number(c.total ?? 0)) : null, ...(totalCapped ? { totalCapped } : {}),
+    ...(outsideIndia ? { search: { mode: 'all' as const, terms: [], expanded: [], suggestions: [], note: 'slower_outside_india' as const } } : {}),
+  };
 }
 
 /**

@@ -27,10 +27,10 @@ describe('Meilisearch Document Mapper', () => {
     expect(cleanDescription(null)).toBe('');
   });
 
-  it('cleanDescription caps length at 100,000 chars', () => {
+  it('cleanDescription caps length at 5,000 chars', () => {
     const longText = 'a'.repeat(120000);
     const cleaned = cleanDescription(longText);
-    expect(cleaned.length).toBe(100000);
+    expect(cleaned.length).toBe(5000);
   });
 
   it('isVisibleJob checks active status, unflagged, and no hidden_reason', () => {
@@ -237,6 +237,7 @@ describe('Incremental Sync Logic & Cursor', () => {
                 is_flagged: false,
                 hidden_reason: null,
                 updated_at: '2026-11-15T12:05:00.000Z',
+                in_scope: true,
               },
               {
                 id: 'job-2',

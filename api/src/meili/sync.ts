@@ -5,7 +5,8 @@ import { recordCron } from '../cronRuns';
 import { withRunLock } from '../saas/matching';
 import { getMeiliClient, type MeiliClient } from './client';
 import { isMeiliEnabled } from './config';
-import { isVisibleJob, jobToMeiliDoc, type MeiliJobDoc } from './mapper';
+import { DESC_CHARS, isVisibleJob, jobToMeiliDoc, type MeiliJobDoc } from './mapper';
+import { INDIA_PLACE_SQL_RE } from '../app';
 
 export const MEILI_SEARCHABLE_ATTRIBUTES = ['title', 'skills', 'company', 'desc'];
 export const MEILI_FILTERABLE_ATTRIBUTES = [
@@ -28,7 +29,11 @@ export const MEILI_SORTABLE_ATTRIBUTES = ['posted'];
 export const MEILI_MAX_TOTAL_HITS = 5000;
 
 export const OVERLAP_MS = 5000;
-export const BATCH_SIZE = 500;
+export const BATCH_SIZE = Number(process.env.MEILI_SYNC_BATCH) || 500; // raise to ~2000 for a full backfill
+
+/** The index holds India's jobs only (ingest is India-only; other countries search Postgres). A null country counts when its place text is Indian, as countryCondition does. */
+export const IN_SCOPE_SQL = (re: string) => `(j.country_code = 'IN' OR (j.country_code IS NULL AND j.location ~* ${re}))`;
+const DESC_SQL = `LEFT(REGEXP_REPLACE(LEFT(COALESCE(j.cleaned_description, j.raw_description, ''), ${DESC_CHARS * 2}), '\\s+', ' ', 'g'), ${DESC_CHARS})`;
 export const MAX_ENQUEUED_TASKS = 2;
 export const MEILI_SYNC_LOCK = 727282;
 export const MEILI_RECONCILE_LOCK = 727283;
@@ -78,6 +83,12 @@ export async function applyMeiliSettings(
     pagination: {
       maxTotalHits: MEILI_MAX_TOTAL_HITS,
     },
+    // Smaller, cheaper index with the same results for ordinary queries: word proximity per attribute, typos only on longer
+    // words and never on skills, newest first among equally good matches, and a hard stop on slow searches.
+    proximityPrecision: 'byAttribute',
+    typoTolerance: { enabled: true, minWordSizeForTypos: { oneTypo: 5, twoTypos: 9 }, disableOnAttributes: ['skills'] },
+    rankingRules: ['words', 'typo', 'proximity', 'attribute', 'sort', 'exactness', 'posted:desc'],
+    searchCutoffMs: 1500,
   });
   log?.info({ index: client.index }, 'Meilisearch settings applied idempotently');
 }
@@ -202,19 +213,20 @@ export async function syncIncremental(
   }
 
   const { rows } = await queryUpTo(db, `
-    SELECT j.id, j.title, j.company, j.location, j.country_code, j.workplace_type, j.employment_type,
+    SELECT j.id, j.title, j.company, j.location, CASE WHEN j.country_code IS NULL AND ${IN_SCOPE_SQL('$4')} THEN 'IN' ELSE j.country_code END AS country_code, j.workplace_type, j.employment_type,
            j.seniority, j.job_category, j.yoe_min, j.yoe_max, j.skills, j.cities, j.status, j.is_flagged,
-           j.hidden_reason, j.updated_at,
+           j.hidden_reason, j.updated_at, ${IN_SCOPE_SQL('$4')} AS in_scope,
            to_char(j.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_ts,
            EXTRACT(EPOCH FROM COALESCE(j.posted_at, j.created_at))::bigint AS posted,
-           CASE WHEN j.status = 'active' AND NOT j.is_flagged AND j.hidden_reason IS NULL
-                THEN LEFT(REGEXP_REPLACE(COALESCE(j.cleaned_description, j.raw_description, ''), '\\s+', ' ', 'g'), 100000)
+           CASE WHEN j.status = 'active' AND NOT j.is_flagged AND j.hidden_reason IS NULL AND ${IN_SCOPE_SQL('$4')}
+                THEN ${DESC_SQL}
                 ELSE '' END AS "desc"
     FROM jobs j
     WHERE j.updated_at >= $1::timestamptz AND (j.updated_at > $1::timestamptz OR j.id > $3)
+      AND (j.country_code IS NULL OR j.country_code = 'IN' OR j.status <> 'active')
     ORDER BY j.updated_at ASC, j.id ASC
     LIMIT $2
-  `, [sinceTs, batchSize, sinceId], 90_000);
+  `, [sinceTs, batchSize, sinceId, INDIA_PLACE_SQL_RE], 90_000);
 
   let upserted = 0;
   let deleted = 0;
@@ -226,7 +238,7 @@ export async function syncIncremental(
     const toDeleteIds: string[] = [];
 
     for (const r of rows) {
-      if (isVisibleJob(r)) {
+      if (isVisibleJob(r) && r.in_scope) {
         toUpsertDocs.push(jobToMeiliDoc(r));
       } else {
         toDeleteIds.push(String(r.id));
@@ -295,9 +307,9 @@ export async function reconcileMeili(
 ): Promise<{ db_docs: number; meili_docs: number; drift: number; repaired: number; removed: number }> {
   const { rows: dbCountRow } = await db.query(`
     SELECT count(*)::int AS count
-    FROM jobs
-    WHERE status = 'active' AND is_flagged = false AND hidden_reason IS NULL
-  `);
+    FROM jobs j
+    WHERE j.status = 'active' AND j.is_flagged = false AND j.hidden_reason IS NULL AND ${IN_SCOPE_SQL('$1')}
+  `, [INDIA_PLACE_SQL_RE]);
   const dbDocs = Number(dbCountRow[0]?.count ?? 0);
   const stats = await client.getStats(client.index);
   const meiliDocs = stats.numberOfDocuments;
@@ -308,16 +320,16 @@ export async function reconcileMeili(
     log?.warn({ dbDocs, meiliDocs, drift }, 'Meilisearch drift detected during nightly reconcile, repairing...');
     // Repair: select recently updated visible jobs and upsert them
     const { rows: missing } = await db.query(`
-      SELECT j.id, j.title, j.company, j.location, j.country_code, j.workplace_type, j.employment_type,
+      SELECT j.id, j.title, j.company, j.location, CASE WHEN j.country_code IS NULL THEN 'IN' ELSE j.country_code END AS country_code, j.workplace_type, j.employment_type,
              j.seniority, j.job_category, j.yoe_min, j.yoe_max, j.skills, j.cities, j.status, j.is_flagged,
              j.hidden_reason, j.updated_at,
              EXTRACT(EPOCH FROM COALESCE(j.posted_at, j.created_at))::bigint AS posted,
-             LEFT(REGEXP_REPLACE(COALESCE(j.cleaned_description, j.raw_description, ''), '\\s+', ' ', 'g'), 100000) AS "desc"
+             ${DESC_SQL} AS "desc"
       FROM jobs j
-      WHERE j.status = 'active' AND j.is_flagged = false AND j.hidden_reason IS NULL
+      WHERE j.status = 'active' AND j.is_flagged = false AND j.hidden_reason IS NULL AND ${IN_SCOPE_SQL('$1')}
       ORDER BY j.updated_at DESC
       LIMIT 2000
-    `);
+    `, [INDIA_PLACE_SQL_RE]);
     if (missing.length > 0) {
       await waitForMeiliBackpressure(client);
       await client.addDocuments(client.index, missing.map(jobToMeiliDoc), 'id');
@@ -406,9 +418,9 @@ export async function removeStaleMeiliDocs(
     const ids = await client.listDocumentIds(client.index, offset, pageSize);
     if (ids.length === 0) break;
     const { rows } = await db.query(
-      `SELECT id::text AS id FROM jobs
-       WHERE id::text = ANY($1) AND status = 'active' AND is_flagged = false AND hidden_reason IS NULL`,
-      [ids]
+      `SELECT j.id::text AS id FROM jobs j
+       WHERE j.id::text = ANY($1) AND j.status = 'active' AND j.is_flagged = false AND j.hidden_reason IS NULL AND ${IN_SCOPE_SQL('$2')}`,
+      [ids, INDIA_PLACE_SQL_RE]
     );
     const live = new Set(rows.map((r: { id: string }) => r.id));
     const stale = ids.filter((id) => !live.has(id));

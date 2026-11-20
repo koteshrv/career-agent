@@ -60,7 +60,7 @@ export async function meiliSearchJobs(
     (search.sector && search.sector.length > 0)
   );
 
-  const meiliRes = await client.search<{ id: string }>(client.index, {
+  const meiliRes = await client.search<{ id: string }>(process.env.MEILI_SEARCH_INDEX || client.index, {
     q,
     filter: filter || undefined,
     sort: sortParam.length ? sortParam : undefined,

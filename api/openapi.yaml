@@ -648,6 +648,12 @@ paths:
                         description: >
                           True when the search hit its statement timeout and the list is the best partial result
                           (title matches only). Never an error.
+                      note:
+                        type: string
+                        enum: [slower_outside_india]
+                        description: >
+                          Present when the words were searched in the database instead of the search engine because the
+                          country filter is not India (beta). Results are the same kind but slower and plainer ranked.
                   total:
                     type: integer
                     description: First page only. Every match, including those past the cap.
