@@ -1,6 +1,7 @@
 import type { ApplicationStatus, TrackedApplication } from '../types/tracker.ts';
 import { STATUS_CONFIG } from '../types/tracker.ts';
 import { parseReplies } from './replies.ts';
+import { safeHttpUrl } from './utils.ts';
 
 export type TrackerSource = 'careeragent' | 'teal' | 'huntr' | 'simplify' | 'generic';
 
@@ -715,7 +716,7 @@ export function analyzeImportData(
     const title = getVal('title');
     const rawStatus = getVal('status');
     const rawAppliedDate = getVal('appliedDate');
-    const url = getVal('url');
+    const url = safeHttpUrl(getVal('url')) ?? '';
     const location = getVal('location') || undefined;
     const salary = getVal('salary') || undefined;
     const notes = getVal('notes') || undefined;
@@ -807,7 +808,7 @@ export function parseJsonImport(jsonText: string): TrackedApplication[] | null {
         id: typeof item.id === 'string' ? item.id : '',
         company: String(item.company),
         title: String(item.title),
-        url: typeof item.url === 'string' ? item.url : '',
+        url: safeHttpUrl(item.url) ?? '',
         location: typeof item.location === 'string' ? item.location : undefined,
         salary: typeof item.salary === 'string' ? item.salary : undefined,
         status: mapStage(typeof item.status === 'string' ? item.status : undefined),

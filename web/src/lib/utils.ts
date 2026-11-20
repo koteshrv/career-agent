@@ -95,3 +95,15 @@ export function formatSalary(min?: number | null, max?: number | null, currency?
   }
   return hi ? `${fmt(lo)}–${fmt(hi)}` : fmt(lo);
 }
+
+/** The URL when it is http or https, else undefined: stored or imported links are untrusted (javascript:, data: ...). */
+export function safeHttpUrl(url: unknown): string | undefined {
+  if (typeof url !== 'string') return undefined;
+  const t = url.trim();
+  try {
+    const u = new URL(t);
+    return u.protocol === 'http:' || u.protocol === 'https:' ? t : undefined;
+  } catch {
+    return undefined;
+  }
+}
