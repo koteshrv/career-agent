@@ -8,6 +8,7 @@ import {
   getApplications,
   upsertApplication,
   deleteApplication,
+  getDeletedApplications,
   saveResume,
   getResume,
   listResumes,
@@ -106,7 +107,7 @@ export async function handleExternal(msg: ExternalRequest): Promise<unknown> {
     case 'clear_hosted_token':
       return clearHostedToken();
     case 'get_state':
-      return { profile: await getProfile(), applications: await getApplications() };
+      return { profile: await getProfile(), applications: await getApplications(), deleted: await getDeletedApplications() };
     case 'get_resume_meta': {
       const r = await getResume();
       return r ? { name: r.name, size: r.size, updatedAt: r.updatedAt } : null;

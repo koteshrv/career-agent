@@ -41,6 +41,7 @@ const KEYS = {
   settings: 'careeragent_settings',
   profile: 'careeragent_profile',
   applications: 'careeragent_applications',
+  deletedApplications: 'careeragent_deleted_applications',
   theme: 'careeragent_theme',
   answers: 'careeragent_answers',
   resume: 'careeragent_resume',
@@ -279,9 +280,17 @@ export async function updateApplicationStatus(id: string, status: ApplicationSta
   await saveApplications(apps.map((app) => (app.id === id ? { ...app, status, updatedAt: now } : app)));
 }
 
+/** id -> when it was deleted here. The dashboard reads this to drop the same job from the account (30 days, then forgotten). */
+export async function getDeletedApplications(): Promise<Record<string, number>> {
+  const all = await getStorageItem<Record<string, number>>(KEYS.deletedApplications, {});
+  const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+  return Object.fromEntries(Object.entries(all).filter(([, t]) => t > cutoff));
+}
+
 export async function deleteApplication(id: string): Promise<void> {
   const apps = await getApplications();
   await saveApplications(apps.filter((app) => app.id !== id));
+  await setStorageItem(KEYS.deletedApplications, { ...(await getDeletedApplications()), [id]: Date.now() });
 }
 
 export async function clearApplications(): Promise<void> {
