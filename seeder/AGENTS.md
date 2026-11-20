@@ -43,3 +43,7 @@ Known failing on main (Nov 2026): `test_measure_script_with_mocked_call`, and th
 
 ## Keeping docs current
 Any change to behavior, commands, flags, env vars, schema, provider counts, architecture or deploy steps MUST update AGENTS.md / README.md / the relevant `docs/` file in the same commit. Record status changes in `career-agent-infra/docs/STATUS.md` (coordinator-owned; propose lines to the coordinator).
+
+## Notion documentation
+The system docs live in Notion under "CareerAgent Documentation" (index page id `41a7f194-4091-818c-b7ce-fc1825500324`; page ids are listed in `career-agent-ops/.docs-staging/_publish-ledger.md`, or find them with the Notion search tool). When a change here alters what a page describes, update that Notion page in the same piece of work, not later: this repo's pages are 06 Seeder LLD (providers and counts, pipeline cadence, sources, Dockerfile) and 07 Ops and Deploy when timers change. Edit the existing page in place, keep claims tied to code (`path:line` or marked [INFERRED]/[UNKNOWN]), and set its "Last verified" date. Add a new ADR in page 11 for any decision that replaces an earlier one. If you cannot reach Notion, say so in your report and name the page that is now stale instead of skipping it.
+
