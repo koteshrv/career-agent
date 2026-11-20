@@ -1863,12 +1863,68 @@ paths:
         '204':
           description: Gone.
 
+  /v1/account:
+    delete:
+      summary: Delete My Account
+      description: >
+        Self-serve deletion of the signed-in account. Takes no id: the account is the session's. The body must carry
+        the account's own email (case and surrounding spaces ignored). Cancels subscriptions, ends every session and
+        token, and starts the purge grace period; the session cookie is cleared. Browser sessions only (an allowlisted
+        Origin is required; the extension bearer is not accepted). Admin accounts are refused (403). 5 an hour.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirm]
+              properties:
+                confirm: { type: string, maxLength: 320 }
+      responses:
+        '204':
+          description: Deleted.
+        '400':
+          description: "confirm is missing or not the account's own email."
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: Blocked origin, or an admin account.
+        '429':
+          description: Too many attempts.
+
+  /v1/account/export:
+    get:
+      summary: Export My Data
+      description: >
+        Everything stored for the signed-in account, as a JSON download (`Content-Disposition: attachment`,
+        `Cache-Control: no-store`): `account`, `profile`, `details`, `pipeline`, `scores`, `drafts`, `answers`,
+        `savedSearches`, `follows`, `searchAlerts`, `alertSettings`, `resumes` and `documents` (metadata), `referral`.
+        `details`, `pipeline`, `scores`, `drafts` and `answers` are in the shape `POST /v1/account/import` takes.
+        Never includes other users' data or any credential, hash or storage key. Browser sessions only; 5 an hour.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The export file.
+          content:
+            application/json:
+              schema: { type: object }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: Blocked origin.
+        '429':
+          description: Too many exports.
+
   /v1/account/import:
     post:
       summary: Upload a Browser's Copy
       description: >
         The one-time upload of what a browser kept before the account did. Adds only what the account does not
-        have yet (the account wins on every conflict) and returns how many of each were added. 20 an hour.
+        have yet (the account wins on every conflict) and returns how many of each were added. 20 an hour. A pipeline
+        `url` that is not http(s) is dropped from its entry (`PUT /v1/pipeline/{id}` rejects it with 400).
       security:
         - sessionCookie: []
       requestBody:

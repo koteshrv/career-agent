@@ -98,8 +98,10 @@ const draftAad = (userId: string, hash: string) => `draft:${userId}:${hash}`;
 const answerAad = (userId: string, hash: string) => `answer:${userId}:${hash}`;
 
 function toItem(userId: string, r: any) {
+  const data = openJson<Record<string, string>>(r.data, pipelineAad(userId, r.id));
+  if (!httpUrl(data.url)) delete data.url; // a link stored before the http(s) rule is never handed back
   return {
-    ...openJson<Record<string, string>>(r.data, pipelineAad(userId, r.id)),
+    ...data,
     id: r.id,
     ...(r.job_id ? { jobId: r.job_id } : {}),
     status: r.status,
@@ -218,9 +220,12 @@ export async function listAnswers(userId: string) {
   return rows.map((r) => ({ ...openJson<object>(r.data, answerAad(userId, r.key_hash)), updatedAt: r.updated_at.toISOString() }));
 }
 
+/** A posting link is http(s) only (the web renders it as an href: no javascript:, data:, vbscript:, file:). Trimmed; '' and absent pass. */
+export const httpUrl = (u: string | undefined): boolean => u === undefined || u.trim() === '' || /^https?:\/\/\S/i.test(u.trim());
 const validItem = (it: Item) => {
   if (!it.id || !ID_RE.test(it.id)) throw invalid('pipeline entry id');
-  return it;
+  if (!httpUrl(it.url)) throw invalid('pipeline entry link');
+  return it.url === undefined ? it : { ...it, url: it.url.trim() };
 };
 const cleanScore = (r: ScoreIn): Evaluation & { scoredAt?: string } => ({
   ...r, reason: cleanReason(r.reason ?? ''), matches: r.matches ?? [], gaps: r.gaps ?? [],
@@ -366,7 +371,7 @@ export async function syncRoutes(app: FastifyInstance) {
       [...list].sort((x, y) => (at(y) ?? '').localeCompare(at(x) ?? '')).slice(0, n);
     return {
       details: b.details ? await saveDetails(user.id, b.details, true) : false,
-      pipeline: await saveItems(user.id, (b.pipeline ?? []).filter((it) => it.id && ID_RE.test(it.id)), true, 'import'),
+      pipeline: await saveItems(user.id, (b.pipeline ?? []).filter((it) => it.id && ID_RE.test(it.id)).map(({ url, ...it }) => (url !== undefined && httpUrl(url) ? { ...it, url: url.trim() } : it)), true, 'import'),
       scores: (await storeScores(user.id, (b.scores ?? []).map(cleanScore), 'import')).length,
       drafts: await saveDrafts(user.id, newest(b.drafts ?? [], (d) => d.savedAt, DRAFTS_KEEP), true),
       answers: await saveAnswers(user.id, newest(b.answers ?? [], (a) => a.updatedAt, ANSWERS_KEEP), true),

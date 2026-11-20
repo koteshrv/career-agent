@@ -106,6 +106,8 @@ Accounts, billing and the paid AI layer:
 | `GET /v1/scores` | Account sync: every score the account holds, newest 5,000, `{ scores: [{ id, score, verdict, reason, matches, gaps, scoredAt }] }` |
 | `GET`/`PUT /v1/drafts` | Account sync: generated drafts, `{ draft: { key, kind, text, ... } }`, newest 24 kept. Encrypted |
 | `GET`/`PUT /v1/answers`, `DELETE /v1/answers/:key` | Account sync: saved application answers `{ question, answer }`, keyed by the normalized question, newest 200 kept. Encrypted |
+| `DELETE /v1/account` | Self-serve deletion of the signed-in account: body `{confirm: <own email>}`, no id; 204, cookie cleared; admins refused; 5 an hour. |
+| `GET /v1/account/export` | Everything stored for the signed-in account as a JSON download (import-compatible keys); 5 an hour. |
 | `POST /v1/account/import` | Account sync: a browser's copy (`details`, `pipeline`, `scores`, `drafts`, `answers`), once. Adds only what the account does not have, never overwrites; returns how many of each were added. 20 an hour |
 | `GET /v1/matches/candidates` | Stage 1 alone, no AI: up to `limit` (default 50, max 200) likely matches, best first, `{ mode: 'vector' \| 'keyword', candidates: [{ job, similarity, score }] }`; `score` is set once stage 2 scored the job |
 | `POST /v1/cron/embed` | Cron: embed new or changed active jobs and changed profiles (pgvector only) |
