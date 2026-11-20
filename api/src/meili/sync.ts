@@ -86,7 +86,7 @@ export async function applyMeiliSettings(
     // Smaller, cheaper index with the same results for ordinary queries: word proximity per attribute, typos only on longer
     // words and never on skills, newest first among equally good matches, and a hard stop on slow searches.
     proximityPrecision: 'byAttribute',
-    typoTolerance: { enabled: true, minWordSizeForTypos: { oneTypo: 5, twoTypos: 9 }, disableOnAttributes: ['skills'] },
+    typoTolerance: { enabled: true, minWordSizeForTypos: { oneTypo: 6, twoTypos: 10 }, disableOnAttributes: ['skills'] },
     rankingRules: ['words', 'typo', 'proximity', 'attribute', 'sort', 'exactness', 'posted:desc'],
     searchCutoffMs: 1500,
   });
