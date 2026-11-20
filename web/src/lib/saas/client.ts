@@ -93,14 +93,15 @@ export interface SaasClient {
   estimateMatches(jobIds: string[]): Promise<{ estimates: Record<string, Estimate> }>;
   // Account sync (career-agent-api src/saas/sync.ts): what the browser used to keep.
   getProfileDetails(): Promise<{ details: AccountDetails | null; updated_at: string | null }>;
-  putProfileDetails(details: AccountDetails): Promise<unknown>;
+  /** `keepalive`: the request outlives the page (a flush on pagehide; browsers cap such bodies at 64 KB). */
+  putProfileDetails(details: AccountDetails, opts?: { keepalive?: boolean }): Promise<unknown>;
   listPipeline(): Promise<{ items: TrackedApplication[] }>;
-  putPipelineItem(item: TrackedApplication): Promise<unknown>;
+  putPipelineItem(item: TrackedApplication, opts?: { keepalive?: boolean }): Promise<unknown>;
   deletePipelineItem(id: string): Promise<void>;
   /** Every score the account holds (0–100). */
   listScores(): Promise<{ scores: ServerScore[] }>;
   listDrafts(): Promise<{ drafts: SavedDraft[] }>;
-  putDraft(draft: SavedDraft): Promise<unknown>;
+  putDraft(draft: SavedDraft, opts?: { keepalive?: boolean }): Promise<unknown>;
   /** Adds what the account does not have yet; never overwrites. */
   importAccount(body: AccountImport): Promise<Record<string, number | boolean>>;
   /** GET /v1/account/export: everything stored for the account, as a JSON file. */
@@ -417,13 +418,13 @@ const http: SaasClient = {
   rankAllStatus: () => call('/v1/matches/rank-all/status'),
   estimateMatches: (job_ids) => call('/v1/matches/estimate', { method: 'POST', body: JSON.stringify({ job_ids }) }),
   getProfileDetails: () => call('/v1/profile/details'),
-  putProfileDetails: (details) => call('/v1/profile/details', { method: 'PUT', body: JSON.stringify({ details }) }),
+  putProfileDetails: (details, o) => call('/v1/profile/details', { method: 'PUT', body: JSON.stringify({ details }), keepalive: o?.keepalive }),
   listPipeline: () => call('/v1/pipeline'),
-  putPipelineItem: (item) => call(`/v1/pipeline/${enc(item.id)}`, { method: 'PUT', body: JSON.stringify({ item }) }),
+  putPipelineItem: (item, o) => call(`/v1/pipeline/${enc(item.id)}`, { method: 'PUT', body: JSON.stringify({ item }), keepalive: o?.keepalive }),
   deletePipelineItem: (id) => call(`/v1/pipeline/${enc(id)}`, { method: 'DELETE' }),
   listScores: () => call('/v1/scores'),
   listDrafts: () => call('/v1/drafts'),
-  putDraft: (draft) => call('/v1/drafts', { method: 'PUT', body: JSON.stringify({ draft }) }),
+  putDraft: (draft, o) => call('/v1/drafts', { method: 'PUT', body: JSON.stringify({ draft }), keepalive: o?.keepalive }),
   importAccount: (body) => call('/v1/account/import', { method: 'POST', body: JSON.stringify(body) }),
   exportAccount: () => send('/v1/account/export').then((r) => r.blob()),
   listResumes: () => call('/v1/resumes'),

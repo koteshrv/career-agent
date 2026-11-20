@@ -20,6 +20,7 @@ import {
   MAX_IMPORT_ROWS,
   MAX_FILE_BYTES,
 } from '../src/lib/trackerIo.ts';
+import { safeHttpUrl } from '../src/lib/utils.ts';
 import type { TrackedApplication } from '../src/types/tracker.ts';
 
 // ---------------------------------------------------------------- CSV Escaping & Formula Neutralizing
@@ -467,4 +468,25 @@ test('XLSX writer and parser correctly round-trips rows with formulas, formattin
   assert.equal(rows[2][1], 'Senior SWE');
   assert.equal(rows[2][2], 'Interviewing');
   assert.equal(rows[2][8], '96'); // 4.8 * 20
+});
+
+// ---------------------------------------------------------------- untrusted URLs
+
+test('safeHttpUrl keeps http and https only', () => {
+  assert.equal(safeHttpUrl('https://example.com/a?b=1'), 'https://example.com/a?b=1');
+  assert.equal(safeHttpUrl('  HTTP://example.com  '), 'HTTP://example.com');
+  for (const bad of ['javascript:alert(1)', ' JaVaScRiPt:alert(1)', 'data:text/html,<script>1</script>', '\tdata:text/html,x', 'vbscript:x', 'file:///etc/passwd', '//evil.com', 'example.com', '', 42, null, undefined]) {
+    assert.equal(safeHttpUrl(bad), undefined, String(bad));
+  }
+});
+
+test('imports drop unsafe posting URLs', () => {
+  const csv = 'Company,Job Title,URL\nAcme,Dev,javascript:alert(1)\nBeta,Ops,  https://beta.com/j  \nGamma,QA,DATA:text/html,x\n';
+  const parsed = parseCsv(csv);
+  const a = analyzeImportData(parsed, []);
+  const urls = a.rows.map((r) => r.url);
+  assert.deepEqual(urls, [undefined, 'https://beta.com/j', undefined]);
+  const json = JSON.stringify([{ company: 'A', title: 'B', url: 'javascript:1' }, { company: 'C', title: 'D', url: 'https://c.com' }]);
+  const rows = parseJsonImport(json)!;
+  assert.deepEqual(rows.map((r) => r.url), ['', 'https://c.com']);
 });

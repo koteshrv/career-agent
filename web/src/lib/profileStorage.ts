@@ -7,7 +7,9 @@ import type { JobEvaluation } from './evaluations';
 import type { SavedDraft } from './drafts';
 import type { SearchDefaults } from './jobQuery';
 import { markExtensionSeen, sendExtensionMessage, trackExtensionApplications, type ExtensionState } from './extensionBridge.ts';
-import { saas, type AccountImport, type ServerScore } from './saas/client';
+import { ApiError, saas, type AccountImport, type ServerScore } from './saas/client';
+import { createSyncQueue, type SyncState } from './syncQueue.ts';
+import { safeHttpUrl } from './utils.ts';
 
 /**
  * The signed-in account's personal data, held in memory and kept in the account (career-agent-api src/saas/sync.ts):
@@ -48,8 +50,20 @@ let loaded = false;
 /** The last load failed: the pages offer a retry and stay read-only. */
 let loadFailed = false;
 let data: Data = EMPTY;
-/** Writes in flight or waiting: a refresh then would put back what was just changed. */
-let pending = 0;
+/** Writes in flight, waiting for a retry or still debounced: a refresh then would put back what was just changed. */
+const SYNC_STATE_EVENT = 'careeragent_sync_state';
+/** A 4xx will not pass on a retry; network errors, 5xx, 408 and 429 might. */
+const retryable = (e: unknown) => !(e instanceof ApiError) || e.status >= 500 || e.status === 408 || e.status === 429;
+const queue = createSyncQueue({
+  onChange: () => window.dispatchEvent(new Event(SYNC_STATE_EVENT)),
+  onError: (key, err) => failed(key.startsWith('details') ? 'your profile' : key.startsWith('draft:') ? 'the draft' : 'the pipeline', err),
+  retryable,
+});
+const waiting = () => Boolean(detailsTimer) || draftTimers.size > 0;
+const unsaved = () => queue.unsaved() || waiting();
+/** saved / saving / failed: failed means a write is waiting for a retry (offline, or the API is down). */
+export const getSyncState = (): SyncState => (queue.state() === 'saved' && waiting() ? 'saving' : queue.state());
+export const useSyncState = () => useSyncExternalStore(subscribe([SYNC_STATE_EVENT]), getSyncState);
 
 const emit = (...events: string[]) => events.forEach((e) => window.dispatchEvent(new Event(e)));
 const ts = (iso?: string) => (iso ? Date.parse(iso) || 0 : 0);
@@ -57,6 +71,13 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const isJson = (s: string) => { try { JSON.parse(s); return true; } catch { return false; } };
 /** Writes need the account loaded: before that, a write would replace the account's copy with an empty one. */
 const writable = () => Boolean(userId && loaded);
+
+function subscribe(events: string[]) {
+  return (cb: () => void) => {
+    events.forEach((e) => window.addEventListener(e, cb));
+    return () => events.forEach((e) => window.removeEventListener(e, cb));
+  };
+}
 
 /** A failed save, for the toast in AuthProvider; the change stays on screen. */
 function failed(what: string, err: unknown) {
@@ -69,19 +90,10 @@ export const onSyncError = (cb: (message: string) => void) => {
   return () => window.removeEventListener(ERROR_EVENT, h);
 };
 
-function write(what: string, run: () => Promise<unknown>): void {
-  pending++;
-  run().catch((err) => failed(what, err)).finally(() => { pending--; });
-}
-
 const extension = (req: Parameters<typeof sendExtensionMessage>[0]) => void sendExtensionMessage(req).catch(() => {});
 
 // ---------------------------------------------------------------- hooks
 
-const subscribe = (events: string[]) => (cb: () => void) => {
-  events.forEach((e) => window.addEventListener(e, cb));
-  return () => events.forEach((e) => window.removeEventListener(e, cb));
-};
 const onSync = subscribe([SYNC_EVENT]);
 const onEvaluations = subscribe([EVALUATIONS_EVENT]);
 const onDrafts = subscribe([DRAFTS_EVENT]);
@@ -145,7 +157,7 @@ export async function loadAccount(id: string | null, email?: string): Promise<vo
     detailsTimer = undefined;
     draftTimers.forEach(clearTimeout);
     draftTimers.clear();
-    pending = 0;
+    queue.clear();
     userId = id;
     loaded = false;
     loadFailed = false;
@@ -158,7 +170,7 @@ export async function loadAccount(id: string | null, email?: string): Promise<vo
     await uploadBrowserCopy(id).catch((err) => failed('what this browser saved before', err));
     const next = await fetchAccount();
     if (userId !== id) return; // signed out meanwhile
-    replace(next);
+    if (!unsaved()) replace(next); // a write waiting for a retry (or made while loading) is newer than this copy
     void hydrateFromExtension().then(() => uploadExtensionAnswers(id));
   } catch (err) {
     console.error('Loading the account failed:', err);
@@ -173,11 +185,11 @@ export async function loadAccount(id: string | null, email?: string): Promise<vo
 /** When the tab regains focus: what another device changed. Skipped while this tab has writes in flight. */
 export async function refreshAccount(): Promise<void> {
   const id = userId;
-  if (!id || pending > 0) return;
+  if (!id || unsaved()) return;
   if (!loaded) return loadAccount(id);
   try {
     const next = await fetchAccount();
-    if (userId === id && pending === 0) replace(next);
+    if (userId === id && !unsaved()) replace(next);
   } catch { /* offline: keep what is on screen */ }
 }
 
@@ -213,7 +225,7 @@ export function cleanPipeline(list: unknown[]): TrackedApplication[] {
   return list.filter((a): a is TrackedApplication => Boolean(a && typeof a === 'object' && /^[\w.:-]{1,64}$/.test(String((a as TrackedApplication).id)) && STATUSES.includes((a as TrackedApplication).status)))
     .slice(0, 2000)
     .map((a) => ({
-      ...a, company: cut(a.company, 300) ?? '', title: cut(a.title, 300) ?? '', location: cut(a.location, 300), url: cut(a.url, 2048) ?? '',
+      ...a, company: cut(a.company, 300) ?? '', title: cut(a.title, 300) ?? '', location: cut(a.location, 300), url: safeHttpUrl(cut(a.url, 2048)) ?? '',
       salary: cut(a.salary, 128), notes: cut(a.notes, 5000), contactName: cut(a.contactName, 300), contactEmail: cut(a.contactEmail, 300),
       atsProvider: cut(a.atsProvider, 32), appliedDate: cut(a.appliedDate, 40) ?? '', followUpDate: cut(a.followUpDate, 40), updatedAt: cut(a.updatedAt, 40) ?? '',
       followedUp: a.followedUp === true,
@@ -311,23 +323,27 @@ export const accountUserId = () => userId;
 export const getEvaluationsStore = () => data.evaluations;
 export const getDraftsStore = () => data.drafts;
 
-async function sendDetails(): Promise<void> {
+/** Queues the PUT; it reads the profile when it runs, so writes close together send the newest. */
+function sendDetails(keepalive = false): Promise<void> {
   clearTimeout(detailsTimer);
   detailsTimer = undefined;
-  try {
-    await saas().putProfileDetails({ profile: data.profile ?? DEFAULT_PROFILE, filters: data.filters, pins: data.pins });
-  } catch (err) {
-    failed('your profile', err);
-    throw err;
-  } finally {
-    pending--;
-  }
+  return new Promise<void>((resolve, reject) => {
+    queue.enqueue('details', async () => {
+      try {
+        await saas().putProfileDetails({ profile: data.profile ?? DEFAULT_PROFILE, filters: data.filters, pins: data.pins }, { keepalive });
+        resolve();
+      } catch (err) {
+        reject(err);
+        throw err;
+      }
+    });
+  });
 }
 /** One PUT for changes made close together; flushAccount() sends a waiting one now. */
 function scheduleDetails() {
-  if (!detailsTimer) pending++;
   clearTimeout(detailsTimer);
   detailsTimer = setTimeout(() => void sendDetails().catch(() => {}), 400);
+  window.dispatchEvent(new Event(SYNC_STATE_EVENT));
 }
 /** Sends a waiting profile change now; rejects when the account did not take it. */
 export const flushAccount = (): Promise<void> => (detailsTimer ? sendDetails() : Promise.resolve());
@@ -371,28 +387,32 @@ export function storeDraft(d: SavedDraft): void {
   const keep = Object.values({ ...data.drafts, [d.key]: d }).sort((a, b) => b.savedAt.localeCompare(a.savedAt)).slice(0, DRAFTS_KEEP);
   data = { ...data, drafts: Object.fromEntries(keep.map((x) => [x.key, x])) };
   emit(DRAFTS_EVENT);
-  if (!draftTimers.has(d.key)) pending++;
   clearTimeout(draftTimers.get(d.key));
-  draftTimers.set(d.key, setTimeout(() => {
-    draftTimers.delete(d.key);
-    const { pdf, ...rest } = data.drafts[d.key] ?? d;
+  draftTimers.set(d.key, setTimeout(() => sendDraft(d.key, d), 800));
+  window.dispatchEvent(new Event(SYNC_STATE_EVENT));
+}
+
+function sendDraft(key: string, fallback?: SavedDraft, keepalive = false) {
+  clearTimeout(draftTimers.get(key));
+  draftTimers.delete(key);
+  queue.enqueue(`draft:${key}`, () => {
+    const cur = data.drafts[key] ?? fallback;
+    if (!cur) return Promise.resolve(); // removed since
+    const { pdf, ...rest } = cur;
     // Only a draft with no JSON to render it again from keeps its PDF in the account.
-    saas().putDraft({ ...rest, ...(pdf && !isJson(rest.text) ? { pdf } : {}) })
-      .catch((err) => failed('the draft', err))
-      .finally(() => { pending--; });
-  }, 800));
+    return saas().putDraft({ ...rest, ...(pdf && !isJson(rest.text) ? { pdf } : {}) }, { keepalive });
+  });
 }
 
 /** Removes one draft here and from the account. */
 export function removeStoredDraft(key: string): void {
   if (!writable() || !data.drafts[key]) return;
   clearTimeout(draftTimers.get(key));
-  if (draftTimers.delete(key)) pending--; // a save still waiting is dropped with it
+  draftTimers.delete(key); // a save still waiting is dropped with it
   const { [key]: _gone, ...rest } = data.drafts;
   data = { ...data, drafts: rest };
   emit(DRAFTS_EVENT);
-  pending++;
-  saas().deleteDraft(key).catch((err) => failed('the deletion', err)).finally(() => { pending--; });
+  queue.enqueue(`draft:${key}`, () => saas().deleteDraft(key));
 }
 
 // ---------------------------------------------------------------- pipeline
@@ -401,24 +421,62 @@ export function getStoredApplications(): TrackedApplication[] {
   return data.applications;
 }
 
+/** Past this many changed rows, rows the account lacks go up in one import and reach the extension in one message. */
+export const BULK_THRESHOLD = 20;
+const IMPORT_MAX = 2000;
+
+/** Links in the pipeline are untrusted (an import, the extension): anything but http(s) is dropped. */
+const safeApp = (a: TrackedApplication): TrackedApplication => (a.url && !safeHttpUrl(a.url) ? { ...a, url: '' } : a);
+
 /** Saves the list, sending only the entries that changed (and the deletes) to the account and the extension. */
-export function saveStoredApplications(apps: TrackedApplication[]): void {
+export function saveStoredApplications(input: TrackedApplication[]): void {
   if (!writable()) return;
+  const apps = input.map(safeApp);
   const prev = new Map(data.applications.map((a) => [a.id, a]));
   data = { ...data, applications: apps };
   emit(SYNC_EVENT);
   const nextIds = new Set(apps.map((a) => a.id));
+  const fresh: TrackedApplication[] = [];
+  const edited: TrackedApplication[] = [];
   for (const app of apps) {
     const before = prev.get(app.id);
-    if (before && same(before, app)) continue;
-    write('the pipeline', () => saas().putPipelineItem(app));
+    if (!before) fresh.push(app);
+    else if (!same(before, app)) edited.push(app);
+  }
+  const deleted = [...prev.keys()].filter((id) => !nextIds.has(id));
+  const bulk = fresh.length > 0 && fresh.length + edited.length + deleted.length > BULK_THRESHOLD;
+  if (bulk) {
+    // The import only adds rows the account lacks (the account wins on conflicts), which is exactly what new rows are.
+    for (let i = 0; i < fresh.length; i += IMPORT_MAX) {
+      const pipeline = fresh.slice(i, i + IMPORT_MAX);
+      queue.enqueue(`bulk:${Date.now()}:${i}`, () => saas().importAccount({ pipeline }));
+    }
+    // The extension's merge import likewise only adds the rows it lacks.
+    extension({ action: 'import_data', payload: { bundle: { format: 'careeragent-export', version: 1, applications: fresh }, mode: 'merge' } });
+  }
+  for (const app of bulk ? edited : [...fresh, ...edited]) {
+    queue.enqueue(`pipeline:${app.id}`, () => saas().putPipelineItem(app));
     extension({ action: 'upsert_application', payload: app });
   }
-  for (const id of prev.keys()) {
-    if (nextIds.has(id)) continue;
-    write('the pipeline', () => saas().deletePipelineItem(id));
+  for (const id of deleted) {
+    queue.enqueue(`pipeline:${id}`, () => saas().deletePipelineItem(id));
     extension({ action: 'delete_application', payload: { id } });
   }
+}
+
+/**
+ * Sends what is still debounced, now and surviving the page (fetch keepalive). Wired to pagehide and a hidden tab
+ * below; browsers cap a keepalive body at 64 KB, so a very large profile may still wait for the next visit.
+ */
+export function flushPending(): void {
+  if (!writable()) return;
+  if (detailsTimer) void sendDetails(true).catch(() => {});
+  for (const key of [...draftTimers.keys()]) sendDraft(key, undefined, true);
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', flushPending);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushPending(); });
+  window.addEventListener('online', () => queue.retry());
 }
 
 // ---------------------------------------------------------------- the extension

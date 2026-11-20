@@ -30,10 +30,11 @@ import {
   updateApplicationReply,
   deleteApplicationReply,
   getStoredProfile,
+  useSyncState,
 } from '../lib/profileStorage';
 import { REPLY_TYPES, replyLabel, latestReply, sortRepliesNewestFirst, replyChipTone } from '../lib/replies';
 import { STATUS_ORDER, STATUS_CONFIG, type TrackedApplication, type ApplicationStatus, type ReplyType, type ReplyEntry } from '../types/tracker';
-import { cn } from '../lib/utils';
+import { cn, safeHttpUrl } from '../lib/utils';
 
 type Tab = 'board' | 'followups' | 'stats';
 
@@ -41,10 +42,29 @@ type Tab = 'board' | 'followups' | 'stats';
 const BOARD_STAGES = STATUS_ORDER.filter((s) => s !== 'ARCHIVED');
 const DRAG_TYPE = 'application/x-careeragent-job';
 
+/** One pass over the list instead of a filter per stage. */
+const groupByStatus = (list: TrackedApplication[]) => {
+  const g = {} as Record<ApplicationStatus, TrackedApplication[]>;
+  for (const s of STATUS_ORDER) g[s] = [];
+  for (const a of list) (g[a.status] ??= []).push(a);
+  return g;
+};
+
+/** Saved / saving / failed, announced politely; silent when everything is saved. */
+function SyncIndicator({ state }: { state: 'saved' | 'saving' | 'failed' }) {
+  return (
+    <span role="status" aria-live="polite" className={cn('text-xs', state === 'failed' ? 'text-destructive' : 'text-muted-foreground')}>
+      {state === 'saving' ? 'Saving…' : state === 'failed' ? 'Not saved yet, will retry' : ''}
+    </span>
+  );
+}
+
 const fmtDay = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
 export function Pipeline({ tab }: { tab: Tab }) {
-  const [apps, refresh] = useStoredApplications();
+  const [apps] = useStoredApplications();
+  const syncState = useSyncState();
+  const byStatus = useMemo(() => groupByStatus(apps), [apps]);
   const [searchParams, setSearchParams] = useSearchParams();
   const query = searchParams.get('q') || '';
   const evaluations = useEvaluations();
@@ -141,15 +161,12 @@ export function Pipeline({ tab }: { tab: Tab }) {
       toast(`Moved to ${STATUS_CONFIG[status].label}`);
     } catch (e) {
       toast(`Could not move the job: ${e instanceof Error ? e.message : String(e)}`, 'error');
-    } finally {
-      refresh(); // re-reads the store, so a failed move snaps back
     }
   };
   const confirmDelete = () => {
     if (!deleteApp) return;
     deleteTrackedApplication(deleteApp.id);
     setDeleteApp(null);
-    refresh();
     toast('Removed from pipeline');
   };
 
@@ -185,6 +202,7 @@ export function Pipeline({ tab }: { tab: Tab }) {
         description="Every job you saved or applied to, with follow-ups timed three days after you apply."
         actions={
           <>
+            <SyncIndicator state={syncState} />
             {tab === 'board' && (
               <div className="relative">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
@@ -219,7 +237,7 @@ export function Pipeline({ tab }: { tab: Tab }) {
             {tab === 'board' && (
               <Button onClick={() => setArchiveOpen(true)}>
                 <Archive />
-                Archived ({apps.filter((a) => a.status === 'ARCHIVED').length})
+                Archived ({byStatus.ARCHIVED.length})
               </Button>
             )}
             <Button onClick={() => setIsImportOpen(true)}>
@@ -292,15 +310,15 @@ export function Pipeline({ tab }: { tab: Tab }) {
           onImport={() => setIsImportOpen(true)}
         />
       )}
-      {tab === 'followups' && <FollowUps apps={apps} refresh={refresh} onNudge={setNudgeApp} />}
+      {tab === 'followups' && <FollowUps apps={apps} onNudge={setNudgeApp} />}
       {tab === 'stats' && <Stats apps={apps} />}
 
       <Dialog open={archiveOpen} onClose={() => setArchiveOpen(false)} title="Archived jobs" description="Restore a job to put it back on the board under Saved.">
-        {apps.filter((a) => a.status === 'ARCHIVED').length === 0 ? (
+        {byStatus.ARCHIVED.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nothing is archived.</p>
         ) : (
           <ul className="max-h-[60vh] space-y-2 overflow-y-auto">
-            {apps.filter((a) => a.status === 'ARCHIVED').map((a) => (
+            {byStatus.ARCHIVED.map((a) => (
               <li key={a.id} className="flex items-center gap-3 rounded-md border border-border bg-card p-3">
                 <CompanyLogo name={a.company} size={28} className="shrink-0 rounded-xs" />
                 <button
@@ -323,7 +341,6 @@ export function Pipeline({ tab }: { tab: Tab }) {
         open={isAddOpen}
         onClose={() => setIsAddOpen(false)}
         onAdded={() => {
-          refresh();
           toast('Added to pipeline', 'success');
         }}
       />
@@ -336,14 +353,12 @@ export function Pipeline({ tab }: { tab: Tab }) {
           setFocusReplyForm(false);
         }}
         onStatusChange={setStatus}
-        onRefresh={refresh}
         initialFocusLog={focusReplyForm}
       />
 
       <NudgeDialog
         app={nudgeApp}
         onClose={() => setNudgeApp(null)}
-        onChanged={refresh}
       />
 
       <Dialog
@@ -368,7 +383,7 @@ export function Pipeline({ tab }: { tab: Tab }) {
         open={isImportOpen}
         onClose={() => setIsImportOpen(false)}
         existingApps={apps}
-        onImportComplete={refresh}
+        onImportComplete={() => {}}
       />
     </Page>
   );
@@ -402,6 +417,7 @@ function Board({
   onImport?: () => void;
 }) {
   const [over, setOver] = useState<ApplicationStatus | null>(null);
+  const grouped = useMemo(() => groupByStatus(apps), [apps]);
   if (total === 0) {
     return (
       <EmptyState
@@ -438,7 +454,7 @@ function Board({
       {layout === 'board' ? (
         <div className="hidden lg:grid flex-1 min-h-0 grid-cols-4 gap-4 pb-2">
           {BOARD_STAGES.map((status) => {
-            const col = apps.filter((a) => a.status === status);
+            const col = grouped[status];
             return (
               <section
                 key={status}
@@ -496,7 +512,7 @@ function Board({
         /* Wide list view when layout === 'list' */
         <div className="hidden lg:block space-y-6 max-w-4xl pb-4">
           {BOARD_STAGES.map((status) => {
-            const col = apps.filter((a) => a.status === status);
+            const col = grouped[status];
             return (
               <section key={status} aria-labelledby={`wide-list-${status}`}>
                 <h2 id={`wide-list-${status}`} className="mb-2.5 flex items-center gap-2 text-sm font-medium">
@@ -530,7 +546,7 @@ function Board({
       {/* Grouped list below lg */}
       <div className="lg:hidden space-y-6">
         {BOARD_STAGES.map((status) => {
-          const col = apps.filter((a) => a.status === status);
+          const col = grouped[status];
           if (col.length === 0) return null;
           return (
             <section key={status} aria-labelledby={`list-${status}`}>
@@ -577,65 +593,52 @@ function PipelineCard({
   onDetails: (a: TrackedApplication) => void;
   isList?: boolean;
 }) {
-  const isDragging = useRef(false);
   const needsNudge = (app.status === 'APPLIED' || app.status === 'INTERVIEWING') && !app.followedUp && daysUntilFollowUp(app) <= 2;
   const replies = app.replies ?? [];
   const latest = latestReply(replies);
+  const postingUrl = safeHttpUrl(app.url);
 
   return (
     <li
       draggable={!isList}
-      tabIndex={0}
       onDragStart={(e) => {
         if (isList) return;
-        isDragging.current = true;
         e.dataTransfer.setData(DRAG_TYPE, app.id);
         e.dataTransfer.effectAllowed = 'move';
       }}
-      onDragEnd={() => {
-        setTimeout(() => {
-          isDragging.current = false;
-        }, 100);
-      }}
-      onClick={() => {
-        if (isDragging.current) return;
-        onDetails(app);
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          if (e.target === e.currentTarget) {
-            e.preventDefault();
-            onDetails(app);
-          }
-        }
-      }}
       className={cn(
-        'group rounded-md border border-border bg-card p-3.5 shadow-sm transition-all hover:border-foreground/20 hover:shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer',
+        'group rounded-md border border-border bg-card p-3.5 shadow-sm transition-all hover:border-foreground/20 hover:shadow-xs focus-within:ring-2 focus-within:ring-ring',
         !isList && 'lg:cursor-grab lg:active:cursor-grabbing'
       )}
     >
       <div className="flex items-start gap-3">
-        <CompanyLogo name={app.company} size={32} className="mt-0.5 shrink-0 rounded-xs" />
-        <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-medium leading-snug text-foreground">{app.title}</h3>
-          <p className="mt-0.5 truncate text-xs text-muted-foreground">
-            {app.company}
-            {app.location && <> · {app.location}</>}
-          </p>
-          {app.salary && <p className="mt-1 text-xs font-medium text-foreground">{app.salary}</p>}
-        </div>
-        {app.url && (
-          <IconButton
-            label={`Open ${app.company} posting`}
-            size="sm"
-            className="-mr-1.5 -mt-1.5 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
-            onClick={(e) => {
-              e.stopPropagation();
-              window.open(app.url, '_blank', 'noopener');
-            }}
+        <button
+          type="button"
+          onClick={() => onDetails(app)}
+          aria-label={`Open details for ${app.title} at ${app.company}`}
+          className="flex min-w-0 flex-1 items-start gap-3 rounded-xs text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <CompanyLogo name={app.company} size={32} className="mt-0.5 shrink-0 rounded-xs" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-medium leading-snug text-foreground">{app.title}</span>
+            <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+              {app.company}
+              {app.location && <> · {app.location}</>}
+            </span>
+            {app.salary && <span className="mt-1 block text-xs font-medium text-foreground">{app.salary}</span>}
+          </span>
+        </button>
+        {postingUrl && (
+          <a
+            href={postingUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Open ${app.company} posting in a new tab`}
+            title={`Open ${app.company} posting`}
+            className="relative hit -mr-1.5 -mt-1.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
           >
-            <ExternalLink />
-          </IconButton>
+            <ExternalLink className="size-4" />
+          </a>
         )}
       </div>
 
@@ -686,11 +689,11 @@ function PipelineCard({
       )}
 
       <div className="mt-3 flex items-center justify-between gap-2">
-        <div onClick={(e) => e.stopPropagation()}>
+        <div>
           <StatusMenu
             value={app.status}
             onChange={(s) => onStatus(app.id, s)}
-            label={`Stage of ${app.title} at ${app.company}`}
+            label={`Move ${app.title} at ${app.company} to another stage, now ${STATUS_CONFIG[app.status].label}`}
             className="-ml-1"
           />
         </div>
@@ -743,7 +746,7 @@ function PipelineCard({
 
 /* ---------- Follow-ups ---------- */
 
-function FollowUps({ apps, refresh, onNudge }: { apps: TrackedApplication[]; refresh: () => void; onNudge: (a: TrackedApplication) => void }) {
+function FollowUps({ apps, onNudge }: { apps: TrackedApplication[]; onNudge: (a: TrackedApplication) => void }) {
   const groups = useMemo(() => groupFollowUps(apps), [apps]);
   // Opens on the first queue with something in it (applications can load after the first render); a click wins.
   const [picked, setBucket] = useState<'overdue' | 'due' | 'upcoming' | null>(null);
@@ -753,12 +756,10 @@ function FollowUps({ apps, refresh, onNudge }: { apps: TrackedApplication[]; ref
 
   const markDone = (id: string) => {
     updateApplicationFollowUp(id, true);
-    refresh();
     toast('Marked as followed up', 'success');
   };
   const snooze = (id: string, days: number) => {
     snoozeApplicationFollowUp(id, days);
-    refresh();
     toast(`Snoozed ${days} days`);
   };
 
@@ -987,13 +988,11 @@ function ApplicationDetailsDialog({
   app,
   onClose,
   onStatusChange,
-  onRefresh,
   initialFocusLog = false,
 }: {
   app: TrackedApplication | null;
   onClose: () => void;
   onStatusChange: (id: string, s: ApplicationStatus) => void;
-  onRefresh: () => void;
   initialFocusLog?: boolean;
 }) {
   const [replyType, setReplyType] = useState<ReplyType>('INTERVIEW');
@@ -1022,7 +1021,6 @@ function ApplicationDetailsDialog({
       toast('Reply logged', 'success');
       setReplyNotes('');
       setReplyDate(new Date().toISOString().slice(0, 10));
-      onRefresh();
     } catch (err) {
       toast(`Could not log the reply: ${err instanceof Error ? err.message : String(err)}`, 'error');
     }
@@ -1046,7 +1044,6 @@ function ApplicationDetailsDialog({
       });
       setEditingId(null);
       toast('Reply updated', 'success');
-      onRefresh();
     } catch (err) {
       toast(`Could not update reply: ${err instanceof Error ? err.message : String(err)}`, 'error');
     }
@@ -1057,7 +1054,6 @@ function ApplicationDetailsDialog({
       deleteApplicationReply(app.id, entryId);
       if (editingId === entryId) setEditingId(null);
       toast('Reply deleted');
-      onRefresh();
     } catch (err) {
       toast(`Could not delete reply: ${err instanceof Error ? err.message : String(err)}`, 'error');
     }
@@ -1096,24 +1092,21 @@ function ApplicationDetailsDialog({
         {/* Stage & Meta bar */}
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-muted/30 px-3.5 py-2.5 text-xs">
           <div className="flex items-center gap-2">
-            <span className="font-medium text-muted-foreground">Current stage:</span>
+            <span className="font-medium text-muted-foreground">Move to:</span>
             <StatusMenu
               value={app.status}
-              onChange={(s) => {
-                onStatusChange(app.id, s);
-                onRefresh();
-              }}
-              label={`Stage of ${app.title}`}
+              onChange={(s) => onStatusChange(app.id, s)}
+              label={`Move ${app.title} to another stage, now ${STATUS_CONFIG[app.status].label}`}
             />
           </div>
           <div className="flex items-center gap-3 text-muted-foreground">
             <span>{app.status !== 'SAVED' ? 'Applied' : 'Added'} {fmtDay(app.appliedDate)}</span>
-            {app.url && (
+            {safeHttpUrl(app.url) && (
               <a
-                href={app.url}
+                href={safeHttpUrl(app.url)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-foreground hover:underline"
+                className="inline-flex items-center gap-1 rounded-xs text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span>View posting</span>
                 <ExternalLink className="size-3" />
@@ -1324,7 +1317,7 @@ function ApplicationDetailsDialog({
   );
 }
 
-function NudgeDialog({ app, onClose, onChanged }: { app: TrackedApplication | null; onClose: () => void; onChanged: () => void }) {
+function NudgeDialog({ app, onClose }: { app: TrackedApplication | null; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
   const toast = useToast();
   const profile = useMemo(() => getStoredProfile(), []);
@@ -1354,7 +1347,6 @@ function NudgeDialog({ app, onClose, onChanged }: { app: TrackedApplication | nu
           <Button
             onClick={() => {
               snoozeApplicationFollowUp(app.id, 3);
-              onChanged();
               onClose();
               toast('Snoozed 3 days');
             }}
@@ -1364,7 +1356,6 @@ function NudgeDialog({ app, onClose, onChanged }: { app: TrackedApplication | nu
           <Button
             onClick={() => {
               snoozeApplicationFollowUp(app.id, 7);
-              onChanged();
               onClose();
               toast('Snoozed 7 days');
             }}
@@ -1380,7 +1371,6 @@ function NudgeDialog({ app, onClose, onChanged }: { app: TrackedApplication | nu
             variant="primary"
             onClick={() => {
               updateApplicationFollowUp(app.id, true);
-              onChanged();
               onClose();
               toast('Marked as followed up', 'success');
             }}
