@@ -5,6 +5,7 @@ import { locationPattern } from '../search/rank';
 import type { JobSearch, SearchResult } from '../app';
 import type { MeiliClient } from './client';
 import { buildMeiliFilter, buildMeiliQuery } from './filter';
+import { shapeFacets } from '../search/facets';
 
 export const EXCERPT_CHARS = 240;
 
@@ -55,11 +56,13 @@ export async function meiliSearchJobs(
     : limit + 1;
   const meiliOffset = hasLeftover ? 0 : offset;
 
-  const askFacets = offset === 0 && (
+  const askSector = offset === 0 && (
     (search.qTerms && search.qTerms.length > 0) ||
     (search.softTerms && search.softTerms.length > 0) ||
     (search.sector && search.sector.length > 0)
   );
+  // Opt-in (`facets=`), first page only: each facet is one more count pass over the matches, so only what was asked for.
+  const facetNames = [...new Set([...(askSector ? ['sector'] : []), ...(offset === 0 ? search.facets ?? [] : [])])];
 
   const meiliRes = await client.search<{ id: string }>(indexOverride || process.env.MEILI_SEARCH_INDEX || client.index, {
     q,
@@ -69,15 +72,12 @@ export async function meiliSearchJobs(
     offset: meiliOffset,
     attributesToRetrieve: ['id'],
     matchingStrategy: 'last',
-    facets: askFacets ? ['sector'] : undefined,
+    facets: facetNames.length ? facetNames : undefined,
+    attributesToSearchOn: search.titleOnly ? ['title'] : undefined,
   });
 
-  let sectorFacets: { key: string; count: number }[] | undefined;
-  if (meiliRes.facetDistribution?.sector) {
-    sectorFacets = Object.entries(meiliRes.facetDistribution.sector)
-      .map(([key, count]) => ({ key, count }))
-      .sort((a, b) => b.count - a.count);
-  }
+  const shaped = shapeFacets(meiliRes.facetDistribution, facetNames);
+  const facets = Object.keys(shaped).length ? { facets: shaped } : {};
 
   const candidateIds = meiliRes.hits.map((h) => h.id);
   if (candidateIds.length === 0) {
@@ -92,7 +92,7 @@ export async function meiliSearchJobs(
         expanded: [],
         suggestions: [],
       },
-      ...(sectorFacets ? { facets: { sector: sectorFacets } } : {}),
+      ...facets,
     };
   }
 
@@ -136,6 +136,6 @@ export async function meiliSearchJobs(
       expanded: [],
       suggestions: [],
     },
-    ...(sectorFacets ? { facets: { sector: sectorFacets } } : {}),
+    ...facets,
   };
 }

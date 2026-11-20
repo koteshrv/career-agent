@@ -423,6 +423,9 @@ paths:
             type: string
             example: "java, python"
           description: >
+            Operators in free text: an uppercase `OR` outside double quotes separates alternatives (at most 5, scored together like
+            comma parts) and a leading `title:` restricts the words to the job title (`title:"data engineer" OR analyst`). Quoted phrases and
+            a leading minus are unchanged; anything ambiguous is searched as typed. The response's `operators` names what was applied.
             Free-text, ranked search over job title, company, the full posting text, and AI skills/tech stack
             (`src/search/rank.ts`). Matches whole words with English stemming (`engineers` finds `engineer`; `java` does
             not find `javascript`). Typed words are never required: a job is ranked by how many of the words it has
@@ -449,6 +452,16 @@ paths:
           description: >
             The only way to require skills: comma-separated (up to 10), every one must be in the posting's skills.
             The older `skills` parameter still works but is now scored like typed words rather than required.
+        - in: query
+          name: facets
+          schema:
+            type: string
+            example: "workplace_type,seniority,skills"
+          description: >
+            Opt-in facet counts for the current filter: comma-separated names from `workplace_type`, `seniority`, `job_category`,
+            `employment_type`, `skills` (top 20) and `sector`. Returned under `facets` on the first page (`offset=0`) of a search
+            served by the search engine (free text or `sector`); other searches return none. Each is one more count pass, so ask only for
+            what the page shows.
         - in: query
           name: match
           deprecated: true
@@ -580,7 +593,9 @@ paths:
                     example: true
                   facets:
                     type: object
-                    description: Facet distributions returned when offset is 0 and a text or sector filter is present.
+                    description: >
+                      Facet counts, most frequent first, returned when offset is 0 and a text or sector filter is present
+                      (`sector`), plus whatever `facets=` asked for.
                     properties:
                       sector:
                         type: array
@@ -589,10 +604,76 @@ paths:
                           properties:
                             key:
                               type: string
-                              example: "banking"
                             count:
                               type: integer
-                              example: 48698
+                      workplace_type:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            key:
+                              type: string
+                            count:
+                              type: integer
+                      seniority:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            key:
+                              type: string
+                            count:
+                              type: integer
+                      job_category:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            key:
+                              type: string
+                            count:
+                              type: integer
+                      employment_type:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            key:
+                              type: string
+                            count:
+                              type: integer
+                      skills:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            key:
+                              type: string
+                            count:
+                              type: integer
+                  ignored_params:
+                    type: array
+                    description: Query parameters the endpoint does not read, each with the closest known name when one is near.
+                    items:
+                      type: object
+                      properties:
+                        name: { type: string, example: workplace_typ }
+                        did_you_mean: { type: string, example: workplace_type }
+                  ignored_values:
+                    type: array
+                    description: Values outside a closed vocabulary (workplace_type, seniority, job_category, employment_type, sector), ignored by the filter, with a near-miss suggestion.
+                    items:
+                      type: object
+                      properties:
+                        param: { type: string, example: seniority }
+                        value: { type: string, example: senoir }
+                        did_you_mean: { type: string, example: senior }
+                  operators:
+                    type: object
+                    description: Present when `q` used an operator. `or` is the number of alternatives, `title` is true for a `title:` restriction.
+                    properties:
+                      or: { type: integer }
+                      title: { type: boolean }
                   capped:
                     type: boolean
                     description: Filtered searches by a counted caller. True when this caller's result cap stopped the results.
@@ -754,6 +835,34 @@ paths:
                     type: string
                     nullable: true
                     enum: [ip]
+
+  /v1/jobs/{id}/stats:
+    get:
+      summary: Public view and apply counts of one job
+      description: >
+        Counts only, never who: `job_view` and `apply_click` events for this job over the last 30 days, from the product
+        analytics (job ids are recorded since 2026-11-16). A count under `min_count` (5) is `null`. Public, no auth;
+        cached 10 minutes, `Cache-Control: public, max-age=300`.
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The counts.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  job_id: { type: string, format: uuid }
+                  window_days: { type: integer, example: 30 }
+                  min_count: { type: integer, example: 5 }
+                  views: { type: integer, nullable: true }
+                  applies: { type: integer, nullable: true }
+        '400':
+          description: The id is not a UUID.
 
   /v1/jobs/{id}:
     get:
@@ -1688,6 +1797,25 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '429':
           description: A forced rebuild was already requested within the cooldown.
+
+  /v1/matches/candidates:
+    get:
+      summary: The signed-in account's ranked list (Rank all)
+      description: >
+        The stored ranked list once the account's scores are built, stage 1's retrieval until then; `rank` in the body is the
+        build status. Plan depth and limits are unchanged. Besides the filters of `GET /v1/jobs` (`q`, `company`, `country`,
+        `workplace_type`, `posted_within_days`, `cities`, `yoe_min`, `yoe_max`, `seniority`, `job_category`):
+        `evaluated=1` (alias `ai_only=1`) keeps only jobs with a stored AI review (an AI score in `user_job_scores`, from
+        `POST /v1/ai/evaluate` or the match cron), still subject to `min_score`; `sort=ai` orders by that AI score, highest
+        first (unreviewed last), `sort=newest` by posting date.
+      parameters:
+        - { in: query, name: evaluated, schema: { type: string, enum: ['1'] }, description: Only AI-reviewed jobs. }
+        - { in: query, name: sort, schema: { type: string, enum: [newest, ai] }, description: "Default is the best-match order." }
+        - { in: query, name: limit, schema: { type: integer, maximum: 200, default: 50 } }
+        - { in: query, name: offset, schema: { type: integer, maximum: 1000 } }
+      responses:
+        '200':
+          description: The page (`candidates`, `has_more`, `total`, `min_score`, `rank`).
 
   /v1/matches/rank-all/status:
     get:

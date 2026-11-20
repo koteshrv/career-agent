@@ -26,7 +26,7 @@ export interface NlFilters {
   skills?: string[]; job_category?: string | string[]; company_type?: string;
   employment_type?: 'full_time' | 'internship' | 'contract' | 'part_time';
 }
-const EMPLOYMENT_TYPES = new Set(['full_time', 'internship', 'contract', 'part_time']);
+export const EMPLOYMENT_TYPES = new Set(['full_time', 'internship', 'contract', 'part_time']);
 /**
  * The filters a client sets as plain query params (cities=Pune,Mumbai yoe_min=3 yoe_max=6 seniority= job_category= employment_type=): the
  * same NlFilters the `nl=` parser makes, so one where-builder (jobFilter) applies both and an explicit param wins. Bad values are

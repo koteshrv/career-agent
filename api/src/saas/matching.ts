@@ -662,7 +662,8 @@ export function parseCandidateFilters(raw: Record<string, unknown>): CandidateFi
   if (x.job_category) filters.job_category = Array.isArray(x.job_category) ? x.job_category : [x.job_category];
   for (const k of ['yoe_min', 'yoe_max'] as const) if (x[k] !== undefined) (filters as any)[k] = x[k];
   if (q.sort === 'newest' || q.sort === 'ai') filters.sort = q.sort;
-  if (q.ai_only === '1') filters.ai_only = true;
+  // evaluated=1 is the same filter under the name the UI uses ("AI reviewed"): only jobs with a stored AI score.
+  if (q.ai_only === '1' || q.evaluated === '1') filters.ai_only = true;
   if (q.include_hidden === '1' || q.include_hidden === 'true') filters.include_hidden = true;
   return filters;
 }
@@ -913,7 +914,8 @@ async function candidatesCached(userId: string, profile: Profile, opts: CandOpts
       min_score: minScore,
       hidden_below_min: out.hidden_below_min,
       ...(opts.belowMin ? { below_min: out.below_min.map(shapeCandidate) } : {}),
-      candidates: out.jobs.map(shapeCandidate),
+      // ai_only before the stored list exists: only the jobs that already carry an AI score.
+      candidates: out.jobs.filter((c) => !opts.filters.ai_only || c.score != null).map(shapeCandidate),
     };
     await redis.set(key, JSON.stringify(body), 'EX', CANDIDATES_KEEP_S).catch(() => undefined);
     return body;

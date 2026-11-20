@@ -62,3 +62,11 @@ The stored list covers the profile's own scope (its country, or `open_to`). Aski
 `matchScore` (`matchscore.ts`): the user's experience preferences (`yoe_pref_min`, `yoe_pref_max`) define target range `[lo, hi]` (defaulting to `[total_yoe, total_yoe]`). A job whose required experience overlaps the range incurs no penalty. Outside the range, gaps are measured from the nearest edge. A job asking for more years than the range covers costs `EXP_UNDER` (6) points per year under its minimum, capped at `EXP_UNDER_MAX` (24), on top of the experience part. The seniority penalty similarly checks whether the job level falls within the range of levels mapped by `profileLevel`. The weighted base plus similarity bonus is passed through `spread` (unchanged to 85, then a soft ceiling near 99, so strong matches keep their order instead of clipping at 100); the seniority and experience penalties come off after it. The shown score is at most 99. `RANK_SCORE_VERSION` bumped to 3 so every stored list rebuilds.
 
 Results are deduplicated at read time (`search/dedupe.ts`): the same company (`companyKey` of `displayCompany`, entity suffixes like 'North America'/'India'/'Inc' ignored), title and location (letters and digits) is one result, the freshest kept in the first place, in the search pool (before the page is cut), the no-word search page and the candidates list. Counts (`total`) are not deduplicated. `displayCompany` (`companyName.ts`) cleans the company name on every job object (`withGroupInfo`, candidates) without touching stored data.
+
+## AI reviewed filter and order
+
+`GET /v1/matches/candidates?evaluated=1` (alias `ai_only=1`) keeps only jobs that have a stored AI score in `user_job_scores` (still under `min_score`); `sort=ai` orders by that score, highest first, unreviewed last. Both read the same stored list and change no plan limit or depth. Before the stored list is built, the stage 1 fallback applies the filter to the jobs it returns.
+
+## Query operators in `GET /v1/jobs` free text
+
+An uppercase `OR` outside quotes and a leading `title:` are parsed before the word/synonym layer (`src/search/operators.ts`); see docs/MEILISEARCH.md. Quoted phrases and leading minus are untouched.

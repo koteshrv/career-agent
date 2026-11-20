@@ -41,8 +41,21 @@ Each indexed document corresponds to an active, visible job posting:
 - **Searchable Attributes**: `["title", "skills", "company", "desc"]` (ordered by ranking precedence)
 - **Filterable Attributes**: `["country", "location", "company", "company_key", "cities", "workplace_type", "employment_type", "seniority", "job_category", "yoe_min", "yoe_max", "skills", "posted", "sector"]`
 - **Sortable Attributes**: `["posted"]`
-- **Pagination**: `maxTotalHits: 10000`
+- **Pagination**: `maxTotalHits: 5000` (`MEILI_MAX_TOTAL_HITS`)
+- **Faceting**: `sortFacetValuesBy: { '*': 'count' }`, `maxValuesPerFacet: 200` (above the largest vocabulary; skills are cut to the top 20 in the response).
 - **Matching Strategy**: `last` (default loose matching)
+
+`desiredMeiliSettings()` in `src/meili/sync.ts` is the single source. `applyMeiliSettings` reads the live settings first (`diffMeiliSettings`, `src/meili/drift.ts`) and sends nothing when they match, so a restart enqueues no task.
+
+### Rollout of the faceting settings (no reindex)
+
+The faceting change touches no filterable attribute, so no document is re-indexed; Meilisearch only rebuilds its small facet-order structures in the background. On the first boot of the new API, `applyMeiliSettings` sends one settings task. Check `GET /v1/admin/meili`: `settings_drift` must be `[]` afterwards. A later change to `MEILI_FILTERABLE_ATTRIBUTES` (a new filterable field) DOES reindex every document: do it in a quiet hour, expect `is_indexing: true` for a while, and leave `meili:sync:cursor` alone.
+
+### Facets and query operators
+
+- `GET /v1/jobs?facets=workplace_type,seniority,job_category,employment_type,skills,sector` adds `facets.<name>: [{key,count}]` (most frequent first) to the first page of a search served by Meilisearch (free text or `sector`). Opt-in because each facet is a count pass over the matches. `sector` keeps its old behaviour (always on the first page of such a search).
+- Free text `q`: uppercase `OR` outside quotes (max 5 alternatives) and a leading `title:` are parsed first (`src/search/operators.ts`). Alternatives become comma parts (the route's existing "alternatives scored together"; Meilisearch ranks all-words matches first under `matchingStrategy: last`, it has no true OR). `title:` sends `attributesToSearchOn: ['title']`. Not applied to the Postgres fallback outside India. Ambiguous input is searched as typed.
+- `ignored_params` / `ignored_values` on the response name unknown query params and unknown values of closed vocabularies with a `did_you_mean`; `src/search/queryParams.ts` (keep `JOBS_PARAMS` in step when the route reads a new param).
 
 ## What Runs
 
@@ -74,9 +87,11 @@ Each indexed document corresponds to an active, visible job posting:
     "lag_seconds": 5,
     "doc_count": 1185713,
     "is_indexing": false,
-    "last_error": null
+    "last_error": null,
+    "settings_drift": []
   }
   ```
+  `settings_drift` lists each live index setting that differs from `desiredMeiliSettings()` as `{setting, expected, actual}`; `[]` is in step, `null` means the settings could not be read.
 - **Cron Observability**: `GET /v1/admin/cron-runs?job=meili-sync` and `GET /v1/admin/cron-runs?job=meili-reconcile`.
 
 ## How to Rebuild the Index
