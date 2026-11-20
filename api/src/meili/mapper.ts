@@ -22,7 +22,7 @@ export interface MeiliJobDoc {
 }
 
 /** Indexed description length: the first part carries the title, requirements and skills; the tail is benefits and boilerplate. */
-export const DESC_CHARS = 5000;
+export const DESC_CHARS = 10000;
 
 export function cleanDescription(text: string | null | undefined): string {
   if (!text) return '';

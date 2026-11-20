@@ -27,10 +27,10 @@ describe('Meilisearch Document Mapper', () => {
     expect(cleanDescription(null)).toBe('');
   });
 
-  it('cleanDescription caps length at 5,000 chars', () => {
+  it('cleanDescription caps length at 10,000 chars', () => {
     const longText = 'a'.repeat(120000);
     const cleaned = cleanDescription(longText);
-    expect(cleaned.length).toBe(5000);
+    expect(cleaned.length).toBe(10000);
   });
 
   it('isVisibleJob checks active status, unflagged, and no hidden_reason', () => {
