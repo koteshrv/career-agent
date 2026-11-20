@@ -144,7 +144,7 @@ Response `200 Invoice[]`, newest first:
 
 ### 3.11 `DELETE /v1/account` — auth: session
 
-Response `204`. Cancels any subscription immediately (no further charges; no automatic refund of the current period unless policy says so), deletes the user and all sessions, clears the cookie. See section 8.
+Being added to the API (not live yet; the web app does not call it until it ships). Body `{ "confirm": "<account email>" }`, which must match the signed-in account's email. Response `204`. Cancels any subscription immediately (no further charges; no automatic refund of the current period unless policy says so), deletes the user and all sessions, clears the cookie. See section 8.
 
 ### 3.12 Account sync — auth: session (or the extension's bearer)
 
@@ -343,7 +343,7 @@ What the API stores per user: email, name, avatar URL, identities (provider + su
 | Payments, invoices | As long as tax law requires (India: 8 years for accounting records), kept after account deletion in a detached form (no link to a live user beyond the invoice's own billing name/email). |
 | Server logs | 14 days; IPs truncated; no request bodies on `/v1/ai/*`. |
 
-`DELETE /v1/account`: cancel the provider subscription immediately, delete user, identities, sessions, credit counters and `usage_events`, detach invoices as above, and ask Razorpay to delete the customer where its API allows. Complete within 30 days (immediately for the DB rows). A data export endpoint (`GET /v1/account/export`) is recommended for parity with the app's local Export.
+`DELETE /v1/account`: cancel the provider subscription immediately, delete user, identities, sessions, credit counters and `usage_events`, detach invoices as above, and ask Razorpay to delete the customer where its API allows. Complete within 30 days (immediately for the DB rows). `GET /v1/account/export` (session auth; returns the account's data as JSON) is being added alongside it, for parity with the app's local Export; neither route is live yet.
 
 ## 9. Open items for the API work
 

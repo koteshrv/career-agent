@@ -107,6 +107,7 @@ export const COMPARE_PAGES: ComparePage[] = [
       'It is free software under the MIT license, and free to use apart from the cost of your own AI engine.',
       'It scores each job from 1 to 5 with a holistic model assessment, and scans more than 150 sources.',
       'It tailors CVs and drafts answers for Greenhouse, Ashby and Lever applications, and includes a terminal tracker written in Go.',
+      'It also ships an experimental local web UI (`npm run ui`, opt-in, running on your machine), and has a waitlist for a hosted web version.',
       'It runs on your machine, so your data stays with you and you can change anything in it.',
     ],
     ours: [

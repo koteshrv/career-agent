@@ -15,6 +15,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { build } from 'vite';
+import { routeConfig } from '../src/lib/routeMeta.ts';
 import { BETA_FREE } from '../src/lib/beta.ts';
 import { SKILL_PAGES, CITY_PAGES, landing } from '../src/lib/seoPages.ts';
 import { COMPARE_PAGES, COMPARE_CHECKED, compareMeta } from '../src/lib/comparePages.ts';
@@ -98,6 +99,21 @@ for (const section of /** @type {const} */ (['help', 'blog'])) {
     sitemap.push({ loc: url, lastmod: a.updated });
     if (section === 'blog') rssItems.push(`    <item>\n      <title>${esc(a.title)}</title>\n      <link>${url}</link>\n      <guid isPermaLink="true">${url}</guid>\n      <pubDate>${new Date(`${a.date}T00:00:00Z`).toUTCString()}</pubDate>\n      <description>${esc(a.description)}</description>\n    </item>`);
   }
+}
+
+// Public app pages the SPA owns (live lists, prices): a title, description, canonical, h1 and a few links for crawlers that run no
+// JavaScript. The SPA replaces #root on load. Each needs no _redirects rule (see the notes there and scripts/redirects.test.ts).
+const PRERENDER = {
+  '/jobs': ['Search open jobs', 'Search open jobs taken straight from employers’ own career sites, by skill, city, seniority, experience and work mode. No account needed.', [['/jobs/react/bengaluru', 'React jobs in Bengaluru'], ['/companies', 'Companies hiring'], ['/skills', 'Skills in demand']]],
+  '/companies': ['Companies hiring', 'Every employer CareerAgent indexes, with live open-job counts; open a company to see its postings.', [['/jobs', 'Search jobs'], ['/insights', 'Job market insights']]],
+  '/skills': ['Skills in demand', 'The skills employers ask for in open jobs, with live counts and the roles and companies hiring for each.', [['/jobs', 'Search jobs'], ['/insights', 'Job market insights']]],
+  '/insights': ['Job market insights', 'Open jobs by category, with live counts, top skills and the companies hiring.', [['/skills', 'Skills in demand'], ['/companies', 'Companies hiring']]],
+  '/pricing': ['Pricing', 'Search, ranking, the application pipeline and extension autofill are free, with a few AI credits to try. Plus and Pro are one-time 30-day passes with more monthly AI credits for match scores, tailored resumes and drafts; Pro adds instant job-match alerts. No auto-renew, no subscription.', [['/methodology', 'Ranking methodology'], ['/help/billing-and-refunds', 'Billing and refunds'], ['/refund', 'Cancellation and refunds']]],
+  '/extension': ['The CareerAgent browser extension', 'Install the CareerAgent browser extension from the Chrome Web Store to autofill application forms and save applications to your pipeline. It never signs in or submits for you.', [['/help/browser-extension', 'How the extension works'], ['/jobs', 'Search jobs']]],
+};
+for (const [path, [h1, text, links]] of Object.entries(PRERENDER)) {
+  const { title, description = text } = routeConfig[path];
+  writePage(path, { title, description, body: `<h1>${esc(h1)}</h1><p>${esc(text)}</p><ul>${links.map(([href, label]) => `<li><a href="${href}">${esc(label)}</a></li>`).join('')}</ul>` });
 }
 
 // Skill x city landing pages: static HTML with the intro and internal links; the SPA mounts over it and loads the live list.

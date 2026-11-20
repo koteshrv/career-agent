@@ -1,19 +1,21 @@
-export const DEFAULT_DESCRIPTION = 'One application for everything: find jobs straight from company career sites, tailor your resume, apply, autofill forms and track every application. ' + 'Free to start; Pro adds AI match scores, tailored resumes and drafts.';
+export const DEFAULT_DESCRIPTION = 'One application for everything: find jobs straight from company career sites, tailor your resume, apply, autofill forms and track every application. ' + 'Free to start; Plus and Pro add AI match scores, tailored resumes and drafts.';
 /** Title and description per route: SEOUpdater sets them in the SPA, src/ssr/legal.tsx in the static legal pages. */
 export const routeConfig: Record<string, { title: string; description?: string }> = {
   '/': { title: 'CareerAgent: one application for everything in your job search', description: DEFAULT_DESCRIPTION },
   '/jobs': { title: 'Jobs | CareerAgent', description: 'Search open jobs straight from employers’ own career sites. Free, no account needed.' },
+  '/skills': { title: 'Skills in demand | CareerAgent', description: 'The skills employers ask for in open jobs, with live counts and the roles and companies hiring for each.' },
+  '/insights': { title: 'Job market insights | CareerAgent', description: 'Open jobs by category, with live counts, top skills and the companies hiring.' },
   '/matches': { title: 'Matched Jobs | CareerAgent' },
   '/companies': { title: 'Companies | CareerAgent', description: 'Every employer CareerAgent indexes, with live open-job counts.' },
   '/analytics': { title: 'Job market explorer | CareerAgent', description: 'Open jobs by city, skill, category, seniority and work mode, with live counts you can filter.' },
   '/status': { title: 'Status | CareerAgent', description: 'Live status of CareerAgent: website, API, job feed freshness, search, AI features and sign-in, with 24-hour uptime and incident notes.' },
   '/about': { title: 'About | CareerAgent', description: 'Who builds CareerAgent, how the job index is made, and how your data is handled.' },
   '/methodology': { title: 'Ranking methodology | CareerAgent', description: 'How CareerAgent filters, ranks, and evaluates jobs against your profile and resume.' },
-  '/pricing': { title: 'Pricing | CareerAgent', description: 'Free to browse. One Pro pass for 30 days adds AI match scores, tailored resumes and drafts. One-time payment, no auto-renew.' },
+  '/pricing': { title: 'Pricing | CareerAgent', description: 'Free to browse and track. Plus and Pro are 30-day passes that add AI match scores, tailored resumes and drafts; Pro adds instant alerts. One-time payment, no auto-renew.' },
   '/privacy': { title: 'Privacy | CareerAgent', description: 'What the hosted CareerAgent stores, who processes it and where, how long it is kept, and your rights under India’s DPDP Act.' },
   '/terms': { title: 'Terms of service | CareerAgent', description: 'The agreement between you and CareerAgent, in plain words.' },
-  '/refund': { title: 'Cancellation and refunds | CareerAgent', description: 'Cancel Pro any time. Payments are non-refundable, except when you are charged in error.' },
-  '/shipping': { title: 'Shipping and delivery | CareerAgent', description: 'CareerAgent Pro is delivered digitally to your account. Nothing physical is shipped.' },
+  '/refund': { title: 'Cancellation and refunds | CareerAgent', description: 'Plus and Pro are one-time passes with no auto-renew. Payments are non-refundable, except when you are charged in error.' },
+  '/shipping': { title: 'Shipping and delivery | CareerAgent', description: 'CareerAgent Plus and Pro are delivered digitally to your account. Nothing physical is shipped.' },
   '/contact': { title: 'Contact | CareerAgent', description: 'Support, bug reports, privacy requests and the grievance officer.' },
   '/extension': { title: 'Install the extension | CareerAgent', description: 'Install the CareerAgent browser extension from the Chrome Web Store.' },
   '/report': { title: 'Report a problem | CareerAgent' },
