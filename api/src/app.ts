@@ -961,13 +961,19 @@ async function searchJobRowsUncached(search: JobSearch): Promise<SearchResult> {
   const { qTerms, softTerms = [], includeExcerpt = false, sort, limit, offset, pref = {}, countries, sector } = search;
   const hasSector = Boolean(sector && sector.length > 0);
   const hasText = qTerms.length + softTerms.length > 0;
-  // The search index holds India only; words searched for another country run in Postgres (full-text, slower) with a note.
-  const outsideIndia = hasText && countries.length > 0 && !countries.includes('IN');
-  if ((hasText || hasSector) && !outsideIndia) {
+  // jobs_in holds India; other countries are served by the frozen full index (jobs), then Postgres full-text if it fails.
+  let outsideIndia = hasText && countries.length > 0 && !countries.includes('IN');
+  if (hasText || hasSector) {
     if (!isMeiliEnabled()) {
       throw new MeiliSearchError('Search is temporarily unavailable. Please try again in a few moments.', 'search_unavailable', 503);
     }
-    return meiliSearchJobs(getMeiliClient(), search);
+    const world = countries.length > 0 && !countries.includes('IN');
+    try {
+      return await meiliSearchJobs(getMeiliClient(), search, undefined, world ? (process.env.MEILI_WORLD_INDEX || 'jobs') : undefined);
+    } catch (e) {
+      if (!world || !hasText) throw e;
+      outsideIndia = true;
+    }
   }
   const filter = jobFilter(search, false);
   let { where } = filter;

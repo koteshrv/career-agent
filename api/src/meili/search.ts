@@ -16,7 +16,8 @@ export const CARD_META = `jsonb_strip_nulls(jsonb_build_object(${[
 export async function meiliSearchJobs(
   client: MeiliClient,
   search: JobSearch,
-  dbReader = DB
+  dbReader = DB,
+  indexOverride?: string
 ): Promise<SearchResult> {
   const { limit, offset, sort, includeExcerpt = false, pref = {} } = search;
   const q = buildMeiliQuery(search);
@@ -60,7 +61,7 @@ export async function meiliSearchJobs(
     (search.sector && search.sector.length > 0)
   );
 
-  const meiliRes = await client.search<{ id: string }>(process.env.MEILI_SEARCH_INDEX || client.index, {
+  const meiliRes = await client.search<{ id: string }>(indexOverride || process.env.MEILI_SEARCH_INDEX || client.index, {
     q,
     filter: filter || undefined,
     sort: sortParam.length ? sortParam : undefined,
@@ -103,7 +104,7 @@ export async function meiliSearchJobs(
     SELECT m.id, m.group_id, m.company, m.title, m.location, m.workplace_type, m.country_code, m.employment_type,
            COALESCE(m.apply_url, m.url) AS url, COALESCE(m.posted_at, m.created_at) AS posted_at, ${JOB_FLAG_COLUMNS('m.')}, ${excerptCols}
     FROM jobs m
-    WHERE m.id = ANY(?::uuid[])
+    WHERE m.id = ANY(?::uuid[])${indexOverride ? " AND m.status = 'active' AND m.is_flagged = false AND m.hidden_reason IS NULL" : ''}
   `;
   const hydrateParams: any[] = [candidateIds];
   if (hasLeftover) {
