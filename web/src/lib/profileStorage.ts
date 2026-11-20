@@ -459,10 +459,13 @@ export async function hydrateFromExtension(): Promise<boolean> {
   }
 
   const local = new Map(data.applications.map((a) => [a.id, a]));
+  // Deleted in the extension after this account last changed them: delete here too, and do not push them back.
+  const gone = new Set(Object.entries(remote.deleted ?? {}).filter(([k, t]) => local.has(k) && t > ts(local.get(k)!.updatedAt)).map(([k]) => k));
   const remoteIds = new Set<string>();
   const fresh: TrackedApplication[] = []; // saved in the extension since the last sync (not on the first sync: that is history)
   let next = data.applications;
   for (const r of remote.applications ?? []) {
+    if (gone.has(r.id)) continue;
     remoteIds.add(r.id);
     const l = local.get(r.id);
     const touched = ts(r.updatedAt) > since;
@@ -475,7 +478,8 @@ export async function hydrateFromExtension(): Promise<boolean> {
       extension({ action: 'upsert_application', payload: l });
     }
   }
-  for (const l of data.applications) if (!remoteIds.has(l.id)) extension({ action: 'upsert_application', payload: l });
+  for (const l of data.applications) if (!remoteIds.has(l.id) && !gone.has(l.id)) extension({ action: 'upsert_application', payload: l });
+  if (gone.size) next = next.filter((a) => !gone.has(a.id));
   if (next !== data.applications) saveStoredApplications([...next].sort((a, b) => ts(b.appliedDate) - ts(a.appliedDate)));
   trackExtensionApplications(fresh);
   try { localStorage.setItem(key, String(startedAt)); } catch { /* storage blocked */ }

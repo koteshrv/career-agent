@@ -62,6 +62,8 @@ export interface ResumeImport {
 export interface ExtensionState {
   profile: CandidateProfile;
   applications: TrackedApplication[];
+  /** id -> when the job was deleted in the extension (absent in older builds). */
+  deleted?: Record<string, number>;
 }
 
 /** Developers only, set by hand in devtools: localStorage careeragent_extension_id points at a build signed with another key. */
