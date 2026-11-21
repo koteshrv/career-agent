@@ -620,6 +620,13 @@ export function snoozeApplicationFollowUp(id: string, days: number): void {
   updateApp(id, () => ({ followUpDate: new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString(), followedUp: false }));
 }
 
+/** Sets the follow-up to a chosen day (YYYY-MM-DD from a date input, noon local so no timezone shifts the day). */
+export function setApplicationFollowUpDate(id: string, ymd: string): void {
+  const d = new Date(`${ymd}T12:00:00`);
+  if (!ymd || isNaN(d.getTime())) return;
+  updateApp(id, () => ({ followUpDate: d.toISOString(), followedUp: false }));
+}
+
 export function deleteTrackedApplication(id: string): void {
   saveStoredApplications(data.applications.filter((a) => a.id !== id));
 }

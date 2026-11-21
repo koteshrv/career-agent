@@ -16,7 +16,7 @@ import { ApiError, saas } from '../lib/saas/client';
 import { pushServerProfile } from '../lib/serverProfile';
 import { BETA_FREE } from '../lib/beta';
 import { useAuth } from '../context/AuthContext';
-import { hasInstantAlerts } from '../lib/saas/plans';
+import { hasInstantAlerts, hasDigest } from '../lib/saas/plans';
 
 export function Settings() {
   const { theme, setTheme } = useTheme();
@@ -170,7 +170,38 @@ function NotificationsSection() {
   return (
     <Section id="notifications" title="Notifications">
       <TelegramRow hasAlerts={hasAlerts} isPlus={isPlus} />
+      <DigestRow allowed={hasDigest(session)} />
     </Section>
+  );
+}
+
+/** The match digest by email (profile.digest_enabled; off by default, the sender only emails users who turned it on). */
+function DigestRow({ allowed }: { allowed: boolean }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const { data: sp, mutate } = useServerProfile();
+  const on = sp?.profile?.digest_enabled === true;
+  const toggle = async () => {
+    setBusy(true);
+    try {
+      const profile = await pushServerProfile({ digest_enabled: !on });
+      await mutate({ profile }, { revalidate: false });
+      toast(on ? 'Email digest off' : 'Email digest on', 'success');
+    } catch (e) {
+      toast(`Could not change the email digest: ${e instanceof Error ? e.message : String(e)}`, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <label className="mt-3 flex items-start gap-3 rounded-md border border-border bg-card p-3.5 cursor-pointer">
+      <input type="checkbox" role="switch" checked={on} disabled={busy || !sp?.profile || !allowed} onChange={toggle} className="mt-0.5 size-4 accent-primary" />
+      <span>
+        <span className="block text-base font-medium text-foreground">Email digest</span>
+        <span className="block text-sm text-muted-foreground mt-1">A weekly email of new matches at or above your minimum score. Every email has a one-click unsubscribe.</span>
+        {!allowed && <span className="mt-1 block text-sm text-muted-foreground">Part of the paid plans. <Link to="/pricing" className="text-foreground underline underline-offset-4">See plans</Link></span>}
+      </span>
+    </label>
   );
 }
 

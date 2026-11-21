@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, useSearchParams } from 'react-router-dom';
 import { Plus, ExternalLink, Trash2, Mail, Copy, Check, Search, CalendarClock, KanbanSquare, Archive, ArchiveRestore, Upload, Download, ChevronDown, MessageSquareReply, Pencil } from 'lucide-react';
 import { Button } from '../components/ui/button';
@@ -19,11 +19,13 @@ import { useStoredApplications } from '../lib/useStoredApplications';
 import { useEvaluations } from '../lib/evaluations';
 import { applicationsToCsv } from '../lib/trackerIo';
 import { TrackerImportDialog } from '../components/TrackerImportDialog';
-import { groupFollowUps, nudgeEmail, daysUntilFollowUp } from '../lib/followups';
+import { groupFollowUps, nudgeEmail, daysUntilFollowUp, followUpTarget, notifyDueFollowUps } from '../lib/followups';
+import { downloadFollowUpIcs } from '../lib/ics';
 import {
   updateApplicationStatus,
   updateApplicationFollowUp,
   snoozeApplicationFollowUp,
+  setApplicationFollowUpDate,
   deleteTrackedApplication,
   addTrackedApplication,
   logApplicationReply,
@@ -149,6 +151,8 @@ export function Pipeline({ tab }: { tab: Tab }) {
   };
 
   const groups = useMemo(() => groupFollowUps(apps), [apps]);
+  // Only when permission is already granted; never prompts.
+  useEffect(() => { notifyDueFollowUps(apps); }, [apps]);
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return apps;
@@ -799,6 +803,17 @@ function FollowUps({ apps, onNudge }: { apps: TrackedApplication[]; onNudge: (a:
                   {app.notes && <p className="mt-1 text-sm text-foreground/80">{app.notes}</p>}
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  <input
+                    type="date"
+                    aria-label={`Follow-up date for ${app.title} at ${app.company}`}
+                    value={new Date(followUpTarget(app) - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)}
+                    onChange={(e) => setApplicationFollowUpDate(app.id, e.target.value)}
+                    className="h-8 rounded-sm border border-border bg-card px-2 text-sm text-foreground"
+                  />
+                  <Button size="sm" onClick={() => downloadFollowUpIcs(app)} title="Download a calendar event (.ics)">
+                    <CalendarClock />
+                    Calendar
+                  </Button>
                   <Button size="sm" onClick={() => snooze(app.id, 3)}>
                     Snooze 3d
                   </Button>

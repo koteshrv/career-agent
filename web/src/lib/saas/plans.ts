@@ -30,6 +30,9 @@ export const normalizePlan = (plan?: PlanId | string | null): PlanId => {
   return 'free';
 };
 
+/** The email digest goes to any paid plan (the API checks for a subscription row). */
+export const hasDigest = (session?: Session | null) => normalizePlan(session?.subscription?.plan) !== 'free';
+
 /** Whether a plan or session has the instant_alerts entitlement (Pro only). */
 export function hasInstantAlerts(target?: Session | PlanId | string | null): boolean {
   if (!target) return false;
