@@ -3613,7 +3613,7 @@ paths:
               properties:
                 kind:
                   type: string
-                  enum: [cover_letter, cold_email, referral, answer]
+                  enum: [cover_letter, cold_email, referral, linkedin_note, answer]
                 job:
                   type: object
                   required: [title, company]
@@ -3643,7 +3643,7 @@ paths:
                 properties:
                   kind:
                     type: string
-                    enum: [cover_letter, cold_email, referral, answer]
+                    enum: [cover_letter, cold_email, referral, linkedin_note, answer]
                   text:
                     type: string
                     description: Plain text. A cold email carries its subject line on the first line.
@@ -3704,6 +3704,85 @@ paths:
           $ref: '#/components/responses/OutOfCredits'
         '403':
           $ref: '#/components/responses/UpgradeRequired'
+        '429':
+          $ref: '#/components/responses/SaasRateLimited'
+        '502':
+          $ref: '#/components/responses/AiUpstream'
+
+  /v1/ai/match-evidence:
+    post:
+      summary: Requirement-to-Evidence Table, ATS Keyword Match and Gap Summary
+      description: >
+        0.5 credit (the `evaluate` price), the `score` cap; the same entitlement as `/v1/ai/evaluate`. Send `job_id`
+        or `job.description`, and the resume as `resume_id`, `tex`, `base`, `profile`, or else the stored profile
+        (its `resume_text`). One model call lists what the posting requires with a status and an exact quote from the
+        resume as evidence; a quote that is not really in the resume is dropped and a `met` row becomes `partial`
+        (`verified: false`). `ats` and `gaps` are computed in code from the posting's skills and cost nothing extra.
+        Nothing is stored. Refunded when the model fails.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                job_id: { type: string, format: uuid }
+                job:
+                  type: object
+                  properties:
+                    title: { type: string, maxLength: 300 }
+                    company: { type: string, maxLength: 200 }
+                    description: { type: string, maxLength: 8000 }
+                resume_id: { type: string, format: uuid }
+                tex: { type: string, maxLength: 100000 }
+                base:
+                  $ref: '#/components/schemas/Resume'
+                profile:
+                  $ref: '#/components/schemas/CandidateProfile'
+      responses:
+        '200':
+          description: The table.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  requirements:
+                    type: array
+                    maxItems: 12
+                    items:
+                      type: object
+                      properties:
+                        requirement: { type: string }
+                        importance: { type: string, enum: [must, nice] }
+                        status: { type: string, enum: [met, partial, missing] }
+                        evidence: { type: string, description: An exact quote from the resume; empty when missing or unverified. }
+                        verified: { type: boolean }
+                  ats:
+                    type: object
+                    properties:
+                      score: { type: integer, nullable: true, description: 'Percent of the posting''s known skills the resume contains; null when the posting names fewer than 3.' }
+                      matched: { type: array, items: { type: string } }
+                      missing: { type: array, items: { type: string } }
+                  gaps:
+                    type: object
+                    properties:
+                      missing_must: { type: array, items: { type: string } }
+                      partial: { type: array, items: { type: string } }
+                      missing_keywords: { type: array, items: { type: string } }
+                  creditsLeft: { type: number }
+        '400':
+          description: '`invalid_input`; `no_source` (no resume text to compare).'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '402':
+          $ref: '#/components/responses/OutOfCredits'
+        '403':
+          $ref: '#/components/responses/UpgradeRequired'
+        '404':
+          description: The `job_id` is not in the index, or `resume_id` is not one of the user's resumes.
         '429':
           $ref: '#/components/responses/SaasRateLimited'
         '502':
@@ -3788,6 +3867,19 @@ paths:
                     type: array
                     items: { type: string }
                     description: The model's own notes, without links.
+                  warnings:
+                    type: array
+                    description: >
+                      The fact-check gate: a second pass over the text tailoring produced. Each item is a number or named
+                      thing (tool, employer, acronym) in an edit that your own resume does not contain. Empty when all
+                      holds. Flags only; nothing is removed. Absent on an older API.
+                    items:
+                      type: object
+                      properties:
+                        where: { type: string }
+                        claim: { type: string }
+                        kind: { type: string, enum: [number, term] }
+                        reason: { type: string }
                   creditsLeft:
                     type: number
         '400':

@@ -10,7 +10,8 @@ import { accountFor, entitlementsFor, getUsage, KIND_OF, leftQuarters, quarters,
 import { getProfile, saveImportedProfile } from './profile';
 import { isEmptyResume, normalizeResume, outlineOf, resumeFromProfile, resumeSchema, resumeText, withPlan } from './resume';
 import { applyLatex, latexOutline, latexProblem, latexToText, MAX_TEX } from './latex';
-import { applyPlan, describeEdit, promptOutline, type Outline } from './tailor';
+import { applyPlan, describeEdit, factCheck, promptOutline, type Outline } from './tailor';
+import { atsMatch, evidencePrompt, gapSummary, parseEvidence } from './evidence';
 import { getBaseResume, resumeSourceText } from './storage';
 import { namesOf, redactPii, restorePii } from './pii-redact';
 import { AiUnavailable, generateOnPool, type CallInfo, type Chain, type ModelFeature } from './gemini-pool';
@@ -56,7 +57,7 @@ export function geminiClient(fetchImpl: typeof fetch = (...a) => globalThis.fetc
 /** maxOutputTokens per feature: a runaway answer is cut off, not billed at length. */
 export const MAX_OUTPUT = {
   scorePerJob: 350, draft: 1200, resumeImport: 8000, autofillPerField: 40, autofillMax: 4000, draftAnswer: 400, answerForm: 2500,
-  tailor: 2200,
+  tailor: 2200, evidence: 1800,
 } as const;
 
 // ---------------------------------------------------------------- output validation
@@ -404,6 +405,7 @@ const DRAFT_ASK: Record<DraftKind, string> = {
   cover_letter: 'Write a cover letter for this job, under 300 words: why this role, then their 2-3 most relevant experiences or skills tied to what the job asks for, then a short close, signed with their name if the profile has it.',
   cold_email: 'Write a cold email to the hiring manager for this job, under 150 words: "Subject: ..." on the first line, then 2-3 sentences on their fit and a one-line ask for a short call, signed with their name if the profile has it.',
   referral: 'Write a short message (80 to 120 words) the candidate sends to someone who works at this company, asking for a referral for this job. First person, plain and warm, no flattery, no "I hope this finds you well". Mention exactly one concrete fact from the profile that matches what the job asks for, say in one line why this role, then a clear low-pressure ask (a referral, or a pointer to the right person, fine if they would rather not). No subject line, no greeting name placeholder: open with "Hi," and sign with their name if the profile has it.',
+  linkedin_note: 'Write a LinkedIn connection note to someone at this company (a recruiter or the hiring manager), at most 280 characters: first person, plain and warm, no flattery, no "I hope this finds you well". Mention exactly one concrete fact from the profile that matches the job, and say why this role. No ask for a job or a call in the note itself. Plain text, no hashtags.',
   answer: 'Answer the application question below in the first person, under 200 words. If the profile does not hold what it asks (for example notice period or CTC), say so in one sentence instead of guessing.',
 };
 
@@ -498,7 +500,7 @@ export function profileHasSource(profile: unknown): boolean {
 }
 const NO_SOURCE = 'Add your resume or your experience to your profile first: it is what the AI scores and writes from.';
 
-export type DraftKind = 'cover_letter' | 'cold_email' | 'referral' | 'answer';
+export type DraftKind = 'cover_letter' | 'cold_email' | 'referral' | 'linkedin_note' | 'answer';
 export interface DraftBody {
   kind: DraftKind;
   job: { title: string; company: string; description?: string };
@@ -898,6 +900,7 @@ const leafText = (v: unknown): string =>
   typeof v === 'string' || typeof v === 'number' ? String(v) : v && typeof v === 'object' ? Object.values(v).map(leafText).join('\n') : '';
 
 const TAILOR_JD_CHARS = 6000;
+const MATCH_RESUME_CHARS = 12_000;
 
 // ---------------------------------------------------------------- routes
 
@@ -946,7 +949,7 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
         type: 'object',
         required: ['kind', 'job', 'profile'],
         properties: {
-          kind: { type: 'string', enum: ['cover_letter', 'cold_email', 'referral', 'answer'] },
+          kind: { type: 'string', enum: ['cover_letter', 'cold_email', 'referral', 'linkedin_note', 'answer'] },
           job: {
             type: 'object',
             required: ['title', 'company'],
@@ -1416,6 +1419,8 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
           edits: applied.edits,
           changes: applied.edits.map(describeEdit).slice(0, 30),
           rejected: applied.rejected,
+          // The fact-check gate: a second pass over what was produced (src/saas/tailor.ts factCheck); empty when all holds.
+          warnings: factCheck(applied.edits, { source, jd: `${job.title ?? ''}\n${description}` }),
           notes: (Array.isArray(notes) ? notes : []).map(cleanReason).filter(Boolean).slice(0, 3),
           creditsLeft: r.creditsLeft,
         },
@@ -1450,6 +1455,68 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
       return reply;
     }
     return r.result;
+  });
+
+  // Requirement-to-evidence table, ATS keyword match and skill-gap summary for one job against one resume. One model
+  // call at the `evaluate` price (0.5 credit, the `score` cap); the keyword match and gap summary are computed in code.
+  app.post('/v1/ai/match-evidence', {
+    bodyLimit: 512 * 1024,
+    attachValidation: true,
+    schema: {
+      body: {
+        type: 'object',
+        properties: {
+          job_id: { type: 'string', maxLength: 64 },
+          job: { type: 'object', properties: { title: { type: 'string', maxLength: 300 }, company: { type: 'string', maxLength: 200 }, description: { type: 'string', maxLength: 8000 } } },
+          profile: profileSchema,
+          resume_id: { type: 'string', maxLength: 64 },
+          base: resumeSchema,
+          tex: { type: 'string', maxLength: MAX_TEX },
+        },
+      },
+    },
+  }, async (request, reply) => {
+    const g = await gate(request, reply, 'ai_evaluate');
+    if (!g) return reply;
+    const body = request.body as { job_id?: string; job?: { title?: string; company?: string; description?: string }; profile?: object; resume_id?: string; base?: object; tex?: string };
+    if (tooBig(body.profile)) return fail(reply, 400, 'invalid_input', 'The profile is too large.');
+    let job: Job | undefined;
+    if (body.job?.description?.trim()) job = { id: body.job_id ?? 'job', title: body.job.title, company: body.job.company, description: body.job.description };
+    else if (body.job_id) {
+      if (!isValidUuid(body.job_id)) return fail(reply, 400, 'invalid_input', 'job_id must be a CareerAgent job id.');
+      [job] = await resolveJobs([{ id: body.job_id }]);
+      if (!job) return fail(reply, 404, 'not_found', 'That job could not be found.');
+    } else return fail(reply, 400, 'invalid_input', 'Send the job id or the job description.');
+
+    let resume = '';
+    if (body.resume_id) {
+      const row = isValidUuid(body.resume_id) ? await getBaseResume(g.userId, body.resume_id) : null;
+      if (!row) return fail(reply, 404, 'not_found', 'That resume could not be found.');
+      resume = row.tex ? latexToText(row.tex) : row.data ? resumeText(normalizeResume(row.data)) : (await resumeSourceText(g.userId, body.resume_id)) ?? '';
+    } else if (body.tex?.trim()) resume = latexToText(body.tex);
+    else if (body.base) resume = resumeText(normalizeResume(body.base));
+    else {
+      const stored = body.profile ? null : await getProfile(g.userId);
+      const profile = body.profile ?? (stored ? Object.fromEntries(Object.entries(stored).filter(([k]) => !SETTINGS_KEYS.includes(k))) : null);
+      const fromProfile = resumeFromProfile(profile);
+      resume = isEmptyResume(fromProfile) ? String((stored as any)?.resume_text ?? '') : resumeText(fromProfile);
+    }
+    resume = resume.trim().slice(0, MATCH_RESUME_CHARS);
+    if (resume.length < 50) return fail(reply, 400, 'no_source', NO_SOURCE);
+    if (await blockedByCaps(reply, g.userId, g.account.plan, 'score')) return reply;
+
+    const description = trimJd(job.description, TAILOR_JD_CHARS) ?? '';
+    const jobText = { title: job.title, company: job.company, description };
+    const need = quarters('evaluate', 1);
+    const leftQ = await leftQuarters(g.userId, g.account);
+    if (need > leftQ) return outOfCredits(reply, g.account, need, leftQ);
+    const out = await metered(reply, g, meter(g, 'ai_evaluate', 1,
+      () => model.generateJson(evidencePrompt({ job: jobText, resume }, data, DATA_NOTE), MAX_OUTPUT.evidence, 'default', 'evaluate', namesOf(null, body.profile)),
+      (text) => { try { return parseEvidence(parseJson(text), resume); } catch (err) { throw err instanceof BadOutput ? err : new BadOutput(String((err as Error).message)); } },
+      undefined, reply.log));
+    if (!out) return reply;
+    const ats = atsMatch(`${job.title ?? ''}\n${description}`, resume);
+    return { requirements: out.parsed, ats, gaps: gapSummary(out.parsed, ats), creditsLeft: out.creditsLeft };
   });
 
   app.get('/v1/ai/usage', async (request, reply) => {

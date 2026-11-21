@@ -445,8 +445,8 @@ describe('credits', () => {
     // On every plan, bounded by the caps rather than an entitlement.
     const everyPlan = [['POST', '/v1/ai/autofill-map'], ['POST', '/v1/ai/draft-answer'], ['POST', '/v1/ai/answer-form'], ['POST', '/v1/ai/score-page'], ['GET', '/v1/ai/usage']] as const;
     expect(everyPlan.every(([method, url]) => app.hasRoute({ method, url }))).toBe(true);
-    // resume-structure is the same call as resume-import (one entitlement) for a stored resume.
-    const gated = routed.filter((r) => r !== '/v1/ai/resume-structure' && !everyPlan.some(([, url]) => url === r));
+    // resume-structure is the same call as resume-import (one entitlement) for a stored resume; match-evidence shares ai_evaluate.
+    const gated = routed.filter((r) => r !== '/v1/ai/resume-structure' && r !== '/v1/ai/match-evidence' && !everyPlan.some(([, url]) => url === r));
     expect(gated.length).toBeGreaterThan(0);
     expect(entitlementsFor('pro').filter((e) => e !== 'instant_alerts').length).toBe(gated.length); // instant_alerts is a cron, not a route
   });
@@ -463,5 +463,60 @@ describe('credits', () => {
       start: new Date('2026-02-15T00:00:00Z'),
       end: new Date('2026-03-15T00:00:00Z'),
     });
+  });
+});
+
+describe('career-ops additions', () => {
+  const jobIn = { title: 'Payments Engineer', company: 'Acme', description: 'Must know TypeScript, Postgres and Kubernetes. Docker is a plus.' };
+  const base = {
+    name: 'Asha Rao', headline: 'Backend engineer', contact: ['asha@example.com'], summary: 'Backend engineer.', skills: ['TypeScript', 'Postgres', 'Docker'],
+    experience: [{ company: 'Acme', title: 'Engineer', start: '2020-01', end: 'Present', bullets: ['Built billing APIs in TypeScript and Postgres, cutting p95 latency 40%.'] }],
+    education: [], sections: [],
+  };
+
+  it('match-evidence: one 0.5-credit call, quotes checked, keyword match and gaps in code', async () => {
+    const u = await signIn('pro');
+    nextReply = async () => JSON.stringify({ requirements: [
+      { requirement: 'TypeScript', importance: 'must', status: 'met', evidence: 'Built billing APIs in TypeScript and Postgres' },
+      { requirement: 'Kubernetes', importance: 'must', status: 'met', evidence: 'Ran Kubernetes clusters at scale' },
+      { requirement: 'Docker', importance: 'nice', status: 'missing', evidence: '' },
+    ] });
+    const res = await post('/v1/ai/match-evidence', u.cookie, { job: jobIn, base });
+    expect(res.statusCode).toBe(200);
+    const b = res.json();
+    expect(b.requirements.map((r: any) => [r.requirement, r.status, r.verified])).toEqual([['TypeScript', 'met', true], ['Kubernetes', 'partial', false], ['Docker', 'missing', false]]);
+    expect(b.ats.missing).toEqual(['Kubernetes']);
+    expect(b.ats.score).toBe(75);
+    expect(b.gaps.partial).toEqual(['Kubernetes']);
+    expect(b.creditsLeft).toBe(399.5);
+    expect(await used(u.id)).toBe(0.5);
+    expect(modelCalls).toBe(1);
+  });
+
+  it('match-evidence: refunds on a bad reply, 400 without a resume, 402 without credits, no model call', async () => {
+    const u = await signIn('pro');
+    nextReply = async () => 'not json';
+    expect((await post('/v1/ai/match-evidence', u.cookie, { job: jobIn, base })).statusCode).toBe(502);
+    expect(await used(u.id)).toBe(0);
+    modelCalls = 0;
+    expect((await post('/v1/ai/match-evidence', u.cookie, { job: jobIn })).json().code).toBe('no_source');
+    await setUsed(u.id, 399.75);
+    expect((await post('/v1/ai/match-evidence', u.cookie, { job: jobIn, base })).json()).toMatchObject({ code: 'out_of_credits', needed: 0.5 });
+    expect(modelCalls).toBe(0);
+  });
+
+  it('tailor: warnings carries the fact-check of what was produced (empty when everything holds)', async () => {
+    const u = await signIn('pro');
+    nextReply = async () => JSON.stringify({ rewrite: { b1: 'Built billing APIs in TypeScript and Postgres, cutting p95 latency 40%.' } });
+    const res = await post('/v1/ai/tailor', u.cookie, { job: jobIn, base });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().warnings).toEqual([]);
+  });
+
+  it('draft accepts the linkedin_note kind', async () => {
+    const u = await signIn('pro');
+    nextReply = async () => JSON.stringify({ text: 'Hi, I build billing APIs in TypeScript and Postgres.' });
+    const res = await post('/v1/ai/draft', u.cookie, { ...draftBody, kind: 'linkedin_note' });
+    expect(res.json()).toMatchObject({ kind: 'linkedin_note', text: expect.stringContaining('billing') });
   });
 });
