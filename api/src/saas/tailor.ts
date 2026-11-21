@@ -150,17 +150,47 @@ const clean = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\
 const asRecord = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {});
 const phrase = (s: string) => ` ${fold(s).replace(/[^\p{L}\p{N}+#.]+/gu, ' ').trim()} `;
 
+function checksFor(ctx: { source: string; jd: string }): Checks {
+  return {
+    vocab: vocabulary(ctx.source), jd: vocabulary(ctx.jd), sourceNumbers: new Set(numbersIn(ctx.source)),
+    text: phrase(ctx.source.replace(/\.(?=\s|$)/g, ' ')).trim(), title: new Set(fold(ctx.jd.split('\n')[0]).match(TOKEN) ?? []),
+  };
+}
+
+export interface FactWarning { where: string; claim: string; kind: 'number' | 'term'; reason: string }
+
+/**
+ * The fact-check gate: a second, independent pass over the text tailoring PRODUCED (not the plan): every number and
+ * named thing (tool, employer, acronym, product) in an edit's `after` must be in the candidate's own source. Flags,
+ * never edits. Only the summary may use the posting title's role words (Payments Engineer), as in rewriteProblem.
+ */
+export function factCheck(edits: Edit[], ctx: { source: string; jd: string }): FactWarning[] {
+  const c = checksFor(ctx);
+  const out: FactWarning[] = [];
+  for (const e of edits) {
+    if (e.kind === 'order') continue;
+    const parts = e.kind === 'skills' ? e.after.split(', ') : [e.after];
+    const seen = new Set<string>();
+    for (const text of parts) {
+      for (const n of numbersIn(text)) {
+        if (!c.sourceNumbers.has(n) && !seen.has(n)) { seen.add(n); out.push({ where: e.where, claim: n, kind: 'number', reason: `The number ${n} is not in your resume.` }); }
+      }
+      for (const t of keyTerms(e.kind === 'skills' ? `uses ${text}` : text)) { // a lone skill is a name, not a sentence start
+        const role = e.kind === 'summary' && !!c.title?.has(t) && !SENIORITY.has(t) && !SKILL_WORDS.has(t) && !c.vocab.has(t);
+        if (!seen.has(t) && !evidenced(t, c) && !role && !/^\d/.test(t)) { seen.add(t); out.push({ where: e.where, claim: t, kind: 'term', reason: `"${t}" is not in your resume.` }); }
+      }
+    }
+  }
+  return out.slice(0, 30);
+}
+
 /**
  * Checks the model's plan against the outline and applies what passes. `source` is everything the candidate's
  * resume and profile say; `jd` is the posting. The outline is not modified.
  */
 export function applyPlan(outline: Outline, plan: unknown, ctx: { source: string; jd: string }): Applied {
   const p = asRecord(plan);
-  const vocab = vocabulary(ctx.source);
-  const checks: Checks = {
-    vocab, jd: vocabulary(ctx.jd), sourceNumbers: new Set(numbersIn(ctx.source)), text: phrase(ctx.source.replace(/\.(?=\s|$)/g, ' ')).trim(),
-    title: new Set(fold(ctx.jd.split('\n')[0]).match(TOKEN) ?? []),
-  };
+  const checks = checksFor(ctx);
   const edits: Edit[] = [];
   const rejected: string[] = [];
 
