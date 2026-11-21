@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams, useParams, useNavigate, useLocation } from 'react-router-dom';
+import { useSearchParams, useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import useSWR from 'swr';
 import useSWRInfinite from 'swr/infinite';
 import { usePoll } from '../lib/usePoll';
@@ -95,8 +95,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const [aiOnly, setAiOnly] = useState(false);
   const candFilters = { ...(sort !== 'best' ? { sort } : {}), ...(aiOnly ? { ai_only: true } : {}), q: filters.q, company: filters.company, country: filters.country, workplace: filters.workplace, date: filters.date, cities: filters.extra!.get('cities') || '' };
   const candQuery = JSON.stringify(candFilters);
-  // view=all: the user chose every matching job, newest first, instead of their ranked list (Filters > Show).
-  const allJobs = searchParams.get('view') === 'all';
+  // Jobs is every matching job, newest first; only For you is ranked.
+  const allJobs = mode === 'all';
   const candActive = Boolean(session) && hasDefaults && !allJobs && (!extraKeyBeyondCities && !filters.anywhere);
   // The fetcher below runs after render, but is declared inside the call that creates `mutate`: reach it through a ref.
   const candMutateRef = useRef<(fn: (pages?: CandidatesResponse[]) => CandidatesResponse[]) => unknown>(() => undefined);
@@ -138,7 +138,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     const nextParams = new URLSearchParams(searchParams);
     nextParams.delete('job'); // ensure clean URL
     const qs = nextParams.toString() ? '?' + nextParams.toString() : '';
-    const basePath = '/jobs';
+    const basePath = mode === 'matches' ? '/matches' : '/jobs';
     
     // Opening a posting from the list is a history entry, so a phone's back gesture returns to the list; switching
     // postings replaces it. Closing one that was opened that way goes back instead of stacking another list entry.
@@ -474,7 +474,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     ? 'Ranked for you'
     : 'Matching postings';
 
-  // Sort menu: in the header beside Filters from 1280px, in the list header below that.
+  // Sort menu: right of the Jobs / For you tabs (For you only; Jobs is always newest first).
   const canAi = Boolean(session) && hasProfile && (fromCand || reviewedCount > 0);
   const sortMenu = allJobs ? null : (
     <SortMenu
@@ -501,7 +501,6 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
             ignored={data?.[0]?.parsed?.ignored}
             resultSummary={summary}
             filtersOpen={filtersOpen}
-            afterFilters={sortMenu}
             onFiltersOpenChange={setFiltersOpen}
             isAutoRetrying={isAutoRetrying}
             isRetrying={isRetrying}
@@ -516,6 +515,12 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
             {/* List */}
             <section aria-label="Job postings" className={cn('min-h-0 w-full flex-col lg:flex lg:w-[400px] xl:w-[440px] lg:shrink-0', detailOpen ? 'hidden' : 'flex')}>
               <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-border bg-card">
+              <div className="flex items-center gap-1 border-b border-border px-3">
+                {([['all', '/jobs', 'Jobs'], ['matches', '/matches', 'For you']] as const).map(([m, to, label]) => (
+                  <Link key={m} to={to + (searchParams.toString() ? '?' + searchParams.toString() : '')} replace aria-current={mode === m ? 'page' : undefined} className={cn('-mb-px border-b-2 px-2.5 py-2.5 text-sm font-medium', mode === m ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}>{label}</Link>
+                ))}
+                <span className="ml-auto">{sortMenu}</span>
+              </div>
               {canBulk && pickedJobs.length > 0 ? (
                 <BulkEvaluateBar picked={pickedJobs} page={shownJobs} onPick={(js) => setPickedIds(new Set(js.map((j) => j.id)))} onClear={() => setPickedIds(new Set())} />
               ) : (
@@ -527,7 +532,6 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                 {session && hasProfile && !allJobs && (
                   <>
                   <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
-                  <span className="xl:hidden">{sortMenu}</span>
                   </div>
                   <RankAllControl className="ml-auto empty:hidden has-[[role=progressbar]]:w-full" country={countryRank} countryName={countryRank ? countryName(countryRank.code) : undefined} total={hasStoredTotal ? storedTotal : undefined} mode={candPages?.[0]?.mode} onRanked={setRankedLocal} onReady={() => { void candMutate(undefined, { revalidate: true }); }} />
                   </>
@@ -623,7 +627,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                 {shownJobs.length > 0 && !isLoadingInitialData && (
                   <ul className={cn(stale && 'opacity-60 transition-opacity')} aria-busy={stale || undefined} onPointerOver={prefetchMarkdown} onFocus={prefetchMarkdown}>
                     {shownJobs.map((job) => (
-                      <JobRow key={job.id} selecting={pickedIds.size > 0} checked={pickedIds.has(job.id)} onCheck={canBulk ? toggleJob : undefined} estimate={estimateOf[job.id]} evaluation={evaluationOf(job)} job={job} selected={selectedJob?.id === job.id} hasProfile={hasProfile && !allJobs} href={'/jobs/' + job.id + rowQuery} onSelect={handleSelectJob} />
+                      <JobRow key={job.id} selecting={pickedIds.size > 0} checked={pickedIds.has(job.id)} onCheck={canBulk ? toggleJob : undefined} estimate={estimateOf[job.id]} evaluation={evaluationOf(job)} job={job} selected={selectedJob?.id === job.id} hasProfile={hasProfile && !allJobs} href={(mode === 'matches' ? '/matches/' : '/jobs/') + job.id + rowQuery} onSelect={handleSelectJob} />
                     ))}
                     {!isReachingEnd && !error && !fromCand && <LoadingMore />}
                   </ul>

@@ -94,8 +94,7 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
   const titleId = 'af-title';
   const profile = useStoredProfile();
   const defaults = useSearchDefaults();
-  // The ranked list only exists for a signed-in user with a profile, so only they get the choice.
-  const sections = signedIn && Boolean(defaults.roles || defaults.keywords) ? ([['view', 'Show'], ...SECTIONS] as const) : SECTIONS;
+  const sections = SECTIONS;
   const [active, setActive] = useState<string>(sections[0][0]);
 
   // A fresh draft each time the modal opens.
@@ -289,12 +288,6 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
                 </ul>
               )}
             </section>
-
-            {sections[0][0] === 'view' && (
-              <Section id="view" title="Show" hint="Ranked puts the jobs that fit your resume first. All jobs is every posting that matches your filters, newest first.">
-                <Chips label="Show" options={[{ value: '', label: 'Ranked for me' }, { value: 'all', label: 'All jobs' }]} value={[g('view')]} onPick={(v) => set({ view: v || null })} />
-              </Section>
-            )}
 
             <Section id="role" title="Role & seniority">
               <div><Sub>Field</Sub><Chips label="Field" options={entries(CATEGORIES)} value={list('job_category')} onPick={(v) => toggleList('job_category', v)} counts={counts('category')} /></div>

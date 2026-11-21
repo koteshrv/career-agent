@@ -9,7 +9,7 @@ import { groupFollowUps } from '../lib/followups';
 import { cn } from '../lib/utils';
 import { useAuth } from '../context/AuthContext';
 
-// Jobs is the one ranked list (it replaced For you); Profile, Settings and My documents (Drafts) live in the avatar menu.
+// Jobs / For you are tabs in the list panel (Home.tsx); Profile, Settings and My documents (Drafts) live in the avatar menu.
 export const NAV = [
   { to: '/jobs', label: 'Jobs', end: false },
   { to: '/pipeline', label: 'Pipeline', end: false },
@@ -31,7 +31,7 @@ export function Header() {
     <header className="shrink-0 z-30 w-full border-b border-border bg-background">
       <div className={cn('mx-auto flex min-h-16 w-full max-w-[1760px] items-center justify-between gap-2 sm:gap-6 px-4 sm:px-6 xl:px-10',
         // Jobs, 1280px up: logo | location, search and filters | account; the middle takes what the sides leave.
-        pathname.startsWith('/jobs') && 'xl:grid xl:grid-cols-[1fr_minmax(0,760px)_1fr] xl:gap-6'
+        /^\/(jobs|matches)/.test(pathname) && 'xl:grid xl:grid-cols-[1fr_minmax(0,760px)_1fr] xl:gap-6'
       )}>
         <div className="flex items-center gap-4 xl:gap-10">
           <Link to={session ? '/jobs' : '/'} className="flex items-center gap-1.5" aria-label="CareerAgent home">
@@ -62,7 +62,7 @@ export function Header() {
           </nav>
         </div>
 
-        {pathname.startsWith('/jobs') && <div id="header-search" className="relative hidden w-full min-w-0 xl:block" />}
+        {/^\/(jobs|matches)/.test(pathname) && <div id="header-search" className="relative hidden w-full min-w-0 xl:block" />}
         <div className="flex shrink-0 items-center gap-2 xl:justify-self-end">
           {/* Blog and Help live in the footer. */}
           {/* Only an invitation to install: once the extension is connected, Settings shows its state. */}
@@ -78,10 +78,11 @@ export function Header() {
                 'hidden sm:inline-flex relative hit h-8 items-center gap-2 rounded-xs border px-3 text-sm font-medium transition-colors',
                 'border-border-strong bg-card text-foreground hover:bg-muted'
               )}
-              aria-label="Install the extension"
+              aria-label="Install the extension: autofill applications and track what you apply to"
+              title="Chrome extension: fills in application forms for you and tracks what you apply to"
             >
               <span aria-hidden="true" className="size-2 rounded-full bg-muted-foreground/60" />
-              <span className="whitespace-nowrap">Install extension</span>
+              <span className="whitespace-nowrap">Autofill applications</span>
             </a>
             </>
           )}

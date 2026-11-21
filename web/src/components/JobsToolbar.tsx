@@ -43,8 +43,6 @@ interface JobsToolbarProps {
   filtersOpen?: boolean;
   /** Callback when the filters dialog open state changes. */
   onFiltersOpenChange?: (open: boolean) => void;
-  /** Shown right of the Filters button from 1280px (the list header carries it below that). */
-  afterFilters?: React.ReactNode;
   /** Search error state (503 search_unavailable) */
   searchError?: unknown;
   isAutoRetrying?: boolean;
@@ -66,7 +64,6 @@ export function JobsToolbar({
   implicitCountry,
   filtersOpen: controlledFiltersOpen,
   onFiltersOpenChange,
-  afterFilters,
   searchError,
   isAutoRetrying = false,
   isRetrying = false,
@@ -478,7 +475,6 @@ export function JobsToolbar({
           <span className="hidden sm:inline">Filters</span>
           {filterCount > 0 && <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-foreground px-1.5 text-[11px] leading-5 text-background">{filterCount}</span>}
         </button>
-        {afterFilters && <div className="hidden shrink-0 items-center gap-1.5 xl:flex">{afterFilters}</div>}
       </div>
       {searchNoticeOrHints}
     </div>

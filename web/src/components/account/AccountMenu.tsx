@@ -46,7 +46,7 @@ export function AccountMenu() {
     <>
     {!isPro && (
       <Button asChild variant="secondary" size="sm" className="mr-1 hidden sm:inline-flex">
-        <Link to="/pricing">Upgrade to Pro</Link>
+        <Link to="/pricing">Upgrade</Link>
       </Button>
     )}
     {subscription.plan !== 'free' && !BETA_FREE && (
