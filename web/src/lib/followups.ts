@@ -29,6 +29,28 @@ export function groupFollowUps(apps: TrackedApplication[], now = Date.now()) {
   return { overdue, due, upcoming, actionable: overdue.length + due.length };
 }
 
+/** Applications whose follow-up is overdue or due today, for a one-time browser notification. */
+export const dueTodayCount = (apps: TrackedApplication[], now = Date.now()) =>
+  apps.filter((a) => needsFollowUp(a) && daysUntilFollowUp(a, now) <= 0).length;
+
+/**
+ * Notifies once per day, only when the user already granted permission (never asks) and the app is open.
+ * No push infrastructure: nothing fires while the site is closed.
+ */
+export function notifyDueFollowUps(apps: TrackedApplication[], now = new Date()): boolean {
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return false;
+  const n = dueTodayCount(apps, now.getTime());
+  if (!n) return false;
+  const key = 'followup_notified';
+  const today = now.toDateString();
+  try {
+    if (localStorage.getItem(key) === today) return false;
+    localStorage.setItem(key, today);
+  } catch { /* storage blocked: notify anyway */ }
+  new Notification(`${n} follow-up${n === 1 ? '' : 's'} due`, { body: 'Open your pipeline to follow up.' });
+  return true;
+}
+
 /**
  * The name at the top of a resume: the first line of the text (of the document body for LaTeX), when it reads
  * like two to four words of a name. '' otherwise.
