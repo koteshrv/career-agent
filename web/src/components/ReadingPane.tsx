@@ -44,6 +44,7 @@ import { credits as fmtCredits } from '../lib/saas/limits';
 import { AppliedPrompt } from './AppliedPrompt';
 import { noteApplyTap } from '../lib/applyFlow';
 import { parseResumeDraft } from '../lib/tailoredResume';
+import { socialProofLines, type JobStats } from '../lib/socialProof';
 
 interface ReadingPaneProps {
   job: Job;
@@ -101,6 +102,9 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
   const detailQuota = detailError instanceof ApiError && detailError.daily;
 
   const current: Job = detailData?.job || job;
+  // Aggregate view/apply counts (the API hides any under 5). Optional: no polling, a 404 or any error just shows nothing.
+  const { data: stats } = useSWR<JobStats>(current.id ? `/v1/jobs/${current.id}/stats` : null, fetcher, { revalidateOnFocus: false, revalidateOnReconnect: false, shouldRetryOnError: false });
+  const proof = socialProofLines(stats);
   const drafts = useDrafts();
   const resumeDraft = drafts[draftKey('resume', current.id, current.company, current.title)];
   const hasResume = Boolean(resumeDraft);
@@ -293,6 +297,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
                   {metaChips.map((m) => <Chip key={m} size="sm" tone="neutral">{m}</Chip>)}
                 </div>
               )}
+              {proof.length > 0 && <p className="mt-2 text-xs text-muted-foreground">{proof.join(' · ')}</p>}
               {summary && <p className="mt-3 text-sm text-foreground">{summary}</p>}
               {hidden && <p className="mt-2 rounded-xs border border-border bg-muted px-3 py-2 text-sm text-muted-foreground" role="note">{hidden}</p>}
             </div>

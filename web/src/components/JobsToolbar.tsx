@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import useSWR from 'swr';
@@ -20,6 +20,8 @@ import { LIMIT_MESSAGES } from '../lib/alerts';
 import { useToast } from './ui/toast';
 import { Button } from './ui/button';
 import { track } from '../lib/track';
+import { cleanSuggestions, moveActive, suggestionQuery, suggestUrl, SUGGEST_DEBOUNCE_MS } from '../lib/suggest';
+import { fetcher } from '../lib/api';
 
 interface JobsToolbarProps {
   resultSummary: React.ReactNode;
@@ -111,6 +113,20 @@ export function JobsToolbar({
   const [input, setInput] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
+  // Type-ahead: names from /v1/jobs/suggest, fetched after a pause in typing; a failure just shows no list.
+  const listId = useId();
+  const [typed, setTyped] = useState('');
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  useEffect(() => {
+    const t = setTimeout(() => setTyped(input), SUGGEST_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [input]);
+  const { data: suggestData } = useSWR(open ? suggestUrl(typed, searchParams.get('country') || servedCountry || undefined) : null, fetcher, { revalidateOnFocus: false, shouldRetryOnError: false, keepPreviousData: true, dedupingInterval: 60_000 });
+  const options = input.trim() ? cleanSuggestions(suggestData) : [];
+  const listOpen = open && options.length > 0;
+  const activeId = listOpen && active >= 0 && active < options.length ? `${listId}-${active}` : undefined;
+
   const removeQueryPill = (idx: number) => {
     const nextPills = queryPills.filter((_, i) => i !== idx);
     const next = new URLSearchParams(searchParams);
@@ -126,8 +142,8 @@ export function JobsToolbar({
    * Multi-word phrases like 'azure apim' stay as one pill unless separated by commas.
    * Free text is never split into skill filters or auto-applied keyword chips.
    */
-  const commit = () => {
-    const raw = input.trim();
+  const commit = (text = input) => {
+    const raw = text.trim();
     if (raw) {
       const newPills = splitQueryPills(raw);
       if (newPills.length > 0) {
@@ -178,11 +194,32 @@ export function JobsToolbar({
       }
     }
     setInput(val);
+    setOpen(true);
+    setActive(-1);
+  };
+
+  const pick = (text: string) => {
+    setOpen(false);
+    setActive(-1);
+    commit(suggestionQuery(text));
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (options.length === 0) return;
       e.preventDefault();
+      setOpen(true);
+      setActive(moveActive(active, options.length, e.key));
+    } else if (e.key === 'Escape' && listOpen) {
+      e.preventDefault();
+      setOpen(false);
+      setActive(-1);
+    } else if (e.key === 'Enter' && listOpen && active >= 0 && active < options.length) {
+      e.preventDefault();
+      pick(options[active].text);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      setOpen(false);
       commit();
       inputRef.current?.blur();
     } else if (e.key === 'Backspace' && !input && queryPills.length > 0) {
@@ -256,9 +293,11 @@ export function JobsToolbar({
   const filterCount = chips.length;
   const hasItems = chips.length > 0 || queryPills.length > 0;
   const searchForm = (
+    <div className="relative flex min-w-0 flex-1">
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          setOpen(false);
           commit();
           inputRef.current?.blur();
         }}
@@ -308,6 +347,14 @@ export function JobsToolbar({
           value={input}
           onChange={handleInputChange}
           onKeyDown={handleKeyDown}
+          onFocus={() => setOpen(true)}
+          onBlur={() => { setOpen(false); setActive(-1); }}
+          role="combobox"
+          aria-expanded={listOpen}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={activeId}
+          autoComplete="off"
           className={cn('min-w-[6ch] flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground/80 [&::-webkit-search-cancel-button]:hidden', hasItems && 'max-sm:placeholder:text-transparent')}
         />
         {input.trim() && (
@@ -334,6 +381,32 @@ export function JobsToolbar({
           </button>
         )}
       </form>
+      <ul
+        id={listId}
+        role="listbox"
+        aria-label="Suggestions"
+        hidden={!listOpen}
+        className="absolute inset-x-0 top-full z-30 mt-1 max-h-72 overflow-auto rounded-md border border-border-strong bg-card py-1 shadow-md"
+      >
+        {listOpen && options.map((o, i) => (
+          <li
+            key={`${o.type}-${o.text}`}
+            id={`${listId}-${i}`}
+            role="option"
+            aria-selected={i === active}
+            // mousedown would blur the box (closing the list) before the click lands
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => pick(o.text)}
+            onMouseMove={() => setActive(i)}
+            className={cn('flex cursor-pointer items-center justify-between gap-3 px-3 py-2 text-sm', i === active ? 'bg-muted text-foreground' : 'text-foreground')}
+          >
+            <span className="min-w-0 truncate">{o.text}</span>
+            <span className="shrink-0 text-xs text-muted-foreground">{o.type === 'company' ? 'Company' : 'Job title'}</span>
+          </li>
+        ))}
+      </ul>
+      <span role="status" aria-live="polite" className="sr-only">{listOpen ? `${options.length} suggestions` : ''}</span>
+    </div>
   );
 
   const searchNoticeOrHints = (
