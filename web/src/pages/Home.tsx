@@ -98,17 +98,20 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   // view=all: the user chose every matching job, newest first, instead of their ranked list (Filters > Show).
   const allJobs = searchParams.get('view') === 'all';
   const candActive = Boolean(session) && hasDefaults && !allJobs && (!extraKeyBeyondCities && !filters.anywhere);
+  // The fetcher below runs after render, but is declared inside the call that creates `mutate`: reach it through a ref.
+  const candMutateRef = useRef<(fn: (pages?: CandidatesResponse[]) => CandidatesResponse[]) => unknown>(() => undefined);
   const { data: candPages, error: candError, size: candSize, setSize: setCandSize, isValidating: candValidating, mutate: candMutate } = useSWRInfinite<CandidatesResponse>(
     (i, prev: CandidatesResponse | null) => (!candActive || (prev && !prev.has_more) ? null : ['v1/matches/candidates', candQuery, i]),
     ([, q, i]: [string, string, number]) => {
       const load = () => saas().listCandidates({ ...JSON.parse(q), limit: PAGE_SIZE, offset: i * PAGE_SIZE });
       // The first page comes from the last visit at once (the server's ranking takes seconds when its own cache is cold) and is swapped for the fresh one when that arrives.
       return i === 0 && session
-        ? swrFetch(`cand:${session.user.id}:${JSON.stringify([defaults.roles, defaults.keywords])}:${q}`, load, (d) => { void candMutate((pages) => (pages ? [d, ...pages.slice(1)] : [d]), { revalidate: false }); })
+        ? swrFetch(`cand:${session.user.id}:${JSON.stringify([defaults.roles, defaults.keywords])}:${q}`, load, (d) => { void candMutateRef.current((pages) => (pages ? [d, ...pages.slice(1)] : [d])); })
         : load();
     },
     { revalidateFirstPage: false, revalidateOnFocus: false, shouldRetryOnError: false }
   );
+  useEffect(() => { candMutateRef.current = (fn) => candMutate(fn, { revalidate: false }); }, [candMutate]);
   const candidates = useMemo<Candidate[]>(() => (candPages ? candPages.flatMap((p) => p?.candidates ?? []) : []), [candPages]);
   const candLast = candPages?.[candPages.length - 1];
   const candPending = candActive && !candPages && !candError;

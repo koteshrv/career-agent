@@ -16,7 +16,7 @@ CareerAgent web: the React 19 / Vite / Tailwind v4 site at careeragent.fyi (stat
 ## Commands
 - `npm run dev` (port 5173, or `./scripts/run.sh` for 5174); proxies `/v1` to the API.
 - `npm run lint` (oxlint; warnings exist, errors must not), `npx tsc -b` (typecheck).
-- `npm test` = `node --test 'scripts/*.test.ts'`; needs Node 24 (`.node-version`) for native TypeScript. Node 22 fails every file at import.
+- `npm test` = `node --test 'scripts/*.test.ts'`; needs Node 24 (`.node-version`) for native TypeScript. Node 22 fails every file at import. `scripts/test-node24.sh` runs tests, lint and `tsc -b` under `node:24-alpine` in docker (installs deps into the checkout; pass script names, e.g. `scripts/test-node24.sh test`).
 - `npm run build` = tsc + vite build + `build-content.mjs` into `dist/`.
 - `npm run build:admin`, then `rsync -a --delete dist-admin/ ../career-agent-ops/admin-web/` (ops serves it).
 - `node scripts/check-overflow.mjs`: responsive overflow check (needs Playwright).
