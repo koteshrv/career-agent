@@ -419,6 +419,19 @@ export const mockClient: SaasClient = {
           changes: ['Rewrote the summary for this job.'], rejected: ['Skill not added: Kubernetes (your resume does not mention it).'], notes: [], creditsLeft,
         };
       }),
+  matchEvidence: ({ job }) =>
+    tryAsync(() => {
+      const { creditsLeft } = spend('ai_evaluate', 1, 'evaluate');
+      return {
+        requirements: [
+          { requirement: `Experience relevant to ${job.title}`, importance: 'must' as const, status: 'met' as const, evidence: 'Mock evidence from your resume', verified: true },
+          { requirement: 'Kubernetes', importance: 'must' as const, status: 'missing' as const, evidence: '', verified: false },
+        ],
+        ats: { score: 50, matched: ['TypeScript'], missing: ['Kubernetes'] },
+        gaps: { missing_must: ['Kubernetes'], partial: [], missing_keywords: ['Kubernetes'] },
+        creditsLeft,
+      };
+    }),
   renderResume: (_resume, format) =>
     localStorage.getItem('careeragent-saas-mock-no-tailor') === '1'
       ? delay(null, 150).then(() => Promise.reject(new ApiError(404, 'Not found')))

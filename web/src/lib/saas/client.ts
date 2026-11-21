@@ -61,6 +61,8 @@ export interface SaasClient {
    * the profile. An API without it answers 404 with no code; the Drafts page then says tailoring is coming soon.
    */
   tailor(input: TailorInput, onStage?: (message: string) => void): Promise<TailorResult>;
+  /** 0.5 credit (the evaluate price). Requirement-to-evidence table, ATS keyword match and gap summary for a job against a resume. An API without it answers 404 with no code. */
+  matchEvidence(input: MatchEvidenceInput): Promise<MatchEvidenceResult>;
   /** Not metered. The PDF of a resume (or its .tex with format 'tex'); 404 on an API without it. */
   renderResume(resume: TailoredResume, format?: 'pdf' | 'tex'): Promise<Blob>;
   /** Not metered. The PDF of the user's own LaTeX, compiled in the API's sandbox; 400 invalid_latex, 422 latex_error. */
@@ -163,6 +165,17 @@ export interface TailorInput {
   base?: TailoredResume;
   tex?: string;
 }
+export type MatchEvidenceInput = Omit<TailorInput, 'job'> & { job: { title: string; company: string; description: string } };
+export interface EvidenceRow { requirement: string; importance: 'must' | 'nice'; status: 'met' | 'partial' | 'missing'; evidence: string; verified: boolean }
+export interface AtsMatch { score: number | null; matched: string[]; missing: string[] }
+export interface MatchEvidenceResult {
+  requirements: EvidenceRow[];
+  ats: AtsMatch;
+  gaps: { missing_must: string[]; partial: string[]; missing_keywords: string[] };
+  creditsLeft: number;
+}
+/** A number or named thing in tailored text that the source resume does not contain (POST /v1/ai/tailor `warnings`). */
+export interface TailorWarning { where: string; claim: string; kind: 'number' | 'term'; reason: string }
 /** `resume` for a structured base, `tex` for a LaTeX one. An older API sends `resume`, string `changes` and `dropped` only. */
 export interface TailorResult {
   resume?: TailoredResume;
@@ -171,6 +184,8 @@ export interface TailorResult {
   edits?: TailorEdit[];
   changes: string[];
   rejected?: string[];
+  /** The fact-check gate: claims in the tailored text your resume does not support. Absent on an older API. */
+  warnings?: TailorWarning[];
   notes?: string[];
   dropped?: string[];
   creditsLeft: number;
@@ -260,7 +275,7 @@ export type AiProfile = Omit<CandidateProfile, 'resumeText' | 'resumeFileName' |
 
 /** A job to score: full text, or just an id from the jobs index (the server fills it in). */
 export interface AiJob { id: string; title?: string; company?: string; location?: string; description?: string }
-export type AiDraftKind = 'cover_letter' | 'cold_email' | 'referral' | 'answer';
+export type AiDraftKind = 'cover_letter' | 'cold_email' | 'referral' | 'linkedin_note' | 'answer';
 export interface AiDraftInput {
   kind: AiDraftKind;
   job: { title: string; company: string; description?: string };
@@ -373,6 +388,7 @@ const http: SaasClient = {
   structureResume: (resumeId) => call('/v1/ai/resume-structure', { method: 'POST', body: JSON.stringify({ resume_id: resumeId }) }),
   draftAnswer: (input) => call('/v1/ai/draft-answer', { method: 'POST', body: JSON.stringify(input) }),
   // Asks for NDJSON: the API sends a {stage, message} line as each real step starts, then {stage:'done', result} or {stage:'error', status, body}.
+  matchEvidence: (input) => call('/v1/ai/match-evidence', { method: 'POST', body: JSON.stringify(input) }),
   tailor: async (input, onStage) => {
     const res = await send('/v1/ai/tailor', { method: 'POST', body: JSON.stringify(input), headers: { Accept: 'application/x-ndjson' } });
     if (!res.body || !res.headers.get('content-type')?.includes('ndjson')) return (await res.json()) as TailorResult; // an older API: one JSON body

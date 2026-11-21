@@ -19,7 +19,8 @@ import { UpgradeDialog } from '../components/billing/UpgradeDialog';
 import { useAiGate } from '../lib/saas/flags';
 import { BETA_FREE } from '../lib/beta';
 import { aiError, draftWithAi, tailorResume } from '../lib/saas/ai';
-import { ApiError, saas } from '../lib/saas/client';
+import { MatchEvidence } from '../components/MatchEvidence';
+import { ApiError, saas, type TailorWarning } from '../lib/saas/client';
 import { parseResumeDraft, personalDetails, profileResume, resumeText, TEMPLATES, type ResumeTemplate, type TailoredResume, type TailorEdit } from '../lib/tailoredResume';
 import { BASE_ACCEPT, baseName, baseReady, isTexBase, structureBase, supportsBases, typeLabel, uploadBase } from '../lib/resumeBases';
 import { ResumeEditor, ResumePreview, TailorChanges, AtsCheckPanel } from '../components/ResumeEditor';
@@ -95,6 +96,7 @@ export function Drafts() {
   const [changes, setChanges] = useState<string[]>([]);
   const [rejected, setRejected] = useState<string[]>([]);
   const [notes, setNotes] = useState<string[]>([]);
+  const [warnings, setWarnings] = useState<TailorWarning[]>([]);
   const [busy, setBusy] = useState(false);
   const [stages, setStages] = useState<string[]>([]); // real steps the API reports while it tailors
   const [error, setError] = useState<string | null>(null);
@@ -140,6 +142,7 @@ export function Drafts() {
     setEdits([]);
     setRejected([]);
     setNotes([]);
+    setWarnings([]);
     setLegacyPdf(isResume && !r && !t ? d?.pdf ?? null : null);
     setChanges(d?.changes ?? []);
     setSavedAt(d?.savedAt ?? null);
@@ -258,6 +261,7 @@ export function Drafts() {
         setEdits(res.edits ?? []);
         setRejected(res.rejected ?? res.dropped ?? []);
         setNotes(res.notes ?? []);
+        setWarnings(res.warnings ?? []);
         loadResult(res.resume ?? null, res.tex ?? null, res.changes ?? []);
         addLog({ endpoint, action: 'Draft: Tailored resume', timestamp: new Date().toISOString(), status: 200, requestBody: { company, title: jobTitle, base: chosen ? typeLabel(chosen) : 'profile' }, responseBody: { edits: res.edits?.length ?? res.changes.length, rejected: res.rejected?.length ?? 0, creditsLeft: res.creditsLeft } });
       } else {
@@ -480,6 +484,9 @@ export function Drafts() {
               {error}
             </p>
           )}
+          {isResume && !missing.tailor && !needsResume && aiGate === 'ok' && (!chosen || baseReady(chosen)) && (
+            <MatchEvidence job={{ title: jobTitle, company, description }} profile={profile} {...(chosen ? { resumeId: chosen.id } : { base: profileResume(profile) })} disabled={busy} />
+          )}
           <div className="flex flex-wrap gap-2">
             {!(isResume && missing.tailor) && (needsResume ? <ResumeFirst why="Drafts are written from it." /> : <UpgradeGate feature="ai_drafts">{submit}</UpgradeGate>)}
             {isResume && (
@@ -610,7 +617,7 @@ export function Drafts() {
           ) : isResume && hasResult ? (
             <div className="flex-1 overflow-auto">
               {view === 'changes' ? (
-                <TailorChanges edits={edits} changes={changes} rejected={rejected} notes={notes} />
+                <TailorChanges edits={edits} changes={changes} rejected={rejected} notes={notes} warnings={warnings} />
               ) : view === 'edit' ? (
                 resume ? (
                   <ResumeEditor key={resumeVersion} resume={resume} onChange={editResume} jobDescription={description} />

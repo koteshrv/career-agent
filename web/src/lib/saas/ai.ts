@@ -80,6 +80,10 @@ export const draftWithAi = (input: { kind: AiDraftKind; job: { title: string; co
 export const tailorResume = (input: { job: { title: string; company: string; description: string }; profile: CandidateProfile; resumeId?: string; base?: TailoredResume; tex?: string }, onStage?: (message: string) => void) =>
   meter('draft', () => saas().tailor({ job: input.job, profile: forPrompt(input.profile), resume_id: input.resumeId, base: input.base, tex: input.tex }, onStage));
 
+/** Requirement-to-evidence table, ATS keyword match and gap summary for a job against a resume. 0.5 credit. */
+export const matchEvidence = (input: { job: { title: string; company: string; description: string }; profile: CandidateProfile; resumeId?: string; base?: TailoredResume }) =>
+  meter('evaluate', () => saas().matchEvidence({ job: input.job, profile: forPrompt(input.profile), resume_id: input.resumeId, base: input.base }));
+
 /** Profile fields from resume text extracted in this browser. 0.5 credit. */
 export const importResumeText = (resumeText: string): Promise<{ profile: ImportedProfile; creditsLeft: number }> =>
   meter('resume_import', async () => {
