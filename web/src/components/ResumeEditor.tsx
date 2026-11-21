@@ -5,6 +5,8 @@ import { Field, Textarea } from './ui/field';
 import { IconButton } from './ui/icon-button';
 import { cn } from '../lib/utils';
 import type { ResumeEntry, TailoredResume, TailorEdit } from '../lib/tailoredResume';
+import type { TailorWarning } from '../lib/saas/client';
+import { groupWarnings } from '../lib/matchEvidence';
 import { computeAtsScore } from '../lib/atsScore.ts';
 
 const dates = (e: ResumeEntry) => [e.start, e.end].filter(Boolean).join(' – ');
@@ -338,10 +340,18 @@ const KIND_TITLE: Record<TailorEdit['kind'], string> = { summary: 'Summary rewri
  * What tailoring changed, edit by edit, with the before and after; and what the check refused (the original was kept).
  * `changes` is the one-line list an older API (or a reopened draft) has instead of `edits`.
  */
-export function TailorChanges({ edits, changes, rejected, notes }: { edits: TailorEdit[]; changes: string[]; rejected: string[]; notes: string[] }) {
+export function TailorChanges({ edits, changes, rejected, notes, warnings = [] }: { edits: TailorEdit[]; changes: string[]; rejected: string[]; notes: string[]; warnings?: TailorWarning[] }) {
   const empty = !edits.length && !changes.length;
+  const flagged = groupWarnings(warnings);
   return (
     <div className="space-y-4 p-4 text-sm">
+      {flagged.length > 0 && (
+        <div role="alert" className="rounded-sm border border-border bg-tint-yellow p-3 text-foreground">
+          <p className="flex items-center gap-1.5 font-medium"><AlertTriangle className="size-4" />Check these before you send it</p>
+          <p className="mt-1 text-xs">These numbers or names are in the tailored text but not in your resume. Remove them unless they are true.</p>
+          <ul className="mt-1.5 list-disc space-y-0.5 pl-5">{flagged.map((f) => <li key={f.where}>{f.where}: {f.claims.join(', ')}</li>)}</ul>
+        </div>
+      )}
       {empty ? (
         <p className="text-muted-foreground">Nothing needed changing: your resume already leads with what this posting asks for. Every section is as you wrote it.</p>
       ) : (
