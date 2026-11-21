@@ -9,6 +9,7 @@ import { listingSignals } from './saas/listing-signals';
 import { statsRoutes } from './stats';
 import { citiesRoutes } from './cities';
 import { jobStatsRoutes } from './jobStats';
+import { suggestQuery, pickSuggestions, SUGGEST_CACHE_MS, type Suggestion } from './suggest';
 import { logoRoutes } from './logos';
 import { feedSnapshotRoutes, snapKeyFor, snapshotFresh } from './feedSnapshots';
 import { checkRateLimit, incrementCounter, redis } from './redis';
@@ -30,7 +31,7 @@ import { filtersFromParams, parseQuery, type NlFilters } from './search/nlquery'
 import { parseOperators } from './search/operators';
 import { checkParams } from './search/queryParams';
 import { parseFacetsParam } from './search/facets';
-import { meiliSearchJobs, isMeiliEnabled, isMeiliUnavailableError, getMeiliClient, MeiliSearchError } from './meili';
+import { meiliSearchJobs, escapeMeiliString, isMeiliEnabled, isMeiliUnavailableError, getMeiliClient, MeiliSearchError } from './meili';
 import { buildPlan, cheapPlan, flagsSql, hasQuoted, isFull, loosePlan, rankRows, rarity, scoreCand, strongestUnits, suggestions, textCond, windowHits, windowSize, windowTier, type Cand, type Frag, type Plan } from './search/rank';
 import {
   CAP_REASON, cacheControlFor, chargeQuota, principalFor, quotaExhausted, resultCaps, secondsToUtcMidnight, seoPrincipalFor,
@@ -288,6 +289,7 @@ const BUDGETS = {
   anonSearch: { bucket: 'anon-search', max: 20, windowSecs: 60 },
   discover: { bucket: 'discover', max: 30, windowSecs: 60 },
   autofill: { bucket: 'autofill', max: 30, windowSecs: 60 },
+  suggest: { bucket: 'suggest', max: 60, windowSecs: 60 }, // a person types ~3 characters a second, the web debounces
   session: { bucket: 'session', max: 20, windowSecs: 3600 }, // reader tokens minted per client: a person needs one a day
 } satisfies Record<string, Budget>;
 
@@ -761,6 +763,41 @@ app.get('/v1/jobs/default', async (request, reply) => {
     country,
     country_source: country ? 'request' : null,
   });
+});
+
+/**
+ * GET /v1/jobs/suggest?q=&country=: up to 5 job titles and 3 companies for a search box (names only). Public, no auth,
+ * 60/min per client, cached 1 minute in the process and at the edge. Search down: an empty list, never an error.
+ * Registered before /v1/jobs/:id; the static path wins.
+ */
+const suggestCache = new Map<string, { suggestions: Suggestion[]; until: number }>();
+app.get('/v1/jobs/suggest', { config: { budget: BUDGETS.suggest } }, async (request, reply) => {
+  const query = (request.query ?? {}) as Record<string, unknown>;
+  const q = suggestQuery(query.q);
+  const country = typeof query.country === 'string' && /^[A-Za-z]{2}$/.test(query.country) ? query.country.toUpperCase() : null;
+  reply.header('Cache-Control', 'public, max-age=60');
+  if (!q || !isMeiliEnabled()) return { suggestions: [] };
+  try {
+    const key = `${country ?? ''}:${q.toLowerCase()}`;
+    const hit = suggestCache.get(key);
+    if (hit && hit.until > Date.now()) return { suggestions: hit.suggestions };
+    const suggestions = await (async () => {
+      const client = getMeiliClient();
+      const world = country !== null && country !== 'IN';
+      const res = await client.search<{ title?: string; company?: string }>(world ? (process.env.MEILI_WORLD_INDEX || 'jobs') : (process.env.MEILI_SEARCH_INDEX || client.index), {
+        q, limit: 30, matchingStrategy: 'all', attributesToSearchOn: ['title', 'company'], attributesToRetrieve: ['title', 'company'],
+        ...(country ? { filter: `country = ${escapeMeiliString(country)}` } : {}),
+      });
+      return pickSuggestions(res.hits, q);
+    })();
+    if (suggestCache.size >= 500) suggestCache.clear(); // ponytail: wholesale clear, an LRU if hit rate matters
+    suggestCache.set(key, { suggestions, until: Date.now() + SUGGEST_CACHE_MS });
+    return { suggestions };
+  } catch (e) {
+    request.log.warn({ err: e }, 'suggest failed');
+    reply.header('Cache-Control', 'no-store');
+    return { suggestions: [] };
+  }
 });
 
 /** List rows leave out the employer's link: it comes with the opened job, which is counted against the quota. */

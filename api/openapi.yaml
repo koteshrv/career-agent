@@ -836,6 +836,38 @@ paths:
                     nullable: true
                     enum: [ip]
 
+  /v1/jobs/suggest:
+    get:
+      summary: Search-box type-ahead
+      description: >
+        Up to 5 job titles and 3 companies (names only) whose words start with the typed words, from the search index.
+        Public, no auth, 60 requests a minute per client, cached 1 minute. Under 2 characters, or search down: an empty list.
+      parameters:
+        - in: query
+          name: q
+          required: true
+          schema: { type: string, minLength: 2, maxLength: 60 }
+        - in: query
+          name: country
+          schema: { type: string, example: IN }
+      responses:
+        '200':
+          description: The suggestions, titles first.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  suggestions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        type: { type: string, enum: [title, company] }
+                        text: { type: string }
+        '429':
+          description: Too many requests.
+
   /v1/jobs/{id}/stats:
     get:
       summary: Public view and apply counts of one job
