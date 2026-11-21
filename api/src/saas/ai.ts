@@ -56,7 +56,7 @@ export function geminiClient(fetchImpl: typeof fetch = (...a) => globalThis.fetc
 
 /** maxOutputTokens per feature: a runaway answer is cut off, not billed at length. */
 export const MAX_OUTPUT = {
-  scorePerJob: 350, draft: 1200, resumeImport: 8000, autofillPerField: 40, autofillMax: 4000, draftAnswer: 400, answerForm: 2500,
+  scorePerJob: 450, draft: 1200, resumeImport: 8000, autofillPerField: 40, autofillMax: 4000, draftAnswer: 400, answerForm: 2500,
   tailor: 2200, evidence: 1800,
 } as const;
 
@@ -138,7 +138,7 @@ const clipList = (v: unknown, maxItems: number, maxLen: number) =>
   Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x.trim()).map((x: string) => clip(x.trim().replace(/\s+/g, ' '), maxLen)).slice(0, maxItems) : [];
 
 const VERDICTS = ['PASS', 'MARGINAL', 'FAIL'] as const;
-const REASON_CHARS = 300;
+const REASON_CHARS = 400;
 // A scheme or www. link, or a bare domain on a common TLD (mail clients link those too).
 const URL_RE = /\b(?:[a-z][a-z0-9+.-]*:\/\/|www\.)\S*|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|io|co|in|ai|app|dev|xyz|info|biz|me|ly|link|site|top|ru|cn)\b(?:\/\S*)?/gi;
 
@@ -372,7 +372,7 @@ const JD_CHARS = 4000, JD_CHARS_BULK = 3000;
  * (verdictFor), so it is not asked for.
  */
 export const EVALUATE_RUBRIC = `Score each job 0-100 for this candidate, step by step:
-1. Must-haves: the skills, tools, domain and degree the posting requires (not "preferred", "nice to have", "bonus"). Start at 95 with all of them; minus 10 for each one missing, minus 20 for a missing core skill (the role's main language or platform).
+1. Must-haves: the skills, tools, domain and degree the posting requires (not "preferred", "nice to have", "bonus"). Start at 95 with all of them; minus 10 for each one missing, minus 20 for a missing core skill (the role's main language or platform). A must-have they lack but a close equivalent in the same family covers (API gateways: Azure APIM, Apigee, Kong, Oracle API Gateway, AWS API Gateway, MuleSoft, Tyk; Java frameworks: Spring Boot, Quarkus, Micronaut; clouds: Azure, AWS, GCP) counts half: minus 4 to 5 instead, and is listed in matches as "Apigee (close to Azure APIM)".
 2. Seniority: the role's level and required years against the candidate's total years of experience. In range or 1 year short: no change. 2-3 years short, or 5+ years over the maximum: minus 10 to 20. A title far above them (Head, Director, VP, Principal, Staff or Architect with under 8 years; Lead or Manager with under 5) or an intern or fresher role for an experienced candidate: minus 30 or more.
 3. Function: a different kind of job from their target roles and recent titles (QA for a developer, sales for an engineer): minus 20 to 40.
 4. Location and work mode: a city they did not list with no remote option, or onsite when they want remote: minus 10.
@@ -395,7 +395,7 @@ Candidate profile:
 ${data(promptProfile(profile, { maxChars: 800, drop: CURRENT_PAY }))}
 Jobs:
 ${data(trimmed)}
-Return JSON only, one entry per job in the order given: {"results":[{"id":"<job id>","matches":["must-haves they have: at most 4, each at most 6 words"],"gaps":["missing must-haves or mismatches: at most 4, each at most 6 words"],"reason":"one or two sentences, at most 40 words: the strongest fit, then the main gap or penalty, in plain words (no arithmetic)","score":0}]}`;
+Return JSON only, one entry per job in the order given: {"results":[{"id":"<job id>","matches":["must-haves they have, and equivalents as in step 1: at most 6, each at most 8 words"],"gaps":["missing must-haves or mismatches: at most 4, each at most 6 words"],"reason":"two or three sentences, at most 60 words: the strongest fit, the main gap or penalty, and any equivalent that narrows the gap, in plain words (no arithmetic)","score":0}]}`;
 };
 
 /** What a draft may say: only what the profile sets. A real letter said "do not require visa sponsorship" unasked. */
@@ -892,7 +892,8 @@ ${data(q.job)}
 Make the resume read as written for this job, using only what it already says. Aim for real changes, not a token edit:
 - order: for every group, all its bullet ids, the ones that best prove what the job asks for first. Bullets never move between groups. Put the most relevant role's strongest bullets on top.
 - rewrite: 6 to 12 bullets, by id, starting with the top bullets of the most relevant role. Lead with the part that matches the job, and use the job's wording for something the resume already shows (the resume says "built REST services", the job says "REST APIs": write "REST APIs"; it names Jenkins pipelines, the job says "CI/CD": say so). Keep every fact, number, tool, employer and name of the original, and add none. Never name a tool, number, title, employer or responsibility the resume does not show, even if the job asks for it. Plain verbs and adjectives from the job (designed, scalable) are fine. Keep the length close to the original.
-${q.outline.skills.length ? '- skills: the resume\'s skills, the ones the job asks for first. Also list skills the bullets already name (a bullet mentions Kafka) when the job wants them, up to 8; never one the resume does not show.\n' : ''}- summary: rewrite it in 2-4 sentences for this role: lead with the job's role wording (not a seniority the resume does not claim), reorder and condense the resume's strongest facts, no new tool, number, employer or years of experience.
+${q.outline.skills.length ? '- skills: the resume\'s skills, the ones the job asks for first. Also list skills the bullets already name (a bullet mentions Kafka) when the job wants them, up to 8; never one the resume does not show.\n' : ''}- verbs and length: start every rewritten bullet with a strong past-tense action verb (built, led, designed, reduced, automated), not "responsible for" or "involved in", and keep each bullet under 35 words. The summary is under 80 words.
+- summary: rewrite it in 2-4 sentences for this role: lead with the job's role wording (not a seniority the resume does not claim), reorder and condense the resume's strongest facts, no new tool, number, employer or years of experience.
 Return JSON only: {"summary":"","skills":[""],"order":{"<group id>":["<bullet id>"]},"rewrite":{"<bullet id>":""},"notes":["at most 3 short notes"]}.`;
 
 /** Every string and number in a value, one per line: the profile's facts without its JSON keys. */

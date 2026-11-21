@@ -111,7 +111,7 @@ describe('the scoring prompt carries a calibrated rubric', () => {
   it('asks for the facts before the score, with length limits, and no verdict', () => {
     const shape = prompt.slice(prompt.lastIndexOf('Return JSON only'));
     expect(shape.indexOf('"matches"')).toBeLessThan(shape.indexOf('"score"'));
-    expect(shape).toMatch(/at most 4, each at most 6 words/);
+    expect(shape).toMatch(/at most 6, each at most 8 words/);
     expect(shape).not.toContain('verdict');
   });
   it('trims posting boilerplate and caps each posting in a batch', () => {
@@ -150,7 +150,7 @@ describe('parseEvaluations on realistic replies', () => {
 
   it('long gaps and reasons are cut at a word, never mid-word', () => {
     const long = 'Hands-on experience designing and operating large Kubernetes clusters across several regions in production';
-    const [r] = ai.parseEvaluations(JSON.stringify([{ ...row('a', 60), gaps: [long], reason: `${'Strong Java. '.repeat(30)}End` }]), ids);
+    const [r] = ai.parseEvaluations(JSON.stringify([{ ...row('a', 60), gaps: [long], reason: `${'Strong Java. '.repeat(40)}End` }]), ids);
     expect(r.gaps[0].length).toBeLessThanOrEqual(80);
     expect(r.gaps[0]).toMatch(/ [a-z]+…$/);
     expect(long.startsWith(r.gaps[0].slice(0, -1))).toBe(true);
