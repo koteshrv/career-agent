@@ -15,7 +15,7 @@ CareerAgent API (`api.careeragent.fyi`): Fastify 5 + Postgres 16 (pgvector) + Re
 - Search extras (docs/MEILISEARCH.md): `src/search/operators.ts` (uppercase `OR`, leading `title:`), `queryParams.ts` (`ignored_params`/`ignored_values`, keep `JOBS_PARAMS` current), `facets.ts` (`facets=`), `src/meili/drift.ts` (`settings_drift` on `GET /v1/admin/meili`; `applyMeiliSettings` sends settings only when they differ), `src/jobStats.ts` (`GET /v1/jobs/:id/stats`, 30-day job_view/apply_click counts, null under 5), `evaluated=1`/`sort=ai` on `GET /v1/matches/candidates`. Tests: `test/search-features.pure.test.ts`.
 - `schema.sql` (full schema for empty DBs) + `migrations/NNNN_*.sql` (applied at boot, in name order, one transaction each).
 - Account data (`src/saas/account.ts`, test `test/account.test.ts`): `DELETE /v1/account` (session user only, body `{confirm: own email}`, admin refused, 5/h, Origin required even with a bearer header, calls `deleteAccount`, audit row `self_delete_account` in `admin_audit`, 204 + cleared cookie) and `GET /v1/account/export` (that user's rows only, no hashes/keys, import-compatible `details|pipeline|scores|drafts|answers`, no-store attachment, 5/h). Pipeline `url` must be http(s) (`httpUrl` in `sync.ts`: PUT 400, import drops the link, reads never return a stored non-http link).
-- `test/` vitest; `openapi.yaml` + `postman/` API reference; `scripts/` one-off tools (`scripts/prefetch-logos.ts` logo prefetcher with Google favicon fallback, heuristic domain resolution, wrong-guess guard, bundled seeding, bounded concurrency, rate limits, host politeness, dry-run & write modes; `scripts/logos-vpn.sh` VPN container orchestrator for safe outbound prefetching); `.github/workflows/` CI + image publish.
+- `test/` vitest; `postman/` API reference (the OpenAPI spec was removed: it had drifted from the routes; `src/` is the contract); `scripts/` one-off tools (`scripts/prefetch-logos.ts` logo prefetcher with Google favicon fallback, heuristic domain resolution, wrong-guess guard, bundled seeding, bounded concurrency, rate limits, host politeness, dry-run & write modes; `scripts/logos-vpn.sh` VPN container orchestrator for safe outbound prefetching); `.github/workflows/` CI + image publish.
 
 ## Commands
 
@@ -30,7 +30,7 @@ CareerAgent API (`api.careeragent.fyi`): Fastify 5 + Postgres 16 (pgvector) + Re
 - **Schema change = two edits**: add to `schema.sql` (tests build from it) AND a new `migrations/NNNN_*.sql` (next number; header comment, idempotent, no BEGIN/COMMIT, `SET LOCAL lock_timeout`, no table rewrites on big tables). Migrations run at every boot, so a bad one takes prod down. Note `schema.sql` still creates `job_submissions`, which 0069 drops.
 - Pi is a logical replica: DDL does not replicate. Apply new DDL on the Pi first (see `docs/PI_DDL_ADDENDUM.sql`), then add tables to the publication. See `docs/TWO_HOST.md`.
 - New public read-only queries may use `DB.read`; anything touching sessions, billing, quotas or writes stays on the primary.
-- Endpoint changes update `openapi.yaml` and `postman/postman_collection.json` in the same commit.
+- Endpoint changes update `postman/postman_collection.json` in the same commit.
 - Never commit `.env`, keys or DB dumps. Never log prompts, profiles, resumes or model output; client IPs are never stored (HMAC keyed by `IP_SALT`).
 - Policy constants live near the top of `src/app.ts`; do not hardcode tuning values elsewhere.
 

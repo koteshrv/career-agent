@@ -9,7 +9,7 @@
 - [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md) design intent; partly stale (banner at top lists differences).
 - [CROWDSOURCE_NETWORK_ROADMAP.md](CROWDSOURCE_NETWORK_ROADMAP.md) stale original roadmap, kept as history.
 
-Reference: [../openapi.yaml](../openapi.yaml), [../postman/](../postman/). Agent rules: [../AGENTS.md](../AGENTS.md).
+Reference: [../postman/](../postman/). Agent rules: [../AGENTS.md](../AGENTS.md).
 
 ## Product analytics
 

@@ -437,7 +437,7 @@ export const INDIA_PLACE_SQL_RE = `\\y(${INDIA_PLACES})\\y`; // \y is Postgres's
 const VALID_REMOTE_POLICIES = new Set(['remote', 'hybrid', 'onsite']);
 
 /**
- * Validates and strictly sanitizes structured metadata against the OpenAPI StructuredMetadata schema.
+ * Validates and strictly sanitizes structured metadata against the StructuredMetadata shape.
  * Rejects or strips any arbitrary/unknown keys and strictly enforces field types.
  */
 function validateStructuredMetadata(meta: unknown): Record<string, any> | null {
@@ -838,7 +838,7 @@ export const rankedCtes = (memberOrder: string) => `
 export const DIVERSE_MEMBER_ORDER = `COALESCE(posted_at, created_at) DESC NULLS LAST, id`;
 export const DIVERSE_PAGE_ORDER = `(company_rank - 1) / ${PER_COMPANY_ROUND}, posted_at DESC NULLS LAST, created_at DESC, id`;
 
-/** One search's text-ranking outcome, sent as `search` in the response (see openapi.yaml). */
+/** One search's text-ranking outcome, sent as `search` in the response. */
 export interface SearchMeta {
   mode: 'all' | 'partial' | 'none';
   terms: { term: string; jobs: number; capped?: true }[];

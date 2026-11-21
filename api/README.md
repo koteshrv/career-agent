@@ -58,7 +58,6 @@ curl -H "Authorization: Bearer $TOKEN" \
 
 ## API Documentation
 
-- **[openapi.yaml](openapi.yaml)** — the full request/response reference, as an OpenAPI 3.0 spec
 - **[postman/postman_collection.json](postman/postman_collection.json)** — ready-to-run requests for the index endpoints (it does not cover the account, billing and AI routes)
 
 | Endpoint | Purpose |
