@@ -44,3 +44,9 @@ coverage
 .cursor/
 .mcp.json
 CLAUDE.local.md
+
+# Stray files from shell typos (e.g. `npm i pkg >=1`) and DB column dumps
+=*
+/core_title
+/job_category
+/seniority
