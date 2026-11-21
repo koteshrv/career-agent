@@ -98,7 +98,7 @@ export function AtsCheckPanel({ resume, jobDescription, company, jobTitle }: Ats
         aria-haspopup="dialog"
         aria-label={`ATS check score ${score} out of 100. ${fixCount === 0 ? 'All checks pass' : `${fixCount} ${fixCount === 1 ? 'fix' : 'fixes'} suggested`}. Click to view details.`}
         className={cn(
-          'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors',
+          'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-medium cursor-pointer transition-colors',
           'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
           chipColorClass
         )}
@@ -126,10 +126,10 @@ export function AtsCheckPanel({ resume, jobDescription, company, jobTitle }: Ats
               <div className="flex items-center justify-between border-b border-border px-5 py-4">
                 <div className="flex items-center gap-2.5">
                   <ShieldCheck className="size-4 text-foreground" aria-hidden="true" />
-                  <h2 id={titleId} className="text-sm font-semibold text-foreground">
+                  <h2 id={titleId} className="text-base font-semibold text-foreground">
                     ATS check
                   </h2>
-                  <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium tabular-nums', scorePillClass)}>
+                  <span className={cn('rounded-full px-2 py-0.5 text-sm font-medium tabular-nums', scorePillClass)}>
                     {score}/100
                   </span>
                 </div>
@@ -138,7 +138,7 @@ export function AtsCheckPanel({ resume, jobDescription, company, jobTitle }: Ats
                 </IconButton>
               </div>
 
-              <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4 text-xs">
+              <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4 text-sm">
                 <div className="rounded-xs border border-border/70 bg-muted/30 p-3 leading-relaxed">
                   <p className="font-medium text-foreground">
                     Checks formatting and keywords an applicant tracking system reads. Nothing is sent to AI.
@@ -152,8 +152,8 @@ export function AtsCheckPanel({ resume, jobDescription, company, jobTitle }: Ats
                   <div className="flex items-start gap-2 rounded-xs bg-tint-green/40 p-3 text-foreground">
                     <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-foreground" />
                     <div>
-                      <p className="font-medium text-xs">All 8 ATS checks are passing.</p>
-                      <p className="mt-0.5 text-xs text-muted-foreground leading-relaxed">
+                      <p className="font-medium text-sm">All 8 ATS checks are passing.</p>
+                      <p className="mt-0.5 text-sm text-muted-foreground leading-relaxed">
                         Your resume structure, headings, dates, and bullets meet standard parseability criteria.
                       </p>
                     </div>
@@ -184,7 +184,7 @@ export function AtsCheckPanel({ resume, jobDescription, company, jobTitle }: Ats
                             </div>
                             <span
                               className={cn(
-                                'rounded-full px-2 py-0.5 text-[11px] font-normal',
+                                'rounded-full px-2 py-0.5 text-sm font-normal',
                                 isFail ? 'bg-tint-pink text-foreground' : 'bg-tint-yellow text-foreground'
                               )}
                             >
@@ -212,7 +212,7 @@ export function AtsCheckPanel({ resume, jobDescription, company, jobTitle }: Ats
                     <button
                       type="button"
                       onClick={() => setShowPassing((prev) => !prev)}
-                      className="cursor-pointer text-xs font-normal text-muted-foreground underline-offset-2 hover:underline"
+                      className="cursor-pointer text-sm font-normal text-muted-foreground underline-offset-2 hover:underline"
                     >
                       {showPassing ? 'Hide passed checks' : `Show ${passing.length} passed checks`}
                     </button>
@@ -227,10 +227,10 @@ export function AtsCheckPanel({ resume, jobDescription, company, jobTitle }: Ats
                               <Check aria-hidden="true" className="size-3.5 shrink-0 text-success" />
                               <span>{check.label}</span>
                             </div>
-                            <p className="text-muted-foreground text-[11px] leading-relaxed pl-5">
+                            <p className="text-muted-foreground text-sm leading-relaxed pl-5">
                               {check.explanation}
                             </p>
-                            <p className="text-muted-foreground text-xs leading-relaxed pl-5">
+                            <p className="text-muted-foreground text-sm leading-relaxed pl-5">
                               {check.detail}
                             </p>
                           </li>
