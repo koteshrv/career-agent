@@ -106,6 +106,7 @@ function Progress({ label, progress }: { label: string; progress?: CountryRank['
       <div className="h-0.5 w-full overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
         <div className="h-full bg-primary transition-all duration-500 ease-out" style={{ width: `${pct}%` }} />
       </div>
+      <p className="pt-1 leading-snug">AI is comparing your profile with each job using an embeddings model, so the best matches come first. This runs on our AI compute, once per profile change, and results are saved.</p>
     </div>
   );
 }
