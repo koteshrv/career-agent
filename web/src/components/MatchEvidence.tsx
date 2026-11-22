@@ -5,6 +5,10 @@ import { cn } from '../lib/utils';
 import { UpgradeGate } from './billing/UpgradeGate';
 import { aiError, matchEvidence } from '../lib/saas/ai';
 import { ApiError, type MatchEvidenceResult } from '../lib/saas/client';
+import { UpgradeDialog } from './billing/UpgradeDialog';
+import { useCreditWeights } from '../lib/saas/hooks';
+import { credits as fmtCredits } from '../lib/saas/limits';
+import { BETA_FREE } from '../lib/beta';
 import { atsLine, evidenceTotals, sortEvidence, STATUS_LABEL } from '../lib/matchEvidence';
 import type { CandidateProfile } from '../types/profile';
 import type { TailoredResume } from '../lib/tailoredResume';
@@ -21,13 +25,17 @@ export function MatchEvidence({ job, profile, resumeId, base }: {
   const [busy, setBusy] = useState(false);
   const [out, setOut] = useState<MatchEvidenceResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const cost = useCreditWeights().evaluate;
   const run = async () => {
     setBusy(true);
     setError(null);
     try {
       setOut(await matchEvidence({ job: { ...job, description: job.description.slice(0, 8000) }, profile, resumeId, base }));
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 404 && !e.code ? 'Match check is coming soon.' : aiError(e).message);
+      const { message, upgrade } = aiError(e);
+      if (upgrade) setUpgradeOpen(true);
+      else setError(e instanceof ApiError && e.status === 404 && !e.code ? 'Match check is not available yet.' : message);
     } finally {
       setBusy(false);
     }
@@ -35,16 +43,16 @@ export function MatchEvidence({ job, profile, resumeId, base }: {
   const totals = out ? evidenceTotals(out.requirements) : null;
   return (
     <section className="space-y-3 rounded-md border border-border p-3" aria-label="Match check">
+      <UpgradeDialog open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-sm font-semibold text-foreground">Check the match</h3>
           <p className="text-xs text-muted-foreground">Each requirement against your resume, with your own words as proof.</p>
         </div>
         <UpgradeGate feature="ai_evaluate">
-          <Button type="button" size="sm" onClick={run} disabled // ponytail: the API has no /v1/ai/match-evidence yet; restore `busy || disabled || !job.description.trim()` when it ships
-          >
+          <Button type="button" size="sm" onClick={run} disabled={busy || !job.description.trim()}>
             {busy ? <Loader2 className="animate-spin" /> : <ListChecks />}
-            {busy ? 'Checking' : 'Check (coming soon)'}
+            {busy ? 'Checking' : BETA_FREE ? 'Check' : `Check · ${fmtCredits(cost)} credit${cost === 1 ? '' : 's'}`}
           </Button>
         </UpgradeGate>
       </div>
