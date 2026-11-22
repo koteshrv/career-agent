@@ -23,9 +23,17 @@ export interface NlFilters {
   cities?: string[]; country?: 'IN'; remote?: boolean; workplace?: 'remote' | 'hybrid' | 'onsite';
   yoe_min?: number; yoe_max?: number; fresher?: boolean; seniority?: string | string[];
   salary_lpa_min?: number; salary_lpa_max?: number; notice_max_days?: number;
-  skills?: string[]; job_category?: string | string[]; company_type?: string;
+  skills?: string[]; job_category?: string | string[]; company_type?: string | string[]; industry?: string[];
   employment_type?: 'full_time' | 'internship' | 'contract' | 'part_time';
 }
+/** company_tier.tier values a filter may name (gcc has no data), and company_tier.industry values. */
+export const COMPANY_TIERS = new Set(['product', 'mnc', 'service', 'startup']);
+export const INDUSTRIES = new Set(['it_software', 'banking_finance', 'insurance', 'pharma_healthcare', 'manufacturing', 'retail_consumer', 'telecom', 'consulting_services', 'energy_utilities', 'logistics_transport', 'media_entertainment', 'education', 'government_nonprofit', 'real_estate_construction']);
+/** SQL for "the company's tier/industry is one of": the company_tier keys, matched on lower(btrim(company)). `col` is the jobs.company column (qualified), `arr` a text[] placeholder. */
+export const companyTierCond = (col: string, tiers: string, industries: string) => [
+  tiers && `lower(btrim(${col})) IN (SELECT company_key FROM company_tier WHERE tier = ANY(${tiers}::text[]))`,
+  industries && `lower(btrim(${col})) IN (SELECT company_key FROM company_tier WHERE industry = ANY(${industries}::text[]))`,
+].filter(Boolean).join(' AND ');
 const EMPLOYMENT_TYPES = new Set(['full_time', 'internship', 'contract', 'part_time']);
 /**
  * The filters a client sets as plain query params (cities=Pune,Mumbai yoe_min=3 yoe_max=6 seniority= job_category= employment_type=): the
@@ -56,6 +64,10 @@ export function filtersFromParams(q: Record<string, unknown>): NlFilters {
   if (seniorities.length) f.seniority = seniorities;
   const categories = [...new Set(text('job_category').split(',').map((c) => c.trim().toLowerCase().replace(/[ -]/g, '_')).filter((c) => /^[a-z_]{1,32}$/.test(c)))].slice(0, 8).sort();
   if (categories.length) f.job_category = categories;
+  const tiers = [...new Set(text('company_type').split(',').map((c) => c.trim().toLowerCase()).filter((c) => COMPANY_TIERS.has(c)))].sort();
+  if (tiers.length) f.company_type = tiers;
+  const industries = [...new Set(text('industry').split(',').map((c) => c.trim().toLowerCase().replace(/[ -]/g, '_')).filter((c) => INDUSTRIES.has(c)))].sort();
+  if (industries.length) f.industry = industries;
   const employment = text('employment_type').toLowerCase().replace(/[ -]/g, '_');
   if (EMPLOYMENT_TYPES.has(employment)) f.employment_type = employment as NlFilters['employment_type'];
   return f;

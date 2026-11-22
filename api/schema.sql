@@ -1186,3 +1186,9 @@ CREATE TABLE IF NOT EXISTS app_settings (
     updated_by TEXT
 );
 ALTER TABLE users ADD COLUMN IF NOT EXISTS email_opt_out_at TIMESTAMP WITH TIME ZONE;
+CREATE TABLE IF NOT EXISTS company_tier (
+    company_key VARCHAR(120) PRIMARY KEY,
+    tier TEXT CHECK (tier IN ('product','mnc','service','startup','other')),
+    industry TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_company_tier_industry ON company_tier (industry) WHERE industry IS NOT NULL;

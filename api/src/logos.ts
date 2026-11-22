@@ -637,7 +637,7 @@ export async function processImageBytes(
   if (sharpModule) {
     try {
       const resized = await sharpModule(rawBuffer)
-        .resize(64, 64, { fit: 'inside', withoutEnlargement: true })
+        .resize(128, 128, { fit: 'inside', withoutEnlargement: true })
         .webp()
         .toBuffer();
       if (resized.length <= MAX_LOGO_BYTES) {
@@ -1007,28 +1007,47 @@ export interface FetchLogoResult {
   domain?: string;
 }
 
+export function isSvgImage(contentType?: string | null, buffer?: Buffer): boolean {
+  if (contentType?.toLowerCase().includes('svg')) return true;
+  if (buffer && buffer.length >= 4) {
+    const head = buffer.toString('utf8', 0, Math.min(buffer.length, 2048)).toLowerCase();
+    if (head.includes('<svg') || head.includes('<?xml')) return true;
+  }
+  return false;
+}
+
 export async function fetchLogoForDomain(
   domain: string,
   opts: FetchLogoOptions & { htmlIconUrl?: string } = {}
 ): Promise<FetchLogoResult | null> {
-  // 1. Direct favicon / HTML-icon fetch
-  const icoResult = await safeFetchUrl(`https://${domain}/favicon.ico`, opts);
-  if (icoResult) {
-    const dims = getImageDimensions(icoResult.bytes);
-    return {
-      contentType: icoResult.contentType,
-      bytes: icoResult.bytes,
-      source: 'direct',
-      width: dims?.width,
-      height: dims?.height,
-      domain,
-    };
-  }
+  let bestCandidate: FetchLogoResult | null = null;
+  let bestScore = -1;
 
+  const candidateScore = (dims?: { width: number; height: number } | null, isSvg = false): number => {
+    if (isSvg) return Infinity;
+    if (!dims) return 0;
+    return dims.width * dims.height;
+  };
+
+  const consider = (cand: FetchLogoResult, isSvg: boolean, dims?: { width: number; height: number } | null): FetchLogoResult | null => {
+    const isLarge = isSvg || (Boolean(dims) && (dims?.width ?? 0) >= 96 && (dims?.height ?? 0) >= 96);
+    if (isLarge) {
+      return cand;
+    }
+    const score = candidateScore(dims, isSvg);
+    if (!bestCandidate || score > bestScore) {
+      bestCandidate = cand;
+      bestScore = score;
+    }
+    return null;
+  };
+
+  // 1. apple-touch-icon.png (~180px)
   const appleResult = await safeFetchUrl(`https://${domain}/apple-touch-icon.png`, opts);
   if (appleResult) {
     const dims = getImageDimensions(appleResult.bytes);
-    return {
+    const isSvg = isSvgImage(appleResult.contentType, appleResult.bytes);
+    const cand: FetchLogoResult = {
       contentType: appleResult.contentType,
       bytes: appleResult.bytes,
       source: 'direct',
@@ -1036,13 +1055,17 @@ export async function fetchLogoForDomain(
       height: dims?.height,
       domain,
     };
+    const large = consider(cand, isSvg, dims);
+    if (large) return large;
   }
 
+  // 2. opts.htmlIconUrl (from HTML <link rel=icon|apple-touch-icon>)
   if (opts.htmlIconUrl) {
     const htmlResult = await safeFetchUrl(opts.htmlIconUrl, opts);
     if (htmlResult) {
       const dims = getImageDimensions(htmlResult.bytes);
-      return {
+      const isSvg = isSvgImage(htmlResult.contentType, htmlResult.bytes);
+      const cand: FetchLogoResult = {
         contentType: htmlResult.contentType,
         bytes: htmlResult.bytes,
         source: 'direct',
@@ -1050,10 +1073,12 @@ export async function fetchLogoForDomain(
         height: dims?.height,
         domain,
       };
+      const large = consider(cand, isSvg, dims);
+      if (large) return large;
     }
   }
 
-  // 2. Google favicon service fallback
+  // 3. Google favicon service fallback (sz=256)
   // https://www.google.com/s2/favicons?domain=<d>&sz=256
   // Keep SSRF guard via safeFetchUrl (assertSafeHost checks www.google.com and redirect target t0.gstatic.com)
   const googleFaviconUrl = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=256`;
@@ -1062,7 +1087,8 @@ export async function fetchLogoForDomain(
     const dims = getImageDimensions(googleResult.bytes);
     // Reject images with width/height < 48 (Google returns a 16px globe for unknown)
     if (dims && dims.width >= 48 && dims.height >= 48) {
-      return {
+      const isSvg = isSvgImage(googleResult.contentType, googleResult.bytes);
+      const cand: FetchLogoResult = {
         contentType: googleResult.contentType,
         bytes: googleResult.bytes,
         source: 'google',
@@ -1070,15 +1096,35 @@ export async function fetchLogoForDomain(
         height: dims.height,
         domain,
       };
+      const large = consider(cand, isSvg, dims);
+      if (large) return large;
+    } else {
+      opts.onDiagnostic?.({
+        status: 200,
+        reason: 'not_image',
+        url: googleFaviconUrl,
+      });
     }
-    opts.onDiagnostic?.({
-      status: 200,
-      reason: 'not_image',
-      url: googleFaviconUrl,
-    });
   }
 
-  return null;
+  // 4. favicon.ico (often 16/32px)
+  const icoResult = await safeFetchUrl(`https://${domain}/favicon.ico`, opts);
+  if (icoResult) {
+    const dims = getImageDimensions(icoResult.bytes);
+    const isSvg = isSvgImage(icoResult.contentType, icoResult.bytes);
+    const cand: FetchLogoResult = {
+      contentType: icoResult.contentType,
+      bytes: icoResult.bytes,
+      source: 'direct',
+      width: dims?.width,
+      height: dims?.height,
+      domain,
+    };
+    const large = consider(cand, isSvg, dims);
+    if (large) return large;
+  }
+
+  return bestCandidate;
 }
 
 /** True when the domain's registrable label shares a token with the company name (citi -> jobs.citi.com). */

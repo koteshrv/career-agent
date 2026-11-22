@@ -7,7 +7,7 @@ import { config } from '../config';
 import { createHash } from 'node:crypto';
 import { pool, bgPool } from '../db';
 import { redis } from '../redis';
-import { filtersFromParams } from '../search/nlquery';
+import { filtersFromParams, companyTierCond } from '../search/nlquery';
 import { escapeLike, INDIA_PLACE_SQL_RE, locationPattern, secretEquals } from '../app';
 import { countryProfile, ensureCountryRank, ensureRank, inScope, readRankState, statusBody, type RankState } from './rank-store';
 import { evaluateJobs, geminiClient, payLpa, storeScores, type Job, type ModelClient } from './ai';
@@ -159,7 +159,7 @@ export interface CandidateFilters {
   include_hidden?: boolean;
   /** Canonical city names (as GET /v1/jobs?cities=); a job matches any, by its `cities`, else its location text. */
   cities?: string[];
-  yoe_min?: number; yoe_max?: number; seniority?: string[]; job_category?: string[];
+  yoe_min?: number; yoe_max?: number; seniority?: string[]; job_category?: string[]; company_type?: string[]; industry?: string[];
   /** `newest`: the stored ranked list by posting date instead of score (only the stored list; stage 1 ignores it). */
   sort?: 'newest' | 'ai';
   /** Only jobs with a stored AI review (the stored list only). */
@@ -184,6 +184,8 @@ export function extraFilterSql(f: CandidateFilters, next: (v: unknown) => string
   if (seniorities.length) w += ` AND j.seniority = ANY(${next(seniorities)}::text[])`;
   const categories = toList(f.job_category);
   if (categories.length) w += ` AND j.job_category = ANY(${next(categories)}::text[])`;
+  const tierSql = companyTierCond('j.company', f.company_type?.length ? next(f.company_type) : '', f.industry?.length ? next(f.industry) : '');
+  if (tierSql) w += ` AND ${tierSql}`;
   return w;
 }
 
@@ -622,8 +624,14 @@ export const freshnessSql = (posted: string) => {
               WHEN ${age} > ${STALE_AFTER_DAYS} THEN -LEAST(${STALE_MAX}, (${age} - ${STALE_AFTER_DAYS}) / ${STALE_PER_POINT}.0) ELSE 0 END`;
 };
 
+// Company-type boost for the default 'Best match' order only (like freshness, never the shown score): product companies first,
+// then MNCs, then service firms; startups, other and unclassified get 0. Read from company_tier at query time, no rebuild.
+export const TIER_BOOST = { product: 3, mnc: 2, service: 1 } as const;
+export const tierSql = (company: string) =>
+  `COALESCE((SELECT CASE t.tier WHEN 'product' THEN ${TIER_BOOST.product} WHEN 'mnc' THEN ${TIER_BOOST.mnc} WHEN 'service' THEN ${TIER_BOOST.service} ELSE 0 END FROM company_tier t WHERE t.company_key = lower(btrim(${company}))), 0)`;
+
 /** Part of the cache key: bump when the body's order or shape changes, so lists cached by an older build are not served. v2: ordered by the shown score, cut at min_score. */
-const CANDIDATES_VERSION = 6; // 6: experience-fit penalty, scores spread below 100, duplicates collapsed, company display names (5: Best match order weighted by posting age (4: total in the stored list's body (3: group fields, seeder flags, hidden jobs left out)))
+const CANDIDATES_VERSION = 7; // 7: company-type boost in the Best match order (6: experience-fit penalty, scores spread below 100, duplicates collapsed, company display names (5: Best match order weighted by posting age (4: total in the stored list's body (3: group fields, seeder flags, hidden jobs left out))))
 // Concurrent identical requests in this process share one computation (single-flight); settled entries are deleted, so errors are never cached.
 const candidatesInflight = new Map<string, Promise<unknown>>();
 export const candVersionKey = (userId: string) => `cand:ver:${userId}`;
@@ -656,9 +664,13 @@ export function parseCandidateFilters(raw: Record<string, unknown>): CandidateFi
     cities: Array.isArray(rawCities) ? rawCities.join(',') : q.cities,
     seniority: Array.isArray(rawSeniority) ? rawSeniority.join(',') : q.seniority,
     job_category: Array.isArray(rawJobCategory) ? rawJobCategory.join(',') : q.job_category,
+    company_type: q.company_type,
+    industry: q.industry,
   });
   if (x.cities) filters.cities = x.cities;
   if (x.seniority) filters.seniority = Array.isArray(x.seniority) ? x.seniority : [x.seniority];
+  if (Array.isArray(x.company_type)) filters.company_type = x.company_type;
+  if (x.industry) filters.industry = x.industry;
   if (x.job_category) filters.job_category = Array.isArray(x.job_category) ? x.job_category : [x.job_category];
   for (const k of ['yoe_min', 'yoe_max'] as const) if (x[k] !== undefined) (filters as any)[k] = x[k];
   if (q.sort === 'newest' || q.sort === 'ai') filters.sort = q.sort;
@@ -806,7 +818,7 @@ export async function rankedPage(
     if (rows[0].n > 0) where += ` AND j.search_tsv @@ websearch_to_tsquery('english', ${next(q)})`;
     else where += ` AND (j.title ILIKE ${next(`%${escapeLike(q)}%`)} OR j.company ILIKE $${params.length})`;
   }
-  const cols = `j.id, ${GROUP_KEY('j.')} AS gk, COALESCE(j.posted_at, j.created_at) AS posted`;
+  const cols = `j.id, ${GROUP_KEY('j.')} AS gk, COALESCE(j.posted_at, j.created_at) AS posted, ${tierSql('j.company')} AS tier`;
   const { rows } = await pool.query(
     `WITH c AS (
        SELECT ${cols}, r.base, r.score AS est, r.sim, s.score AS ai,
@@ -824,7 +836,7 @@ export async function rankedPage(
        SELECT DISTINCT ON (gk) * FROM c WHERE shown IS NOT NULL${f.ai_only ? ' AND ai IS NOT NULL' : ''}
        ORDER BY gk, shown DESC, est DESC NULLS LAST, sim DESC NULLS LAST, posted DESC, id
      )
-     SELECT id, sim, count(*) OVER ()::int AS n FROM best ORDER BY ${f.sort === 'newest' ? 'posted DESC, shown DESC,' : f.sort === 'ai' ? 'ai DESC NULLS LAST, shown DESC,' : `shown + ${freshnessSql('posted')} DESC, shown DESC,`} est DESC NULLS LAST, sim DESC NULLS LAST, posted DESC, id
+     SELECT id, sim, count(*) OVER ()::int AS n FROM best ORDER BY ${f.sort === 'newest' ? 'posted DESC, shown DESC,' : f.sort === 'ai' ? 'ai DESC NULLS LAST, shown DESC,' : `shown + ${freshnessSql('posted')} + tier DESC, shown DESC,`} est DESC NULLS LAST, sim DESC NULLS LAST, posted DESC, id
      OFFSET ${next(offset)} LIMIT ${next(limit + 1)}`, params
   );
   const page = rows.slice(0, limit);

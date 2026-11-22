@@ -25,7 +25,8 @@ import { getProfile } from './saas/profile';
 import { peekUser, readCookie, sha256, SESSION_COOKIE } from './saas/session';
 import { logRequestError } from './errorLog';
 import { payCond, noticeCond } from './search/pay';
-import { filtersFromParams, parseQuery, type NlFilters } from './search/nlquery';
+import { filtersFromParams, parseQuery, companyTierCond, type NlFilters } from './search/nlquery';
+import { tierFilter, companyKeysFor } from './search/companytier';
 import { meiliSearchJobs, isMeiliEnabled, isMeiliUnavailableError, getMeiliClient, MeiliSearchError } from './meili';
 import { buildPlan, cheapPlan, flagsSql, hasQuoted, isFull, loosePlan, rankRows, rarity, scoreCand, strongestUnits, suggestions, textCond, windowHits, windowSize, windowTier, type Cand, type Frag, type Plan } from './search/rank';
 import {
@@ -635,8 +636,8 @@ function quotaReached(reply: FastifyReply, principal: Principal) {
   });
 }
 
-/** nl= filters accepted but not applied: no data yet (company type: no classification). */
-const NL_NOOP = ['company_type'];
+/** nl= filters accepted but not applied (none now: company type reads company_tier; gcc is dropped as it has no data). */
+const NL_NOOP: string[] = [];
 
 // A database that cannot be reached (as opposed to a query that failed): the primary is down, so writes cannot work.
 export const CONNECTION_ERROR_CODES = new Set(['ECONNREFUSED', 'ETIMEDOUT', 'ECONNRESET', 'ENOTFOUND', 'EHOSTUNREACH', '57P01', '57P02', '57P03']);
@@ -765,7 +766,7 @@ const forList = <T extends Record<string, any>>(rows: T[]) => rows.map(({ url: _
 /** What GET /v1/jobs filters on. `countries`: the effective ones, already defaulted. */
 export interface JobSearch {
   qTerms: string[]; softTerms?: string[]; mustSkills?: string[]; company?: string; excludeTerms?: string[]; workplaceType?: string; countries: string[];
-  nlf?: NlFilters; city?: string; atsProvider?: string; postedWithinDays?: number;
+  nlf?: NlFilters; companyKeyIn?: string[]; city?: string; atsProvider?: string; postedWithinDays?: number;
   includeExcerpt?: boolean; includeHidden?: boolean; sort: 'relevance' | 'recent' | 'diverse'; limit: number; offset: number; pref?: LocationPref;
   sector?: string[];
 }
@@ -923,6 +924,9 @@ export function jobFilter(search: JobSearch, hasText: boolean): { where: string;
   const categories = toList(nlf.job_category);
   if (categories.length) { where += ` AND (job_category = ANY(?::text[])${hasText ? ' OR job_category IS NULL' : ''})`; params.push(categories); }
   if (nlf.employment_type) { where += ` AND employment_type = ?`; params.push(nlf.employment_type); }
+  const tf = tierFilter(nlf);
+  const tierSql = companyTierCond('company', tf.tiers.length ? '?' : '', tf.industries.length ? '?' : '');
+  if (tierSql) { where += ` AND ${tierSql}`; if (tf.tiers.length) params.push(tf.tiers); if (tf.industries.length) params.push(tf.industries); }
   // Pay (LPA) and notice live in structured_metadata (src/search/pay.ts); a job that does not say passes.
   if (nlf.salary_lpa_min !== undefined || nlf.salary_lpa_max !== undefined) {
     const pay = payCond(nlf.salary_lpa_min, nlf.salary_lpa_max);
@@ -958,6 +962,8 @@ async function countWhere(where: string, params: any[]): Promise<{ total?: numbe
 }
 
 async function searchJobRowsUncached(search: JobSearch): Promise<SearchResult> {
+  const tf = tierFilter(search.nlf ?? {});
+  if (tf.tiers.length || tf.industries.length) search = { ...search, companyKeyIn: await companyKeysFor(tf.tiers, tf.industries) };
   const { qTerms, softTerms = [], includeExcerpt = false, sort, limit, offset, pref = {}, countries, sector } = search;
   const hasSector = Boolean(sector && sector.length > 0);
   const hasText = qTerms.length + softTerms.length > 0;
@@ -997,11 +1003,15 @@ async function searchJobRowsUncached(search: JobSearch): Promise<SearchResult> {
   // Only what ranking needs goes through the sort and the window, over every match; the columns a card shows are read
   // for the page's rows at the end.
   const pageOrder = sort === 'recent' ? `created_at DESC, id` : `${order}posted_at DESC NULLS LAST, created_at DESC, id`;
-  const sql = `
+  // "recent" reads the newest rows by index and groups only those: a group's newest member is the first of it in this
+  // order, so the page is exact whenever the prefix holds enough groups; if not (the end of a narrow result), the full query runs.
+  const recentPrefix = sort === 'recent' ? `ORDER BY created_at DESC, id LIMIT ${(offset + limit + 1) * 4 + 50}` : '';
+  const sqlFor = (prefix: string) => `
     WITH matched AS (
       SELECT id, ${GROUP_KEY()} AS gk, company, COALESCE(posted_at, created_at) AS posted_at, created_at
       FROM jobs
       WHERE ${where}
+      ${prefix}
     ), ${rankedCtes(memberOrder)}, page AS (
       SELECT * FROM ranked ORDER BY ${pageOrder} LIMIT ? OFFSET ?
     )
@@ -1010,6 +1020,7 @@ async function searchJobRowsUncached(search: JobSearch): Promise<SearchResult> {
     FROM page JOIN jobs m ON m.id = page.id
     ORDER BY ${pageOrder.replace(/\b(posted_at|created_at|id|relevance|company_rank)\b/g, 'page.$1')}
   `;
+  const sql = sqlFor('');
 
   // A precomputed ranked list (feedSnapshots.ts) answers the broad default-order feeds with a 51-row key range; any other
   // search, a stale or missing snapshot, or an error runs the live query below.
@@ -1028,7 +1039,14 @@ async function searchJobRowsUncached(search: JobSearch): Promise<SearchResult> {
   };
   // The total is group-exact up to COUNT_CAP rows, then a lower bound.
   const [found, counted] = await Promise.all([
-    fromSnapshot().then((rows) => rows ?? DB.read(sql).bind(...params, limit + 1, offset).all().then((r) => withGroupInfo(r.results as any[], pref))),
+    fromSnapshot().then(async (rows) => {
+      if (rows) return rows;
+      if (recentPrefix) {
+        const quick = (await DB.read(sqlFor(recentPrefix)).bind(...params, limit + 1, offset).all()).results as any[];
+        if (quick.length > limit) return withGroupInfo(quick, pref);
+      }
+      return DB.read(sql).bind(...params, limit + 1, offset).all().then((r) => withGroupInfo(r.results as any[], pref));
+    }),
     // Only computed for the first page; later pages reuse the client's copy.
     offset === 0 ? countWhere(where, params) : Promise.resolve(null),
   ]);
@@ -1339,7 +1357,7 @@ app.get('/v1/jobs/:id', { preValidation: [(app as any).authenticate] }, async (r
  * query whose result is kept for COMPANIES_CACHE_MS, so this route costs the
  * database one query per five minutes however often it is called.
  */
-type CompanyIndex = { companies: { name: string; job_count: number; visible_count: number }[]; activeJobs: number };
+type CompanyIndex = { companies: { name: string; job_count: number; visible_count: number; industry: string | null }[]; activeJobs: number };
 
 /** Drops the cached lists. Used by the tests; otherwise src/warm.ts refreshes them in the background. */
 export function resetCompanyIndex(): void {
@@ -1357,14 +1375,15 @@ export function loadCompanyIndex(): Promise<CompanyIndex> {
   return warmCached('companies', COMPANIES_CACHE_MS, () => timed('companies_db', () => DB.read(
     `SELECT company_base(mode() WITHIN GROUP (ORDER BY TRIM(company) COLLATE "C")) AS name,
             COUNT(*)::int AS job_count,
-            COUNT(*)::int AS visible_count
-     FROM jobs
+            COUNT(*)::int AS visible_count,
+            (array_agg(ct.industry) FILTER (WHERE ct.industry IS NOT NULL))[1] AS industry
+     FROM jobs LEFT JOIN company_tier ct ON ct.company_key = lower(btrim(jobs.company))
      WHERE is_flagged = false AND status = 'active' AND hidden_reason IS NULL
      GROUP BY ${COMPANY_SLUG}
      HAVING ${COMPANY_SLUG} <> ''
      ORDER BY job_count DESC, name`
   )
-    .allSlow<{ name: string; job_count: number; visible_count: number }>(60_000) // ~10 s on the Pi: over the pool's limit, so it never cached
+    .allSlow<{ name: string; job_count: number; visible_count: number; industry: string | null }>(60_000) // ~10 s on the Pi: over the pool's limit, so it never cached
     .then(({ results }) => ({ companies: results, activeJobs: results.reduce((sum, c) => sum + c.job_count, 0) }))), true);
 }
 
@@ -1376,13 +1395,19 @@ app.get('/v1/companies', { preValidation: [(app as any).authenticate] }, async (
   const offset = Math.max(parseInt(String(query.offset ?? '0'), 10) || 0, 0);
 
   const index = await loadCompanyIndex();
-  const matching = q ? index.companies.filter((c) => c.name.toLowerCase().includes(q)) : index.companies;
+  const named = q ? index.companies.filter((c) => c.name.toLowerCase().includes(q)) : index.companies;
+  // industries: how many companies (not jobs) each industry has among the name matches, so the chips can show counts.
+  const counts = new Map<string, number>();
+  for (const c of named) if (c.industry) counts.set(c.industry, (counts.get(c.industry) ?? 0) + 1);
+  const industries = filtersFromParams(query).industry ?? [];
+  const matching = industries.length ? named.filter((c) => c.industry && industries.includes(c.industry)) : named;
 
   reply.header('Cache-Control', 'public, max-age=300');
   return reply.send({
     success: true,
     totals: { companies: index.companies.length, active_jobs: index.activeJobs },
-    companies: matching.slice(offset, offset + limit).map(({ name, job_count }) => ({ name, job_count })),
+    industries: [...counts].map(([key, count]) => ({ key, count })).sort((a, b) => b.count - a.count),
+    companies: matching.slice(offset, offset + limit).map(({ name, job_count, industry }) => ({ name, job_count, industry })),
     total: matching.length,
     limit,
     offset,
