@@ -1,3 +1,5 @@
+import { hasSharp } from '../src/logoImage';
+import { realPng } from './pngFixture';
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
@@ -22,10 +24,7 @@ import {
 } from '../src/logos';
 
 // Valid 64x64 checkerboard test PNG (passes quality / placeholder checks)
-const samplePng = Buffer.from(
-  '89504e470d0a1a0a0000000d494844520000004000000040080600000000000000000000cf49444154789cedd0b10900311003c12bfd3bf777e0ec181914281c583467be73db9cfb5ef7a303b4ef013a40fb1ea003b4ef013a40fb490f5cf73c407b1ea03d0fd09e0768cf03b4e701daf300eee303777d0fd001daf7001da07d0fd001daf780f4c075cf03b4e701daf300ed7980f63c407b1ea03d0fe03e3e70d7f7001da07d0fd001daf7001da07d0f480f5cf73c407b1ea03d0fd09e0768cf03b4e701daf300eee303777d0fd001daf7001da07d0fd001daf780f4c075cf03b4e701daf300ed7980f63c407b1ea03d0fc0fe075ab5e24a000000000000000049454e4400000000',
-  'hex'
-);
+const samplePng = realPng(64, 64);
 
 // 1x1 67-byte placeholder PNG
 const placeholder1x1 = Buffer.from(
@@ -101,7 +100,7 @@ describe('resolveCompanyLogo', () => {
 
     expect(result.success).toBe(true);
     expect(result.domain).toBe('custom-brand.org');
-    expect(result.fetched?.contentType).toBe('image/png');
+    expect(result.fetched?.contentType).toBe(hasSharp() ? 'image/webp' : 'image/png');
   });
 
   it('prioritizes seedDomain override over job rows', async () => {

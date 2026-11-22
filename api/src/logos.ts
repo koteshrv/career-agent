@@ -4,6 +4,18 @@ import net from 'net';
 import type { FastifyInstance } from 'fastify';
 import { DB, pool } from './db';
 import { companyKey } from './companyName';
+import {
+  LOGO_FETCH_MAX_BYTES,
+  hasSharp,
+  candidateScore,
+  isGoodEnough,
+  isLowRes,
+  isSquareish,
+  maxDeclaredSize,
+  normalizeLogo,
+  pickBest,
+  type LogoTier,
+} from './logoImage';
 
 /**
  * Company logos served publicly by the API: GET /v1/logos/:company.
@@ -599,8 +611,8 @@ export class ConcurrencyLimiter {
 
 export const logoFetchLimiter = new ConcurrencyLimiter(2);
 
-export function isValidImage(buffer: Buffer, contentType?: string | null): boolean {
-  if (buffer.length === 0 || buffer.length > MAX_LOGO_BYTES) return false;
+export function isValidImage(buffer: Buffer, contentType?: string | null, maxBytes = MAX_LOGO_BYTES): boolean {
+  if (buffer.length === 0 || buffer.length > maxBytes) return false;
   const ct = (contentType || '').toLowerCase();
   if (ct.startsWith('image/')) return true;
 
@@ -622,43 +634,29 @@ export function isValidImage(buffer: Buffer, contentType?: string | null): boole
   return false;
 }
 
-let sharpModule: any = null;
-try {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  sharpModule = require('sharp');
-} catch {}
+export interface ProcessedImage { contentType: string; bytes: Buffer; width?: number; height?: number; svg?: boolean }
 
+/**
+ * Normalise a fetched image to webp (<= 256px, never enlarged; ICO and SVG included). Without sharp only
+ * png/jpeg/webp/gif pass through unchanged (never an ICO or SVG, so nothing is ever served as image/x-icon).
+ */
 export async function processImageBytes(
   rawBuffer: Buffer,
-  rawContentType?: string | null
-): Promise<{ contentType: string; bytes: Buffer } | null> {
-  if (!isValidImage(rawBuffer, rawContentType)) return null;
-
-  if (sharpModule) {
-    try {
-      const resized = await sharpModule(rawBuffer)
-        .resize(128, 128, { fit: 'inside', withoutEnlargement: true })
-        .webp()
-        .toBuffer();
-      if (resized.length <= MAX_LOGO_BYTES) {
-        return { contentType: 'image/webp', bytes: resized };
-      }
-    } catch {
-      // Fallback to raw buffer
-    }
-  }
-
-  if (rawBuffer.length > MAX_LOGO_BYTES) return null;
-
-  let ct = rawContentType || 'image/x-icon';
-  if (!ct.startsWith('image/')) {
-    if (rawBuffer[0] === 0x89 && rawBuffer[1] === 0x50) ct = 'image/png';
-    else if (rawBuffer[0] === 0xff && rawBuffer[1] === 0xd8) ct = 'image/jpeg';
-    else if (rawBuffer.toString('ascii', 0, 4) === 'RIFF') ct = 'image/webp';
-    else if (rawBuffer.toString('ascii', 0, 3) === 'GIF') ct = 'image/gif';
-    else ct = 'image/x-icon';
-  }
-  return { contentType: ct, bytes: rawBuffer };
+  rawContentType?: string | null,
+  maxIn = MAX_LOGO_BYTES
+): Promise<ProcessedImage | null> {
+  if (!isValidImage(rawBuffer, rawContentType, maxIn)) return null;
+  const n = await normalizeLogo(rawBuffer, rawContentType);
+  if (n) return n;
+  if (hasSharp() || rawBuffer.length > MAX_LOGO_BYTES) return null;
+  let ct: string | null = null;
+  if (rawBuffer[0] === 0x89 && rawBuffer[1] === 0x50) ct = 'image/png';
+  else if (rawBuffer[0] === 0xff && rawBuffer[1] === 0xd8) ct = 'image/jpeg';
+  else if (rawBuffer.toString('ascii', 0, 4) === 'RIFF') ct = 'image/webp';
+  else if (rawBuffer.toString('ascii', 0, 3) === 'GIF') ct = 'image/gif';
+  if (!ct) return null;
+  const d = getImageDimensions(rawBuffer);
+  return { contentType: ct, bytes: rawBuffer, width: d?.width, height: d?.height };
 }
 
 export interface FetchLogoDiagnostic {
@@ -674,16 +672,18 @@ export interface FetchLogoOptions {
   maxBytes?: number;
   assertSafeHost?: (hostname: string) => Promise<void>;
   onDiagnostic?: (diag: FetchLogoDiagnostic) => void;
+  accept?: string;
 }
 
-export async function safeFetchUrl(
+/** SSRF-guarded GET returning the raw body (no image processing); the building block of safeFetchUrl and the JSON lookups. */
+export async function safeFetchRaw(
   initialUrl: string,
   opts: FetchLogoOptions = {}
 ): Promise<{ contentType: string; bytes: Buffer } | null> {
   const fetchFn = opts.fetchFn || globalFetchOverride || globalThis.fetch;
   const timeoutMs = opts.timeoutMs ?? 3000;
   const maxRedirects = opts.maxRedirects ?? 3;
-  const maxBytes = opts.maxBytes ?? MAX_LOGO_BYTES;
+  const maxBytes = opts.maxBytes ?? LOGO_FETCH_MAX_BYTES;
 
   let currentUrl = initialUrl;
 
@@ -720,7 +720,7 @@ export async function safeFetchUrl(
         credentials: 'omit',
         headers: {
           'User-Agent': 'CareerAgent-Logo-Bot/1.0 (+https://careeragent.fyi)',
-          'Accept': 'image/webp,image/png,image/x-icon,image/*,*/*;q=0.8',
+          'Accept': opts.accept ?? 'image/svg+xml,image/webp,image/png,image/x-icon,image/*,*/*;q=0.8',
         },
         signal: controller.signal,
       });
@@ -771,12 +771,7 @@ export async function safeFetchUrl(
         rawBytes = Buffer.concat(chunks);
       }
 
-      const rawContentType = res.headers.get('content-type');
-      const processed = await processImageBytes(rawBytes, rawContentType);
-      if (!processed) {
-        opts.onDiagnostic?.({ status: res.status, reason: 'not_image', url: currentUrl });
-      }
-      return processed;
+      return { contentType: res.headers.get('content-type') || '', bytes: rawBytes };
     } catch {
       opts.onDiagnostic?.({ reason: 'fetch_failed', url: currentUrl });
       return null;
@@ -786,6 +781,15 @@ export async function safeFetchUrl(
   }
 
   return null;
+}
+
+/** Fetch an image URL and normalise it to webp (null when not a decodable image). */
+export async function safeFetchUrl(initialUrl: string, opts: FetchLogoOptions = {}): Promise<ProcessedImage | null> {
+  const raw = await safeFetchRaw(initialUrl, opts);
+  if (!raw) return null;
+  const processed = await processImageBytes(raw.bytes, raw.contentType, opts.maxBytes ?? LOGO_FETCH_MAX_BYTES);
+  if (!processed) opts.onDiagnostic?.({ status: 200, reason: 'not_image', url: initialUrl });
+  return processed;
 }
 
 export function getImageDimensions(buf: Buffer): { width: number; height: number } | null {
@@ -905,10 +909,48 @@ export function getImageDimensions(buf: Buffer): { width: number; height: number
 
 
 
+export interface HomepageMeta {
+  title?: string;
+  ogSiteName?: string;
+  htmlIconUrl?: string;
+  /** every <link rel=icon|apple-touch-icon>, absolute href + largest declared edge (0 = undeclared) */
+  iconLinks?: Array<{ href: string; size: number; apple: boolean }>;
+  ogImage?: string;
+  manifestUrl?: string;
+}
+
+/** Pull icon/manifest links and og:image out of an HTML head (pure). */
+export function parseHeadAssets(head: string, baseUrl: string): Pick<HomepageMeta, 'iconLinks' | 'ogImage' | 'manifestUrl'> {
+  const attr = (tag: string, name: string) => new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i').exec(tag);
+  const abs = (h: string) => { try { return new URL(decodeHtmlEntities(h), baseUrl).toString(); } catch { return null; } };
+  const iconLinks: Array<{ href: string; size: number; apple: boolean }> = [];
+  let manifestUrl: string | undefined;
+  for (const m of head.matchAll(/<link\b[^>]*>/gi)) {
+    const rel = (attr(m[0], 'rel')?.slice(1).find(Boolean) || '').toLowerCase().split(/\s+/);
+    const hrefRaw = attr(m[0], 'href')?.slice(1).find(Boolean);
+    const href = hrefRaw ? abs(hrefRaw) : null;
+    if (!href) continue;
+    if (rel.includes('manifest')) manifestUrl = href;
+    const apple = rel.some((r) => r.startsWith('apple-touch-icon'));
+    if (apple || rel.includes('icon')) {
+      iconLinks.push({ href, size: maxDeclaredSize(attr(m[0], 'sizes')?.slice(1).find(Boolean)), apple });
+    }
+  }
+  let ogImage: string | undefined;
+  for (const m of head.matchAll(/<meta\b[^>]*>/gi)) {
+    if (/\bproperty\s*=\s*["']og:image["']/i.test(m[0])) {
+      const c = attr(m[0], 'content')?.slice(1).find(Boolean);
+      const a = c ? abs(c) : null;
+      if (a) { ogImage = a; break; }
+    }
+  }
+  return { iconLinks, ogImage, manifestUrl };
+}
+
 export async function fetchHomepageMeta(
   domain: string,
   opts: FetchLogoOptions = {}
-): Promise<{ title?: string; ogSiteName?: string; htmlIconUrl?: string } | null> {
+): Promise<HomepageMeta | null> {
   const fetchFn = opts.fetchFn || globalFetchOverride || globalThis.fetch;
   const timeoutMs = opts.timeoutMs ?? 3000;
   const maxBytes = 64 * 1024;
@@ -987,7 +1029,7 @@ export async function fetchHomepageMeta(
         } catch {}
       }
 
-      return { title, ogSiteName, htmlIconUrl };
+      return { title, ogSiteName, htmlIconUrl, ...parseHeadAssets(head, currentUrl) };
     } catch {
       return null;
     } finally {
@@ -1001,9 +1043,15 @@ export async function fetchHomepageMeta(
 export interface FetchLogoResult {
   contentType: string;
   bytes: Buffer;
+  /** domain provenance kept for company_domains.source */
   source: 'direct' | 'google';
+  /** waterfall tier the winning image came from */
+  via?: LogoTier;
   width?: number;
   height?: number;
+  svg?: boolean;
+  /** best available image is under LOGO_MIN_PX: store it flagged, the endpoint will not serve it by default */
+  lowRes?: boolean;
   domain?: string;
 }
 
@@ -1016,115 +1064,135 @@ export function isSvgImage(contentType?: string | null, buffer?: Buffer): boolea
   return false;
 }
 
-export async function fetchLogoForDomain(
-  domain: string,
-  opts: FetchLogoOptions & { htmlIconUrl?: string } = {}
-): Promise<FetchLogoResult | null> {
-  let bestCandidate: FetchLogoResult | null = null;
-  let bestScore = -1;
+// ---- Wikidata (tier 2): company entity whose official website (P856) is this domain -> its logo image (P154) on Commons ----
 
-  const candidateScore = (dims?: { width: number; height: number } | null, isSvg = false): number => {
-    if (isSvg) return Infinity;
-    if (!dims) return 0;
-    return dims.width * dims.height;
+const WIKIDATA_API = 'https://www.wikidata.org/w/api.php';
+const WD_TTL_MS = 24 * 3600 * 1000;
+const wikidataCache = new Map<string, { at: number; url: string | null }>();
+export const clearWikidataCache = () => wikidataCache.clear();
+
+const bareHost = (h: string) => h.toLowerCase().replace(/^www\./, '');
+export function hostMatchesDomain(host: string, domain: string): boolean {
+  const h = bareHost(host), d = bareHost(domain);
+  return h === d || h.endsWith('.' + d) || d.endsWith('.' + h);
+}
+
+/** Commons file URL of the logo of the Wikidata entity whose P856 host matches `domain`, or null. Cached per domain for 24 h. */
+export async function wikidataLogoUrl(name: string, domain: string, opts: FetchLogoOptions = {}): Promise<string | null> {
+  const hit = wikidataCache.get(domain);
+  if (hit && Date.now() - hit.at < WD_TTL_MS) return hit.url;
+  const json = async (url: string): Promise<any> => {
+    const r = await safeFetchRaw(url, { ...opts, accept: 'application/json', maxBytes: 512 * 1024 });
+    if (!r) return null;
+    try { return JSON.parse(r.bytes.toString('utf8')); } catch { return null; }
+  };
+  let found: string | null = null;
+  try {
+    const search = await json(`${WIKIDATA_API}?action=wbsearchentities&search=${encodeURIComponent(name)}&language=en&type=item&limit=5&format=json`);
+    const ids: string[] = (search?.search || []).map((x: any) => x.id).filter(Boolean);
+    // wbgetclaims per property: a big company's full claim list can run to megabytes
+    for (const id of ids.slice(0, 3)) {
+      const claims = (p: string) => json(`${WIKIDATA_API}?action=wbgetclaims&entity=${id}&property=${p}&format=json`).then((r) => (r?.claims?.[p] || []) as any[]);
+      const sites: string[] = (await claims('P856')).map((c) => c?.mainsnak?.datavalue?.value).filter((v) => typeof v === 'string');
+      const ok = sites.some((u) => { try { return hostMatchesDomain(new URL(u).hostname, domain); } catch { return false; } });
+      if (!ok) continue;
+      const logos = await claims('P154');
+      const pick = logos.find((c) => c.rank === 'preferred') || logos[0];
+      const file = pick?.mainsnak?.datavalue?.value;
+      if (typeof file === 'string' && file) {
+        found = `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(file)}`;
+        break;
+      }
+    }
+  } catch {
+    found = null;
+  }
+  wikidataCache.set(domain, { at: Date.now(), url: found });
+  return found;
+}
+
+export interface WaterfallOptions extends FetchLogoOptions {
+  /** curated direct logo URL (tier 1) */
+  overrideUrl?: string;
+  /** company name for the Wikidata lookup (skipped when absent) */
+  companyName?: string;
+  /** homepage meta already fetched by the caller */
+  meta?: HomepageMeta | null;
+  /** legacy: icon URL from the homepage <link> */
+  htmlIconUrl?: string;
+}
+
+/**
+ * Quality waterfall for one domain, best source first: curated override > Wikidata > homepage assets
+ * (apple-touch-icon, declared <link rel=icon> sizes largest first, manifest icons, square og:image, favicon.ico) > Google s2.
+ * Every candidate is decoded and normalised to webp; the best by real pixel size wins (SVG best), and the walk stops
+ * as soon as one is >= LOGO_GOOD_PX. When the winner is under LOGO_MIN_PX it is returned with lowRes=true.
+ */
+export async function fetchLogoForDomain(domain: string, opts: WaterfallOptions = {}): Promise<FetchLogoResult | null> {
+  type C = FetchLogoResult & { tier: LogoTier; width: number; height: number; svg: boolean };
+  const cands: C[] = [];
+  const tried = new Set<string>();
+  const best = () => pickBest(cands);
+  const done = () => { const b = best(); return !!b && isGoodEnough(b); };
+
+  const add = async (url: string, tier: LogoTier, source: 'direct' | 'google', accept?: (w: number, h: number) => boolean) => {
+    if (tried.has(url)) return;
+    tried.add(url);
+    const r = await safeFetchUrl(url, opts);
+    if (!r?.width || !r.height) return;
+    if (accept && !accept(r.width, r.height)) {
+      opts.onDiagnostic?.({ status: 200, reason: 'not_image', url });
+      return;
+    }
+    cands.push({ contentType: r.contentType, bytes: r.bytes, source, via: tier, tier, width: r.width, height: r.height, svg: !!r.svg, domain });
   };
 
-  const consider = (cand: FetchLogoResult, isSvg: boolean, dims?: { width: number; height: number } | null): FetchLogoResult | null => {
-    const isLarge = isSvg || (Boolean(dims) && (dims?.width ?? 0) >= 96 && (dims?.height ?? 0) >= 96);
-    if (isLarge) {
-      return cand;
-    }
-    const score = candidateScore(dims, isSvg);
-    if (!bestCandidate || score > bestScore) {
-      bestCandidate = cand;
-      bestScore = score;
-    }
-    return null;
-  };
+  // 1. curated override
+  if (opts.overrideUrl) await add(opts.overrideUrl, 'override', 'direct');
 
-  // 1. apple-touch-icon.png (~180px)
-  const appleResult = await safeFetchUrl(`https://${domain}/apple-touch-icon.png`, opts);
-  if (appleResult) {
-    const dims = getImageDimensions(appleResult.bytes);
-    const isSvg = isSvgImage(appleResult.contentType, appleResult.bytes);
-    const cand: FetchLogoResult = {
-      contentType: appleResult.contentType,
-      bytes: appleResult.bytes,
-      source: 'direct',
-      width: dims?.width,
-      height: dims?.height,
-      domain,
-    };
-    const large = consider(cand, isSvg, dims);
-    if (large) return large;
+  // 2. Wikidata
+  if (!done() && opts.companyName) {
+    const u = await wikidataLogoUrl(opts.companyName, domain, opts).catch(() => null);
+    if (u) await add(u, 'wikidata', 'direct');
   }
 
-  // 2. opts.htmlIconUrl (from HTML <link rel=icon|apple-touch-icon>)
-  if (opts.htmlIconUrl) {
-    const htmlResult = await safeFetchUrl(opts.htmlIconUrl, opts);
-    if (htmlResult) {
-      const dims = getImageDimensions(htmlResult.bytes);
-      const isSvg = isSvgImage(htmlResult.contentType, htmlResult.bytes);
-      const cand: FetchLogoResult = {
-        contentType: htmlResult.contentType,
-        bytes: htmlResult.bytes,
-        source: 'direct',
-        width: dims?.width,
-        height: dims?.height,
-        domain,
-      };
-      const large = consider(cand, isSvg, dims);
-      if (large) return large;
+  // 3. the site itself
+  if (!done()) {
+    const meta = opts.meta !== undefined ? opts.meta : await fetchHomepageMeta(domain, opts).catch(() => null);
+    const links = [...(meta?.iconLinks || [])].sort((x, y) => y.size - x.size || Number(y.apple) - Number(x.apple));
+    const urls = [`https://${domain}/apple-touch-icon.png`, ...links.map((l) => l.href)];
+    if (opts.htmlIconUrl) urls.push(opts.htmlIconUrl);
+    for (const u of urls.slice(0, 5)) {
+      await add(u, 'site', 'direct');
+      if (done()) break;
     }
-  }
-
-  // 3. Google favicon service fallback (sz=256)
-  // https://www.google.com/s2/favicons?domain=<d>&sz=256
-  // Keep SSRF guard via safeFetchUrl (assertSafeHost checks www.google.com and redirect target t0.gstatic.com)
-  const googleFaviconUrl = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=256`;
-  const googleResult = await safeFetchUrl(googleFaviconUrl, opts);
-  if (googleResult) {
-    const dims = getImageDimensions(googleResult.bytes);
-    // Reject images with width/height < 48 (Google returns a 16px globe for unknown)
-    if (dims && dims.width >= 48 && dims.height >= 48) {
-      const isSvg = isSvgImage(googleResult.contentType, googleResult.bytes);
-      const cand: FetchLogoResult = {
-        contentType: googleResult.contentType,
-        bytes: googleResult.bytes,
-        source: 'google',
-        width: dims.width,
-        height: dims.height,
-        domain,
-      };
-      const large = consider(cand, isSvg, dims);
-      if (large) return large;
-    } else {
-      opts.onDiagnostic?.({
-        status: 200,
-        reason: 'not_image',
-        url: googleFaviconUrl,
-      });
+    if (!done() && meta?.manifestUrl) {
+      const m = await safeFetchRaw(meta.manifestUrl, { ...opts, accept: 'application/json', maxBytes: 256 * 1024 }).catch(() => null);
+      let icons: Array<{ src?: string; sizes?: string }> = [];
+      try { icons = JSON.parse(m?.bytes.toString('utf8') || '{}').icons || []; } catch {}
+      const ordered = icons
+        .filter((i) => typeof i?.src === 'string')
+        .sort((x, y) => maxDeclaredSize(y.sizes) - maxDeclaredSize(x.sizes))
+        .slice(0, 2);
+      for (const i of ordered) {
+        let href: string;
+        try { href = new URL(i.src as string, meta.manifestUrl).toString(); } catch { continue; }
+        await add(href, 'site', 'direct');
+        if (done()) break;
+      }
     }
+    if (!done() && meta?.ogImage) await add(meta.ogImage, 'site', 'direct', isSquareish);
+    if (!done() && (!best() || isLowRes(best()!))) await add(`https://${domain}/favicon.ico`, 'site', 'direct');
   }
 
-  // 4. favicon.ico (often 16/32px)
-  const icoResult = await safeFetchUrl(`https://${domain}/favicon.ico`, opts);
-  if (icoResult) {
-    const dims = getImageDimensions(icoResult.bytes);
-    const isSvg = isSvgImage(icoResult.contentType, icoResult.bytes);
-    const cand: FetchLogoResult = {
-      contentType: icoResult.contentType,
-      bytes: icoResult.bytes,
-      source: 'direct',
-      width: dims?.width,
-      height: dims?.height,
-      domain,
-    };
-    const large = consider(cand, isSvg, dims);
-    if (large) return large;
+  // 4. Google s2 (a 16px globe comes back for unknown sites: needs >= 48px)
+  if (!done()) {
+    await add(`https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=256`, 'google', 'google', (w, h) => w >= 48 && h >= 48);
   }
 
-  return bestCandidate;
+  const b = best();
+  if (!b) return null;
+  return { ...b, lowRes: isLowRes(b) };
 }
 
 /** True when the domain's registrable label shares a token with the company name (citi -> jobs.citi.com). */
@@ -1290,6 +1358,8 @@ export async function fetchLogoThrottled(
 
   const promise = (async () => {
     return await logoFetchLimiter.run(async () => {
+      const score = (r: FetchLogoResult) => candidateScore({ width: r.width ?? 0, height: r.height ?? 0, svg: !!r.svg });
+      let fallbackLow: FetchLogoResult | null = null; // best low-res result, used only when no domain gives a proper logo
       for (const item of candidateInfos) {
         if (item.isGuessed && companyKey.replace(/[^a-z0-9]/g, '').length < 4) continue; // too short/generic to guess safely
         if (item.isGuessed || (!item.trusted && !domainLooksLikeCompany(companyKey, item.domain))) {
@@ -1306,20 +1376,21 @@ export async function fetchLogoThrottled(
             continue;
           }
 
-          const res = await fetchLogoForDomain(item.domain, {
-            ...opts,
-            htmlIconUrl: meta?.htmlIconUrl,
-          });
+          const res = await fetchLogoForDomain(item.domain, { ...opts, companyName: companyKey, meta });
           if (res && res.width && res.height && res.width >= 48 && res.height >= 48) {
-            return res;
+            if (!res.lowRes) return res;
+            if (!fallbackLow || score(res) > score(fallbackLow)) fallbackLow = res;
           }
         } else {
           // Real job row or seed domain
-          const res = await fetchLogoForDomain(item.domain, opts);
-          if (res) return res;
+          const res = await fetchLogoForDomain(item.domain, { ...opts, companyName: companyKey });
+          if (res) {
+            if (!res.lowRes) return res;
+            if (!fallbackLow || score(res) > score(fallbackLow)) fallbackLow = res;
+          }
         }
       }
-      return null;
+      return fallbackLow;
     });
   })().finally(() => {
     inFlightLogoMap.delete(companyKey);
@@ -1343,6 +1414,22 @@ export async function getCompanyDomain(companyKey: string): Promise<string | nul
   return row?.domain || null;
 }
 
+/** Upsert a normalised logo (webp) with its size and low_res flag; false on DB error. */
+export async function storeLogo(key: string, l: { contentType: string; bytes: Buffer; width?: number; height?: number; lowRes?: boolean; via?: string }): Promise<boolean> {
+  try {
+    await pool.query(
+      `INSERT INTO company_logos (company_key, content_type, bytes, fetched_at, not_found, low_res, width, height, via)
+       VALUES ($1, $2, $3, NOW(), FALSE, $4, $5, $6, $7)
+       ON CONFLICT (company_key) DO UPDATE SET content_type = EXCLUDED.content_type, bytes = EXCLUDED.bytes, fetched_at = EXCLUDED.fetched_at,
+         not_found = FALSE, low_res = EXCLUDED.low_res, width = EXCLUDED.width, height = EXCLUDED.height, via = EXCLUDED.via`,
+      [key, l.contentType, l.bytes, !!l.lowRes, l.width ?? null, l.height ?? null, l.via ?? null]
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function logoRoutes(app: FastifyInstance, opts: { fetchFn?: typeof fetch } = {}) {
   app.get('/v1/logos/:company', async (request, reply) => {
     // Public image consumed by <img> on careeragent.fyi; helmet's default same-origin CORP would block it.
@@ -1358,15 +1445,26 @@ export async function logoRoutes(app: FastifyInstance, opts: { fetchFn?: typeof 
 
     // 1. Check DB cache
     // Primary, not the read replica: the cache table is written to the primary and is not replicated to the Pi.
+    const allowLow = (request.query as { allow_low?: string }).allow_low === '1';
+    const notFound = () => reply.status(404).header('Cache-Control', 'public, max-age=86400').send({ error: 'Not found' });
     const cached = await DB.prepare(
-      'SELECT content_type, bytes, fetched_at, not_found FROM company_logos WHERE company_key = ?'
-    ).bind(key).first<{ content_type: string | null; bytes: Buffer | null; fetched_at: string; not_found: boolean }>();
+      'SELECT content_type, bytes, fetched_at, not_found, low_res FROM company_logos WHERE company_key = ?'
+    ).bind(key).first<{ content_type: string | null; bytes: Buffer | null; fetched_at: string; not_found: boolean; low_res: boolean | null }>();
 
     if (cached) {
       const ageMs = Date.now() - new Date(cached.fetched_at).getTime();
       if (ageMs < LOGO_CACHE_TTL_MS) {
         if (cached.not_found) {
           return reply.status(404).header('Cache-Control', 'public, max-age=86400').send({ error: 'Not found' });
+        }
+        if (cached.low_res && !allowLow) return notFound();
+        if (cached.bytes && cached.content_type !== 'image/webp') {
+          // legacy row (raw favicon, e.g. image/x-icon): re-encode once, or 404 if it cannot be decoded; never serve it as stored
+          const n = await normalizeLogo(cached.bytes, cached.content_type);
+          if (!n || (isLowRes(n) && !allowLow)) return notFound();
+          await storeLogo(key, { ...n, lowRes: isLowRes(n) });
+          cached.bytes = n.bytes;
+          cached.content_type = n.contentType;
         }
         if (cached.bytes) {
           const etag = `"${crypto.createHash('sha256').update(cached.bytes).digest('hex')}"`;
@@ -1377,7 +1475,7 @@ export async function logoRoutes(app: FastifyInstance, opts: { fetchFn?: typeof 
             .status(200)
             .header('Cache-Control', `public, max-age=${LOGO_CACHE_TTL_S}, immutable`)
             .header('ETag', etag)
-            .type(cached.content_type || 'image/x-icon')
+            .type(cached.content_type || 'image/webp')
             .send(cached.bytes);
         }
       }
@@ -1388,12 +1486,7 @@ export async function logoRoutes(app: FastifyInstance, opts: { fetchFn?: typeof 
     if (overrideUrl) {
       const fetched = await safeFetchUrl(overrideUrl, { fetchFn: opts.fetchFn });
       if (fetched && !isPlaceholderOrBlankImage(fetched.bytes, fetched.contentType).isPlaceholder) {
-        await pool.query(
-          `INSERT INTO company_logos (company_key, content_type, bytes, fetched_at, not_found)
-           VALUES ($1, $2, $3, NOW(), FALSE)
-           ON CONFLICT (company_key) DO UPDATE SET content_type = EXCLUDED.content_type, bytes = EXCLUDED.bytes, fetched_at = EXCLUDED.fetched_at, not_found = FALSE`,
-          [key, fetched.contentType, fetched.bytes]
-        ).catch(() => {});
+        await storeLogo(key, { ...fetched, via: 'override' });
         const etag = `"${crypto.createHash('sha256').update(fetched.bytes).digest('hex')}"`;
         return reply
           .status(200)
@@ -1428,7 +1521,7 @@ export async function logoRoutes(app: FastifyInstance, opts: { fetchFn?: typeof 
       await pool.query(
         `INSERT INTO company_logos (company_key, content_type, bytes, fetched_at, not_found)
          VALUES ($1, NULL, NULL, NOW(), TRUE)
-         ON CONFLICT (company_key) DO UPDATE SET fetched_at = EXCLUDED.fetched_at, not_found = TRUE, bytes = NULL, content_type = NULL`,
+         ON CONFLICT (company_key) DO UPDATE SET fetched_at = EXCLUDED.fetched_at, not_found = TRUE, bytes = NULL, content_type = NULL, low_res = FALSE`,
         [key]
       ).catch(() => {});
       return reply.status(404).header('Cache-Control', 'public, max-age=86400').send({ error: 'Not found' });
@@ -1441,19 +1534,14 @@ export async function logoRoutes(app: FastifyInstance, opts: { fetchFn?: typeof 
       await pool.query(
         `INSERT INTO company_logos (company_key, content_type, bytes, fetched_at, not_found)
          VALUES ($1, NULL, NULL, NOW(), TRUE)
-         ON CONFLICT (company_key) DO UPDATE SET fetched_at = EXCLUDED.fetched_at, not_found = TRUE, bytes = NULL, content_type = NULL`,
+         ON CONFLICT (company_key) DO UPDATE SET fetched_at = EXCLUDED.fetched_at, not_found = TRUE, bytes = NULL, content_type = NULL, low_res = FALSE`,
         [key]
       ).catch(() => {});
       return reply.status(404).header('Cache-Control', 'public, max-age=86400').send({ error: 'Not found' });
     }
 
-    // 4. Save to DB cache
-    await pool.query(
-      `INSERT INTO company_logos (company_key, content_type, bytes, fetched_at, not_found)
-       VALUES ($1, $2, $3, NOW(), FALSE)
-       ON CONFLICT (company_key) DO UPDATE SET content_type = EXCLUDED.content_type, bytes = EXCLUDED.bytes, fetched_at = EXCLUDED.fetched_at, not_found = FALSE`,
-      [key, fetched.contentType, fetched.bytes]
-    ).catch(() => {});
+    // 4. Save to DB cache (a low-res winner is stored flagged and not served unless ?allow_low=1)
+    await storeLogo(key, fetched);
 
     if (fetched.domain && fetched.source) {
       await pool.query(
@@ -1464,6 +1552,8 @@ export async function logoRoutes(app: FastifyInstance, opts: { fetchFn?: typeof 
         [key, fetched.domain, fetched.source]
       ).catch(() => {});
     }
+
+    if (fetched.lowRes && !allowLow) return notFound();
 
     const etag = `"${crypto.createHash('sha256').update(fetched.bytes).digest('hex')}"`;
     return reply
