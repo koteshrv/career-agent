@@ -195,6 +195,8 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
     servedCountry ? { country: servedCountry, name: countryName(servedCountry), source: servedSource ?? 'ip' } : undefined,
   );
   const activeCount = applied.length;
+  // For you ranks by the profile whatever the filters say: show what it uses, read-only, so the list does not look unfiltered.
+  const profileUsed = compact && signedIn ? [...terms(defaults.roles).slice(0, 3), ...(profile.workMode && profile.workMode !== 'any' ? [String(profile.workMode)] : [])] : [];
 
   // "Apply my profile" (a button, never automatic): title words, place and work mode. Each rung's count is checked and the
   // first with results wins, so it never lands on 0. Skills are not used as filters.
@@ -277,6 +279,12 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
           <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
             <section aria-labelledby="af-applied" className="mb-8 rounded-md border border-border bg-muted/40 p-4">
               <h3 id="af-applied" className="text-base font-semibold text-foreground">Active filters ({applied.length})</h3>
+              {profileUsed.length > 0 && (
+                <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                  <span>From your profile (For you ranks by it):</span>
+                  {profileUsed.map((t) => <span key={t} className="rounded-full border border-border px-3 py-1 text-foreground">{t}</span>)}
+                </p>
+              )}
               {applied.length === 0 ? <p className="mt-1 text-sm text-muted-foreground">No filters. Every word you type must appear in the posting.</p> : (
                 <ul className="mt-2 flex flex-wrap gap-2">
                   {applied.map((f) => (
