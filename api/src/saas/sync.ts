@@ -4,7 +4,7 @@ import { isValidUuid } from '../app';
 import { checkRateLimit } from '../redis';
 import { cleanReason, storeScores, type Evaluation } from './ai';
 import { keyHash, openJson, sealJson } from './storage';
-import { extensionBearer, requireUserOrExtension, SaasError } from './session';
+import { extensionBearer, requireUser, requireUserOrExtension, SaasError } from './session';
 
 /**
  * Account sync: what the web app used to keep in the browser, in the account, so every device shows the same.
@@ -337,6 +337,24 @@ export async function syncRoutes(app: FastifyInstance) {
     const { key } = request.params as { key: string };
     await pool.query('DELETE FROM user_answers WHERE user_id = $1 AND key_hash = $2', [user.id, keyHash(`${user.id}:${normalizeQuestion(key)}`)]);
     return reply.status(204).send();
+  });
+
+  // Everything stored for the account, as a download (the Account page's "Export my data").
+  app.get('/v1/account/export', async (request, reply) => {
+    const user = await requireUser(request);
+    if (!(await checkRateLimit(user.id, 10, 3600, 'account-export').catch(() => true))) {
+      throw new SaasError(429, 'rate_limited', 'Too many exports. Please try again in an hour.', 3600);
+    }
+    const [details, pipeline, drafts, answers, sc, profile] = await Promise.all([
+      getDetails(user.id), listPipeline(user.id), listDrafts(user.id), listAnswers(user.id),
+      pool.query('SELECT job_id::text AS id, score, verdict, reason, matches, gaps, scored_at FROM user_job_scores WHERE user_id = $1 ORDER BY scored_at DESC', [user.id]),
+      pool.query('SELECT profile FROM user_profiles WHERE user_id = $1', [user.id]).then((r) => r.rows[0]?.profile ?? null).catch(() => null),
+    ]);
+    reply.header('Cache-Control', 'no-store').header('Content-Disposition', 'attachment; filename="careeragent-export.json"');
+    return {
+      exported_at: new Date().toISOString(), account: { email: user.email }, profile, profile_details: details, pipeline, drafts, answers,
+      scores: sc.rows.map(({ scored_at, ...r }) => ({ ...r, scoredAt: scored_at.toISOString() })),
+    };
   });
 
   // The one-time upload of what a browser held before the account did. The account wins: only what it lacks is added.

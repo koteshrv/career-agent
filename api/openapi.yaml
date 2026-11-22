@@ -1863,6 +1863,21 @@ paths:
         '204':
           description: Gone.
 
+  /v1/account/export:
+    get:
+      summary: Export My Data
+      description: >
+        Everything stored for the account as one JSON download: profile, profile details, pipeline, drafts,
+        saved answers and match scores. 10 an hour.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The export.
+          content:
+            application/json:
+              schema: { type: object }
+
   /v1/account/import:
     post:
       summary: Upload a Browser's Copy
