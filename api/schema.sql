@@ -387,6 +387,8 @@ CREATE TABLE IF NOT EXISTS ai_bonus_credits (
     expires_at TIMESTAMP WITH TIME ZONE NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_ai_bonus_credits_user ON ai_bonus_credits(user_id, expires_at);
+-- 0090: one first-tailor bonus per account (src/saas/features.ts)
+CREATE UNIQUE INDEX IF NOT EXISTS uq_ai_bonus_first_tailor ON ai_bonus_credits (user_id) WHERE reason = 'first_tailor_bonus';
 
 -- Metadata only: never the prompt, profile, resume or model output.
 CREATE TABLE IF NOT EXISTS ai_requests (

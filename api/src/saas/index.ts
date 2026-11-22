@@ -9,6 +9,7 @@ import { adminAnalyticsRoutes } from './adminAnalytics';
 import { adminAiCostRoutes } from './adminAiCost';
 import { adminObsRoutes } from './adminObs';
 import { adminCostSettingsRoutes } from './costSettings';
+import { featureRoutes } from './features';
 import { adminCostSummaryRoutes } from './adminCostSummary';
 import { aiRoutes } from './ai';
 import { alertsRoutes } from './alerts';
@@ -154,6 +155,7 @@ export async function saasPlugin(app: FastifyInstance) {
   await app.register(adminAiCostRoutes);
   await app.register(adminObsRoutes);
   await app.register(adminCostSettingsRoutes);
+  await app.register(featureRoutes);
   await app.register(adminCostSummaryRoutes);
   await app.register(searchRoutes);
   await app.register(followRoutes);
