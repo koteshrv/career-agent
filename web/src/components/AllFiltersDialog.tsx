@@ -9,7 +9,7 @@ import { cn } from '../lib/utils';
 import { fetcher, type JobsResponse } from '../lib/api';
 import { fetchCities, fetchExplore } from '../lib/statsApi';
 import { countText, countUrl, pageFilters, profilePlace, terms } from '../lib/jobQuery';
-import { CATEGORIES, EMPLOYMENT, SENIORITY } from '../lib/searchFilters';
+import { CATEGORIES, EMPLOYMENT, INDUSTRIES, SENIORITY } from '../lib/searchFilters';
 import { extractSectorFacetCounts, KNOWN_SECTORS, sectorLabel } from '../lib/sectorApi';
 import { profileLadder } from '../lib/profileFilters';
 import { COMPANY_TYPES } from '../lib/jobFacts';
@@ -380,7 +380,8 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
                 <Sub>Company name</Sub>
                 <input aria-label="Company name" value={g('company')} onChange={(e) => set({ company: e.target.value })} placeholder="Only postings from this employer" className={select + ' px-3 outline-none focus:border-foreground'} />
               </div>
-              <div><Sub>Company type</Sub><Chips label="Company type" options={entries(COMPANY_TYPES)} value={[g('company_type')]} onPick={(v) => pickOne('company_type', v)} /></div>
+              <div><Sub>Company type</Sub><Chips label="Company type" options={entries(COMPANY_TYPES).filter((o) => o.value !== 'gcc')} value={[g('company_type')]} onPick={(v) => pickOne('company_type', v)} /></div>
+              <div><Sub>Industry</Sub><Chips label="Industry" options={entries(INDUSTRIES)} value={list('industry')} onPick={(v) => toggleList('industry', v)} /></div>
             </Section>
 
 

@@ -195,10 +195,20 @@ export function JobsToolbar({
     setActive(-1);
   };
 
-  const pick = (text: string) => {
+  const pick = (o: { type: 'title' | 'company'; text: string }) => {
     setOpen(false);
     setActive(-1);
-    commit(suggestionQuery(text));
+    if (o.type === 'company') {
+      // A company is a filter of its own (exact employer), not a keyword that also matches descriptions.
+      const next = new URLSearchParams(searchParams);
+      next.set('company', o.text);
+      next.delete('job');
+      setInput('');
+      setSearchParams(next, { replace: true });
+      inputRef.current?.blur();
+      return;
+    }
+    commit(suggestionQuery(o.text));
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -213,7 +223,7 @@ export function JobsToolbar({
       setActive(-1);
     } else if (e.key === 'Enter' && listOpen && active >= 0 && active < options.length) {
       e.preventDefault();
-      pick(options[active].text);
+      pick(options[active]);
     } else if (e.key === 'Enter') {
       e.preventDefault();
       setOpen(false);
@@ -393,7 +403,7 @@ export function JobsToolbar({
             aria-selected={i === active}
             // mousedown would blur the box (closing the list) before the click lands
             onMouseDown={(e) => e.preventDefault()}
-            onClick={() => pick(o.text)}
+            onClick={() => pick(o)}
             onMouseMove={() => setActive(i)}
             className={cn('flex cursor-pointer items-center justify-between gap-3 px-3 py-2 text-sm', i === active ? 'bg-muted text-foreground' : 'text-foreground')}
           >

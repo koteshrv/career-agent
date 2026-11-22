@@ -175,11 +175,14 @@ export interface CountryFacet {
 export interface CompanySummary {
   name: string;
   job_count: number;
+  industry?: string | null;
 }
 
 export interface CompaniesResponse {
   success: boolean;
   totals: { companies: number; active_jobs: number };
+  /** Companies per industry among the name matches (not narrowed by `industry`), for the chips. */
+  industries?: { key: string; count: number }[];
   companies: CompanySummary[];
   total: number;
   limit: number;

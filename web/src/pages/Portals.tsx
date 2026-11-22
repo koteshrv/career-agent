@@ -12,6 +12,7 @@ import { Page, PageHeader } from '../components/ui/page';
 import { useOverview } from '../lib/useOverview';
 import { fetcher } from '../lib/api';
 import type { CompaniesResponse, CompanySummary } from '../lib/api';
+import { INDUSTRIES } from '../lib/searchFilters';
 import { LINKS } from '../config/links';
 
 const PAGE = 50;
@@ -21,9 +22,10 @@ type Sort = 'roles' | 'name';
 export function Portals() {
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>('roles');
+  const [industry, setIndustry] = useState('');
   const q = query.trim();
   const { data, size, setSize, error, isLoading } = useSWRInfinite<CompaniesResponse>(
-    (index, prev) => (prev && !prev.has_more ? null : `/v1/companies?limit=${PAGE}&offset=${index * PAGE}${q ? `&q=${encodeURIComponent(q)}` : ''}`),
+    (index, prev) => (prev && !prev.has_more ? null : `/v1/companies?limit=${PAGE}&offset=${index * PAGE}${q ? `&q=${encodeURIComponent(q)}` : ''}${industry ? `&industry=${industry}` : ''}`),
     fetcher,
     { revalidateOnFocus: false, shouldRetryOnError: false }
   );
@@ -32,6 +34,7 @@ export function Portals() {
     () => (sort === 'name' ? [...loaded].sort((a, b) => a.name.localeCompare(b.name)) : [...loaded].sort((a, b) => b.job_count - a.job_count)),
     [loaded, sort]
   );
+  const industries = data?.[0]?.industries ?? [];
   const { data: overview } = useOverview();
   const totals = overview?.jobs
     ? { active_jobs: overview.jobs, companies: overview.companies }
@@ -82,6 +85,22 @@ export function Portals() {
           ]}
         />
       </div>
+
+      {industries.length > 0 && (
+        <div className="mb-5 flex flex-wrap gap-1.5" role="group" aria-label="Industry">
+          {[{ key: '', count: 0 }, ...industries].map((i) => (
+            <button
+              key={i.key}
+              type="button"
+              aria-pressed={industry === i.key}
+              onClick={() => setIndustry(i.key)}
+              className={`h-8 rounded-full border px-3 text-sm transition-colors ${industry === i.key ? 'border-foreground bg-foreground text-background' : 'border-border text-muted-foreground hover:border-border-strong hover:text-foreground'}`}
+            >
+              {i.key ? `${INDUSTRIES[i.key] ?? i.key} · ${i.count.toLocaleString()}` : 'All'}
+            </button>
+          ))}
+        </div>
+      )}
 
       {error ? (
         <EmptyState icon={<Building2 />} title="The company list is not reachable" body={error.message || 'Try again in a moment.'} />

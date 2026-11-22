@@ -9,10 +9,16 @@ export const CATEGORIES: Record<string, string> = {
   operations: 'Operations', finance: 'Finance', hr: 'HR', legal: 'Legal', consulting: 'Consulting', healthcare: 'Healthcare', core_engineering: 'Core engineering', other: 'Other',
 };
 export const SENIORITY: Record<string, string> = { intern: 'Intern', entry: 'Entry', mid: 'Mid', senior: 'Senior', lead: 'Lead', manager: 'Manager', director: 'Director', executive: 'Executive' };
+export const INDUSTRIES: Record<string, string> = {
+  it_software: 'IT & software', banking_finance: 'Banking & finance', insurance: 'Insurance', pharma_healthcare: 'Pharma & healthcare',
+  manufacturing: 'Manufacturing', retail_consumer: 'Retail & consumer', telecom: 'Telecom', consulting_services: 'Consulting & services',
+  energy_utilities: 'Energy & utilities', logistics_transport: 'Logistics & transport', media_entertainment: 'Media & entertainment',
+  education: 'Education', government_nonprofit: 'Government & non-profit', real_estate_construction: 'Real estate & construction',
+};
 export const EMPLOYMENT: Record<string, string> = { full_time: 'Full-time', internship: 'Internship', contract: 'Contract', part_time: 'Part-time' };
 
 /** Every URL param a parsed or picked filter can set (workplace_type and date belong to the older toolbar controls). */
-export const FILTER_KEYS = ['cities', 'yoe_min', 'yoe_max', 'salary_lpa_min', 'salary_lpa_max', 'notice_max_days', 'job_category', 'company_type', 'seniority', 'must_skills', 'employment_type', 'sector'] as const;
+export const FILTER_KEYS = ['cities', 'yoe_min', 'yoe_max', 'salary_lpa_min', 'salary_lpa_max', 'notice_max_days', 'job_category', 'company_type', 'seniority', 'must_skills', 'employment_type', 'sector', 'industry'] as const;
 
 export function filtersToParams(f: NlFilters): Record<string, string> {
   const o: Record<string, string> = {};
@@ -52,6 +58,7 @@ export function chipsFromParams(sp: URLSearchParams): FilterChip[] {
   list('seniority').forEach((s) => out.push({ keys: 'seniority:' + s, label: SENIORITY[s] ?? s }));
   list('job_category').forEach((c) => out.push({ keys: 'job_category:' + c, label: CATEGORIES[c] ?? c }));
   list('sector').forEach((s) => out.push({ keys: 'sector:' + s, label: sectorLabel(s) }));
+  list('industry').forEach((s) => out.push({ keys: 'industry:' + s, label: INDUSTRIES[s] ?? s }));
   if (g('company_type')) out.push({ keys: 'company_type', label: COMPANY_TYPES[g('company_type')] ?? g('company_type') });
   if (g('employment_type')) out.push({ keys: 'employment_type', label: EMPLOYMENT[g('employment_type')] ?? g('employment_type') });
   return out;

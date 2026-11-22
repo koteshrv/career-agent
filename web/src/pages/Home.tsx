@@ -82,8 +82,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   // The one place the page's URL becomes search filters; the results list and the filters dialog's count both use it (lib/jobQuery.ts).
   const filters = pageFilters(searchParams, implicitCountry);
   const extraKey = filters.extra!.toString();
-  // The ranking applies a city (see candFilters); any other extra filter still falls back to the latest-first search.
-  const extraKeyBeyondCities = [...filters.extra!.keys()].some((k) => k !== 'cities');
+  // The ranking applies a city, company type and industry (see candFilters); any other extra filter still falls back to the latest-first search.
+  const extraKeyBeyondCities = [...filters.extra!.keys()].some((k) => !['cities', 'company_type', 'industry'].includes(k));
   const hasActiveFilters = Boolean(filters.q || filters.company || filters.date || filters.country || filters.workplace || extraKey || filters.anywhere);
 
   // The Jobs list uses the server ranking when signed in with a profile, so a reload shows the same order; filters the
@@ -93,7 +93,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const [userSort, setUserSort] = useState<SortKey | null>(null);
   const sort: SortKey = isUnsignedDefault ? 'newest' : (userSort ?? 'best');
   const [aiOnly, setAiOnly] = useState(false);
-  const candFilters = { ...(sort !== 'best' ? { sort } : {}), ...(aiOnly ? { ai_only: true } : {}), q: filters.q, company: filters.company, country: filters.country, workplace: filters.workplace, date: filters.date, cities: filters.extra!.get('cities') || '' };
+  const candFilters = { ...(sort !== 'best' ? { sort } : {}), ...(aiOnly ? { ai_only: true } : {}), q: filters.q, company: filters.company, country: filters.country, workplace: filters.workplace, date: filters.date, cities: filters.extra!.get('cities') || '', company_type: filters.extra!.get('company_type') || '', industry: filters.extra!.get('industry') || '' };
   const candQuery = JSON.stringify(candFilters);
   // Jobs is every matching job, newest first; only For you is ranked.
   const allJobs = mode === 'all';
@@ -519,7 +519,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                 {([['all', '/jobs', 'Jobs'], ['matches', '/matches', 'For you']] as const).map(([m, to, label]) => (
                   <Link key={m} to={to + (searchParams.toString() ? '?' + searchParams.toString() : '')} replace aria-current={mode === m ? 'page' : undefined} className={cn('-mb-px border-b-2 px-2.5 py-2.5 text-sm font-medium', mode === m ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}>{label}</Link>
                 ))}
-                <span className="ml-auto">{sortMenu}</span>
+                <span className="ml-auto [&_button]:h-8 [&_button]:border-transparent [&_button]:px-2">{sortMenu}</span>
               </div>
               {canBulk && pickedJobs.length > 0 ? (
                 <BulkEvaluateBar picked={pickedJobs} page={shownJobs} onPick={(js) => setPickedIds(new Set(js.map((j) => j.id)))} onClear={() => setPickedIds(new Set())} />
