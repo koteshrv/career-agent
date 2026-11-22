@@ -14,7 +14,7 @@ import { fitChips } from '../lib/searchBar';
 import { paramsFromSaved, savedParamsFromUrl } from '../lib/savedSearch';
 import { isSearchUnavailableError } from '../lib/feedRetry';
 import { useAuth } from '../context/AuthContext';
-import { ApiError, saas } from '../lib/saas/client';
+import { ApiError, getFeatures, parseSearchQuery, saas } from '../lib/saas/client';
 import { useSearchAlerts } from '../lib/saas/hooks';
 import { LIMIT_MESSAGES } from '../lib/alerts';
 import { useToast } from './ui/toast';
@@ -256,6 +256,29 @@ export function JobsToolbar({
     setSearchParams(next, { replace: true });
   };
 
+  // "Search as filters": a free AI call that turns a sentence into filters. Offered only for sentence-like text and while the owner has it on.
+  const { data: features } = useSWR('features', getFeatures, { revalidateOnFocus: false, shouldRetryOnError: false });
+  const [parsing, setParsing] = useState(false);
+  const sentence = (input.trim() || queryParam).trim();
+  const canParse = features?.nl_search === true && sentence.split(/\s+/).length >= 3 && sentence.length <= 300;
+  const searchAsFilters = async () => {
+    setParsing(true);
+    try {
+      const r = await parseSearchQuery(sentence);
+      const next = new URLSearchParams(searchParams);
+      for (const [k, v] of Object.entries(r.params)) next.set(k, v);
+      if (r.q) next.set('q', r.q); else next.delete('q');
+      next.delete('job');
+      setInput('');
+      track('search', { has_query: Boolean(r.q), ai: true });
+      setSearchParams(next, { replace: true });
+    } catch (e) {
+      toast(e instanceof ApiError && e.status === 429 ? 'Too many searches just now. Try the suggestions, or wait a few minutes.' : 'Could not read that as filters. Try the suggestions instead.', 'error');
+    } finally {
+      setParsing(false);
+    }
+  };
+
   const isSearchUnavailable = isSearchUnavailableError(searchError);
 
 
@@ -443,6 +466,16 @@ export function JobsToolbar({
               Retry
             </Button>
           )}
+        </div>
+      )}
+
+      {!isSearchUnavailable && canParse && (
+        <div className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
+          <button type="button" onClick={searchAsFilters} disabled={parsing}
+            className="inline-flex h-6 items-center rounded-full border border-border-strong bg-card px-2.5 text-xs font-medium text-foreground hover:bg-muted cursor-pointer transition-colors disabled:opacity-60">
+            {parsing ? 'Reading…' : 'Search as filters'}
+          </button>
+          <span>Free. Turns your sentence into filters you can remove.</span>
         </div>
       )}
 

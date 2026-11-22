@@ -45,6 +45,7 @@ import { AppliedPrompt } from './AppliedPrompt';
 import { noteApplyTap } from '../lib/applyFlow';
 import { parseResumeDraft } from '../lib/tailoredResume';
 import { socialProofLines, type JobStats } from '../lib/socialProof';
+import { SimilarJobs } from './SimilarJobs';
 
 interface ReadingPaneProps {
   job: Job;
@@ -103,7 +104,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate, chosen
 
   const current: Job = detailData?.job || job;
   // Aggregate view/apply counts (the API hides any under 5). Optional: no polling, a 404 or any error just shows nothing.
-  const { data: stats } = useSWR<JobStats>(null, // ponytail: the API has no /v1/jobs/:id/stats (404 on every open); restore `current.id ? `/v1/jobs/${current.id}/stats` : null` when it ships
+  const { data: stats } = useSWR<JobStats>(current.id ? `/v1/jobs/${current.id}/stats` : null,
      fetcher, { revalidateOnFocus: false, revalidateOnReconnect: false, shouldRetryOnError: false });
   const proof = socialProofLines(stats);
   const drafts = useDrafts();
@@ -491,6 +492,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate, chosen
                 No description from the employer. Read the posting on {credit ? credit.text.replace('via ', '') : `${current.company}'s site`}.
               </p>
             )}
+            <SimilarJobs jobId={current.id} />
           </div>
         </div>
       </article>

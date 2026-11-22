@@ -21,6 +21,9 @@ import { BETA_FREE } from '../lib/beta';
 import { aiError, draftWithAi, tailorResume } from '../lib/saas/ai';
 import { MatchEvidence } from '../components/MatchEvidence';
 import { ApiError, saas, type TailorWarning } from '../lib/saas/client';
+import { fetcher, type JobDetailResponse } from '../lib/api';
+import { DraftControls, type DraftUi } from '../components/DraftControls';
+import { LIMITS, optionsBody, readRemembered, skillMatch, writeRemembered } from '../lib/draftOptions';
 import { parseResumeDraft, personalDetails, profileResume, resumeText, TEMPLATES, type ResumeTemplate, type TailoredResume, type TailorEdit } from '../lib/tailoredResume';
 import { BASE_ACCEPT, baseName, baseReady, isTexBase, structureBase, supportsBases, typeLabel, uploadBase } from '../lib/resumeBases';
 import { ResumeEditor, ResumePreview, TailorChanges, AtsCheckPanel } from '../components/ResumeEditor';
@@ -28,11 +31,14 @@ import { track } from '../lib/track';
 import { useCreditWeights, useDocuments, useResumes } from '../lib/saas/hooks';
 import { credits as fmtCredits } from '../lib/saas/limits';
 
-const KINDS: Array<{ value: MaterialKind; label: string; title: string }> = [
+// The LinkedIn note is not a synced draft kind (the extension and the account know four), so it is never saved.
+type Tab = MaterialKind | 'linkedin_note';
+const KINDS: Array<{ value: Tab; label: string; title: string }> = [
   { value: 'resume', label: 'Tailored resume', title: 'Resume for this job' },
   { value: 'cover_letter', label: 'Cover letter', title: 'Cover letter' },
   { value: 'cold_email', label: 'Cold email', title: 'Cold email' },
   { value: 'referral', label: 'Referral', title: 'Referral request' },
+  { value: 'linkedin_note', label: 'LinkedIn note', title: 'LinkedIn connection note' },
 ];
 
 function readContext(): { jobId?: string; company: string; title: string; description: string } | null {
@@ -82,10 +88,27 @@ export function Drafts() {
   const ctx = readContext();
   const extension = useExtensionStatus();
   const toast = useToast();
-  const [kind, setKind] = useState<MaterialKind>((params.get('kind') as MaterialKind) || 'resume');
+  const [kind, setKind] = useState<Tab>(KINDS.some((k) => k.value === params.get('kind')) ? (params.get('kind') as Tab) : 'resume');
   const [company, setCompany] = useState(params.get('company') || ctx?.company || '');
   const [jobTitle, setJobTitle] = useState(params.get('title') || ctx?.title || '');
   const [description, setDescription] = useState(ctx?.description || '');
+  // How the draft should read. Tone and emphasis are remembered in this browser; skills, note and extra belong to this posting.
+  const [ui, setUi] = useState<DraftUi>(() => ({ ...readRemembered(), skills: null, note: '', extra: '' }));
+  const setOptions = (next: DraftUi) => { setUi(next); writeRemembered({ tone: next.tone, emphasis: next.emphasis }); };
+  // A link from the weekly digest (/drafts?job=<id>): the posting is fetched and filled in, unless one is already there.
+  const jobParam = params.get('job');
+  useEffect(() => {
+    if (!jobParam || !/^[0-9a-f-]{36}$/i.test(jobParam) || ctx?.jobId === jobParam) return;
+    let live = true;
+    (fetcher(`/v1/jobs/${jobParam}`) as Promise<JobDetailResponse>).then((r) => {
+      if (!live || !r.job) return;
+      setCompany(r.job.company || '');
+      setJobTitle(r.job.title || '');
+      setDescription((r.job.description || r.job.cleaned_description || r.job.raw_description || '').slice(0, 8000));
+    }).catch(() => { /* the form stays empty: paste the posting */ });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jobParam]);
   // Letters and emails are text; a tailored resume is the structured JSON, or the user's own LaTeX, tailored.
   const [output, setOutput] = useState('');
   const [resume, setResume] = useState<TailoredResume | null>(null);
@@ -129,7 +152,7 @@ export function Drafts() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resumes.data, baseId]);
 
-  const key = draftKey(kind, ctx?.jobId, company, jobTitle);
+  const key = draftKey(kind as MaterialKind, ctx?.jobId ?? jobParam ?? undefined, company, jobTitle);
   const isResume = kind === 'resume';
   useEffect(() => {
     const d = getDraft(key);
@@ -151,8 +174,9 @@ export function Drafts() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   const persist = (text: string, changeList: string[]) => {
+    if (kind === 'linkedin_note') return;
     const now = new Date().toISOString();
-    saveDraft({ key, jobId: ctx?.jobId, company, title: jobTitle, kind, text, pdf: null, changes: changeList, ...(isResume ? { baseId } : {}), savedAt: now });
+    saveDraft({ key, jobId: ctx?.jobId ?? jobParam ?? undefined, company, title: jobTitle, kind, text, pdf: null, changes: changeList, ...(isResume ? { baseId } : {}), savedAt: now });
     setSavedAt(now);
   };
   const profile = getStoredProfile();
@@ -160,7 +184,7 @@ export function Drafts() {
   const needsResume = !useProfileReadyForAi() && aiGate === 'ok' && !(isResume && chosen && baseReady(chosen));
 
   useEffect(() => {
-    const k = params.get('kind') as MaterialKind | null;
+    const k = params.get('kind') as Tab | null;
     if (k && KINDS.some((x) => x.value === k)) setKind(k);
   }, [params]);
 
@@ -253,10 +277,11 @@ export function Drafts() {
     setBusy(true);
     setStages([]);
     const job = { title: jobTitle, company, description: description.slice(0, 8000) };
+    const chosenSkills = ui.skills ?? skillMatch(profile.skills, description).inProfile.slice(0, LIMITS.skillsOn);
     const endpoint = isResume ? 'POST /v1/ai/tailor' : 'POST /v1/ai/draft';
     try {
       if (isResume) {
-        const res = await tailorResume({ job, profile, ...(chosen ? { resumeId: chosen.id } : { base: profileResume(profile) }) }, (m) => setStages((s) => [...s, m]));
+        const res = await tailorResume({ job, profile, ...optionsBody({ ...ui, skills: chosenSkills }), ...(chosen ? { resumeId: chosen.id } : { base: profileResume(profile) }) }, (m) => setStages((s) => [...s, m]));
         track('resume_build', { action: 'tailor' });
         setEdits(res.edits ?? []);
         setRejected(res.rejected ?? res.dropped ?? []);
@@ -265,7 +290,7 @@ export function Drafts() {
         loadResult(res.resume ?? null, res.tex ?? null, res.changes ?? []);
         addLog({ endpoint, action: 'Draft: Tailored resume', timestamp: new Date().toISOString(), status: 200, requestBody: { company, title: jobTitle, base: chosen ? typeLabel(chosen) : 'profile' }, responseBody: { edits: res.edits?.length ?? res.changes.length, rejected: res.rejected?.length ?? 0, creditsLeft: res.creditsLeft } });
       } else {
-        const res = await draftWithAi({ kind, job, profile });
+        const res = await draftWithAi({ kind, job, profile, ...optionsBody({ ...ui, skills: chosenSkills }) });
         setOutput(res.text);
         setChanges([]);
         persist(res.text, []);
@@ -392,10 +417,12 @@ export function Drafts() {
   };
 
   const baseBlocked = isResume && chosen && !baseReady(chosen);
+  const cost = isResume ? weights.tailor : weights.draft;
   const submit = (
     <Button type="submit" variant="primary" disabled={!description.trim() || Boolean(baseBlocked)} loading={busy}>
       {!busy && <Sparkles />}
       {busy ? (isResume ? 'Tailoring…' : 'Writing…') : isResume ? 'Tailor resume with AI' : `Write ${current.label.toLowerCase()} with AI`}
+      {!busy && !BETA_FREE && aiGate === 'ok' && <span className="font-normal opacity-80">· {fmtCredits(cost)} credit{cost === 1 ? '' : 's'}</span>}
     </Button>
   );
   const hasResult = Boolean(resume || tex);
@@ -479,6 +506,7 @@ export function Drafts() {
           <Field label="Job description" hint={ctx?.description ? 'Filled from the posting you opened. Edit freely.' : 'Paste the posting. The more of it, the better the draft.'}>
             <Textarea rows={12} required value={description} onChange={(e) => setDescription(e.target.value)} />
           </Field>
+          <DraftControls value={ui} onChange={setOptions} description={description} />
           {error && (
             <p role="alert" className="rounded-sm border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
               {error}

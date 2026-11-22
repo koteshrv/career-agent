@@ -1,4 +1,4 @@
-import { ApiError, saas, type AiJob, type AiProfile, type AiDraftKind, type ImportedProfile } from './client';
+import { ApiError, saas, type AiJob, type AiProfile, type AiDraftKind, type DraftOptions, type ImportedProfile } from './client';
 import { mutate } from 'swr';
 import { currentPlan, setCreditsLeft } from '../../context/AuthContext';
 import { limitInfo, type Allowance } from './limits';
@@ -70,15 +70,17 @@ export async function evaluateJobs(jobs: AiJob[], profile: CandidateProfile): Pr
 }
 
 /** One cover letter, cold email or application answer. 0.5 credit (an answer 0.25). */
-export const draftWithAi = (input: { kind: AiDraftKind; job: { title: string; company: string; description?: string }; profile: CandidateProfile; question?: string }) =>
+export const draftWithAi = (input: { kind: AiDraftKind; job: { title: string; company: string; description?: string }; profile: CandidateProfile; question?: string } & DraftOptions) =>
   meter('draft', () => saas().draft({ ...input, profile: forPrompt(input.profile) }));
 
 /**
  * A tailored copy of a base resume: a stored one (`resumeId`), the user's LaTeX (`tex`), a structured `base`, or the
  * profile. The profile goes along as extra facts the grounding check accepts. 1 credit.
  */
-export const tailorResume = (input: { job: { title: string; company: string; description: string }; profile: CandidateProfile; resumeId?: string; base?: TailoredResume; tex?: string }, onStage?: (message: string) => void) =>
-  meter('draft', () => saas().tailor({ job: input.job, profile: forPrompt(input.profile), resume_id: input.resumeId, base: input.base, tex: input.tex }, onStage));
+export const tailorResume = (input: { job: { title: string; company: string; description: string }; profile: CandidateProfile; resumeId?: string; base?: TailoredResume; tex?: string } & DraftOptions, onStage?: (message: string) => void) => {
+  const { resumeId, profile, ...rest } = input;
+  return meter('draft', () => saas().tailor({ ...rest, profile: forPrompt(profile), resume_id: resumeId }, onStage));
+};
 
 /** Requirement-to-evidence table, ATS keyword match and gap summary for a job against a resume. 0.5 credit. */
 export const matchEvidence = (input: { job: { title: string; company: string; description: string }; profile: CandidateProfile; resumeId?: string; base?: TailoredResume }) =>

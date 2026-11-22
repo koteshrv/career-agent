@@ -158,7 +158,11 @@ export interface TelegramStatus { available: boolean; linked: boolean; blocked?:
 /** `name`, `content_type`, `has_data`: absent on an older API (PDF only, no names). */
 export interface StoredResume { id: string; name?: string; filename: string; content_type?: string; size: number; is_primary: boolean; has_data?: boolean; created_at: string }
 export interface BaseResume extends StoredResume { data: TailoredResume | null; tex: string | null; text: string | null }
-export interface TailorInput {
+/** Drafts-page controls for POST /v1/ai/draft and /v1/ai/tailor (an older API ignores them). */
+export type DraftTone = 'professional' | 'warm' | 'concise' | 'confident';
+export type DraftEmphasis = 'impact' | 'leadership' | 'technical' | 'culture';
+export interface DraftOptions { tone?: DraftTone; emphasis?: DraftEmphasis[]; skills?: string[]; note?: string; extra?: string }
+export interface TailorInput extends DraftOptions {
   job: { title: string; company: string; description: string };
   profile?: AiProfile;
   resume_id?: string;
@@ -276,7 +280,7 @@ export type AiProfile = Omit<CandidateProfile, 'resumeText' | 'resumeFileName' |
 /** A job to score: full text, or just an id from the jobs index (the server fills it in). */
 export interface AiJob { id: string; title?: string; company?: string; location?: string; description?: string }
 export type AiDraftKind = 'cover_letter' | 'cold_email' | 'referral' | 'linkedin_note' | 'answer';
-export interface AiDraftInput {
+export interface AiDraftInput extends DraftOptions {
   kind: AiDraftKind;
   job: { title: string; company: string; description?: string };
   profile: AiProfile;
@@ -350,6 +354,11 @@ export type FeedbackKind = 'bug' | 'job' | 'idea' | 'other';
 export interface FeedbackInput { kind: FeedbackKind; message: string; page_url?: string; job_id?: string }
 /** POST /v1/feedback. Signed in only (401 otherwise). 429: too many reports. */
 export const sendFeedback = (input: FeedbackInput) => call<unknown>('/v1/feedback', { method: 'POST', body: JSON.stringify(input) });
+
+/** GET /v1/features: which optional features the owner has on. Public. */
+export const getFeatures = () => call<{ nl_search: boolean; similar_jobs: boolean }>('/v1/features');
+/** POST /v1/ai/parse-query (free): a sentence to `{q, params}` where params are /v1/jobs query params. 503 feature_disabled, 429 rate limit, 502 model failed. */
+export const parseSearchQuery = (q: string) => call<{ q: string; params: Record<string, string> }>('/v1/ai/parse-query', { method: 'POST', body: JSON.stringify({ q }) });
 
 /** GET /v1/pipeline/extension-stats: applications the extension created, this month and all time. */
 export const getExtensionStats = () => call<{ month: number; total: number }>('/v1/pipeline/extension-stats');

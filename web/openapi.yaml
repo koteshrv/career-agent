@@ -650,6 +650,107 @@ paths:
                     nullable: true
                     enum: [ip]
 
+  /v1/ai/parse-query:
+    post:
+      summary: Turn a Search Sentence into Filters
+      description: >
+        Free (no credits). A sentence such as "remote react jobs in Pune over 20 LPA" becomes `/v1/jobs` query params,
+        each re-validated against the same vocabularies as the endpoint. Cached 7 days per normalised sentence;
+        cache misses are rate limited (20 per 10 minutes per client, 60 per user). Anonymous callers are allowed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [q]
+              properties:
+                q: { type: string, maxLength: 300 }
+      responses:
+        '200':
+          description: The remaining text and the filters.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  q: { type: string }
+                  params: { type: object, additionalProperties: { type: string } }
+                  source: { type: string, enum: [ai] }
+        '429': { description: Rate limited. }
+        '502': { description: The model failed; use the deterministic hints. }
+        '503': { description: "`feature_disabled`: the owner switched it off." }
+
+  /v1/jobs/{id}/similar:
+    get:
+      summary: Similar Jobs
+      description: Up to 6 open jobs nearest in meaning (pgvector), same group and repeat postings dropped. No AI call, public, cached 10 minutes. An empty list when switched off.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The neighbours.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  job_id: { type: string, format: uuid }
+                  jobs:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, format: uuid }
+                        title: { type: string }
+                        company: { type: string }
+                        location: { type: string, nullable: true }
+                        workplace_type: { type: string, nullable: true }
+
+  /v1/features:
+    get:
+      summary: Public Feature Switches
+      description: Which optional features the owner has on.
+      responses:
+        '200':
+          description: The switches.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  nl_search: { type: boolean }
+                  similar_jobs: { type: boolean }
+
+  /v1/admin/features:
+    get:
+      summary: Read Owner Feature Settings
+      description: Admin only. Digest on/off, weekday (null = each user's own day) and size, natural-language search, similar jobs, and the first-tailor bonus. Includes `defaults`.
+      responses:
+        '200': { description: The settings. }
+        '404': { description: Not an admin. }
+    put:
+      summary: Update Owner Feature Settings
+      description: Admin only, audited as `update_features`. Send any subset; `digest_weekday` 0-6 or null, `digest_max_items` 1-50, `first_tailor_bonus_credits` a multiple of 0.25 from 0.25 to 20. 400 `invalid_input` otherwise.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                digest_enabled: { type: boolean }
+                digest_weekday: { type: integer, minimum: 0, maximum: 6, nullable: true }
+                digest_max_items: { type: integer, minimum: 1, maximum: 50 }
+                nl_search_enabled: { type: boolean }
+                similar_jobs_enabled: { type: boolean }
+                first_tailor_bonus_enabled: { type: boolean }
+                first_tailor_bonus_credits: { type: number }
+      responses:
+        '200': { description: The settings after the change. }
+        '400': { description: invalid_input. }
+        '404': { description: Not an admin. }
+
   /v1/jobs/{id}:
     get:
       summary: Retrieve Single Job Detail
@@ -2799,6 +2900,18 @@ paths:
                   type: string
                   maxLength: 2000
                   description: Required when `kind` is `answer`.
+                tone: { type: string, enum: [professional, warm, concise, confident] }
+                emphasis:
+                  type: array
+                  maxItems: 2
+                  items: { type: string, enum: [impact, leadership, technical, culture] }
+                skills:
+                  type: array
+                  maxItems: 8
+                  items: { type: string, maxLength: 40 }
+                  description: A draft features only skills the profile lists; for a tailor they only order what the resume already shows.
+                note: { type: string, maxLength: 200, description: A wording preference, never a source of facts. }
+                extra: { type: string, maxLength: 500, description: Wording and structure only. }
       responses:
         '200':
           description: The draft.
@@ -2998,6 +3111,18 @@ paths:
                   $ref: '#/components/schemas/Resume'
                 profile:
                   $ref: '#/components/schemas/CandidateProfile'
+                tone: { type: string, enum: [professional, warm, concise, confident] }
+                emphasis:
+                  type: array
+                  maxItems: 2
+                  items: { type: string, enum: [impact, leadership, technical, culture] }
+                skills:
+                  type: array
+                  maxItems: 8
+                  items: { type: string, maxLength: 40 }
+                  description: A draft features only skills the profile lists; for a tailor they only order what the resume already shows.
+                note: { type: string, maxLength: 200, description: A wording preference, never a source of facts. }
+                extra: { type: string, maxLength: 500, description: Wording and structure only. }
       responses:
         '200':
           description: The tailored copy.
@@ -3012,6 +3137,7 @@ paths:
                     type: string
                     description: Instead of `resume`, for a LaTeX base.
                   resume_id: { type: string, format: uuid }
+                  bonus_granted: { type: number, description: Credits added after the first tailor, when the owner switched the bonus on. }
                   edits:
                     type: array
                     items:

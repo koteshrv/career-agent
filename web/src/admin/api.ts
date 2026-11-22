@@ -187,6 +187,14 @@ export const adminAnnouncement = () => call<{ announcement: AdminAnnouncement | 
 export const adminSetAnnouncement = (b: AnnouncementInput) => call<{ live: boolean }>('/v1/admin/announcement', { method: 'PUT', body: JSON.stringify(b) });
 export const adminClearAnnouncement = () => call<void>('/v1/admin/announcement', { method: 'DELETE' });
 
+export interface AdminFeatures {
+  digest_enabled: boolean; digest_weekday: number | null; digest_max_items: number;
+  nl_search_enabled: boolean; similar_jobs_enabled: boolean;
+  first_tailor_bonus_enabled: boolean; first_tailor_bonus_credits: number;
+}
+export const adminFeatures = () => call<AdminFeatures>('/v1/admin/features');
+export const adminSetFeatures = (b: Partial<AdminFeatures>) => call<AdminFeatures>('/v1/admin/features', { method: 'PUT', body: JSON.stringify(b) });
+
 export const ACTIVITY_TYPES = ['signin', 'resume', 'ai', 'draft', 'pipeline', 'payment', 'referral', 'report', 'admin'] as const;
 export interface ActivityItem { at: string; k: string; type: string; title: string; meta: Record<string, unknown> }
 export interface AdminActivity { items: ActivityItem[]; next: string | null; pipeline?: Record<string, { count: number; extension: number }> }
