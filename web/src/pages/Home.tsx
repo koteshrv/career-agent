@@ -162,6 +162,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     if (candPending || fromCand) return null;
     if (prev && !prev.has_more) return null;
     if (defaultFeed) return prev ? null : DEFAULT_FEED_URL;
+    // Jobs tab with no filters: the same newest-first list for everyone, public so the edge serves it.
+    if (allJobs && !baseKey) return `${DEFAULT_FEED_URL}?sort=recent&limit=20&offset=${prev ? prev.offset + prev.limit : 0}`;
     // Signed in with a profile: the API orders every page by the score the rows show (a keyword search is otherwise relevance-ordered).
     // All jobs or newest sort: strictly newest first, also with a search typed (the API otherwise orders a search by relevance).
     return listUrl(filters, { ...(allJobs || sort === 'newest' ? { sort: 'recent' } : session && profileReady ? { sort: 'match' } : {}), limit: String(PAGE_SIZE), offset: String(prev ? prev.offset + prev.limit : 0) });
@@ -169,7 +171,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
 
   // Each page remembers the search that produced it (`_k`), so a page kept from the previous search is told apart.
   const listFetcher = (url: string) =>
-    (url === DEFAULT_FEED_URL ? defaultFeedFetcher() : (cachedFetcher(url) as Promise<JobsResponse>)).then((d) => {
+    (url.startsWith(DEFAULT_FEED_URL) ? defaultFeedFetcher(url) : (cachedFetcher(url) as Promise<JobsResponse>)).then((d) => {
       saveLastFeed(feedKey, d);
       return { ...d, _k: feedKey };
     });
@@ -519,7 +521,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                 {([['all', '/jobs', 'Jobs'], ['matches', '/matches', 'For you']] as const).map(([m, to, label]) => (
                   <Link key={m} to={to + (searchParams.toString() ? '?' + searchParams.toString() : '')} replace aria-current={mode === m ? 'page' : undefined} className={cn('-mb-px border-b-2 px-2.5 py-2.5 text-sm font-medium', mode === m ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}>{label}</Link>
                 ))}
-                <span className="ml-auto [&_button]:h-8 [&_button]:border-transparent [&_button]:px-2">{sortMenu}</span>
+                <span className="ml-auto [&_button]:h-auto [&_button]:border-transparent [&_button]:bg-transparent [&_button]:px-2.5 [&_button]:py-2.5 [&_button]:rounded-none [&_button]:font-medium [&_button]:-mr-2.5">{sortMenu}</span>
               </div>
               {canBulk && pickedJobs.length > 0 ? (
                 <BulkEvaluateBar picked={pickedJobs} page={shownJobs} onPick={(js) => setPickedIds(new Set(js.map((j) => j.id)))} onClear={() => setPickedIds(new Set())} />

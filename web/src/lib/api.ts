@@ -237,12 +237,12 @@ export const DEFAULT_FEED_URL = '/v1/jobs/default';
  * GET /v1/jobs/default, without the bot check or cookies, so the edge can cache it. An API older than the route
  * answers 400/401/404: fall back to the first page of the counted unfiltered feed.
  */
-export async function defaultFeedFetcher(): Promise<JobsResponse> {
+export async function defaultFeedFetcher(path: string = DEFAULT_FEED_URL): Promise<JobsResponse> {
   // The API picks the country itself from Cloudflare's cf-ipcountry header.
   const visitorId = getVisitorId();
   let res: Response;
   try {
-    res = await fetch(API_BASE_URL + DEFAULT_FEED_URL, {
+    res = await fetch(API_BASE_URL + path, {
       headers: visitorId ? { 'x-visitor-id': visitorId } : undefined,
     });
   } catch {
@@ -260,7 +260,7 @@ export async function defaultFeedFetcher(): Promise<JobsResponse> {
     throw new ApiError(res.status, retryAfter, false, serverMsg, code);
   }
   if (res.status === 400 || res.status === 401 || res.status === 404) {
-    return { ...((await fetcher('/v1/jobs?limit=20')) as JobsResponse), has_more: false };
+    return path === DEFAULT_FEED_URL ? { ...((await fetcher('/v1/jobs?limit=20')) as JobsResponse), has_more: false } : ((await fetcher(path.replace('/v1/jobs/default', '/v1/jobs'))) as JobsResponse);
   }
   throw new ApiError(res.status, retryAfter, false, serverMsg, code);
 }
