@@ -16,6 +16,7 @@ import { AdminUsers } from './AdminUsers';
 import { AdminAiUsage } from './AdminAiUsage';
 import { AdminJobs } from './AdminJobs';
 import { AdminReports } from './AdminReports';
+import { AdminFeatures } from './AdminFeatures';
 import { AdminAnnouncement } from './AdminAnnouncement';
 import { AdminReferrals } from './AdminReferrals';
 import { System } from './AdminSystem';
@@ -27,7 +28,7 @@ import { AdminSearch } from './AdminSearch';
 
 const TABS = [
   ['overview', 'Overview'], ['activity', 'Activity'], ['product', 'Product'], ['users', 'Users'], ['ai-usage', 'AI usage'], ['costs', 'Costs'], ['errors', 'Errors'], ['jobs', 'Jobs'], ['payments', 'Payments'], ['referrals', 'Referrals'],
-  ['reports', 'Reports'], ['announcement', 'Announcement'], ['tasks', 'Tasks'], ['system', 'System'], ['search', 'Search'], ['audit', 'Audit log'],
+  ['reports', 'Reports'], ['announcement', 'Announcement'], ['features', 'Features'], ['tasks', 'Tasks'], ['system', 'System'], ['search', 'Search'], ['audit', 'Audit log'],
 ] as const;
 
 /**
@@ -137,6 +138,7 @@ function AdminBody() {
       {current === 'payments' && <Payments />}
       {current === 'referrals' && <AdminReferrals />}
       {current === 'reports' && <AdminReports onCounts={setLive} />}
+      {current === 'features' && <AdminFeatures />}
       {current === 'announcement' && <AdminAnnouncement onChange={overview.reload} />}
       {current === 'tasks' && <Tasks onDone={overview.reload} />}
       {current === 'system' && <System />}
