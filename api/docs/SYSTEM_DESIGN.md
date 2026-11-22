@@ -443,6 +443,6 @@ To guarantee that a self-hosted Raspberry Pi 5 runs smoothly for years without d
   1. `schema.sql` & `migrations/0006_canonical_registry_and_telemetry.sql`
   2. Security sanitizers (`escapeLike`, `sanitizeText`, `hashClientIp`, HMAC verification)
   3. API routes (`POST /v1/jobs`, `POST /v1/jobs/check`, `POST /v1/telemetry/heartbeat`, `POST /v1/jobs/report`, `GET /v1/jobs`)
-  4. Contract synchronization (`openapi.yaml`, `postman/postman_collection.json`)
+  4. Contract synchronization (`postman/postman_collection.json`)
   5. Vitest automated test suite verification.
 

@@ -4,7 +4,7 @@ import { isValidUuid } from '../app';
 import { checkRateLimit } from '../redis';
 import { cleanReason, storeScores, type Evaluation } from './ai';
 import { keyHash, openJson, sealJson } from './storage';
-import { extensionBearer, requireUser, requireUserOrExtension, SaasError } from './session';
+import { extensionBearer, requireUserOrExtension, SaasError } from './session';
 
 /**
  * Account sync: what the web app used to keep in the browser, in the account, so every device shows the same.
@@ -98,8 +98,10 @@ const draftAad = (userId: string, hash: string) => `draft:${userId}:${hash}`;
 const answerAad = (userId: string, hash: string) => `answer:${userId}:${hash}`;
 
 function toItem(userId: string, r: any) {
+  const data = openJson<Record<string, string>>(r.data, pipelineAad(userId, r.id));
+  if (!httpUrl(data.url)) delete data.url; // a link stored before the http(s) rule is never handed back
   return {
-    ...openJson<Record<string, string>>(r.data, pipelineAad(userId, r.id)),
+    ...data,
     id: r.id,
     ...(r.job_id ? { jobId: r.job_id } : {}),
     status: r.status,
@@ -218,9 +220,12 @@ export async function listAnswers(userId: string) {
   return rows.map((r) => ({ ...openJson<object>(r.data, answerAad(userId, r.key_hash)), updatedAt: r.updated_at.toISOString() }));
 }
 
+/** A posting link is http(s) only (the web renders it as an href: no javascript:, data:, vbscript:, file:). Trimmed; '' and absent pass. */
+export const httpUrl = (u: string | undefined): boolean => u === undefined || u.trim() === '' || /^https?:\/\/\S/i.test(u.trim());
 const validItem = (it: Item) => {
   if (!it.id || !ID_RE.test(it.id)) throw invalid('pipeline entry id');
-  return it;
+  if (!httpUrl(it.url)) throw invalid('pipeline entry link');
+  return it.url === undefined ? it : { ...it, url: it.url.trim() };
 };
 const cleanScore = (r: ScoreIn): Evaluation & { scoredAt?: string } => ({
   ...r, reason: cleanReason(r.reason ?? ''), matches: r.matches ?? [], gaps: r.gaps ?? [],
@@ -339,24 +344,6 @@ export async function syncRoutes(app: FastifyInstance) {
     return reply.status(204).send();
   });
 
-  // Everything stored for the account, as a download (the Account page's "Export my data").
-  app.get('/v1/account/export', async (request, reply) => {
-    const user = await requireUser(request);
-    if (!(await checkRateLimit(user.id, 10, 3600, 'account-export').catch(() => true))) {
-      throw new SaasError(429, 'rate_limited', 'Too many exports. Please try again in an hour.', 3600);
-    }
-    const [details, pipeline, drafts, answers, sc, profile] = await Promise.all([
-      getDetails(user.id), listPipeline(user.id), listDrafts(user.id), listAnswers(user.id),
-      pool.query('SELECT job_id::text AS id, score, verdict, reason, matches, gaps, scored_at FROM user_job_scores WHERE user_id = $1 ORDER BY scored_at DESC', [user.id]),
-      pool.query('SELECT profile FROM user_profiles WHERE user_id = $1', [user.id]).then((r) => r.rows[0]?.profile ?? null).catch(() => null),
-    ]);
-    reply.header('Cache-Control', 'no-store').header('Content-Disposition', 'attachment; filename="careeragent-export.json"');
-    return {
-      exported_at: new Date().toISOString(), account: { email: user.email }, profile, profile_details: details, pipeline, drafts, answers,
-      scores: sc.rows.map(({ scored_at, ...r }) => ({ ...r, scoredAt: scored_at.toISOString() })),
-    };
-  });
-
   // The one-time upload of what a browser held before the account did. The account wins: only what it lacks is added.
   app.post('/v1/account/import', {
     bodyLimit: 8 * 1024 * 1024, attachValidation: true,
@@ -384,7 +371,7 @@ export async function syncRoutes(app: FastifyInstance) {
       [...list].sort((x, y) => (at(y) ?? '').localeCompare(at(x) ?? '')).slice(0, n);
     return {
       details: b.details ? await saveDetails(user.id, b.details, true) : false,
-      pipeline: await saveItems(user.id, (b.pipeline ?? []).filter((it) => it.id && ID_RE.test(it.id)), true, 'import'),
+      pipeline: await saveItems(user.id, (b.pipeline ?? []).filter((it) => it.id && ID_RE.test(it.id)).map(({ url, ...it }) => (url !== undefined && httpUrl(url) ? { ...it, url: url.trim() } : it)), true, 'import'),
       scores: (await storeScores(user.id, (b.scores ?? []).map(cleanScore), 'import')).length,
       drafts: await saveDrafts(user.id, newest(b.drafts ?? [], (d) => d.savedAt, DRAFTS_KEEP), true),
       answers: await saveAnswers(user.id, newest(b.answers ?? [], (a) => a.updatedAt, ANSWERS_KEEP), true),

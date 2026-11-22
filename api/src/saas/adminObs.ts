@@ -1,4 +1,4 @@
-import { getMeiliClient, getMeiliSyncStatus, getSyncCursor, isMeiliEnabled } from '../meili';
+import { getMeiliClient, getMeiliSyncStatus, getSyncCursor, isMeiliEnabled, diffMeiliSettings, desiredMeiliSettings } from '../meili';
 import type { FastifyInstance } from 'fastify';
 import { pool } from '../db';
 import { retentionReport } from '../retention';
@@ -84,11 +84,11 @@ export async function adminObsRoutes(app: FastifyInstance) {
     await requireAdmin(request);
     reply.header('Cache-Control', 'no-store');
     const status = getMeiliSyncStatus();
-    if (!isMeiliEnabled()) return { ...status, postgres_docs: null, pending_changes: null, drift: null, enqueued_tasks: null, runs: [] };
+    if (!isMeiliEnabled()) return { ...status, postgres_docs: null, pending_changes: null, drift: null, settings_drift: null, enqueued_tasks: null, runs: [] };
     const client = getMeiliClient();
     // The in-memory status is per process and empty right after a restart, so read the live numbers here.
     const cursor = await getSyncCursor(client).catch(() => null);
-    const [pg, pending, stats, enqueued, runs] = await Promise.all([
+    const [pg, pending, stats, enqueued, runs, liveSettings] = await Promise.all([
       pool.query(`SELECT count(*)::int AS n FROM jobs WHERE status = 'active' AND is_flagged = false AND hidden_reason IS NULL`).catch(() => null),
       cursor
         ? pool.query(`SELECT count(*)::int AS n FROM jobs WHERE updated_at > $1`, [cursor]).catch(() => null)
@@ -103,6 +103,7 @@ export async function adminObsRoutes(app: FastifyInstance) {
            ) t WHERE rn <= 5 ORDER BY started_at DESC`
         )
         .catch(() => ({ rows: [] })),
+      client.getSettings(client.index).catch(() => null),
     ]);
     const postgresDocs = pg?.rows[0]?.n ?? null;
     const docCount = stats?.numberOfDocuments ?? status.doc_count;
@@ -115,6 +116,8 @@ export async function adminObsRoutes(app: FastifyInstance) {
       postgres_docs: postgresDocs,
       pending_changes: pending?.rows[0]?.n ?? null,
       drift: postgresDocs != null && docCount != null ? postgresDocs - docCount : null,
+      // Live index settings against sync.ts's constants: [] is in step, null is unreadable. Fix a drift by redeploying (applyMeiliSettings at boot).
+      settings_drift: liveSettings ? diffMeiliSettings(liveSettings, desiredMeiliSettings()) : null,
       enqueued_tasks: enqueued,
       runs: runs.rows,
     };

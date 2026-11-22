@@ -9,6 +9,8 @@ import { listingSignals } from './saas/listing-signals';
 import { statsRoutes } from './stats';
 import { seoEntityRoutes } from './seoEntities';
 import { citiesRoutes } from './cities';
+import { jobStatsRoutes } from './jobStats';
+import { suggestQuery, pickSuggestions, SUGGEST_CACHE_MS, type Suggestion } from './suggest';
 import { logoRoutes } from './logos';
 import { feedSnapshotRoutes, snapKeyFor, snapshotFresh } from './feedSnapshots';
 import { checkRateLimit, incrementCounter, redis } from './redis';
@@ -28,7 +30,10 @@ import { logRequestError } from './errorLog';
 import { payCond, noticeCond } from './search/pay';
 import { filtersFromParams, parseQuery, companyTierCond, type NlFilters } from './search/nlquery';
 import { tierFilter, companyKeysFor } from './search/companytier';
-import { meiliSearchJobs, isMeiliEnabled, isMeiliUnavailableError, getMeiliClient, MeiliSearchError } from './meili';
+import { parseOperators } from './search/operators';
+import { checkParams } from './search/queryParams';
+import { parseFacetsParam } from './search/facets';
+import { meiliSearchJobs, escapeMeiliString, isMeiliEnabled, isMeiliUnavailableError, getMeiliClient, MeiliSearchError } from './meili';
 import { buildPlan, cheapPlan, flagsSql, hasQuoted, isFull, loosePlan, rankRows, rarity, scoreCand, strongestUnits, suggestions, textCond, windowHits, windowSize, windowTier, type Cand, type Frag, type Plan } from './search/rank';
 import {
   CAP_REASON, cacheControlFor, chargeQuota, principalFor, quotaExhausted, resultCaps, secondsToUtcMidnight, seoPrincipalFor,
@@ -286,6 +291,7 @@ const BUDGETS = {
   anonSearch: { bucket: 'anon-search', max: 20, windowSecs: 60 },
   discover: { bucket: 'discover', max: 30, windowSecs: 60 },
   autofill: { bucket: 'autofill', max: 30, windowSecs: 60 },
+  suggest: { bucket: 'suggest', max: 60, windowSecs: 60 }, // a person types ~3 characters a second, the web debounces
   session: { bucket: 'session', max: 20, windowSecs: 3600 }, // reader tokens minted per client: a person needs one a day
 } satisfies Record<string, Budget>;
 
@@ -435,7 +441,7 @@ export const INDIA_PLACE_SQL_RE = `\\y(${INDIA_PLACES})\\y`; // \y is Postgres's
 const VALID_REMOTE_POLICIES = new Set(['remote', 'hybrid', 'onsite']);
 
 /**
- * Validates and strictly sanitizes structured metadata against the OpenAPI StructuredMetadata schema.
+ * Validates and strictly sanitizes structured metadata against the StructuredMetadata shape.
  * Rejects or strips any arbitrary/unknown keys and strictly enforces field types.
  */
 function validateStructuredMetadata(meta: unknown): Record<string, any> | null {
@@ -775,6 +781,41 @@ app.get('/v1/jobs/default', async (request, reply) => {
   });
 });
 
+/**
+ * GET /v1/jobs/suggest?q=&country=: up to 5 job titles and 3 companies for a search box (names only). Public, no auth,
+ * 60/min per client, cached 1 minute in the process and at the edge. Search down: an empty list, never an error.
+ * Registered before /v1/jobs/:id; the static path wins.
+ */
+const suggestCache = new Map<string, { suggestions: Suggestion[]; until: number }>();
+app.get('/v1/jobs/suggest', { config: { budget: BUDGETS.suggest } }, async (request, reply) => {
+  const query = (request.query ?? {}) as Record<string, unknown>;
+  const q = suggestQuery(query.q);
+  const country = typeof query.country === 'string' && /^[A-Za-z]{2}$/.test(query.country) ? query.country.toUpperCase() : null;
+  reply.header('Cache-Control', 'public, max-age=60');
+  if (!q || !isMeiliEnabled()) return { suggestions: [] };
+  try {
+    const key = `${country ?? ''}:${q.toLowerCase()}`;
+    const hit = suggestCache.get(key);
+    if (hit && hit.until > Date.now()) return { suggestions: hit.suggestions };
+    const suggestions = await (async () => {
+      const client = getMeiliClient();
+      const world = country !== null && country !== 'IN';
+      const res = await client.search<{ title?: string; company?: string }>(world ? (process.env.MEILI_WORLD_INDEX || 'jobs') : (process.env.MEILI_SEARCH_INDEX || client.index), {
+        q, limit: 30, matchingStrategy: 'all', attributesToSearchOn: ['title', 'company'], attributesToRetrieve: ['title', 'company'],
+        ...(country ? { filter: `country = ${escapeMeiliString(country)}` } : {}),
+      });
+      return pickSuggestions(res.hits, q);
+    })();
+    if (suggestCache.size >= 500) suggestCache.clear(); // ponytail: wholesale clear, an LRU if hit rate matters
+    suggestCache.set(key, { suggestions, until: Date.now() + SUGGEST_CACHE_MS });
+    return { suggestions };
+  } catch (e) {
+    request.log.warn({ err: e }, 'suggest failed');
+    reply.header('Cache-Control', 'no-store');
+    return { suggestions: [] };
+  }
+});
+
 /** List rows leave out the employer's link: it comes with the opened job, which is counted against the quota. */
 const forList = <T extends Record<string, any>>(rows: T[]) => rows.map(({ url: _u, source_url: _s, ...r }) => r);
 
@@ -784,6 +825,10 @@ export interface JobSearch {
   nlf?: NlFilters; companyKeyIn?: string[]; city?: string; atsProvider?: string; postedWithinDays?: number;
   includeExcerpt?: boolean; includeHidden?: boolean; sort: 'relevance' | 'recent' | 'diverse'; limit: number; offset: number; pref?: LocationPref;
   sector?: string[];
+  /** Opt-in facet counts (src/search/facets.ts), first page of a Meilisearch search only. */
+  facets?: string[];
+  /** A leading `title:` in q: search the title only (src/search/operators.ts). */
+  titleOnly?: boolean;
 }
 
 /** The one job search: up to limit + 1 rows (one per group), and the total on the first page (null on later ones). */
@@ -846,7 +891,7 @@ export const rankedCtes = (memberOrder: string) => `
 export const DIVERSE_MEMBER_ORDER = `COALESCE(posted_at, created_at) DESC NULLS LAST, id`;
 export const DIVERSE_PAGE_ORDER = `(company_rank - 1) / ${PER_COMPANY_ROUND}, posted_at DESC NULLS LAST, created_at DESC, id`;
 
-/** One search's text-ranking outcome, sent as `search` in the response (see openapi.yaml). */
+/** One search's text-ranking outcome, sent as `search` in the response. */
 export interface SearchMeta {
   mode: 'all' | 'partial' | 'none';
   terms: { term: string; jobs: number; capped?: true }[];
@@ -1086,7 +1131,8 @@ async function searchJobRowsUncached(search: JobSearch): Promise<SearchResult> {
 app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (request, reply) => {
   trackRead(request, 'list');
   const query = (request.query ?? {}) as Record<string, unknown>;
-  const rawQ = typeof query.q === 'string' ? query.q : '';
+  const ops = parseOperators(typeof query.q === 'string' ? query.q : '');
+  const rawQ = ops.q;
   // nl=<text>: the natural-language parser (src/search/nlquery.ts). Its filters apply where the jobs table has a column
   // for them and explicit parameters win; the leftover words join the keyword terms.
   const nlText = typeof query.nl === 'string' ? query.nl.trim().slice(0, 300) : '';
@@ -1121,6 +1167,13 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
     .map((s) => s.trim().toLowerCase())
     .filter((s) => isValidSectorId(s));
   const hasSector = sectorList.length > 0;
+  const facetNames = parseFacetsParam(query.facets);
+  // Unknown parameters and vocabulary values are named back (additive), never an error.
+  const ignored = checkParams(query);
+  const ignoredFields = {
+    ...(ignored.ignored_params.length ? { ignored_params: ignored.ignored_params } : {}),
+    ...(ignored.ignored_values.length ? { ignored_values: ignored.ignored_values } : {}),
+  };
   // Title words to leave out, e.g. "Junior, Intern". Search has no negation, so this is its own parameter.
   const excludeTerms = (typeof query.exclude === 'string' ? query.exclude : '')
     .split(',')
@@ -1173,7 +1226,10 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
   // location=India (no country) has always meant country IN.
   const effectiveCountries = country ? countries : isIndia ? ['IN'] : impliedCountry ? [impliedCountry] : [];
   if (!country && isIndia) countrySource = 'request';
-  const countryFields = { country: effectiveCountries.join(',') || null, country_source: countrySource };
+  const countryFields = {
+    country: effectiveCountries.join(',') || null, country_source: countrySource, ...ignoredFields,
+    ...(ops.alternatives > 1 || ops.titleOnly ? { operators: { ...(ops.alternatives > 1 ? { or: ops.alternatives } : {}), ...(ops.titleOnly ? { title: true } : {}) } } : {}),
+  };
   const nlFields = nl ? { parsed: { text: nl.text, filters: nlf, explain: nl.explain, ignored: NL_NOOP.filter((k) => (nlf as any)[k] !== undefined) } } : {};
   // A response that depends on who asked must not sit in a shared cache.
   const cacheFor = (principal: Awaited<ReturnType<typeof principalFor>>) =>
@@ -1227,6 +1283,7 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
     nlf, city: hasCity ? city : undefined, atsProvider, postedWithinDays: hasPostedWithin ? postedWithinDays : undefined,
     includeExcerpt, includeHidden, sort: poolMode ? 'diverse' : sort, limit: searchLimit, offset: poolMode ? 0 : offset, pref,
     sector: hasSector ? sectorList : undefined,
+    ...(facetNames.length ? { facets: facetNames } : {}), ...(ops.titleOnly ? { titleOnly: true } : {}),
   });
   const countryOnly = (offset === 0 || poolMode) && Boolean(country) && !nl && !hasText && !mustSkills.length && !company && !hasWorkplaceType &&
     !rawLocation && !atsProvider && !hasPostedWithin && excludeTerms.length === 0 && !Object.keys(explicitFilters).length && !hasSector;
@@ -1269,8 +1326,8 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
     offset,
     has_more: hasMore,
     ...(searchMeta ? { search: searchMeta } : {}),
-    ...(offset === 0 && (hasText || hasSector) && found.facets?.sector
-      ? { facets: { sector: found.facets.sector } }
+    ...(offset === 0 && (hasText || hasSector) && found.facets && Object.keys(found.facets).length
+      ? { facets: found.facets }
       : {}),
     ...capFields(capped),
     ...(total !== undefined ? { total, ...(totalCapped ? { total_capped: true } : {}), max_depth: cap === null ? depthMax : Math.min(depthMax, cap) } : {}),
@@ -2160,6 +2217,7 @@ app.register(saasPlugin);
 app.register(statsRoutes);
 app.register(seoEntityRoutes);
 app.register(citiesRoutes);
+app.register(jobStatsRoutes);
 app.register(feedSnapshotRoutes);
 app.register(logoRoutes);
 
