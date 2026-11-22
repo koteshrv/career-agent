@@ -813,7 +813,8 @@ app.get('/v1/jobs/suggest', { config: { budget: BUDGETS.suggest } }, async (requ
     })();
     const companiesP = loadCompanyIndex().then((i) => rankCompanies(i.companies, q)).catch(() => [] as Suggestion[]);
     const [titles, companies] = await Promise.all([titlesP, companiesP]);
-    const suggestions = [...titles, ...companies];
+    // An exact or prefix company match (phonepe, cred) leads; otherwise titles first.
+    const suggestions = companies[0] && companyMatchRank(companies[0].text, q.toLowerCase().trim()) <= 1 ? [...companies, ...titles] : [...titles, ...companies];
     if (suggestCache.size >= 500) suggestCache.clear(); // ponytail: wholesale clear, an LRU if hit rate matters
     suggestCache.set(key, { suggestions, until: Date.now() + SUGGEST_CACHE_MS });
     return { suggestions };
