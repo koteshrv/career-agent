@@ -672,7 +672,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
             {/* Reading pane */}
             {selectedJob ? (
               <section aria-label="Job details" className={cn('min-h-0 min-w-0 flex-1', detailOpen ? 'block' : 'hidden lg:block')}>
-                <ReadingPane key={selectedJob.id} forYou={false} estimate={estimateOf[selectedJob.id]} evaluation={evaluationOf(selectedJob)} job={selectedJob} onBack={() => setJob(null)} />
+                <ReadingPane key={selectedJob.id} chosen={Boolean(selectedJobId)} forYou={false} estimate={estimateOf[selectedJob.id]} evaluation={evaluationOf(selectedJob)} job={selectedJob} onBack={() => setJob(null)} />
               </section>
             ) : selectedJobId ? (
               <section aria-label="Job details" className="min-h-0 min-w-0 flex-1 rounded-md border border-border bg-card">

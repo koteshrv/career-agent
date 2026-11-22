@@ -6,13 +6,14 @@ import { Page } from '../components/ui/page';
 import { Skeleton } from '../components/ui/skeleton';
 import { API_BASE_URL, ApiError } from '../lib/api';
 import { useDocumentMeta } from '../lib/docMeta';
+import { CATEGORIES } from '../lib/searchFilters';
 import { skillName } from '../lib/skillName';
 import { NotFound } from './NotFound';
 
 type KC = { key: string; count: number };
 type Q = Record<string, string>;
 const jobsHref = (q: Q) => `/jobs?${new URLSearchParams(q)}`;
-const label = (s: string) => s.replace(/[_-]/g, ' ').replace(/^./, (c) => c.toUpperCase());
+const label = (s: string) => CATEGORIES[s] ?? s.replace(/[_-]/g, ' ').replace(/^./, (c) => c.toUpperCase());
 const n = (x: number) => x.toLocaleString('en-IN');
 const enc = encodeURIComponent;
 
@@ -145,7 +146,7 @@ export function CompanyPage() {
       <Bars title="Top skills" rows={d?.top_skills} href={(k) => `/skills/${enc(k)}`} fmt={skillName} />
       <Bars title="Top cities" rows={d?.top_cities} href={(k) => jobsHref({ company: co, location: k })} />
       <Bars title="Top roles" rows={d?.top_roles} href={(k) => jobsHref({ company: co, q: k })} />
-      <Bars title="By category" rows={d?.by_category} href={(k) => `/insights/${enc(k)}`} />
+      <Bars title="By category" rows={d?.by_category} href={(k) => `/insights/${enc(k)}`} fmt={label} />
       <Bars title="By seniority" rows={d?.by_seniority} href={(k) => jobsHref({ company: co, seniority: k })} />
     </Shell>
   );

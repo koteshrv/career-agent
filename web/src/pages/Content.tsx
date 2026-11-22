@@ -1,4 +1,5 @@
-import { Link, useParams, Navigate } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
+import { NotFound } from './NotFound';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Page, PageHeader } from '../components/ui/page';
@@ -66,7 +67,7 @@ function Article({ section }: { section: Section }) {
   const { slug } = useParams();
   const art = findArticle(section, slug);
   const { path, name } = SECTIONS[section];
-  if (!art) return <Navigate to={path} replace />;
+  if (!art) return <NotFound />;
   const body = (
     <>
       <nav aria-label="Breadcrumb" className="mb-4 text-sm">

@@ -76,7 +76,7 @@ function Locations({ members, total, onApply }: { members: { id: string; locatio
   );
 }
 
-export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: ReadingPaneProps & { evaluation?: JobEvaluation; forYou?: boolean; estimate?: Estimate }) {
+export function ReadingPane({ job, onBack , evaluation, forYou, estimate, chosen = true }: ReadingPaneProps & { evaluation?: JobEvaluation; forYou?: boolean; estimate?: Estimate; /** false: the pane only previews the first listed job; the page keeps its own title */ chosen?: boolean }) {
   useEffect(() => {
     if (job?.id) {
       track('job_view', { job_id: job.id });
@@ -103,7 +103,8 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
 
   const current: Job = detailData?.job || job;
   // Aggregate view/apply counts (the API hides any under 5). Optional: no polling, a 404 or any error just shows nothing.
-  const { data: stats } = useSWR<JobStats>(current.id ? `/v1/jobs/${current.id}/stats` : null, fetcher, { revalidateOnFocus: false, revalidateOnReconnect: false, shouldRetryOnError: false });
+  const { data: stats } = useSWR<JobStats>(null, // ponytail: the API has no /v1/jobs/:id/stats (404 on every open); restore `current.id ? `/v1/jobs/${current.id}/stats` : null` when it ships
+     fetcher, { revalidateOnFocus: false, revalidateOnReconnect: false, shouldRetryOnError: false });
   const proof = socialProofLines(stats);
   const drafts = useDrafts();
   const resumeDraft = drafts[draftKey('resume', current.id, current.company, current.title)];
@@ -114,7 +115,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
   const hasReferral = Boolean(drafts[draftKey('referral', current.id, current.company, current.title)]);
   const meta = current.structured_metadata;
   const seo = jobMeta(current);
-  useDocumentMeta(seo.title, seo.description);
+  useDocumentMeta(chosen ? seo.title : null, chosen ? seo.description : null);
   const destinationUrl = applyTarget(current);
   const credit = sourceCredit(current);
   const fresh = freshness(current);
@@ -272,7 +273,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
           <header className="flex items-start gap-4">
             <CompanyLogo name={current.company} className="size-12 shrink-0 rounded-md border border-border" />
             <div className="min-w-0 flex-1">
-              <h2 className="text-[19px] font-medium leading-snug tracking-tight text-foreground">{current.title}</h2>
+              <h1 className="text-[19px] font-medium leading-snug tracking-tight text-foreground">{current.title}</h1>
               <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-muted-foreground">
                 <Link
                   to={`/companies/${current.company.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}`}

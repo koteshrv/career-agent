@@ -1065,6 +1065,7 @@ function ApplicationDetailsDialog({
   };
 
   const handleDeleteReply = (entryId: string) => {
+    if (!window.confirm('Delete this reply?')) return;
     try {
       deleteApplicationReply(app.id, entryId);
       if (editingId === entryId) setEditingId(null);

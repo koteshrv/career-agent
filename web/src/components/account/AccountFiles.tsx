@@ -151,7 +151,7 @@ export function AccountResumes() {
               <IconButton label={`Download ${r.filename}`} size="sm" onClick={() => saas().resumeFile(r.id).then((b) => saveBlob(b, r.filename), (err) => toast(say(err), 'error'))}>
                 <Download />
               </IconButton>
-              <IconButton label={`Delete ${baseName(r)}`} size="sm" tone="danger" disabled={busy !== null} onClick={() => act(`delete:${r.id}`, () => saas().deleteResume(r.id), `Deleted ${baseName(r)}`)}>
+              <IconButton label={`Delete ${baseName(r)}`} size="sm" tone="danger" disabled={busy !== null} onClick={() => window.confirm(`Delete ${baseName(r)}?`) && act(`delete:${r.id}`, () => saas().deleteResume(r.id), `Deleted ${baseName(r)}`)}>
                 <Trash2 />
               </IconButton>
             </li>

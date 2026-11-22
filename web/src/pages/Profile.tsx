@@ -31,6 +31,9 @@ const numValue = (v: number | null | undefined) => (v === null || v === undefine
 type Filters = SearchDefaults;
 const readFilters = getSearchDefaults;
 
+/** type=month needs yyyy-MM; older profiles hold just a year. */
+const monthValue = (v: string) => (/^\d{4}$/.test(v) ? `${v}-01` : v);
+
 export function Profile() {
   const [profile, setProfile] = useState<CandidateProfile>(getStoredProfile);
   const [saving, setSaving] = useState(false);
@@ -85,6 +88,16 @@ export function Profile() {
 
   const save = async () => {
     if (saving) return;
+    if (profile.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(profile.email.trim())) return toast('Enter a valid email address.', 'error');
+    // A link typed without https:// is completed; anything else that is not a URL blocks the save.
+    const links = { linkedinUrl: profile.linkedinUrl, githubUrl: profile.githubUrl, portfolioUrl: profile.portfolioUrl } as const;
+    for (const [k, v] of Object.entries(links)) {
+      const t = v.trim();
+      if (!t) continue;
+      const full = /^https?:\/\//i.test(t) ? t : `https://${t}`;
+      try { new URL(full); } catch { return toast(`${k.replace('Url', '')} link is not a valid URL.`, 'error'); }
+      if (full !== v) change(k as keyof typeof profile, full as never);
+    }
     setSaving(true);
     try {
       await saveAll();
@@ -517,10 +530,10 @@ export function Profile() {
                     <Input value={exp.role} onChange={(e) => updateExperience(exp.id, { role: e.target.value })} />
                   </Field>
                   <Field label="Start">
-                    <Input type="month" value={exp.startDate} onChange={(e) => updateExperience(exp.id, { startDate: e.target.value })} />
+                    <Input type="month" value={monthValue(exp.startDate)} onChange={(e) => updateExperience(exp.id, { startDate: e.target.value })} />
                   </Field>
                   <Field label="End">
-                    <Input type="month" value={exp.endDate} disabled={exp.current} onChange={(e) => updateExperience(exp.id, { endDate: e.target.value })} />
+                    <Input type="month" value={monthValue(exp.endDate)} disabled={exp.current} onChange={(e) => updateExperience(exp.id, { endDate: e.target.value })} />
                   </Field>
                   <label className="flex items-center gap-2 text-sm text-foreground sm:col-span-2 cursor-pointer">
                     <input type="checkbox" checked={exp.current} onChange={(e) => updateExperience(exp.id, { current: e.target.checked, endDate: e.target.checked ? '' : exp.endDate })} className="size-4 accent-primary" />
@@ -646,7 +659,7 @@ export function Profile() {
         title="Resumes"
         description={
           <>
-            Resumes are kept in your account and work on any browser. A .tex resume becomes the template the AI rewrites for each job; PDF, Word, .md and .txt are read into your profile content first. With the extension connected, a PDF can also be attached when a form asks for a resume. Up to 6,000 characters of the resume text are stored with your account profile and used only to compute the matching embedding (also sent to the embedding model provider), deletable by deleting your account.
+            Resumes are kept in your account and work on any browser. A .tex resume becomes the template the AI rewrites for each job; PDF, .md and .txt are read into your profile content first (a Word file is kept for tailoring only). With the extension connected, a PDF can also be attached when a form asks for a resume. Up to 6,000 characters of the resume text are stored with your account profile and used only to compute the matching embedding (also sent to the embedding model provider), deletable by deleting your account.
           </>
         }
       >

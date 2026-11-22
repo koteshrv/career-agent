@@ -60,7 +60,7 @@ export function ExtensionConnect() {
     step === 'working' ? null
     : step === 'missing' ? {
         title: 'The extension is not installed',
-        body: 'Install the CareerAgent extension in this browser, then come back to this page.',
+        body: attempt > 0 ? "Still not detected. Install it from the Chrome Web Store, reload this page, then try again." : 'Install the CareerAgent extension in this browser, then come back to this page.',
         actions: (
           <>
             <InstallExtension variant="primary" />

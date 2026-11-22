@@ -262,6 +262,7 @@ export function JobsToolbar({
   const savable = Boolean(session) && !compact && !savedError;
   const saveSearch = async (sp: URLSearchParams) => {
     const { name, base, filters, label } = savedParamsFromUrl(sp);
+    if (country && !base.country) base.country = country; // the country in effect when the URL names none
     try {
       // An API that does not take the filter params yet (400) gets them as the older, lossy `nl` text.
       await saas().saveSearch(name, { ...base, ...filters }).catch((e) => {
@@ -276,6 +277,7 @@ export function JobsToolbar({
   };
   const createAlert = async (sp: URLSearchParams) => {
     const { name, base, filters } = savedParamsFromUrl(sp);
+    if (country && !base.country) base.country = country;
     try {
       await saas().createSearchAlert(name, { ...base, ...filters });
       await mutateAlerts();

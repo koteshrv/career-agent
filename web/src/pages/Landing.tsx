@@ -200,9 +200,9 @@ function Catalogue({ data }: { data?: Overview }) {
     <section aria-label="Live totals" className={cn('mx-auto mt-14 min-h-[110px]', stats.length === 5 ? 'max-w-[980px]' : 'max-w-[820px]')}>
       <dl className={cn('grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border', stats.length === 5 ? 'sm:grid-cols-5' : stats.length === 4 ? 'sm:grid-cols-4' : 'sm:grid-cols-3')}>
         {stats.map(([v, label]) => (
-          <div key={label} className={cn('bg-card px-3 py-5 text-center sm:py-6', stats.length === 5 && 'last:col-span-2 sm:last:col-span-1')}>
-            <dd className={cn("whitespace-nowrap text-2xl font-medium tabular-nums tracking-tight text-foreground sm:text-3xl", stats.length === 5 ? "lg:text-3xl" : "lg:text-4xl", !data?.jobs && "motion-safe:animate-pulse text-transparent rounded-sm bg-muted")}>{v}</dd>
+          <div key={label} className={cn('flex flex-col-reverse bg-card px-3 py-5 text-center sm:py-6', stats.length === 5 && 'last:col-span-2 sm:last:col-span-1')}>
             <dt className="mt-1 text-xs text-muted-foreground sm:text-sm">{label}</dt>
+            <dd className={cn("whitespace-nowrap text-2xl font-medium tabular-nums tracking-tight text-foreground sm:text-3xl", stats.length === 5 ? "lg:text-3xl" : "lg:text-4xl", !data?.jobs && "motion-safe:animate-pulse text-transparent rounded-sm bg-muted")}>{v}</dd>
           </div>
         ))}
       </dl>
@@ -219,7 +219,7 @@ function Catalogue({ data }: { data?: Overview }) {
 }
 
 /** "178k+" from a total: the thousands, rounded down. */
-const thousands = (n: number) => `${Math.floor(n / 1000)}k+`;
+const thousands = (n: number) => (n < 1000 ? n.toLocaleString('en-US') : `${Math.floor(n / 1000)}k+`);
 
 
 // The bots' column holds only what we say about them in the intro; CareerAgent's rows are the product's own claims.

@@ -561,8 +561,8 @@ export function addTrackedApplications(
     ...app,
     id: app.id || `app_${Date.now()}_${i}_${Math.random().toString(36).substring(2, 7)}`,
     appliedDate: app.appliedDate || now.toISOString(),
-    // A follow-up reminder in three days.
-    followUpDate: app.followUpDate || new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000).toISOString(),
+    // A follow-up reminder three days after the application date (an imported old one is then already overdue).
+    followUpDate: app.followUpDate || new Date(new Date(app.appliedDate || now.toISOString()).getTime() + 3 * 24 * 60 * 60 * 1000).toISOString(),
     followedUp: false,
     updatedAt: now.toISOString(),
   }));

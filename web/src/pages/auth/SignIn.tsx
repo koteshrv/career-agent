@@ -84,6 +84,7 @@ export function SignIn() {
     e?.preventDefault();
     const addr = email.trim();
     if (!addr) return setError('Enter your email address.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(addr)) return setError('Please enter a valid email address.');
     setBusy('send');
     setError(null);
     try {

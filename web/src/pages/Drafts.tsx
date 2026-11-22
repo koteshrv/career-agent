@@ -422,7 +422,7 @@ export function Drafts() {
           </p>
           <div>
             <p className="mb-1.5 text-sm font-medium text-foreground">What to draft</p>
-            <SegmentedControl ariaLabel="Material" value={kind} onChange={setKind} options={KINDS.map((k) => ({ value: k.value, label: k.label }))} />
+            <SegmentedControl ariaLabel="Material" className="flex-wrap overflow-visible" value={kind} onChange={setKind} options={KINDS.map((k) => ({ value: k.value, label: k.label }))} />
           </div>
           {isResume && (
             <div className="space-y-2">
@@ -485,7 +485,7 @@ export function Drafts() {
             </p>
           )}
           {isResume && !missing.tailor && !needsResume && aiGate === 'ok' && (!chosen || baseReady(chosen)) && (
-            <MatchEvidence job={{ title: jobTitle, company, description }} profile={profile} {...(chosen ? { resumeId: chosen.id } : { base: profileResume(profile) })} disabled={busy} />
+            <MatchEvidence job={{ title: jobTitle, company, description }} profile={profile} {...(chosen ? { resumeId: chosen.id } : { base: profileResume(profile) })} />
           )}
           <div className="flex flex-wrap gap-2">
             {!(isResume && missing.tailor) && (needsResume ? <ResumeFirst why="Drafts are written from it." /> : <UpgradeGate feature="ai_drafts">{submit}</UpgradeGate>)}

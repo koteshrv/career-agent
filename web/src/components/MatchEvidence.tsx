@@ -3,7 +3,6 @@ import { Loader2, ListChecks } from 'lucide-react';
 import { Button } from './ui/button';
 import { cn } from '../lib/utils';
 import { UpgradeGate } from './billing/UpgradeGate';
-import { BETA_FREE } from '../lib/beta';
 import { aiError, matchEvidence } from '../lib/saas/ai';
 import { ApiError, type MatchEvidenceResult } from '../lib/saas/client';
 import { atsLine, evidenceTotals, sortEvidence, STATUS_LABEL } from '../lib/matchEvidence';
@@ -16,8 +15,8 @@ const TONE = { met: 'bg-tint-green', partial: 'bg-tint-yellow', missing: 'bg-tin
  * "Check the match": every requirement of the posting against the chosen resume, with the resume's own words as
  * evidence, the ATS keyword match, and the gaps. 0.5 credit, and nothing is stored.
  */
-export function MatchEvidence({ job, profile, resumeId, base, disabled }: {
-  job: { title: string; company: string; description: string }; profile: CandidateProfile; resumeId?: string; base?: TailoredResume; disabled?: boolean;
+export function MatchEvidence({ job, profile, resumeId, base }: {
+  job: { title: string; company: string; description: string }; profile: CandidateProfile; resumeId?: string; base?: TailoredResume;
 }) {
   const [busy, setBusy] = useState(false);
   const [out, setOut] = useState<MatchEvidenceResult | null>(null);
@@ -42,9 +41,10 @@ export function MatchEvidence({ job, profile, resumeId, base, disabled }: {
           <p className="text-xs text-muted-foreground">Each requirement against your resume, with your own words as proof.</p>
         </div>
         <UpgradeGate feature="ai_evaluate">
-          <Button type="button" size="sm" onClick={run} disabled={busy || disabled || !job.description.trim()}>
+          <Button type="button" size="sm" onClick={run} disabled // ponytail: the API has no /v1/ai/match-evidence yet; restore `busy || disabled || !job.description.trim()` when it ships
+          >
             {busy ? <Loader2 className="animate-spin" /> : <ListChecks />}
-            {busy ? 'Checking' : `Check${BETA_FREE ? '' : ' (0.5 credit)'}`}
+            {busy ? 'Checking' : 'Check (coming soon)'}
           </Button>
         </UpgradeGate>
       </div>

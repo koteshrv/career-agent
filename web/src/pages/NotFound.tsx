@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { Page } from '../components/ui/page';
 import { Button } from '../components/ui/button';
+import { useNoIndex } from '../lib/docMeta';
 
 const LINKS: [string, string, string][] = [
   ['/jobs', 'Browse jobs', 'Fresh roles from company career sites'],
@@ -16,6 +17,7 @@ const LINKS: [string, string, string][] = [
 /** Unknown URL. SEOUpdater already marks it noindex; public/404.html gives crawlers the real 404 status where Pages allows. */
 export function NotFound() {
   const { pathname } = useLocation();
+  useNoIndex(true); // a public-looking path (/skills/x) that holds nothing must not be indexed
   const nav = useNavigate();
   // A dead link usually still names what it was about: /job/senior-react-dev → "senior react dev".
   const guess = decodeURIComponent(pathname.split('/').filter(Boolean).pop() ?? '').replace(/[-_+]+/g, ' ').replace(/\d{4,}/g, '').trim();
