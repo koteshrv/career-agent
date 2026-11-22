@@ -23,7 +23,7 @@ import { MatchEvidence } from '../components/MatchEvidence';
 import { ApiError, saas, type TailorWarning } from '../lib/saas/client';
 import { fetcher, type JobDetailResponse } from '../lib/api';
 import { DraftControls, type DraftUi } from '../components/DraftControls';
-import { LIMITS, optionsBody, readRemembered, skillMatch, writeRemembered } from '../lib/draftOptions';
+import { optionsBody, readRemembered, writeRemembered } from '../lib/draftOptions';
 import { parseResumeDraft, personalDetails, profileResume, resumeText, TEMPLATES, type ResumeTemplate, type TailoredResume, type TailorEdit } from '../lib/tailoredResume';
 import { BASE_ACCEPT, baseName, baseReady, isTexBase, structureBase, supportsBases, typeLabel, uploadBase } from '../lib/resumeBases';
 import { ResumeEditor, ResumePreview, TailorChanges, AtsCheckPanel } from '../components/ResumeEditor';
@@ -93,7 +93,7 @@ export function Drafts() {
   const [jobTitle, setJobTitle] = useState(params.get('title') || ctx?.title || '');
   const [description, setDescription] = useState(ctx?.description || '');
   // How the draft should read. Tone and emphasis are remembered in this browser; skills, note and extra belong to this posting.
-  const [ui, setUi] = useState<DraftUi>(() => ({ ...readRemembered(), skills: null, note: '', extra: '' }));
+  const [ui, setUi] = useState<DraftUi>(() => ({ ...readRemembered(), addSkills: [], mode: 'polish', note: '', extra: '' }));
   const setOptions = (next: DraftUi) => { setUi(next); writeRemembered({ tone: next.tone, emphasis: next.emphasis }); };
   // A link from the weekly digest (/drafts?job=<id>): the posting is fetched and filled in, unless one is already there.
   const jobParam = params.get('job');
@@ -277,11 +277,10 @@ export function Drafts() {
     setBusy(true);
     setStages([]);
     const job = { title: jobTitle, company, description: description.slice(0, 8000) };
-    const chosenSkills = ui.skills ?? skillMatch(profile.skills, description).inProfile.slice(0, LIMITS.skillsOn);
     const endpoint = isResume ? 'POST /v1/ai/tailor' : 'POST /v1/ai/draft';
     try {
       if (isResume) {
-        const res = await tailorResume({ job, profile, ...optionsBody({ ...ui, skills: chosenSkills }), ...(chosen ? { resumeId: chosen.id } : { base: profileResume(profile) }) }, (m) => setStages((s) => [...s, m]));
+        const res = await tailorResume({ job, profile, ...optionsBody(ui), ...(chosen ? { resumeId: chosen.id } : { base: profileResume(profile) }) }, (m) => setStages((s) => [...s, m]));
         track('resume_build', { action: 'tailor' });
         setEdits(res.edits ?? []);
         setRejected(res.rejected ?? res.dropped ?? []);
@@ -290,7 +289,7 @@ export function Drafts() {
         loadResult(res.resume ?? null, res.tex ?? null, res.changes ?? []);
         addLog({ endpoint, action: 'Draft: Tailored resume', timestamp: new Date().toISOString(), status: 200, requestBody: { company, title: jobTitle, base: chosen ? typeLabel(chosen) : 'profile' }, responseBody: { edits: res.edits?.length ?? res.changes.length, rejected: res.rejected?.length ?? 0, creditsLeft: res.creditsLeft } });
       } else {
-        const res = await draftWithAi({ kind, job, profile, ...optionsBody({ ...ui, skills: chosenSkills }) });
+        const res = await draftWithAi({ kind, job, profile, ...optionsBody(ui) });
         setOutput(res.text);
         setChanges([]);
         persist(res.text, []);
@@ -506,7 +505,7 @@ export function Drafts() {
           <Field label="Job description" hint={ctx?.description ? 'Filled from the posting you opened. Edit freely.' : 'Paste the posting. The more of it, the better the draft.'}>
             <Textarea rows={12} required value={description} onChange={(e) => setDescription(e.target.value)} />
           </Field>
-          <DraftControls value={ui} onChange={setOptions} description={description} />
+          <DraftControls value={ui} onChange={setOptions} description={description} isResume={isResume} />
           {error && (
             <p role="alert" className="rounded-sm border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
               {error}

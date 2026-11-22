@@ -161,7 +161,8 @@ export interface BaseResume extends StoredResume { data: TailoredResume | null; 
 /** Drafts-page controls for POST /v1/ai/draft and /v1/ai/tailor (an older API ignores them). */
 export type DraftTone = 'professional' | 'warm' | 'concise' | 'confident';
 export type DraftEmphasis = 'impact' | 'leadership' | 'technical' | 'culture';
-export interface DraftOptions { tone?: DraftTone; emphasis?: DraftEmphasis[]; skills?: string[]; note?: string; extra?: string }
+export type DraftMode = 'polish' | 'full';
+export interface DraftOptions { tone?: DraftTone; emphasis?: DraftEmphasis[]; skills?: string[]; add_skills?: string[]; mode?: DraftMode; note?: string; extra?: string }
 export interface TailorInput extends DraftOptions {
   job: { title: string; company: string; description: string };
   profile?: AiProfile;

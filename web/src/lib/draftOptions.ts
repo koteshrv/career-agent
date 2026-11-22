@@ -1,5 +1,5 @@
 import { parseQuery } from './nlquery';
-import type { DraftEmphasis, DraftOptions, DraftTone } from './saas/client';
+import type { DraftEmphasis, DraftMode, DraftOptions, DraftTone } from './saas/client';
 
 /** The Drafts page's controls (tone, emphasis, skills, notes). Pure helpers; the caps match the API (src/saas/draftOptions.ts). */
 export const TONES: { value: DraftTone; label: string }[] = [
@@ -8,7 +8,11 @@ export const TONES: { value: DraftTone; label: string }[] = [
 export const EMPHASES: { value: DraftEmphasis; label: string }[] = [
   { value: 'impact', label: 'Impact/metrics' }, { value: 'leadership', label: 'Leadership' }, { value: 'technical', label: 'Technical depth' }, { value: 'culture', label: 'Culture fit' },
 ];
-export const LIMITS = { emphasis: 2, skillsOn: 6, note: 200, extra: 500 } as const;
+export const LIMITS = { emphasis: 2, addSkills: 12, note: 200, extra: 500 } as const;
+export const MODES: { value: DraftMode; label: string; hint: string }[] = [
+  { value: 'polish', label: 'Polish', hint: 'Keep my resume as is: move the relevant parts up and reword a few lines.' },
+  { value: 'full', label: 'Align fully', hint: 'Recast the whole resume around this job. Rewrites most bullets and the summary; you review every change.' },
+];
 
 const KEY = 'careeragent_draft_options';
 export interface Remembered { tone?: DraftTone; emphasis: DraftEmphasis[] }
@@ -49,12 +53,13 @@ export function skillMatch(profileSkills: string[], description: string): { inPr
 }
 
 /** The request fields for the chosen controls; empty parts are left out. */
-export function optionsBody(o: { tone?: DraftTone; emphasis: DraftEmphasis[]; skills: string[]; note: string; extra: string }): DraftOptions {
+export function optionsBody(o: { tone?: DraftTone; emphasis: DraftEmphasis[]; addSkills: string[]; mode: DraftMode; note: string; extra: string }): DraftOptions {
   const note = o.note.trim().slice(0, LIMITS.note), extra = o.extra.trim().slice(0, LIMITS.extra);
   return {
     ...(o.tone ? { tone: o.tone } : {}),
     ...(o.emphasis.length ? { emphasis: o.emphasis.slice(0, LIMITS.emphasis) } : {}),
-    ...(o.skills.length ? { skills: o.skills.slice(0, 8) } : {}),
+    ...(o.addSkills.length ? { add_skills: o.addSkills.slice(0, LIMITS.addSkills) } : {}),
+    ...(o.mode === 'full' ? { mode: 'full' as const } : {}),
     ...(note ? { note } : {}),
     ...(extra ? { extra } : {}),
   };
