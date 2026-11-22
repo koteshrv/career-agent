@@ -35,3 +35,13 @@ test('personal pages get no canonical', () => {
 test('skill x city landing pages are their own canonical', () => {
   assert.equal(canonicalUrl(SITE, '/jobs/react/bengaluru', ''), 'https://careeragent.fyi/jobs/react/bengaluru');
 });
+
+test('job, company and skill pages point at the crawler pages when a jobs host is given', () => {
+  const J = 'https://jobs.careeragent.fyi/';
+  assert.equal(canonicalUrl(SITE, '/jobs/abc', '?q=go', J), 'https://jobs.careeragent.fyi/j/abc');
+  assert.equal(canonicalUrl(SITE, '/matches/abc', '', J), 'https://jobs.careeragent.fyi/j/abc');
+  assert.equal(canonicalUrl(SITE, '/companies/acme', '', J), 'https://jobs.careeragent.fyi/c/acme');
+  assert.equal(canonicalUrl(SITE, '/skills/react', '', J), 'https://jobs.careeragent.fyi/s/react');
+  assert.equal(canonicalUrl(SITE, '/jobs/react/pune', '', J), 'https://careeragent.fyi/jobs/react/pune');
+  assert.equal(canonicalUrl(SITE, '/jobs', '', J), 'https://careeragent.fyi/jobs');
+});

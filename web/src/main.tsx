@@ -10,6 +10,20 @@ import { applyPalette, getPalette } from './lib/palette'
 import { pruneCache } from './lib/pageCache'
 import { setSaasClient } from './lib/saas/client'
 
+// A tab (or a crawler's cached render) holding an old index.html asks for a chunk the new deploy no longer has: reload to pick up the
+// new build, at most once a minute so a chunk that is really gone cannot loop. Storage blocked: no reload.
+window.addEventListener('vite:preloadError', (e) => {
+  try {
+    const last = Number(sessionStorage.getItem('preload-reloaded-at') || 0);
+    if (Date.now() - last < 60_000) return;
+    sessionStorage.setItem('preload-reloaded-at', String(Date.now()));
+  } catch {
+    return
+  }
+  e.preventDefault()
+  window.location.reload()
+})
+
 initErrorTracking()
 // One visit event per browser tab session, so visitors who only look around still count.
 try { if (!sessionStorage.getItem('ca_visit')) { sessionStorage.setItem('ca_visit', '1'); track('visit', visitSource()); } } catch { /* storage blocked */ }
@@ -27,18 +41,6 @@ const ready = import.meta.env.VITE_SAAS_MOCK === '1'
 if (import.meta.env.VITE_APP_MODE !== 'selfhosted' && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => void navigator.serviceWorker.register('/sw.js').catch(() => {}))
 }
-
-// A tab holding an old index.html asks for a chunk the new deploy no longer has: reload once to pick up the new build.
-window.addEventListener('vite:preloadError', (e) => {
-  try {
-    if (sessionStorage.getItem('preload-reloaded')) return
-    sessionStorage.setItem('preload-reloaded', '1')
-  } catch {
-    return
-  }
-  e.preventDefault()
-  window.location.reload()
-})
 
 void ready.then(() =>
   createRoot(document.getElementById('root')!).render(

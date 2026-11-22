@@ -7,6 +7,8 @@ import { DEFAULT_DESCRIPTION, routeConfig } from '../lib/routeMeta';
 /** The public site. Canonicals point here whichever host served the page (preview deploys, self-hosted copies). */
 const SITE_URL = String(import.meta.env.VITE_SITE_URL || 'https://careeragent.fyi');
 
+const JOBS_URL = String(import.meta.env.VITE_JOBS_HOST || 'https://jobs.careeragent.fyi');
+
 function headTag<T extends HTMLElement>(selector: string, create: () => T): T {
   return (document.head.querySelector(selector) as T | null) ?? document.head.appendChild(create());
 }
@@ -23,7 +25,7 @@ export function SEOUpdater() {
     }
 
     // index.html carries no canonical or og:url: a static one there is what every route's HTML would declare.
-    const url = canonicalUrl(SITE_URL, pathname, search);
+    const url = canonicalUrl(SITE_URL, pathname, search, JOBS_URL);
     const canonical = document.head.querySelector('link[rel="canonical"]');
     const ogUrl = document.head.querySelector('meta[property="og:url"]');
     if (url) {
