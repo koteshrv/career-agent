@@ -43,7 +43,7 @@ export function SortMenu({
   return (
     <div ref={root} className="relative">
       <button type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}
-        className={cn('inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xs border px-3 text-sm hover:bg-muted cursor-pointer', changed ? 'border-foreground text-foreground' : 'border-border text-muted-foreground hover:text-foreground')}>
+        className={cn('inline-flex h-9 max-sm:min-h-11 items-center gap-1.5 whitespace-nowrap rounded-xs border px-3 text-sm hover:bg-muted cursor-pointer', changed ? 'border-foreground text-foreground' : 'border-border text-muted-foreground hover:text-foreground')}>
         <ArrowDownUp className="size-3.5" aria-hidden="true" />
         <span>Sort: {currentLabel}</span>
       </button>

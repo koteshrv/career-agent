@@ -1,6 +1,7 @@
 /** Every filter narrowing the Jobs list, as one short removable label. The Filters badge is this list's length, so badge and dialog cannot disagree. */
 import { countryName } from './countries.ts';
 import { chipsFromParams, removeChip } from './searchFilters.ts';
+import { terms } from './jobQuery.ts';
 
 export const WORKPLACE = [{ value: '', label: 'Any workplace' }, { value: 'remote', label: 'Remote' }, { value: 'hybrid', label: 'Hybrid' }, { value: 'onsite', label: 'Onsite' }];
 export const DATES = [{ value: '', label: 'Any time' }, { value: '24h', label: 'Past 24 hours' }, { value: 'week', label: 'Past week' }, { value: 'month', label: 'Past month' }];
@@ -51,4 +52,38 @@ export function emptyRelaxations(sp: URLSearchParams): { label: string; without:
   else if (sp.get('country')) out.push({ label: `Remove ${countryName(sp.get('country')!)}`, without: drop('country') });
   if (sp.get('q')) out.push({ label: `Remove "${sp.get('q')}"`, without: drop('q') });
   return out;
+}
+
+/** What For you takes from the profile, shown as removable chips. `profile_off` lists the ones the user switched off. */
+export interface ProfileChip { key: 'roles' | 'work' | 'cities' | 'country' | 'excludes'; label: string }
+const offKeys = (sp: URLSearchParams) => new Set((sp.get('profile_off') || '').split(',').filter(Boolean));
+export function profileChips(sp: URLSearchParams, p: { roles: string; excludes: string; workMode?: string; country: string; cities: string[] }): ProfileChip[] {
+  const off = offKeys(sp);
+  const out: ProfileChip[] = [];
+  const roles = terms(p.roles).slice(0, 3);
+  if (roles.length && !off.has('roles')) out.push({ key: 'roles', label: roles.join(', ') });
+  if (p.workMode && p.workMode !== 'any' && !off.has('work')) out.push({ key: 'work', label: String(p.workMode) });
+  if (p.cities.length && !off.has('cities') && !sp.get('cities')) out.push({ key: 'cities', label: p.cities.join(', ') });
+  if (p.country && !sp.get('country') && sp.get('anywhere') !== '1') out.push({ key: 'country', label: countryName(p.country) });
+  if (terms(p.excludes).length && !off.has('excludes')) out.push({ key: 'excludes', label: `not ${terms(p.excludes).join(', ')}` });
+  return out;
+}
+/** Switch one profile chip off: the country is the page's own "anywhere", the rest go in `profile_off`. */
+export function dropProfile(sp: URLSearchParams, key: ProfileChip['key']): URLSearchParams {
+  const n = new URLSearchParams(sp);
+  if (key === 'country') n.set('anywhere', '1');
+  else n.set('profile_off', [...offKeys(sp), key].join(','));
+  return n;
+}
+export const profileOverridden = (sp: URLSearchParams) => offKeys(sp).size > 0 || sp.get('anywhere') === '1';
+export function resetProfile(sp: URLSearchParams): URLSearchParams {
+  const n = new URLSearchParams(sp);
+  n.delete('profile_off'); n.delete('anywhere');
+  return n;
+}
+/** A zero-result clash: the profile's work mode against a different workplace filter. Null when there is none. */
+export function profileConflict(sp: URLSearchParams, workMode?: string): { text: string; label: string; without: (sp: URLSearchParams) => URLSearchParams } | null {
+  const wp = sp.get('workplace_type');
+  if (!wp || !workMode || workMode === 'any' || workMode === wp || offKeys(sp).has('work')) return null;
+  return { text: `Your profile prefers ${workMode} work, but the ${wp} filter contradicts it.`, label: `Remove profile "${workMode}"`, without: (p) => dropProfile(p, 'work') };
 }

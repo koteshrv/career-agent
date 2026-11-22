@@ -215,6 +215,8 @@ export interface JobsResponse {
   /** Search engine time in milliseconds. */
   search_ms?: number;
   max_depth?: number;
+  /** What the API applied: filters, the country it chose, how deep this caller can page, filters it could not apply. */
+  applied?: { filters?: Record<string, unknown>; implicit_country?: { code: string; source: string } | null; max_depth?: number; dropped_filters?: string[] };
   /** ISO code the API applied (from the visitor's IP when the request named none). */
   country?: string | null;
   country_source?: 'request' | 'profile' | 'ip' | null;

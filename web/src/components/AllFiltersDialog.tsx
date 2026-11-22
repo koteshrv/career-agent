@@ -11,6 +11,7 @@ import { fetchCities, fetchExplore } from '../lib/statsApi';
 import { countText, countUrl, pageFilters, profilePlace, terms } from '../lib/jobQuery';
 import { CATEGORIES, EMPLOYMENT, INDUSTRIES, SENIORITY } from '../lib/searchFilters';
 import { extractSectorFacetCounts, KNOWN_SECTORS, sectorLabel } from '../lib/sectorApi';
+import { dropProfile, profileChips, profileOverridden, resetProfile } from '../lib/appliedFilters';
 import { profileLadder } from '../lib/profileFilters';
 import { COMPANY_TYPES } from '../lib/jobFacts';
 import { countries, countryName } from '../lib/countries';
@@ -196,14 +197,14 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
   );
   const activeCount = applied.length;
   // For you ranks by the profile whatever the filters say: show what it uses, read-only, so the list does not look unfiltered.
-  const profileUsed = compact && signedIn ? [...terms(defaults.roles).slice(0, 3), ...(profile.workMode && profile.workMode !== 'any' ? [String(profile.workMode)] : [])] : [];
+  const place = profilePlace(profile, defaults);
+  const profileUsed = compact && signedIn ? profileChips(draft, { roles: defaults.roles, excludes: defaults.excludes, workMode: profile.workMode, country: implicitCountry || place.country, cities: place.cities }) : [];
 
   // "Apply my profile" (a button, never automatic): title words, place and work mode. Each rung's count is checked and the
   // first with results wins, so it never lands on 0. Skills are not used as filters.
   const [profileNote, setProfileNote] = useState('');
   const [applying, setApplying] = useState(false);
   const applyProfile = async () => {
-    const place = profilePlace(profile, defaults);
     const ladder = profileLadder({ role: terms(defaults.roles)[0], country: place.country, cities: place.cities, workMode: profile.workMode });
     const draftWith = (u: Record<string, string | null>) => { const n = new URLSearchParams(draft); for (const [k, v] of Object.entries(u)) { if (v) n.set(k, v); else n.delete(k); } return n; };
     setApplying(true); setProfileNote('');
@@ -280,10 +281,18 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
             <section aria-labelledby="af-applied" className="mb-8 rounded-md border border-border bg-muted/40 p-4">
               <h3 id="af-applied" className="text-base font-semibold text-foreground">Active filters ({applied.length})</h3>
               {profileUsed.length > 0 && (
-                <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                  <span>From your profile (For you ranks by it):</span>
-                  {profileUsed.map((t) => <span key={t} className="rounded-full border border-border px-3 py-1 text-foreground">{t}</span>)}
-                </p>
+                <ul className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground" aria-label="From your profile">
+                  <li>From your profile:</li>
+                  {profileUsed.map((c) => (
+                    <li key={c.key} className="inline-flex items-center gap-1 rounded-full border border-border py-1 pl-3 pr-1.5 text-foreground">
+                      {c.label}
+                      <button type="button" onClick={() => setDraft((d) => dropProfile(d, c.key))} aria-label={`Remove ${c.label} (from profile)`} className="rounded-full p-0.5 hover:bg-foreground/10 cursor-pointer"><X className="size-3.5" /></button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {compact && signedIn && profileOverridden(draft) && (
+                <button type="button" onClick={() => setDraft((d) => resetProfile(d))} className="mt-2 text-sm text-foreground underline underline-offset-4 cursor-pointer">Reset to profile</button>
               )}
               {applied.length === 0 ? <p className="mt-1 text-sm text-muted-foreground">No filters. Every word you type must appear in the posting.</p> : (
                 <ul className="mt-2 flex flex-wrap gap-2">
@@ -337,7 +346,7 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
               )}
             </Section>
 
-            <Section id="pay" title="Pay & notice" hint="Postings that do not state pay or notice are kept.">
+            <Section id="pay" title="Pay & notice" hint="Turn the switch below off to leave out postings that state no pay or notice.">
               <div>
                 <Sub>Minimum pay</Sub>
                 <div className="space-y-2.5">
@@ -373,6 +382,12 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
                 </div>
               </div>
               <div><Sub>Notice period</Sub><Chips label="Notice period" options={NOTICE} value={[g('notice_max_days')]} onPick={(v) => pickOne('notice_max_days', v)} /></div>
+              {(g('salary_lpa_min') || g('salary_lpa_max') || g('notice_max_days')) && (
+                <label className="flex items-center gap-2 text-sm text-foreground cursor-pointer">
+                  <input type="checkbox" checked={g('include_unstated') !== '0'} onChange={(e) => set({ include_unstated: e.target.checked ? null : '0' })} className="size-4 accent-foreground" />
+                  Include jobs with no stated salary or notice
+                </label>
+              )}
             </Section>
 
             <Section id="skills" title="Must have skills" hint="Only jobs that list every skill you add here. Words you type in the search box must also all appear in the posting (title, company, description or skills).">

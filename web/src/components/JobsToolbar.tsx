@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import useSWR from 'swr';
-import { Search, X, SlidersHorizontal, RefreshCw } from 'lucide-react';
+import { Search, X, SlidersHorizontal, RefreshCw, Building2, Briefcase, Wrench } from 'lucide-react';
 import { AllFiltersDialog } from './AllFiltersDialog';
 import { LocationMenu } from './LocationMenu';
 import { appliedFilters } from '../lib/appliedFilters';
@@ -20,8 +20,15 @@ import { LIMIT_MESSAGES } from '../lib/alerts';
 import { useToast } from './ui/toast';
 import { Button } from './ui/button';
 import { track } from '../lib/track';
-import { cleanSuggestions, moveActive, suggestionQuery, suggestUrl, SUGGEST_DEBOUNCE_MS } from '../lib/suggest';
+import { cleanSuggestions, exactCompany, moveActive, pillType, rememberPill, suggestionQuery, suggestUrl, SUGGEST_DEBOUNCE_MS, type PillType, type Suggestion } from '../lib/suggest';
 import { fetcher } from '../lib/api';
+
+const KIND = { company: [Building2, 'Company'], title: [Briefcase, 'Job title'], skill: [Wrench, 'Skill'], keyword: [Search, 'Keyword'] } as const;
+/** The pill's type, as an icon with a name for screen readers and hover. */
+function KindIcon({ type }: { type: PillType }) {
+  const [Icon, name] = KIND[type];
+  return <span role="img" aria-label={name} title={name} className="inline-flex shrink-0"><Icon className="size-3 text-muted-foreground" aria-hidden="true" /></span>;
+}
 
 interface JobsToolbarProps {
   resultSummary: React.ReactNode;
@@ -119,9 +126,11 @@ export function JobsToolbar({
     const t = setTimeout(() => setTyped(input), SUGGEST_DEBOUNCE_MS);
     return () => clearTimeout(t);
   }, [input]);
-  const { data: suggestData } = useSWR(open ? suggestUrl(typed, searchParams.get('country') || servedCountry || undefined) : null, fetcher, { revalidateOnFocus: false, shouldRetryOnError: false, keepPreviousData: true, dedupingInterval: 60_000 });
+  const { data: suggestData, error: suggestError } = useSWR(open ? suggestUrl(typed, searchParams.get('country') || servedCountry || undefined) : null, fetcher, { revalidateOnFocus: false, shouldRetryOnError: false, keepPreviousData: true, dedupingInterval: 60_000 });
   const options = input.trim() ? cleanSuggestions(suggestData) : [];
   const listOpen = open && options.length > 0;
+  // One quiet line when the type-ahead request failed (typing and Enter still work).
+  const suggestDown = open && Boolean(suggestError) && input.trim().length >= 2;
   const activeId = listOpen && active >= 0 && active < options.length ? `${listId}-${active}` : undefined;
 
   const removeQueryPill = (idx: number) => {
@@ -141,7 +150,15 @@ export function JobsToolbar({
    */
   const commit = (text = input) => {
     const raw = text.trim();
-    if (raw) {
+    const company = exactCompany(raw, options);
+    if (company) {
+      // Enter on a company's exact name filters by that employer instead of adding a keyword.
+      const next = new URLSearchParams(searchParams);
+      next.set('company', company);
+      next.delete('job');
+      setInput('');
+      setSearchParams(next, { replace: true });
+    } else if (raw) {
       const newPills = splitQueryPills(raw);
       if (newPills.length > 0) {
         const nextPills = [...queryPills];
@@ -195,7 +212,7 @@ export function JobsToolbar({
     setActive(-1);
   };
 
-  const pick = (o: { type: 'title' | 'company'; text: string }) => {
+  const pick = (o: Suggestion) => {
     setOpen(false);
     setActive(-1);
     if (o.type === 'company') {
@@ -208,6 +225,7 @@ export function JobsToolbar({
       inputRef.current?.blur();
       return;
     }
+    rememberPill(suggestionQuery(o.text), o.type);
     commit(suggestionQuery(o.text));
   };
 
@@ -319,7 +337,8 @@ export function JobsToolbar({
       >
         <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         {shown.map((f) => (
-          <span key={f.id + f.label} className="inline-flex h-6 shrink-0 items-center gap-0.5 rounded-full bg-muted pl-2 pr-0.5 text-xs font-medium text-foreground">
+          <span key={f.id + f.label} className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full bg-muted pl-2 pr-0.5 text-xs font-medium text-foreground">
+            {f.id === 'company' && <KindIcon type="company" />}
             <span className="max-w-[9rem] truncate">{f.label}</span>
             <button type="button" onClick={(e) => { e.stopPropagation(); removeChip(f); }} aria-label={`Remove ${f.label}`} className="inline-flex size-5 items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/10 hover:text-foreground cursor-pointer">
               <X className="size-3" aria-hidden="true" />
@@ -332,7 +351,8 @@ export function JobsToolbar({
           </button>
         )}
         {queryPills.map((pill, idx) => (
-          <span key={`pill-${idx}-${pill}`} className="inline-flex h-6 shrink-0 items-center gap-0.5 rounded-full bg-muted pl-2 pr-0.5 text-xs font-medium text-foreground">
+          <span key={`pill-${idx}-${pill}`} className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full bg-muted pl-2 pr-0.5 text-xs font-medium text-foreground">
+            <KindIcon type={pillType(pill)} />
             <span className="max-w-[12rem] truncate">{pill}</span>
             <button
               type="button"
@@ -384,7 +404,7 @@ export function JobsToolbar({
               inputRef.current?.focus();
             }}
             aria-label="Clear search"
-            className="rounded-sm p-1 text-muted-foreground hover:text-foreground cursor-pointer"
+            className="inline-flex rounded-sm p-1 text-muted-foreground hover:text-foreground cursor-pointer max-sm:-mr-3 max-sm:size-11 max-sm:items-center max-sm:justify-center"
           >
             <X className="size-4" />
           </button>
@@ -410,10 +430,11 @@ export function JobsToolbar({
             className={cn('flex cursor-pointer items-center justify-between gap-3 px-3 py-2 text-sm', i === active ? 'bg-muted text-foreground' : 'text-foreground')}
           >
             <span className="min-w-0 truncate">{o.text}</span>
-            <span className="shrink-0 text-xs text-muted-foreground">{o.type === 'company' ? 'Company' : 'Job title'}</span>
+            <span className="shrink-0 text-xs text-muted-foreground">{KIND[o.type][1]}</span>
           </li>
         ))}
       </ul>
+      {suggestDown && !listOpen && <p role="status" className="absolute inset-x-0 top-full z-30 mt-1 rounded-md border border-border bg-card px-3 py-1.5 text-xs text-muted-foreground shadow-md">Suggestions unavailable</p>}
       <span role="status" aria-live="polite" className="sr-only">{listOpen ? `${options.length} suggestions` : ''}</span>
     </div>
   );

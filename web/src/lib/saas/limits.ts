@@ -109,9 +109,9 @@ export function capNotice(reason: unknown, cap: unknown): CapNotice {
   }
   if (reason === 'upgrade') {
     return {
-      title: 'Narrow your search',
-      body: `A search shows its first ${count(n ?? RESULT_LIMITS.free)} results. A keyword, a city or a date filter brings the rest into view.`,
-      action: null,
+      title: 'You have reached the end of your plan\u2019s results',
+      body: `Your plan shows the first ${count(n ?? RESULT_LIMITS.free)} results of a search. Upgrade to see more, or add a keyword, a city or a date filter to bring the rest into view.`,
+      action: 'upgrade',
     };
   }
   return {

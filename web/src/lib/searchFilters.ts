@@ -18,7 +18,7 @@ export const INDUSTRIES: Record<string, string> = {
 export const EMPLOYMENT: Record<string, string> = { full_time: 'Full-time', internship: 'Internship', contract: 'Contract', part_time: 'Part-time' };
 
 /** Every URL param a parsed or picked filter can set (workplace_type and date belong to the older toolbar controls). */
-export const FILTER_KEYS = ['cities', 'yoe_min', 'yoe_max', 'salary_lpa_min', 'salary_lpa_max', 'notice_max_days', 'job_category', 'company_type', 'seniority', 'must_skills', 'employment_type', 'sector', 'industry'] as const;
+export const FILTER_KEYS = ['cities', 'yoe_min', 'yoe_max', 'salary_lpa_min', 'salary_lpa_max', 'notice_max_days', 'job_category', 'company_type', 'seniority', 'must_skills', 'employment_type', 'sector', 'industry', 'include_unstated'] as const;
 
 export function filtersToParams(f: NlFilters): Record<string, string> {
   const o: Record<string, string> = {};

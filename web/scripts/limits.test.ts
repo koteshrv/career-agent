@@ -104,9 +104,9 @@ test('capNotice: every cap says narrow; signed out also mentions the higher dail
   assert.match(anon.body, /first 100 results.*keep bots out/);
   assert.equal(anon.action, 'sign_in');
   const free = capNotice('upgrade', 200);
-  assert.equal(free.title, 'Narrow your search');
-  assert.match(free.body, /first 200 results/);
-  assert.equal(free.action, null);
+  assert.match(free.title, /end of your plan/);
+  assert.match(free.body, /first 200 results.*Upgrade/);
+  assert.equal(free.action, 'upgrade');
   assert.deepEqual(capNotice('narrow', 400), {
     title: 'Narrow your search',
     body: 'A search shows its first 400 results. Add a keyword, a city or a date filter to see the rest.',

@@ -48,6 +48,7 @@ export function Profile() {
   const { session } = useAuth();
   const signedIn = Boolean(session);
   const [minScore, setMinScore] = useState(MATCH_DEFAULTS.min_score);
+  const [clamped, setClamped] = useState('');
 
   // Signed in: the account's copy wins where it has values (the SYNC_EVENT below reloads the form).
   useEffect(() => {
@@ -331,7 +332,7 @@ export function Profile() {
       {signedIn && (
         <Section id="match-alerts" title="Match alerts" description="Your account scores new postings against these defaults in the background. Alerts in Settings › Notifications (push, Telegram) show the ones that score at least this.">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Minimum score for match alerts" hint="0 to 100. Postings below it are left out of match alerts.">
+            <Field label="Minimum score for match alerts" hint={clamped || '0 to 100. Postings below it are left out of match alerts.'}>
               <Input
                 type="number"
                 inputMode="numeric"
@@ -339,7 +340,9 @@ export function Profile() {
                 max={100}
                 value={minScore}
                 onChange={(e) => {
-                  setMinScore(Math.max(0, Math.min(100, parseInt(e.target.value, 10) || 0)));
+                  const raw = parseInt(e.target.value, 10) || 0;
+                  setMinScore(Math.max(0, Math.min(100, raw)));
+                  setClamped(raw > 100 || raw < 0 ? `${raw} is outside 0 to 100, so it was set to ${raw > 100 ? 100 : 0}.` : '');
                   setDirty(true);
                 }}
               />

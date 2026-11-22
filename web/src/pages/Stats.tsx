@@ -43,7 +43,7 @@ function Bars({ title, rows, href, fmt = label, limit = 10 }: { title: string; r
             <Link to={href(r.key)} className="relative flex items-center justify-between gap-3 overflow-hidden rounded-sm bg-muted px-2 py-1 text-sm hover:text-foreground">
               <span aria-hidden="true" className="absolute inset-y-0 left-0 bg-primary/20" style={{ width: `${(r.count / max) * 100}%` }} />
               <span className="relative truncate text-foreground">{fmt(r.key)}</span>
-              <span className="relative shrink-0 tabular-nums text-muted-foreground">{n(r.count)}</span>
+              <span className="relative shrink-0 tabular-nums text-foreground/80">{n(r.count)}</span>
             </Link>
           </li>
         ))}
@@ -208,7 +208,7 @@ export function SkillsIndex() {
           {shown?.map((r) => (
             <li key={r.skill}><Link to={`/skills/${enc(r.skill)}`} className={rowCls}>
               <span className="truncate text-foreground">{skillName(r.skill)}</span>
-              <span className="shrink-0 tabular-nums text-muted-foreground">{n(r.jobs)}</span>
+              <span className="shrink-0 tabular-nums text-foreground/80">{n(r.jobs)}</span>
             </Link></li>
           ))}
         </ul>

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanSuggestions, moveActive, suggestUrl, suggestionQuery } from '../src/lib/suggest.ts';
+import { cleanSuggestions, exactCompany, moveActive, suggestUrl, suggestionQuery } from '../src/lib/suggest.ts';
 
 test('suggestUrl: nothing under 2 characters, trimmed, country only when valid', () => {
   assert.equal(suggestUrl(' a '), null);
@@ -25,4 +25,11 @@ test('moveActive wraps through the box (-1)', () => {
 
 test('suggestionQuery removes commas', () => {
   assert.equal(suggestionQuery('Software Engineer, Backend'), 'Software Engineer Backend');
+});
+
+test('exactCompany: only a company suggestion equal to the text, ignoring case', () => {
+  const o = [{ type: 'title' as const, text: 'Stripe Engineer' }, { type: 'company' as const, text: 'Stripe' }];
+  assert.equal(exactCompany(' stripe ', o), 'Stripe');
+  assert.equal(exactCompany('stripe engineer', o), null);
+  assert.equal(exactCompany('', o), null);
 });

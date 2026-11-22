@@ -7,12 +7,12 @@ import { useNoIndex } from '../lib/docMeta';
 import { Search, AlertCircle, Loader2, RefreshCw, ArrowLeft, SearchX } from 'lucide-react';
 import { searchNotice } from '../lib/searchNotice';
 import { fromServerMatch, useEvaluations } from '../lib/evaluations';
-import { countText, countUrl, jobsParams, listUrl, pageFilters, profilePlace } from '../lib/jobQuery';
+import { countLine, countUrl, jobsParams, listUrl, pageFilters, profilePlace } from '../lib/jobQuery';
 import { useProfileReadyForAi, useSearchDefaults, useStoredProfile } from '../lib/profileStorage';
 import type { Job, JobDetailResponse, JobsResponse } from '../lib/api';
 import { countryName } from '../lib/countries';
 import { shownScore, sortByShownScore } from '../lib/shownScore';
-import { emptyRelaxations } from '../lib/appliedFilters';
+import { emptyRelaxations, profileConflict } from '../lib/appliedFilters';
 import { fetcher, ApiError, DEFAULT_FEED_URL, defaultFeedFetcher } from '../lib/api';
 import { isRetryableFeedError, isSearchUnavailableError, computeRetryDelay, canRetryFeed, saveLastFeed, loadLastFeed } from '../lib/feedRetry';
 import { cachedFetcher, swrFetch } from '../lib/pageCache';
@@ -93,7 +93,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const [userSort, setUserSort] = useState<SortKey | null>(null);
   const sort: SortKey = isUnsignedDefault ? 'newest' : (userSort ?? 'best');
   const [aiOnly, setAiOnly] = useState(false);
-  const candFilters = { ...(sort !== 'best' ? { sort } : {}), ...(aiOnly ? { ai_only: true } : {}), q: filters.q, company: filters.company, country: filters.country, workplace: filters.workplace, date: filters.date, cities: filters.extra!.get('cities') || '', company_type: filters.extra!.get('company_type') || '', industry: filters.extra!.get('industry') || '' };
+  const candFilters = { ...(sort !== 'best' ? { sort } : {}), ...(aiOnly ? { ai_only: true } : {}), q: filters.q, company: filters.company, country: filters.country, workplace: filters.workplace, date: filters.date, cities: filters.extra!.get('cities') || '', company_type: filters.extra!.get('company_type') || '', industry: filters.extra!.get('industry') || '', profile_off: searchParams.get('profile_off') || '' };
   const candQuery = JSON.stringify(candFilters);
   // Jobs is every matching job, newest first; only For you is ranked.
   const allJobs = mode === 'all';
@@ -365,6 +365,11 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   // A stored ranked list counts itself (the same rows as the list); the search count stands in for lists that do not.
   const countryRank = candPages?.[0]?.rank?.country;
   const total = hasStoredTotal ? storedTotal : countSource?.total;
+  // How the count reads: capped, estimated, and how deep this caller can page (API `applied.max_depth`, else `max_depth`).
+  const countHead = hasStoredTotal ? candPages?.[0] : countSource;
+  const countMeta = { capped: hasStoredTotal ? false : countSource?.total_capped, estimated: countHead?.total_estimated, depth: countHead?.applied?.max_depth ?? (countHead as JobsResponse | undefined)?.max_depth };
+  const dropped = (data?.[0]?._k === feedKey ? data[0].applied?.dropped_filters : undefined) ?? candPages?.[0]?.applied?.dropped_filters;
+  const aiMin = sort === 'ai' && fromCand ? candPages?.[0]?.min_score : undefined;
   // An extra country being ranked: look again every few seconds until its list is ready.
   const countryBusy = countryRank?.state === 'running';
   usePoll(countryBusy, async () => { await candMutate(undefined, { revalidate: true }); });
@@ -380,7 +385,9 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const dailyLimit = error instanceof ApiError && error.daily;
   // How the words matched (the API's `search`): only for the search on screen, not a page kept from the previous one.
   const notice = searchNotice(data?.[0]?._k === feedKey ? data[0].search : undefined);
-  const relaxations = emptyRelaxations(searchParams);
+  // For you with nothing found: a profile work mode that clashes with the workplace filter goes first.
+  const conflict = mode === 'matches' ? profileConflict(searchParams, profile.workMode) : null;
+  const relaxations = [...(conflict ? [conflict] : []), ...emptyRelaxations(searchParams)];
   const trySearch = (q: string) => { track('search', { has_query: Boolean(q) }); const n = new URLSearchParams(searchParams); n.set('q', q); n.delete('job'); setSearchParams(n); };
   // An error on a later page keeps the postings already loaded; only an error with nothing to show replaces the list.
   const failedEmpty = Boolean(error) && jobs.length === 0;
@@ -465,9 +472,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
         : 'Site busy'
       : 'Feed unavailable'
     : total !== undefined
-    ? allJobs ? `${countText(total, countSource?.total_capped)} ${total === 1 ? 'job' : 'jobs'}, newest first` : countSource?.total_estimated && countSource.search_ms != null
-      ? `About ${countText(total, countSource.total_capped)} results (${(countSource.search_ms / 1000).toFixed(2)} s)`
-      : `${countText(total, countSource?.total_capped)} ${total === 1 ? 'match' : 'matches'}`
+    ? allJobs ? `${countLine(total, countMeta, total === 1 ? 'job' : 'jobs')}, newest first` : countLine(total, countMeta, total === 1 ? 'match' : 'matches')
     : allJobs
     ? 'All jobs, newest first'
     : !hasActiveFilters
@@ -516,6 +521,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
         <div className="flex flex-1 min-h-0 gap-8">
             {/* List */}
             <section aria-label="Job postings" className={cn('min-h-0 w-full flex-col lg:flex lg:w-[400px] xl:w-[440px] lg:shrink-0', detailOpen ? 'hidden' : 'flex')}>
+              {/* Phones show the list alone: it needs a heading (from lg the posting has its own). */}
+              <h1 className="sr-only lg:hidden">{mode === 'matches' ? 'Jobs for you' : 'Jobs'}</h1>
               <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-border bg-card">
               <div className="flex items-center gap-1 border-b border-border px-3">
                 {([['all', '/jobs', 'Jobs'], ['matches', '/matches', 'For you']] as const).map(([m, to, label]) => (
@@ -568,6 +575,17 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                   <p role="status" className="border-b border-border px-4 py-2.5 text-sm text-muted-foreground">{notice.line}</p>
                 )}
 
+                {dropped && dropped.length > 0 && (
+                  <p role="status" className="border-b border-border px-4 py-2 text-xs text-muted-foreground">Not applied: {dropped.join(', ')}.</p>
+                )}
+
+                {typeof aiMin === 'number' && (
+                  <p role="status" className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2 text-xs text-muted-foreground">
+                    AI score sort shows only jobs scored {aiMin}+.
+                    <button type="button" onClick={() => setUserSort('best')} className="text-foreground underline underline-offset-4 cursor-pointer">Back to Best match</button>
+                  </p>
+                )}
+
                 {rankingPreparing && (
                   <p role="status" className="border-b border-border px-4 py-2 text-xs text-muted-foreground">Your ranking is still being prepared. It improves as jobs are indexed.</p>
                 )}
@@ -615,7 +633,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                   <EmptyState
                     icon={<Search />}
                     title="No postings match"
-                    body={notice?.suggestions.length ? 'Try one of these instead:' : hasActiveFilters ? 'Remove a word or widen the filters.' : 'The feed is empty right now. Check back soon.'}
+                    body={notice?.suggestions.length ? 'Try one of these instead:' : conflict ? conflict.text : relaxations.length ? `The most restrictive filter is ${relaxations[0].label.replace(/^Remove /, '')}. Remove it to widen the search.` : hasActiveFilters ? 'Remove a word or widen the filters.' : 'The feed is empty right now. Check back soon.'}
                     action={
                       <div className="flex flex-wrap justify-center gap-2">
                         {notice?.suggestions.map((q) => <Button key={q} onClick={() => trySearch(q)}>{q}</Button>)}

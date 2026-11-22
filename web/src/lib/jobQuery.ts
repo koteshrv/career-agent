@@ -115,6 +115,8 @@ export function jobsParams(f: PageFilters): URLSearchParams {
     // One city also goes as `location`, the city alone: the country is its own param, so this works for every country.
     const cities = (x.get('cities') || '').split(',').filter(Boolean);
     if (cities.length === 1) p.set('location', cities[0]);
+    // "Include jobs with no stated pay" is only meaningful with a pay or notice filter; off is the only value sent.
+    if (p.get('include_unstated') !== '0' || !(p.get('salary_lpa_min') || p.get('salary_lpa_max') || p.get('notice_max_days'))) p.delete('include_unstated');
   }
   if (f.anywhere) p.set('anywhere', '1');
   return p;
@@ -124,6 +126,16 @@ export function jobsParams(f: PageFilters): URLSearchParams {
 export const listUrl = (f: PageFilters, page: Record<string, string> = {}) => `/v1/jobs?${new URLSearchParams([...jobsParams(f), ...Object.entries(page)])}`;
 /** The pending count's request: the list's request, one row. */
 export const countUrl = (f: PageFilters) => listUrl(f, { limit: '1' });
+/**
+ * "About 1,200 matches, showing top 100": the count, then how far this caller can page (`depth`, the API's max_depth).
+ * A capped count never shows as a bare "1,000+".
+ */
+export function countLine(total: number, o: { capped?: boolean; estimated?: boolean; depth?: number }, noun: string): string {
+  const n = countText(total, o.capped);
+  const lead = o.estimated ? `About ${n}` : n;
+  const depth = o.depth && o.depth > 0 && (o.capped || o.depth < total) ? `showing top ${o.depth.toLocaleString('en-US')}` : o.capped ? 'top results only' : '';
+  return `${lead} ${noun}${depth ? `, ${depth}` : ''}`;
+}
 /** "1,000+" when the API stopped counting at its cap. */
 export const countText = (total: number, capped?: boolean) => `${total.toLocaleString('en-US')}${capped ? '+' : ''}`;
 
