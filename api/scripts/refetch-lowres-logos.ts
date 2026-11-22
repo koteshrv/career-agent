@@ -3,15 +3,15 @@
  *
  * Re-fetches logos for companies with low-resolution stored logos.
  * Reads a company_key|WxH file, resolves domain candidates via company_domains
- * and heuristics (the way prefetch-logos does), runs fetchLogoForDomain,
- * and prints before/after dimensions.
+ * and heuristics (the way prefetch-logos does), runs the quality waterfall (fetchLogoForDomain:
+ * override > Wikidata > site assets > Google), and prints before/after dimensions plus a size summary.
  *
  * In DRY-RUN mode (default):
  *   Prints: company_key old WxH -> new WxH (source)
  *   Plus a summary: improved / unchanged / failed
  *
  * With --write flag:
- *   Upserts into company_logos only when the new image is strictly larger.
+ *   Upserts into company_logos (webp, with low_res/width/height/via) only when the new image is strictly better.
  *
  * Usage:
  *   npx tsx scripts/refetch-lowres-logos.ts [options] [file]
@@ -27,19 +27,17 @@
 import fs from 'fs';
 import path from 'path';
 import { pool, DB } from '../src/db';
+import { LOGO_MIN_PX, candidateScore } from '../src/logoImage';
 import {
-  decodeHtmlEntities,
-  extractDomainFromUrl,
   fetchHomepageMeta,
   fetchLogoForDomain,
-  getImageDimensions,
   getLogoUrlOverride,
   isGenericCompanyName,
-  isSvgImage,
   isTenantIdLike,
   looselyMatchesCompany,
   normalizeCompanyKey,
   resolveDomainCandidatesDetailed,
+  storeLogo,
   type FetchLogoResult,
 } from '../src/logos';
 
@@ -117,26 +115,10 @@ export function parseInputLines(content: string): RefetchRow[] {
   return rows;
 }
 
-export function isStrictlyLarger(
-  newLogo: FetchLogoResult,
-  oldW: number,
-  oldH: number
-): boolean {
-  const isSvg = isSvgImage(newLogo.contentType, newLogo.bytes);
-  if (isSvg) {
-    // Vector format is strictly larger than any low-res raster
-    return true;
-  }
-  const newW = newLogo.width || 0;
-  const newH = newLogo.height || 0;
-  if (!newW || !newH) return false;
-
-  const newArea = newW * newH;
-  const oldArea = oldW * oldH;
-  const newMax = Math.max(newW, newH);
-  const oldMax = Math.max(oldW, oldH);
-
-  return newArea > oldArea || (newMax > oldMax && newArea >= oldArea);
+/** Strictly better = a larger shortest side (an SVG counts as a full 256px render). Same score the waterfall uses. */
+export function isStrictlyLarger(newLogo: FetchLogoResult, oldW: number, oldH: number): boolean {
+  const newScore = candidateScore({ width: newLogo.width ?? 0, height: newLogo.height ?? 0, svg: !!newLogo.svg });
+  return newScore > 0 && newScore > Math.min(oldW, oldH);
 }
 
 export async function resolveAndFetchLogo(
@@ -149,13 +131,7 @@ export async function resolveAndFetchLogo(
   }
 
   // 0. Direct logo URL override
-  const overrideUrl = await getLogoUrlOverride(cleanKey).catch(() => null);
-  if (overrideUrl) {
-    const fetched = await fetchLogoForDomain(extractDomainFromUrl(overrideUrl) || cleanKey, {
-      htmlIconUrl: overrideUrl,
-    });
-    if (fetched) return fetched;
-  }
+  const overrideUrl = (await getLogoUrlOverride(cleanKey).catch(() => null)) || undefined;
 
   // 1. Query company_domains and jobs if DB is available
   let seedDomain: string | null = null;
@@ -189,6 +165,11 @@ export async function resolveAndFetchLogo(
     return null;
   }
 
+  // keep the best result over all candidate domains; stop at the first that is not low-res
+  let best: FetchLogoResult | null = null;
+  const consider = (r: FetchLogoResult | null) => {
+    if (r && (!best || candidateScore({ width: r.width ?? 0, height: r.height ?? 0, svg: !!r.svg }) > candidateScore({ width: best.width ?? 0, height: best.height ?? 0, svg: !!best.svg }))) best = r;
+  };
   for (const item of detailedCandidates) {
     if (item.isGuessed) {
       if (cleanKey.replace(/[^a-z0-9]/g, '').length < 4) continue;
@@ -203,17 +184,15 @@ export async function resolveAndFetchLogo(
         }
         continue;
       }
-      const fetched = await fetchLogoForDomain(item.domain, {
-        htmlIconUrl: meta?.htmlIconUrl,
-      });
-      if (fetched) return fetched;
+      const fetched = await fetchLogoForDomain(item.domain, { companyName: cleanKey, meta, overrideUrl });
+      consider(fetched);
     } else {
-      const fetched = await fetchLogoForDomain(item.domain);
-      if (fetched) return fetched;
+      consider(await fetchLogoForDomain(item.domain, { companyName: cleanKey, overrideUrl }));
     }
+    if (best && !best.lowRes) break;
   }
 
-  return null;
+  return best;
 }
 
 export async function main() {
@@ -236,42 +215,45 @@ export async function main() {
   let improved = 0;
   let unchanged = 0;
   let failed = 0;
+  const before: number[] = [];
+  const after: number[] = []; // new size where improved, else the old one
+  const bucket = (xs: number[]) => {
+    const n = (f: (x: number) => boolean) => xs.filter(f).length;
+    const sorted = [...xs].sort((x, y) => x - y);
+    return `<64: ${n((x) => x < LOGO_MIN_PX)}  64-127: ${n((x) => x >= LOGO_MIN_PX && x < 128)}  >=128: ${n((x) => x >= 128)}  median: ${sorted[Math.floor(sorted.length / 2)] ?? 0}px`;
+  };
 
   for (const row of rows) {
     const cleanKey = normalizeCompanyKey(row.companyKey);
+    const oldScore = Math.min(row.oldW, row.oldH);
+    before.push(oldScore);
     try {
       const newLogo = await resolveAndFetchLogo(row.companyKey, options.verbose);
       if (!newLogo) {
         failed++;
+        after.push(oldScore);
         console.log(`${cleanKey} ${row.oldDimStr} -> failed`);
         continue;
       }
 
-      const isSvg = isSvgImage(newLogo.contentType, newLogo.bytes);
-      const newDimStr = isSvg ? 'SVG' : `${newLogo.width || 0}x${newLogo.height || 0}`;
-      const strictlyLarger = isStrictlyLarger(newLogo, row.oldW, row.oldH);
+      const newDimStr = newLogo.svg ? `SVG->${newLogo.width}x${newLogo.height}` : `${newLogo.width || 0}x${newLogo.height || 0}`;
+      const tag = `(${newLogo.via ?? newLogo.source}${newLogo.lowRes ? ', low_res' : ''})`;
 
-      if (strictlyLarger) {
+      if (isStrictlyLarger(newLogo, row.oldW, row.oldH)) {
         improved++;
-        console.log(`${cleanKey} ${row.oldDimStr} -> ${newDimStr} (${newLogo.source}) [improved]`);
-
-        if (options.write) {
-          await pool.query(
-            `INSERT INTO company_logos (company_key, content_type, bytes, fetched_at, not_found)
-             VALUES ($1, $2, $3, NOW(), FALSE)
-             ON CONFLICT (company_key) DO UPDATE
-             SET content_type = EXCLUDED.content_type, bytes = EXCLUDED.bytes, fetched_at = EXCLUDED.fetched_at, not_found = FALSE`,
-            [cleanKey, newLogo.contentType, newLogo.bytes]
-          ).catch((err) => {
-            console.error(`  [db error] Failed to update ${cleanKey}:`, err.message);
-          });
+        after.push(candidateScore({ width: newLogo.width ?? 0, height: newLogo.height ?? 0, svg: !!newLogo.svg }));
+        console.log(`${cleanKey} ${row.oldDimStr} -> ${newDimStr} ${tag} [improved]`);
+        if (options.write && !(await storeLogo(cleanKey, newLogo))) {
+          console.error(`  [db error] Failed to update ${cleanKey}`);
         }
       } else {
         unchanged++;
-        console.log(`${cleanKey} ${row.oldDimStr} -> ${newDimStr} (${newLogo.source}) [unchanged]`);
+        after.push(oldScore);
+        console.log(`${cleanKey} ${row.oldDimStr} -> ${newDimStr} ${tag} [unchanged]`);
       }
     } catch (err: any) {
       failed++;
+      after.push(oldScore);
       console.log(`${cleanKey} ${row.oldDimStr} -> failed (${err.message})`);
     }
   }
@@ -281,6 +263,8 @@ export async function main() {
   console.log(`  unchanged: ${unchanged}`);
   console.log(`  failed:    ${failed}`);
   console.log(`  total:     ${rows.length}`);
+  console.log(`  shortest side before: ${bucket(before)}`);
+  console.log(`  shortest side after:  ${bucket(after)}${options.write ? '' : '  (dry run: nothing written)'}`);
 
   await pool.end().catch(() => {});
 }

@@ -25,7 +25,9 @@
 
 import fs from 'fs';
 import { pool } from '../src/db';
+import { companyKey } from '../src/companyName';
 import {
+  domainLooksLikeCompany,
   fetchHomepageMeta,
   looselyMatchesCompany,
   type FetchLogoOptions,
@@ -519,15 +521,23 @@ export async function main() {
   if (args.write) {
     console.log(`Writing ${validatedPairs.length} rows to company_domains...`);
     let written = 0;
+    let gated = 0;
     for (const item of validatedPairs) {
+      // company_domains is keyed like the logo endpoint (companyKey), and only a domain that looks like the company is stored
+      const key = companyKey(item.company_key);
+      if (!key || !domainLooksLikeCompany(key, item.domain)) {
+        gated++;
+        continue;
+      }
       const res = await pool.query(
         `INSERT INTO company_domains (company_key, domain, source)
          VALUES ($1, $2, $3)
          ON CONFLICT (company_key) DO NOTHING`,
-        [item.company_key, item.domain, item.source]
+        [key, item.domain, item.source]
       );
       if (res.rowCount && res.rowCount > 0) written++;
     }
+    console.log(`Skipped ${gated} pairs whose domain does not look like the company (domainLooksLikeCompany).`);
     console.log(`Successfully inserted ${written} new rows into company_domains.`);
   } else {
     console.log(`Dry-run mode: no changes written to database.`);

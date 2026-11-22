@@ -46,6 +46,8 @@ import {
   normalizeCompanyKey,
   resolveDomainCandidatesDetailed,
   safeFetchUrl,
+  storeLogo,
+  type FetchLogoResult,
   type FetchLogoDiagnostic,
   type FetchLogoOptions,
 } from '../src/logos';
@@ -337,7 +339,7 @@ export async function resolveCompanyLogo(
   reason?: FailureReason;
   domain?: string;
   source?: 'direct' | 'google';
-  fetched?: { contentType: string; bytes: Buffer };
+  fetched?: Pick<FetchLogoResult, 'contentType' | 'bytes' | 'width' | 'height' | 'lowRes' | 'via'>;
 }> {
   const cleanKey = cleanCompanyName(companyKey);
   if (isGenericCompanyName(cleanKey) || isTenantIdLike(cleanKey)) {
@@ -361,7 +363,7 @@ export async function resolveCompanyLogo(
           success: true,
           domain: extractDomainFromUrl(overrideUrl) || undefined,
           source: 'direct',
-          fetched: { contentType: fetched.contentType, bytes: fetched.bytes },
+          fetched: { contentType: fetched.contentType, bytes: fetched.bytes, width: fetched.width, height: fetched.height, lowRes: (fetched as FetchLogoResult).lowRes, via: (fetched as FetchLogoResult).via },
         };
       }
     }
@@ -451,7 +453,7 @@ export async function resolveCompanyLogo(
         success: true,
         domain: item.domain,
         source: fetched.source,
-        fetched: { contentType: fetched.contentType, bytes: fetched.bytes },
+        fetched: { contentType: fetched.contentType, bytes: fetched.bytes, width: fetched.width, height: fetched.height, lowRes: (fetched as FetchLogoResult).lowRes, via: (fetched as FetchLogoResult).via },
       };
     } else {
       // Real job-row domain or seedDomain
@@ -481,7 +483,7 @@ export async function resolveCompanyLogo(
           success: true,
           domain: item.domain,
           source: fetched.source,
-          fetched: { contentType: fetched.contentType, bytes: fetched.bytes },
+          fetched: { contentType: fetched.contentType, bytes: fetched.bytes, width: fetched.width, height: fetched.height, lowRes: (fetched as FetchLogoResult).lowRes, via: (fetched as FetchLogoResult).via },
         };
       }
     }
@@ -565,12 +567,7 @@ export async function processCompany(
     const fetched = await safeFetchUrl(overrideUrl, { fetchFn: opts.fetchFn });
     if (fetched && !isPlaceholderOrBlankImage(fetched.bytes, fetched.contentType).isPlaceholder) {
       if (opts.write) {
-        await pool.query(
-          `INSERT INTO company_logos (company_key, content_type, bytes, fetched_at, not_found)
-           VALUES ($1, $2, $3, NOW(), FALSE)
-           ON CONFLICT (company_key) DO UPDATE SET content_type = EXCLUDED.content_type, bytes = EXCLUDED.bytes, fetched_at = EXCLUDED.fetched_at, not_found = FALSE`,
-          [cleanKey, fetched.contentType, fetched.bytes]
-        ).catch(() => {});
+        await storeLogo(cleanKey, { ...fetched, via: 'override' });
       }
       return { success: true, domain: extractDomainFromUrl(overrideUrl) || undefined, source: 'direct' };
     }
@@ -609,12 +606,7 @@ export async function processCompany(
 
   if (opts.write) {
     if (result.success && result.fetched && result.domain) {
-      await pool.query(
-        `INSERT INTO company_logos (company_key, content_type, bytes, fetched_at, not_found)
-         VALUES ($1, $2, $3, NOW(), FALSE)
-         ON CONFLICT (company_key) DO UPDATE SET content_type = EXCLUDED.content_type, bytes = EXCLUDED.bytes, fetched_at = EXCLUDED.fetched_at, not_found = FALSE`,
-        [cleanKey, result.fetched.contentType, result.fetched.bytes]
-      ).catch(() => {});
+      await storeLogo(cleanKey, result.fetched);
 
       await pool.query(
         `INSERT INTO company_domains (company_key, domain, source)
@@ -628,7 +620,7 @@ export async function processCompany(
       await pool.query(
         `INSERT INTO company_logos (company_key, content_type, bytes, fetched_at, not_found)
          VALUES ($1, NULL, NULL, NOW(), TRUE)
-         ON CONFLICT (company_key) DO UPDATE SET fetched_at = EXCLUDED.fetched_at, not_found = TRUE, bytes = NULL, content_type = NULL`,
+         ON CONFLICT (company_key) DO UPDATE SET fetched_at = EXCLUDED.fetched_at, not_found = TRUE, bytes = NULL, content_type = NULL, low_res = FALSE`,
         [cleanKey]
       ).catch(() => {});
     }
