@@ -122,6 +122,7 @@ export function buildMeiliFilter(search: JobSearch): string {
   }
 
   // 10. Company
+  if (search.companyKeyIn) filters.push(search.companyKeyIn.length ? `company_key IN [${search.companyKeyIn.map(escapeMeiliString).join(', ')}]` : 'company_key = "__none__"');
   if (company && company.trim().length > 0) {
     filters.push(`company_key = ${escapeMeiliString(companyKey(company))}`);
   }

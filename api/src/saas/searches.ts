@@ -18,7 +18,7 @@ const NUM_KEYS: Record<string, [number, number]> = {
   yoe_min: [0, 50], yoe_max: [0, 50], salary_lpa_min: [0, 1000], salary_lpa_max: [0, 1000], notice_max_days: [0, 365],
 };
 const FLAG_KEYS = ['include_hidden', 'anywhere'];
-const LIST_KEYS = ['cities', 'skills', 'seniority', 'job_category'];
+const LIST_KEYS = ['cities', 'skills', 'seniority', 'job_category', 'industry'];
 const KEYS = [...TEXT_KEYS, ...WORD_KEYS, ...Object.keys(NUM_KEYS), ...FLAG_KEYS, ...LIST_KEYS];
 const MAX_LIST = 20;
 

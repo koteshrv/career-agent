@@ -566,6 +566,146 @@ describe('fetchLogoForDomain with Google Favicon service fallback', () => {
     });
     expect(res).toBeNull();
   });
+
+  it('skips a 32px favicon.ico in favour of a 180px apple-touch-icon', async () => {
+    const applePng = makePng(180, 180);
+    const faviconPng = makePng(32, 32);
+    let faviconFetched = false;
+
+    const mockFetch: typeof fetch = async (url) => {
+      const u = String(url);
+      if (u.endsWith('/apple-touch-icon.png')) {
+        return new Response(applePng, {
+          status: 200,
+          headers: { 'content-type': 'image/png' },
+        });
+      }
+      if (u.endsWith('/favicon.ico')) {
+        faviconFetched = true;
+        return new Response(faviconPng, {
+          status: 200,
+          headers: { 'content-type': 'image/png' },
+        });
+      }
+      return new Response('Not found', { status: 404 });
+    };
+
+    const res = await fetchLogoForDomain('highres.com', {
+      fetchFn: mockFetch,
+      assertSafeHost: async () => {},
+    });
+    expect(res).not.toBeNull();
+    expect(res?.source).toBe('direct');
+    expect(res?.width).toBe(180);
+    expect(res?.height).toBe(180);
+    expect(faviconFetched).toBe(false);
+  });
+
+  it('returns the largest candidate found when everything is small (< 96px)', async () => {
+    const apple16 = makePng(16, 16);
+    const google64 = makePng(64, 64);
+    const favicon32 = makePng(32, 32);
+
+    const mockFetch: typeof fetch = async (url) => {
+      const u = String(url);
+      if (u.endsWith('/apple-touch-icon.png')) {
+        return new Response(apple16, {
+          status: 200,
+          headers: { 'content-type': 'image/png' },
+        });
+      }
+      if (u.includes('google.com/s2/favicons')) {
+        return new Response(google64, {
+          status: 200,
+          headers: { 'content-type': 'image/png' },
+        });
+      }
+      if (u.endsWith('/favicon.ico')) {
+        return new Response(favicon32, {
+          status: 200,
+          headers: { 'content-type': 'image/png' },
+        });
+      }
+      return new Response('Not found', { status: 404 });
+    };
+
+    const res = await fetchLogoForDomain('small-brand.com', {
+      fetchFn: mockFetch,
+      assertSafeHost: async () => {},
+    });
+    expect(res).not.toBeNull();
+    expect(res?.source).toBe('google');
+    expect(res?.width).toBe(64);
+    expect(res?.height).toBe(64);
+  });
+
+  it('prefers largest raster candidate even when it is favicon.ico over smaller apple-touch-icon', async () => {
+    const apple16 = makePng(16, 16);
+    const favicon32 = makePng(32, 32);
+
+    const mockFetch: typeof fetch = async (url) => {
+      const u = String(url);
+      if (u.endsWith('/apple-touch-icon.png')) {
+        return new Response(apple16, {
+          status: 200,
+          headers: { 'content-type': 'image/png' },
+        });
+      }
+      if (u.endsWith('/favicon.ico')) {
+        return new Response(favicon32, {
+          status: 200,
+          headers: { 'content-type': 'image/png' },
+        });
+      }
+      return new Response('Not found', { status: 404 });
+    };
+
+    const res = await fetchLogoForDomain('tiny-brand.com', {
+      fetchFn: mockFetch,
+      assertSafeHost: async () => {},
+    });
+    expect(res).not.toBeNull();
+    expect(res?.source).toBe('direct');
+    expect(res?.width).toBe(32);
+    expect(res?.height).toBe(32);
+  });
+
+  it('accepts an SVG candidate as large/scalable without fetching lower priority candidates', async () => {
+    const svgContent = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 2L2 22h20L12 2z"/></svg>';
+    const svgBuffer = Buffer.from(svgContent, 'utf8');
+    let faviconFetched = false;
+
+    const mockFetch: typeof fetch = async (url) => {
+      const u = String(url);
+      if (u.endsWith('/apple-touch-icon.png')) {
+        return new Response('Not found', { status: 404 });
+      }
+      if (u === 'https://svg-brand.com/logo.svg') {
+        return new Response(svgBuffer, {
+          status: 200,
+          headers: { 'content-type': 'image/svg+xml' },
+        });
+      }
+      if (u.endsWith('/favicon.ico')) {
+        faviconFetched = true;
+        return new Response(makePng(32, 32), {
+          status: 200,
+          headers: { 'content-type': 'image/png' },
+        });
+      }
+      return new Response('Not found', { status: 404 });
+    };
+
+    const res = await fetchLogoForDomain('svg-brand.com', {
+      fetchFn: mockFetch,
+      assertSafeHost: async () => {},
+      htmlIconUrl: 'https://svg-brand.com/logo.svg',
+    });
+    expect(res).not.toBeNull();
+    expect(res?.source).toBe('direct');
+    expect(res?.contentType).toBe('image/svg+xml');
+    expect(faviconFetched).toBe(false);
+  });
 });
 
 describe('resolveDomainCandidatesDetailed', () => {

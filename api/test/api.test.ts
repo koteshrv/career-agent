@@ -800,10 +800,11 @@ describe('GET /v1/companies - What the index covers', () => {
     expect(res.json()).toEqual({
       success: true,
       totals: { companies: 3, active_jobs: 6 },
+      industries: [],
       companies: [
-        { name: 'Accenture', job_count: 3 },
-        { name: 'Stripe', job_count: 2 },
-        { name: 'Acme', job_count: 1 },
+        { name: 'Accenture', job_count: 3, industry: null },
+        { name: 'Stripe', job_count: 2, industry: null },
+        { name: 'Acme', job_count: 1, industry: null },
       ],
       total: 3,
       limit: 50,
@@ -818,10 +819,10 @@ describe('GET /v1/companies - What the index covers', () => {
     await seedJob({ company: 'Cisco (jobs.cisco.com)', title: 'C' });
     await seedJob({ company: 'Acme (India)', title: 'D' });
     const list = (await companies('?limit=50')).json().companies;
-    expect(list.find((c: any) => c.name === 'Cisco')).toEqual({ name: 'Cisco', job_count: 3 });
+    expect(list.find((c: any) => c.name === 'Cisco')).toEqual({ name: 'Cisco', job_count: 3, industry: null });
     expect(list.filter((c: any) => /^cisco/i.test(c.name))).toHaveLength(1);
-    expect(list.find((c: any) => c.name === 'Acme (India)')).toEqual({ name: 'Acme (India)', job_count: 1 });
-    expect(list.find((c: any) => c.name === 'Acme')).toEqual({ name: 'Acme', job_count: 1 });
+    expect(list.find((c: any) => c.name === 'Acme (India)')).toEqual({ name: 'Acme (India)', job_count: 1, industry: null });
+    expect(list.find((c: any) => c.name === 'Acme')).toEqual({ name: 'Acme', job_count: 1, industry: null });
   });
 
   it('narrows by name with q while the totals still describe the whole index', async () => {
@@ -1448,5 +1449,53 @@ describe('CORS', () => {
       headers: { origin: 'http://localhost:5173', 'access-control-request-method': 'PATCH' },
     });
     expect(String(res.headers['access-control-allow-methods'])).toContain('PATCH');
+  });
+});
+
+describe('company type and industry filters', () => {
+  beforeEach(async () => {
+    resetCompanyIndex();
+    await pool.query('TRUNCATE company_tier');
+    await seedJob({ company: 'Stripe', title: 'Payments Engineer' });
+    await seedJob({ company: 'Infosys', title: 'Java Developer' });
+    await seedJob({ company: 'Unknown Co', title: 'Backend Developer' });
+    await pool.query(
+      `INSERT INTO company_tier (company_key, tier, industry) VALUES
+       ('stripe','product','banking_finance'), ('infosys','service','it_software')`
+    );
+    await redis.del('warm:companies'); // the Redis copy of the index outlives resetCompanyIndex()
+    resetCompanyIndex();
+  });
+
+  it('GET /v1/jobs filters by company_type and industry', async () => {
+    expect(await searchTitles('/v1/jobs?company_type=product')).toEqual(['Payments Engineer']);
+    expect(await searchTitles('/v1/jobs?company_type=service')).toEqual(['Java Developer']);
+    expect(await searchTitles('/v1/jobs?industry=it_software')).toEqual(['Java Developer']);
+    expect(await searchTitles('/v1/jobs?company_type=product&industry=it_software')).toEqual([]);
+  });
+
+  it('GET /v1/companies filters by industry and counts industries', async () => {
+    const res = await app.inject({ method: 'GET', url: '/v1/companies?industry=banking_finance' });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.companies.map((c: any) => c.name.toLowerCase())).toEqual(['stripe']);
+    expect(body.industries).toEqual(expect.arrayContaining([expect.objectContaining({ key: 'it_software' })]));
+  });
+});
+
+describe('GET /v1/jobs sort=recent reads the newest rows first', () => {
+  it('pages newest first with one row per group, from the short newest-first read and from the full query', async () => {
+    const t = (n: number) => new Date(Date.UTC(2026, 0, 1, 0, n)).toISOString();
+    const row = (title: string, n: number, extra: Record<string, unknown> = {}) =>
+      seedJob({ title, country_code: 'IN', created_at: t(n), posted_at: t(n), ...extra });
+    await row('A old', 1);
+    await row('B dup older', 2, { group_id: 'g1' });
+    await row('C', 3);
+    await row('B dup newer', 4, { group_id: 'g1' });
+    await row('D', 5);
+    // limit 2 -> the short read finds 3+ groups; limit 10 -> too few rows, the full query answers
+    expect(await searchTitles('/v1/jobs?sort=recent&country=IN&limit=2')).toEqual(['D', 'B dup newer']);
+    expect(await searchTitles('/v1/jobs?sort=recent&country=IN&limit=2&offset=2')).toEqual(['C', 'A old']);
+    expect(await searchTitles('/v1/jobs?sort=recent&country=IN&limit=10')).toEqual(['D', 'B dup newer', 'C', 'A old']);
   });
 });

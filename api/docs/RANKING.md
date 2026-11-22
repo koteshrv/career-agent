@@ -38,6 +38,13 @@ Pacing: a changed hash is debounced `RANK_DEBOUNCE_S` (60 s) and never starts so
 
 The default ('Best match') order of `rankedPage` is `shown + adj DESC`, then shown, estimate, similarity, date, id, where `adj` is computed at read time in `ORDER BY` from the posted date (`COALESCE(posted_at, created_at)`): up to +5 points at age 0, fading linearly to 0 at 7 days; 0 from 7 to 60 days; then -1 per 10 days past 60, capped at -6 (`freshnessAdj` / `freshnessSql`, constants `FRESH_*`/`STALE_*` in `matching.ts`). Nothing is stored and nothing is rebuilt: a job's adjustment ages by itself. The shown/stored score, the `min_score` gate, `newest` and `ai` sorts and pagination are unchanged (the list's membership and `total` are the same; only the order within it). An equal-fit job under a day old beats one 8+ days old by ~5 points; a 40-day-old good fit is untouched; 8 points more fit beats the whole 11-point swing. `CANDIDATES_VERSION` went 4 -> 5 only so Redis bodies ordered the old way are not served beside new ones. Sorting 10,000 synthetic rows with the expression took ~100 ms vs ~55 ms without (throwaway Postgres, includes row generation); not measured on the real tables or the Pi.
 
+
+## Company type in the default order
+
+The 'Best match' order is `shown + freshness + tier DESC`. `tier` comes from `company_tier` (migration 0089, keyed `lower(btrim(company))`): product +3, MNC +2, service +1, startup/other/unlisted 0 (`TIER_BOOST` / `tierSql` in `matching.ts`). Read-time only, like freshness: shown score, `min_score` gate, `newest`/`ai` sorts and membership are unchanged. Seeded from an LLM classification of the ~10k most-listed companies (confidence >= 2); the long tail is unlisted (0). Correct a company with an UPDATE on its row. `CANDIDATES_VERSION` 6 -> 7. Job boards and aggregators (Jobgether, Himalayas, RemoteOK, We Work Remotely, ZipRecruiter) are tier `other`, so they get no boost.
+
+`company_tier.industry` (it_software, banking_finance, pharma_healthcare, manufacturing, ...; list in `nlquery.ts` `INDUSTRIES`) and tier also drive filters: `company_type` and `industry` on `GET /v1/jobs` (Postgres, Meilisearch via a `company_key IN` list from `search/companytier.ts`) and on the For you list (`CandidateFilters`), and `industry` on `GET /v1/companies` (with per-industry counts).
+
 ## Measured
 
 Pi, one CPU, owner profile (country IN):
