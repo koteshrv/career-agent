@@ -226,7 +226,7 @@ export async function rollupStats(): Promise<{ keys: number }> {
   }
 }
 
-async function snap<T = any>(key: string): Promise<{ data: T; updated_at: Date } | null> {
+export async function snap<T = any>(key: string): Promise<{ data: T; updated_at: Date } | null> {
   const { rows } = await readPool.query('SELECT data, updated_at FROM stats_snapshot WHERE key = $1', [key]);
   return rows[0] ?? null;
 }

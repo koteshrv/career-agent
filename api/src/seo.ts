@@ -19,7 +19,20 @@ export interface SeoJob {
   title: string; company: string; description: string; url: string;
   posted_at?: Date | string | null; created_at?: Date | string | null; last_verified_at?: Date | string | null;
   country_code?: string | null; location?: string | null; city?: string | null;
-  employment_type?: string | null; workplace_type?: string | null; metadata?: Record<string, any> | null;
+  company_domain?: string | null; employment_type?: string | null; workplace_type?: string | null; metadata?: Record<string, any> | null;
+}
+
+const escHtml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+/** Plain description text to the HTML Google asks for: blank-line paragraphs as <p>, runs of "-", "*" or "•" lines as <ul><li>. */
+export function descriptionHtml(text: string): string {
+  return text.split(/\n\s*\n/).map((block) => {
+    const lines = block.split('\n').map((l) => l.trim()).filter(Boolean);
+    if (!lines.length) return '';
+    const bullet = /^[-*•]\s+/;
+    return lines.every((l) => bullet.test(l))
+      ? `<ul>${lines.map((l) => `<li>${escHtml(l.replace(bullet, ''))}</li>`).join('')}</ul>`
+      : `<p>${lines.map(escHtml).join('<br>')}</p>`;
+  }).join('');
 }
 
 const iso = (d: Date | string) => new Date(d).toISOString();
@@ -43,8 +56,13 @@ export function jobPostingLd(j: SeoJob): Record<string, unknown> | null {
 
   const ld: Record<string, unknown> = {
     '@context': 'https://schema.org/', '@type': 'JobPosting',
-    title: j.title, description: j.description, datePosted: iso(datePosted), validThrough: iso(validThrough),
-    url: j.url, hiringOrganization: { '@type': 'Organization', name: j.company },
+    title: j.title, description: descriptionHtml(j.description), datePosted: iso(datePosted), validThrough: iso(validThrough),
+    url: j.url,
+    hiringOrganization: {
+      '@type': 'Organization', name: j.company,
+      // Only when the company's site is known (company_domains): sameAs is that site and the logo is the one we resolved from it.
+      ...(j.company_domain ? { sameAs: `https://${j.company_domain}`, logo: `https://api.careeragent.fyi/v1/logos/${encodeURIComponent(j.company)}` } : {}),
+    },
   };
   const employmentType = EMPLOYMENT[String(j.employment_type ?? '').toLowerCase()];
   if (employmentType) ld.employmentType = employmentType;

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { jobPostingLd, urlset, sitemapIndex, VALID_THROUGH_DAYS } from '../src/seo';
+import { descriptionHtml, jobPostingLd, urlset, sitemapIndex, VALID_THROUGH_DAYS } from '../src/seo';
 
 const base = { title: 'Backend Engineer', company: 'Acme', description: 'Build things.', url: 'https://careeragent.fyi/jobs/x',
   posted_at: '2026-10-01T00:00:00Z', last_verified_at: '2026-10-20T00:00:00Z', country_code: 'IN', location: 'Pune, Maharashtra, India', city: 'Pune' };
@@ -54,5 +54,17 @@ describe('sitemap xml', () => {
 describe('public sitemap', () => {
   it('points at the jobs-host /j/ pages when asked', () => {
     expect(urlset([{ id: 'a', lastmod: null }], true)).toContain('<loc>https://jobs.careeragent.fyi/j/a</loc>');
+  });
+});
+
+describe('JobPosting details', () => {
+  it('description is HTML with p and ul', () => {
+    expect(descriptionHtml('About <us>\n\n- one\n- two')).toBe('<p>About &lt;us&gt;</p><ul><li>one</li><li>two</li></ul>');
+  });
+  it('hiringOrganization has sameAs and logo only when the domain is known', () => {
+    expect((jobPostingLd(base) as any).hiringOrganization.sameAs).toBeUndefined();
+    const o = (jobPostingLd({ ...base, company_domain: 'acme.com' }) as any).hiringOrganization;
+    expect(o.sameAs).toBe('https://acme.com');
+    expect(o.logo).toContain('/v1/logos/Acme');
   });
 });

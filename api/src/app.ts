@@ -7,6 +7,7 @@ import { dedupeRows } from './search/dedupe';
 import { GROUP_KEY, JOB_FLAG_COLUMNS, MAX_GROUP_MEMBERS, withGroupInfo, type LocationPref } from './groups';
 import { listingSignals } from './saas/listing-signals';
 import { statsRoutes } from './stats';
+import { seoEntityRoutes } from './seoEntities';
 import { citiesRoutes } from './cities';
 import { logoRoutes } from './logos';
 import { feedSnapshotRoutes, snapKeyFor, snapshotFresh } from './feedSnapshots';
@@ -338,7 +339,7 @@ async function withinBudget(request: FastifyRequest, budget: Budget, amount: num
 // The public SEO surface (/j/:id, sitemaps, robots.txt) is read by crawlers from many addresses and fronted by Cloudflare's edge
 // cache (s-maxage); it skips the per-address limit and is bounded by the load shedder above and the edge cache instead.
 const exemptFromGlobalLimit = (path: string) =>
-  path === '/health' || path.startsWith('/v1/billing/webhooks/') || path.startsWith('/j/') || path === '/sitemap.xml' || path.startsWith('/sitemap-jobs/') || path === '/robots.txt';
+  path === '/health' || path.startsWith('/v1/billing/webhooks/') || path.startsWith('/j/') || path.startsWith('/c/') || path.startsWith('/s/') || path === '/sitemap-companies.xml' || path === '/sitemap-skills.xml' || path === '/sitemap.xml' || path.startsWith('/sitemap-jobs/') || path === '/robots.txt';
 
 // Where a request's time went: a Server-Timing header on every response, and a log field on slow ones. First hook, so
 // everything after it runs inside the store. Marks come from src/timing.ts (the caches, stage 1).
@@ -1987,6 +1988,7 @@ async function seoJobPage(request: FastifyRequest, reply: FastifyReply, pub: boo
     `SELECT id, company, title, country_code, posted_at, created_at, last_verified_at, location, cities[1] AS city,
             employment_type, workplace_type, structured_metadata AS metadata, (status = 'active' AND is_flagged = false) AS live,
             source, hidden_reason,
+            (SELECT domain FROM company_domains WHERE company_key = company_key(jobs.company)) AS company_domain,
             LEFT(COALESCE(cleaned_description, raw_description, ''), ${SEO_FULL_CHARS}) AS description
      FROM jobs
      WHERE id = ?`
@@ -2015,7 +2017,7 @@ async function seoJobPage(request: FastifyRequest, reply: FastifyReply, pub: boo
   const jsonLd = jobPostingLd({
     title, company, description: desc, url: jobUrl, posted_at: job.posted_at, created_at: job.created_at,
     last_verified_at: job.last_verified_at, country_code: job.country_code, location: job.location, city,
-    employment_type: job.employment_type, workplace_type: job.workplace_type, metadata: job.metadata,
+    employment_type: job.employment_type, workplace_type: job.workplace_type, metadata: job.metadata, company_domain: job.company_domain,
   });
   const withLd = !!jsonLd && !NO_JSONLD_SOURCES.has(job.source) && !job.hidden_reason;
 
@@ -2026,9 +2028,11 @@ async function seoJobPage(request: FastifyRequest, reply: FastifyReply, pub: boo
   const ld = JSON.stringify(jsonLd ?? {}).replace(/</g, '\\u003c');
   const pt = escapeHtml(pageTitle);
   const html = `<!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
+  <meta charset="utf-8">
   <title>${pt}</title>
+  <meta name="description" content="${escapeHtml(`${title} at ${company}${city ? ` in ${city}` : ''}. ${desc.replace(/\s+/g, ' ').slice(0, 120)}`.trim())}">
   <meta property="og:title" content="${pt}">
   <meta property="og:description" content="${t} job opening at ${c}">
   <meta property="og:type" content="website">
@@ -2081,6 +2085,7 @@ const sitemapIndexHandler = async (request: FastifyRequest, reply: FastifyReply)
   const base = pub ? SEO_JOBS : SEO_WEB;
   return sendXml(reply, sitemapIndex([
     ...(pub ? [] : [`${base}/sitemap-static.xml`]), `${base}/sitemap-jobs/fresh.xml`,
+    ...(pub ? [`${base}/sitemap-companies.xml`, `${base}/sitemap-skills.xml`] : []),
     ...Array.from({ length: n }, (_, i) => `${base}/sitemap-jobs/${i}.xml`),
   ]));
 };
@@ -2130,7 +2135,7 @@ app.get('/robots.txt', async (request, reply) => {
   reply.header('Cache-Control', 'public, max-age=3600').header('Content-Type', 'text/plain; charset=utf-8');
   if (request.hostname.split(':')[0] !== 'jobs.careeragent.fyi') return reply.send('User-agent: *\nDisallow: /\n');
   const bots = ROBOT_ALLOWED.map((b) => `User-agent: ${b}`).join('\n');
-  return reply.send(`${bots}\nAllow: /j/\nAllow: /sitemap.xml\nAllow: /sitemap-jobs/\nDisallow: /v1/\n\nUser-agent: *\nDisallow: /\n\nSitemap: ${SEO_JOBS}/sitemap.xml\n`);
+  return reply.send(`${bots}\nAllow: /j/\nAllow: /c/\nAllow: /s/\nAllow: /sitemap.xml\nAllow: /sitemap-jobs/\nAllow: /sitemap-companies.xml\nAllow: /sitemap-skills.xml\nDisallow: /v1/\n\nUser-agent: *\nDisallow: /\n\nSitemap: ${SEO_JOBS}/sitemap.xml\n`);
 });
 
 
@@ -2153,6 +2158,7 @@ app.post('/v1/telemetry/autofill', { config: { budget: BUDGETS.autofill } }, asy
 
 app.register(saasPlugin);
 app.register(statsRoutes);
+app.register(seoEntityRoutes);
 app.register(citiesRoutes);
 app.register(feedSnapshotRoutes);
 app.register(logoRoutes);
