@@ -10,6 +10,7 @@ import { accountFor, entitlementsFor } from './credits';
 import { sendEmail } from './email';
 import { cronAuthorized, minScoreSql, withRunLock } from './matching';
 import { recordCron } from '../cronRuns';
+import { loadFeatures } from './features';
 
 /**
  * The match digest (Pro only, opt-in): POST /v1/cron/digest, run once a day, emails each Pro user with
@@ -27,7 +28,7 @@ import { recordCron } from '../cronRuns';
 const digestFrom = () => process.env.DIGEST_FROM || config.emailFrom;
 const digestDailyLimit = () => parseInt(process.env.DIGEST_DAILY_LIMIT ?? '', 10) || 50;
 const digestSecret = () => process.env.DIGEST_SECRET || config.jwtSecret;
-const LISTED = 15;
+const LISTED = 15; // the default; the owner's digest_max_items (features.ts) overrides it
 const DIGEST_LOCK = 727277; // matching.ts holds 727275 and 727276
 const MONDAY = 1;
 
@@ -63,10 +64,13 @@ const oneLine = (s: string | null) => {
 };
 
 /** Best score first; `rows` is already in that order. */
-export function digestEmail(rows: DigestRow[], unsubscribe: string): { subject: string; text: string } {
-  const more = rows.length - LISTED;
-  const jobs = rows.slice(0, LISTED).map((r) =>
-    [`${r.score}/100  ${r.title} at ${r.company}`, ...(r.reason ? [`  ${oneLine(r.reason)}`] : []), `  ${r.url}`].join('\n'));
+export const draftLink = (jobId: string, kind: 'resume' | 'cover_letter') => `${config.webAppUrl}/drafts?job=${encodeURIComponent(jobId)}&kind=${kind}`;
+
+export function digestEmail(rows: DigestRow[], unsubscribe: string, listed = LISTED): { subject: string; text: string } {
+  const more = rows.length - listed;
+  const jobs = rows.slice(0, listed).map((r) =>
+    [`${r.score}/100  ${r.title} at ${r.company}`, ...(r.reason ? [`  ${oneLine(r.reason)}`] : []), `  ${r.url}`,
+      `  Tailor your resume: ${draftLink(r.job_id, 'resume')}`, `  Write a cover letter: ${draftLink(r.job_id, 'cover_letter')}`].join('\n'));
   return {
     subject: `${rows.length} new job ${rows.length === 1 ? 'match' : 'matches'} on CareerAgent`,
     text: [
@@ -102,6 +106,9 @@ async function withinEmailBudget(log: FastifyBaseLogger): Promise<boolean> {
 export const runDigestLocked = (log: FastifyBaseLogger) => withRunLock(DIGEST_LOCK, () => recordCron('digest', () => runDigest(log)));
 
 export async function runDigest(log: FastifyBaseLogger, weekday = new Date().getUTCDay()) {
+  // The owner's switches (admin > Features): off skips the run; a set weekday sends every weekly digest on that day.
+  const features = await loadFeatures();
+  if (!features.digest_enabled) return { users: 0, sent: 0, failed: 0, deferred: 0 };
   // Every unemailed score, not just the last day's: a user a capped run deferred keeps their matches. Old ones are
   // bounded by the 90-day prune in the match cron.
   const { rows } = await pool.query<DigestRow>(
@@ -115,7 +122,7 @@ export async function runDigest(log: FastifyBaseLogger, weekday = new Date().get
          AND s.score >= ${minScoreSql('p')}
          AND COALESCE((p.profile->>'digest_enabled')::boolean, false)
          AND (p.profile->>'digest_frequency' = 'daily'
-              OR COALESCE((p.profile->>'digest_weekday')::int, ${MONDAY}) = $1)
+              OR COALESCE($2::int, (p.profile->>'digest_weekday')::int, ${MONDAY}) = $1)
          AND EXISTS (SELECT 1 FROM subscriptions sub WHERE sub.user_id = s.user_id AND sub.status <> 'created')
          AND u.deleted_at IS NULL AND u.email_verified
          AND j.status = 'active' AND j.is_flagged = false
@@ -126,7 +133,7 @@ export async function runDigest(log: FastifyBaseLogger, weekday = new Date().get
      SELECT pending.user_id, email, job_id, company, title, score, reason, url
      FROM pending LEFT JOIN last USING (user_id)
      ORDER BY last.emailed_at NULLS FIRST, pending.user_id, score DESC, scored_at DESC`,
-    [weekday]
+    [weekday, features.digest_weekday]
   );
   const byUser = new Map<string, DigestRow[]>();
   for (const r of rows) byUser.set(r.user_id, [...(byUser.get(r.user_id) ?? []), r]);
@@ -148,7 +155,7 @@ export async function runDigest(log: FastifyBaseLogger, weekday = new Date().get
       await sendEmail({
         from: digestFrom(),
         to: list[0].email,
-        ...digestEmail(list, unsubscribe),
+        ...digestEmail(list, unsubscribe, features.digest_max_items),
         headers: { 'List-Unsubscribe': `<${unsubscribe}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
       }, log);
     } catch (err) {

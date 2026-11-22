@@ -11,6 +11,9 @@ import { getProfile, saveImportedProfile } from './profile';
 import { isEmptyResume, normalizeResume, outlineOf, resumeFromProfile, resumeSchema, resumeText, withPlan } from './resume';
 import { applyLatex, latexOutline, latexProblem, latexToText, MAX_TEX } from './latex';
 import { applyPlan, describeEdit, factCheck, promptOutline, type Outline } from './tailor';
+import { cleanOptions, optionProps, optionsPrompt, profileSkillNames, type DraftOptions } from './draftOptions';
+import { grantFirstTailorBonus } from './features';
+import { registerParseQuery } from './parseQuery';
 import { atsMatch, evidencePrompt, gapSummary, parseEvidence } from './evidence';
 import { getBaseResume, resumeSourceText } from './storage';
 import { namesOf, redactPii, restorePii } from './pii-redact';
@@ -412,7 +415,7 @@ const DRAFT_ASK: Record<DraftKind, string> = {
 export const draftPrompt = (b: DraftBody) => `${DRAFT_ASK[b.kind]}
 ${GROUNDING}
 ${DATA_NOTE}
-Candidate profile:
+${optionsPrompt(b)}Candidate profile:
 ${data(promptProfile(b.profile, { contact: true, drop: [...CURRENT_PAY, ...EXPECTED_PAY] }))}
 Job:
 ${data({ ...b.job, description: trimJd(b.job.description, JD_CHARS) })}
@@ -501,7 +504,7 @@ export function profileHasSource(profile: unknown): boolean {
 const NO_SOURCE = 'Add your resume or your experience to your profile first: it is what the AI scores and writes from.';
 
 export type DraftKind = 'cover_letter' | 'cold_email' | 'referral' | 'linkedin_note' | 'answer';
-export interface DraftBody {
+export interface DraftBody extends DraftOptions {
   kind: DraftKind;
   job: { title: string; company: string; description?: string };
   profile: Record<string, unknown>;
@@ -883,9 +886,9 @@ const RESUME_CHARS = 12_000;
  * The model gets the base resume as an outline (src/saas/tailor.ts) and answers with an edit plan, not a resume: the
  * plan is checked against the base and applied in code, so nothing is dropped and nothing new is claimed.
  */
-export const tailorPrompt = (q: { job: object; outline: Outline }) => `Plan the edits that tailor the candidate's resume to the job. You answer with a plan, not a resume: code checks it against the resume, applies what holds and keeps everything you leave out.
+export const tailorPrompt = (q: { job: object; outline: Outline; options?: DraftOptions }) => `Plan the edits that tailor the candidate's resume to the job. You answer with a plan, not a resume: code checks it against the resume, applies what holds and keeps everything you leave out.
 ${DATA_NOTE}
-Resume (bullets by id; ids under "locked" may move but not be reworded):
+${optionsPrompt(q.options ?? {}, true)}Resume (bullets by id; ids under "locked" may move but not be reworded):
 ${data(promptOutline(q.outline))}
 Job:
 ${data(q.job)}
@@ -907,6 +910,7 @@ const MATCH_RESUME_CHARS = 12_000;
 
 export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient } = {}) {
   const model = opts.model ?? geminiClient(undefined, app.log);
+  registerParseQuery(app, model);
 
   app.post('/v1/ai/evaluate', {
     bodyLimit: 256 * 1024,
@@ -962,13 +966,15 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
           },
           profile: profileSchema,
           question: { type: 'string', maxLength: 2000 },
+          ...optionProps,
         },
       },
     },
   }, async (request, reply) => {
     const g = await gate(request, reply, 'ai_drafts');
     if (!g) return reply;
-    const body = request.body as DraftBody;
+    const body = { ...(request.body as DraftBody) };
+    Object.assign(body, { tone: undefined, emphasis: undefined, skills: undefined, note: undefined, extra: undefined }, cleanOptions(request.body, profileSkillNames(body.profile)));
     if (tooBig(body.profile)) return fail(reply, 400, 'invalid_input', 'The profile is too large.');
     if (body.kind === 'answer' && !body.question?.trim()) return fail(reply, 400, 'invalid_input', 'Add the question to answer.');
     if (!profileHasSource(body.profile)) return fail(reply, 400, 'no_source', NO_SOURCE);
@@ -1339,6 +1345,7 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
           resume_id: { type: 'string', maxLength: 64 },
           base: resumeSchema,
           tex: { type: 'string', maxLength: MAX_TEX },
+          ...optionProps,
         },
       },
     },
@@ -1347,7 +1354,7 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
     if (!g) return reply;
     const body = request.body as {
       job_id?: string; job?: { title?: string; company?: string; description?: string }; profile?: object; resume_id?: string; base?: object; tex?: string;
-    };
+    } & DraftOptions;
     if (tooBig(body.profile)) return fail(reply, 400, 'invalid_input', 'The profile is too large.');
     let job: Job | undefined;
     if (body.job?.description?.trim()) {
@@ -1392,7 +1399,7 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
 
     const source = `${tex ? latexToText(tex) : resumeText(base!)}\n${leafText(profile)}`;
     const description = (job.description ?? '').slice(0, TAILOR_JD_CHARS);
-    const prompt = tailorPrompt({ job: { title: job.title, company: job.company, description }, outline });
+    const prompt = tailorPrompt({ job: { title: job.title, company: job.company, description }, outline, options: cleanOptions(body) });
 
     // `Accept: application/x-ndjson` streams real stages as they happen: {"stage":"reading"|"planning"|"checking"} lines,
     // then {"stage":"done","result":{...}} or {"stage":"error","status","body"}. Everything that can fail cheaply (input,
@@ -1411,6 +1418,7 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
         return { applied: applyPlan(outline, plan, { source, jd: `${job.title ?? ''}\n${description}` }), notes: plan.notes };
       }, undefined, reply.log);
       if (!r.ok) return r;
+      const bonus = await grantFirstTailorBonus(g.userId, g.account.plan);
       const { applied, notes } = r.parsed;
       return {
         ok: true as const,
@@ -1424,6 +1432,7 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
           warnings: factCheck(applied.edits, { source, jd: `${job.title ?? ''}\n${description}` }),
           notes: (Array.isArray(notes) ? notes : []).map(cleanReason).filter(Boolean).slice(0, 3),
           creditsLeft: r.creditsLeft,
+          ...(bonus ? { bonus_granted: true } : {}),
         },
       };
     };

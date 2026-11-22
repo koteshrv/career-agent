@@ -157,6 +157,44 @@
       }
     },
     {
+      "name": "Get Similar Jobs (embedding neighbours)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/v1/jobs/3b22179f-d6e0-4a7f-be02-a7f220b5638a/similar",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "v1",
+            "jobs",
+            "3b22179f-d6e0-4a7f-be02-a7f220b5638a",
+            "similar"
+          ]
+        },
+        "description": "Up to 6 open jobs nearest in meaning (pgvector). No AI call. Empty list when the owner switched it off."
+      }
+    },
+    {
+      "name": "Get Public Feature Switches",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/v1/features",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "v1",
+            "features"
+          ]
+        },
+        "description": "Which optional features are on: nl_search, similar_jobs."
+      }
+    },
+    {
       "name": "List Companies",
       "request": {
         "method": "GET",

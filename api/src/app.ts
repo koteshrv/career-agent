@@ -10,6 +10,7 @@ import { statsRoutes } from './stats';
 import { seoEntityRoutes } from './seoEntities';
 import { citiesRoutes } from './cities';
 import { jobStatsRoutes } from './jobStats';
+import { similarJobsRoutes } from './similarJobs';
 import { suggestQuery, pickSuggestions, SUGGEST_CACHE_MS, type Suggestion } from './suggest';
 import { logoRoutes } from './logos';
 import { feedSnapshotRoutes, snapKeyFor, snapshotFresh } from './feedSnapshots';
@@ -2218,6 +2219,7 @@ app.register(statsRoutes);
 app.register(seoEntityRoutes);
 app.register(citiesRoutes);
 app.register(jobStatsRoutes);
+app.register(similarJobsRoutes);
 app.register(feedSnapshotRoutes);
 app.register(logoRoutes);
 
