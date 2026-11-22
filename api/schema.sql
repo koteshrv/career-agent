@@ -995,7 +995,11 @@ CREATE TABLE IF NOT EXISTS company_logos (
     content_type VARCHAR(64),
     bytes BYTEA,
     fetched_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    not_found BOOLEAN NOT NULL DEFAULT FALSE
+    not_found BOOLEAN NOT NULL DEFAULT FALSE,
+    low_res BOOLEAN NOT NULL DEFAULT FALSE,
+    width INTEGER,
+    height INTEGER,
+    via TEXT
 );
 
 CREATE TABLE IF NOT EXISTS company_domains (

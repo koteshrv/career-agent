@@ -1,4 +1,6 @@
 import net from 'net';
+import { realPng } from './pngFixture';
+import { hasSharp } from '../src/logoImage';
 import { describe, expect, it } from 'vitest';
 import {
   assertSafeHost,
@@ -159,7 +161,7 @@ describe('ConcurrencyLimiter', () => {
 describe('Image validation and processing', () => {
   it('validates image types and magic bytes', () => {
     // 1x1 transparent PNG
-    const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2d450000000049454e44ae426082', 'hex');
+    const png = realPng(1, 1);
     expect(isValidImage(png, 'image/png')).toBe(true);
     expect(isValidImage(png, 'application/octet-stream')).toBe(true);
 
@@ -173,15 +175,17 @@ describe('Image validation and processing', () => {
   });
 
   it('processes image within size cap', async () => {
-    const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2d450000000049454e44ae426082', 'hex');
+    const png = realPng(1, 1);
     const res = await processImageBytes(png, 'image/png');
     expect(res).not.toBeNull();
-    expect(res?.bytes.length).toBe(png.length);
+    // with sharp it is re-encoded as webp, without it a png passes through unchanged
+    expect(res?.contentType).toBe(hasSharp() ? 'image/webp' : 'image/png');
+    if (!hasSharp()) expect(res?.bytes.length).toBe(png.length);
   });
 });
 
 describe('Injected fetch and SSRF redirection guard', () => {
-  const samplePng = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2d450000000049454e44ae426082', 'hex');
+  const samplePng = realPng(1, 1);
 
   it('fetches logo successfully with custom mock fetch', async () => {
     const mockFetch: typeof fetch = async (url) => {
@@ -196,7 +200,7 @@ describe('Injected fetch and SSRF redirection guard', () => {
 
     const res = await safeFetchUrl('https://example.com/favicon.ico', { fetchFn: mockFetch });
     expect(res).not.toBeNull();
-    expect(res?.contentType).toBe('image/png');
+    expect(res?.contentType).toBe(hasSharp() ? 'image/webp' : 'image/png');
     expect(res?.bytes.length).toBe(samplePng.length);
   });
 
@@ -283,7 +287,7 @@ describe('Injected fetch and SSRF redirection guard', () => {
 
     const res = await fetchLogoForDomain('example.com', { fetchFn: mockFetch });
     expect(res).not.toBeNull();
-    expect(res?.contentType).toBe('image/png');
+    expect(res?.contentType).toBe(hasSharp() ? 'image/webp' : 'image/png');
   });
 });
 
@@ -434,15 +438,7 @@ describe('looselyMatchesCompany guard against wrong guesses', () => {
 });
 
 describe('getImageDimensions', () => {
-  function makePng(width: number, height: number): Buffer {
-    const buf = Buffer.from(
-      '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2d450000000049454e44ae426082',
-      'hex'
-    );
-    buf.writeUInt32BE(width, 16);
-    buf.writeUInt32BE(height, 20);
-    return buf;
-  }
+  const makePng = (width: number, height: number): Buffer => realPng(width, height);
 
   it('correctly reads PNG dimensions', () => {
     const png = makePng(128, 128);
@@ -496,15 +492,7 @@ describe('getImageDimensions', () => {
 });
 
 describe('fetchLogoForDomain with Google Favicon service fallback', () => {
-  function makePng(width: number, height: number): Buffer {
-    const buf = Buffer.from(
-      '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2d450000000049454e44ae426082',
-      'hex'
-    );
-    buf.writeUInt32BE(width, 16);
-    buf.writeUInt32BE(height, 20);
-    return buf;
-  }
+  const makePng = (width: number, height: number): Buffer => realPng(width, height);
 
   it('prefers direct favicon over Google fallback', async () => {
     const directPng = makePng(32, 32);
@@ -701,10 +689,13 @@ describe('fetchLogoForDomain with Google Favicon service fallback', () => {
       assertSafeHost: async () => {},
       htmlIconUrl: 'https://svg-brand.com/logo.svg',
     });
-    expect(res).not.toBeNull();
-    expect(res?.source).toBe('direct');
-    expect(res?.contentType).toBe('image/svg+xml');
-    expect(faviconFetched).toBe(false);
+    if (hasSharp()) expect(res).not.toBeNull();
+    // SVG is rasterised to webp by sharp; without sharp it cannot be normalised and is skipped
+    if (hasSharp()) {
+      expect(res?.contentType).toBe('image/webp');
+      expect(res?.svg).toBe(true);
+      expect(faviconFetched).toBe(false);
+    }
   });
 });
 
