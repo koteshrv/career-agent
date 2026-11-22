@@ -10,7 +10,7 @@ import { statsRoutes } from './stats';
 import { seoEntityRoutes } from './seoEntities';
 import { citiesRoutes } from './cities';
 import { jobStatsRoutes } from './jobStats';
-import { suggestQuery, pickSuggestions, SUGGEST_CACHE_MS, type Suggestion } from './suggest';
+import { suggestQuery, pickTitles, rankCompanies, companyMatchRank, SUGGEST_CACHE_MS, type Suggestion } from './suggest';
 import { logoRoutes } from './logos';
 import { feedSnapshotRoutes, snapKeyFor, snapshotFresh } from './feedSnapshots';
 import { checkRateLimit, incrementCounter, redis } from './redis';
@@ -29,12 +29,14 @@ import { peekUser, readCookie, sha256, SESSION_COOKIE } from './saas/session';
 import { logRequestError } from './errorLog';
 import { payCond, noticeCond } from './search/pay';
 import { filtersFromParams, parseQuery, companyTierCond, type NlFilters } from './search/nlquery';
+import { companyKey } from './companyName';
+import { buildApplied } from './search/applied';
 import { tierFilter, companyKeysFor } from './search/companytier';
 import { parseOperators } from './search/operators';
 import { checkParams } from './search/queryParams';
 import { parseFacetsParam } from './search/facets';
 import { meiliSearchJobs, escapeMeiliString, isMeiliEnabled, isMeiliUnavailableError, getMeiliClient, MeiliSearchError } from './meili';
-import { buildPlan, cheapPlan, flagsSql, hasQuoted, isFull, loosePlan, rankRows, rarity, scoreCand, strongestUnits, suggestions, textCond, windowHits, windowSize, windowTier, type Cand, type Frag, type Plan } from './search/rank';
+import { buildPlan, cheapPlan, flagsSql, hasQuoted, isFull, loosePlan, citiesCond, rankRows, rarity, scoreCand, strongestUnits, suggestions, textCond, windowHits, windowSize, windowTier, type Cand, type Frag, type Plan } from './search/rank';
 import {
   CAP_REASON, cacheControlFor, chargeQuota, principalFor, quotaExhausted, resultCaps, secondsToUtcMidnight, seoPrincipalFor,
   type Principal,
@@ -765,6 +767,7 @@ app.get('/v1/jobs/default', async (request, reply) => {
     return reply.send({
       success: true, jobs: forList(found.rows.slice(0, limit)), limit, offset, has_more: found.rows.length > limit && offset + limit < MAX_SEARCH_DEPTH,
       country, country_source: country ? 'request' : null,
+      applied: buildApplied({}, country, country ? 'request' : null, MAX_SEARCH_DEPTH),
       ...(found.total != null ? { total: found.total, ...(found.totalCapped ? { total_capped: true } : {}), max_depth: MAX_SEARCH_DEPTH } : {}),
     });
   }
@@ -778,6 +781,7 @@ app.get('/v1/jobs/default', async (request, reply) => {
     has_more: false,
     country,
     country_source: country ? 'request' : null,
+    applied: buildApplied({}, country, country ? 'request' : null, DEFAULT_FEED_SIZE),
   });
 });
 
@@ -797,15 +801,18 @@ app.get('/v1/jobs/suggest', { config: { budget: BUDGETS.suggest } }, async (requ
     const key = `${country ?? ''}:${q.toLowerCase()}`;
     const hit = suggestCache.get(key);
     if (hit && hit.until > Date.now()) return { suggestions: hit.suggestions };
-    const suggestions = await (async () => {
+    const titlesP = (async () => {
       const client = getMeiliClient();
       const world = country !== null && country !== 'IN';
-      const res = await client.search<{ title?: string; company?: string }>(world ? (process.env.MEILI_WORLD_INDEX || 'jobs') : (process.env.MEILI_SEARCH_INDEX || client.index), {
-        q, limit: 30, matchingStrategy: 'all', attributesToSearchOn: ['title', 'company'], attributesToRetrieve: ['title', 'company'],
+      const res = await client.search<{ title?: string }>(world ? (process.env.MEILI_WORLD_INDEX || 'jobs') : (process.env.MEILI_SEARCH_INDEX || client.index), {
+        q, limit: 30, matchingStrategy: 'all', attributesToSearchOn: ['title'], attributesToRetrieve: ['title'],
         ...(country ? { filter: `country = ${escapeMeiliString(country)}` } : {}),
       });
-      return pickSuggestions(res.hits, q);
+      return pickTitles(res.hits, q);
     })();
+    const companiesP = loadCompanyIndex().then((i) => rankCompanies(i.companies, q)).catch(() => [] as Suggestion[]);
+    const [titles, companies] = await Promise.all([titlesP, companiesP]);
+    const suggestions = [...titles, ...companies];
     if (suggestCache.size >= 500) suggestCache.clear(); // ponytail: wholesale clear, an LRU if hit rate matters
     suggestCache.set(key, { suggestions, until: Date.now() + SUGGEST_CACHE_MS });
     return { suggestions };
@@ -825,6 +832,8 @@ export interface JobSearch {
   nlf?: NlFilters; companyKeyIn?: string[]; city?: string; atsProvider?: string; postedWithinDays?: number;
   includeExcerpt?: boolean; includeHidden?: boolean; sort: 'relevance' | 'recent' | 'diverse'; limit: number; offset: number; pref?: LocationPref;
   sector?: string[];
+  /** false: the salary and notice filters also drop jobs that state no pay/notice (default true: a missing fact passes). */
+  includeUnstated?: boolean;
   /** Opt-in facet counts (src/search/facets.ts), first page of a Meilisearch search only. */
   facets?: string[];
   /** A leading `title:` in q: search the title only (src/search/operators.ts). */
@@ -930,9 +939,10 @@ export function jobFilter(search: JobSearch, hasText: boolean): { where: string;
   const params: any[] = [];
 
   // LOWER ... LIKE, not ILIKE: it is what the trigram index (idx_jobs_company_trgm) serves.
+  // Exact company_key or a name prefix (the Meilisearch filter lists the same keys, see companyPrefixKeys).
   if (company) {
-    where += ` AND LOWER(company) LIKE ?`;
-    params.push(`%${escapeLike(company.toLowerCase())}%`);
+    where += ` AND (company_key(company) = ? OR LOWER(company) LIKE ?)`;
+    params.push(companyKey(company), `${escapeLike(company.toLowerCase())}%`);
   }
   if (excludeTerms.length > 0) {
     where += ` AND NOT (${excludeTerms.map(() => `title ILIKE ?`).join(' OR ')})`;
@@ -951,16 +961,9 @@ export function jobFilter(search: JobSearch, hasText: boolean): { where: string;
   // Filters from `nl=` that have columns (migration 0030). Its skills are scored words, not filters (see the route).
   const alsoRemote = nlf.remote && !nlf.workplace; // "remote ok": the city OR a remote job
   if (nlf.cities?.length) {
-    // Jobs the enrichment has not reached (no cities yet) fall back to the location text, as ?location= does.
-    // "No city listed" (the city menu's last row) is the jobs with no city at all.
-    const noCity = nlf.cities.includes('No city listed');
-    const named = nlf.cities.filter((c) => c !== 'No city listed');
-    // With "No city listed" the location-text arm is redundant (cities IS NULL already admits those jobs), and it kept the
-    // planner from answering the filter off idx_jobs_cities + idx_jobs_visible_nocity.
-    const byText = named.length && !noCity;
-    where += ` AND (${named.length ? `(cities && ?::text[]${byText ? ' OR (cities IS NULL AND location ~* ?)' : ''})` : 'false'}${noCity ? ' OR cities IS NULL' : ''}${alsoRemote ? ` OR workplace_type = 'remote'` : ''})`;
-    if (named.length) params.push(named);
-    if (byText) params.push(`(${named.map((c) => locationPattern(c)).join('|')})`);
+    const cc2 = citiesCond(nlf.cities, Boolean(alsoRemote));
+    where += ` AND ${cc2.sql}`;
+    params.push(...cc2.params);
   }
   // Experience: the job's [yoe_min, yoe_max] overlaps the asked range; a job without one side is open on that side.
   if (nlf.yoe_min !== undefined || nlf.yoe_max !== undefined) {
@@ -989,12 +992,12 @@ export function jobFilter(search: JobSearch, hasText: boolean): { where: string;
   if (tierSql) { where += ` AND ${tierSql}`; if (tf.tiers.length) params.push(tf.tiers); if (tf.industries.length) params.push(tf.industries); }
   // Pay (LPA) and notice live in structured_metadata (src/search/pay.ts); a job that does not say passes.
   if (nlf.salary_lpa_min !== undefined || nlf.salary_lpa_max !== undefined) {
-    const pay = payCond(nlf.salary_lpa_min, nlf.salary_lpa_max);
+    const pay = payCond(nlf.salary_lpa_min, nlf.salary_lpa_max, search.includeUnstated !== false);
     where += ` AND ${pay.sql}`;
     params.push(...pay.params);
   }
   if (nlf.notice_max_days !== undefined) {
-    const n = noticeCond(nlf.notice_max_days);
+    const n = noticeCond(nlf.notice_max_days, search.includeUnstated !== false);
     where += ` AND ${n.sql}`;
     params.push(...n.params);
   }
@@ -1084,7 +1087,7 @@ async function searchJobRowsUncached(search: JobSearch): Promise<SearchResult> {
 
   // A precomputed ranked list (feedSnapshots.ts) answers the broad default-order feeds with a 51-row key range; any other
   // search, a stale or missing snapshot, or an error runs the live query below.
-  const snapKey = search.mustSkills?.length || outsideIndia ? null : snapKeyFor({ ...search, countries });
+  const snapKey = search.mustSkills?.length || outsideIndia || search.includeUnstated === false ? null : snapKeyFor({ ...search, countries });
   const fromSnapshot = async (): Promise<any[] | null> => {
     if (!snapKey || !(await snapshotFresh(snapKey))) return null;
     try {
@@ -1197,6 +1200,8 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
 
   const isIndia = countries.includes('IN') || (!country && (/\bindia\b/i.test(rawLocation) || rawLocation.toUpperCase() === 'IN'));
   const hasWorkplaceType = VALID_WORKPLACE_TYPES.has(workplaceType);
+  // include_unstated=0: the pay/notice filters also drop jobs that do not state them (default: they pass).
+  const includeUnstated = !(query.include_unstated === '0' || query.include_unstated === 'false');
   const hasPostedWithin = Number.isInteger(postedWithinDays) && postedWithinDays >= 1;
 
   // City: the first part of `location` ("Pune, India" -> "Pune"). A bare "India"/"IN" is a country (isIndia).
@@ -1230,6 +1235,11 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
     country: effectiveCountries.join(',') || null, country_source: countrySource, ...ignoredFields,
     ...(ops.alternatives > 1 || ops.titleOnly ? { operators: { ...(ops.alternatives > 1 ? { or: ops.alternatives } : {}), ...(ops.titleOnly ? { title: true } : {}) } } : {}),
   };
+  const dropped = [
+    ...ignored.ignored_params.map((p) => p.name),
+    ...ignored.ignored_values.map((v) => `${v.param}=${v.value}`),
+    ...NL_NOOP.filter((k) => (nlf as any)[k] !== undefined),
+  ];
   const nlFields = nl ? { parsed: { text: nl.text, filters: nlf, explain: nl.explain, ignored: NL_NOOP.filter((k) => (nlf as any)[k] !== undefined) } } : {};
   // A response that depends on who asked must not sit in a shared cache.
   const cacheFor = (principal: Awaited<ReturnType<typeof principalFor>>) =>
@@ -1241,6 +1251,12 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
   const limit = Math.min(Math.max(Number.isFinite(limitParam) ? limitParam : 20, 1), pageMax);
   const offset = Math.max(parseInt(String(query.offset ?? '0'), 10) || 0, 0);
 
+  const applied = (maxDepth: number) => buildApplied({
+    q: qTerms.join(', '), words: softTerms, must_skills: mustSkills, company, exclude: excludeTerms, workplace_type: hasWorkplaceType ? workplaceType : undefined,
+    countries: effectiveCountries, location: rawLocation, ats_provider: atsProvider, posted_within_days: hasPostedWithin ? postedWithinDays : undefined,
+    sector: hasSector ? sectorList : undefined, ...nlf, include_unstated: includeUnstated ? undefined : false,
+  }, effectiveCountries.join(',') || null, countrySource, maxDepth, dropped);
+
   if (offset + limit > depthMax) {
     return reply.status(400).send({
       error: `Search depth limit reached (maximum ${depthMax} results). Please refine your filter criteria.`,
@@ -1251,7 +1267,7 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
   if (!hasFilter) {
     const all = await defaultFeed(impliedCountry, includeHidden);
     reply.header('Cache-Control', impliedCountry ? 'private, max-age=300' : DEFAULT_FEED_CACHE);
-    return reply.send({ success: true, jobs: forList(all.slice(offset, offset + limit)), limit, offset, has_more: offset + limit < all.length, ...countryFields });
+    return reply.send({ success: true, jobs: forList(all.slice(offset, offset + limit)), limit, offset, has_more: offset + limit < all.length, ...countryFields, applied: applied(depthMax) });
   }
 
   const principal = await principalFor(request);
@@ -1269,7 +1285,7 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
   const pageLimit = cap === null ? limit : Math.max(0, Math.min(limit, cap - offset));
   if (pageLimit === 0) {
     reply.header('Cache-Control', cacheFor(principal));
-    return reply.send({ success: true, jobs: [], limit, offset, has_more: false, ...capFields(true), ...countryFields, ...nlFields });
+    return reply.send({ success: true, jobs: [], limit, offset, has_more: false, ...capFields(true), ...countryFields, ...nlFields, applied: applied(depthMax) });
   }
 
   // Ranked within the newest MATCH_POOL (interleaved by employer) of the search, not the whole table: one bounded query, then one
@@ -1282,7 +1298,7 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
     qTerms, softTerms, mustSkills, company, excludeTerms, workplaceType: hasWorkplaceType ? workplaceType : undefined, countries: effectiveCountries,
     nlf, city: hasCity ? city : undefined, atsProvider, postedWithinDays: hasPostedWithin ? postedWithinDays : undefined,
     includeExcerpt, includeHidden, sort: poolMode ? 'diverse' : sort, limit: searchLimit, offset: poolMode ? 0 : offset, pref,
-    sector: hasSector ? sectorList : undefined,
+    sector: hasSector ? sectorList : undefined, ...(includeUnstated ? {} : { includeUnstated: false }),
     ...(facetNames.length ? { facets: facetNames } : {}), ...(ops.titleOnly ? { titleOnly: true } : {}),
   });
   const countryOnly = (offset === 0 || poolMode) && Boolean(country) && !nl && !hasText && !mustSkills.length && !company && !hasWorkplaceType &&
@@ -1332,6 +1348,7 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
     ...capFields(capped),
     ...(total !== undefined ? { total, ...(totalCapped ? { total_capped: true } : {}), max_depth: cap === null ? depthMax : Math.min(depthMax, cap) } : {}),
     ...(found.total_estimated ? { total_estimated: true } : {}),
+    applied: applied(cap === null ? depthMax : Math.min(depthMax, cap)),
     ...(found.search_ms !== undefined ? { search_ms: found.search_ms } : {}),
   });
 });
@@ -1467,7 +1484,10 @@ app.get('/v1/companies', { preValidation: [(app as any).authenticate] }, async (
   const offset = Math.max(parseInt(String(query.offset ?? '0'), 10) || 0, 0);
 
   const index = await loadCompanyIndex();
-  const named = q ? index.companies.filter((c) => c.name.toLowerCase().includes(q)) : index.companies;
+  // Exact name, then prefix, then substring; job_count order (the index order) breaks ties because the sort is stable.
+  const named = q
+    ? index.companies.map((c) => ({ c, r: companyMatchRank(c.name, q) })).filter((x) => x.r >= 0).sort((a, b) => a.r - b.r).map((x) => x.c)
+    : index.companies;
   // industries: how many companies (not jobs) each industry has among the name matches, so the chips can show counts.
   const counts = new Map<string, number>();
   for (const c of named) if (c.industry) counts.set(c.industry, (counts.get(c.industry) ?? 0) + 1);

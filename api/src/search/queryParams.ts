@@ -5,7 +5,7 @@ import { SECTOR_IDS } from '../sector';
 export const JOBS_PARAMS: readonly string[] = [
   'q', 'nl', 'skills', 'must_skills', 'company', 'workplace_type', 'country', 'country_code', 'location', 'ats_provider',
   'posted_within_days', 'sector', 'exclude', 'include', 'include_hidden', 'anywhere', 'sort', 'limit', 'offset', 'cities',
-  'yoe_min', 'yoe_max', 'salary_lpa_min', 'salary_lpa_max', 'notice_max_days', 'seniority', 'job_category', 'employment_type', 'facets',
+  'yoe_min', 'yoe_max', 'salary_lpa_min', 'salary_lpa_max', 'notice_max_days', 'include_unstated', 'seniority', 'job_category', 'employment_type', 'facets',
 ];
 
 /** The closed vocabularies: param -> accepted values (as the route normalises them: lower-case, spaces and dashes as `_`). */

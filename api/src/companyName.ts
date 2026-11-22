@@ -61,3 +61,14 @@ export function displayCompany(company: string): string {
   if (known) return known;
   return c && c === c.toLowerCase() ? c.replace(/(^|\s)(\p{L})/gu, (_, s, l) => s + l.toUpperCase()) : c || company.trim();
 }
+
+/**
+ * The company_keys a `company=` filter matches: its own key, plus every known employer whose name starts with it.
+ * Same rule as jobFilter's SQL (exact company_key OR name prefix); Meilisearch has no prefix filter, so the keys are listed. Pure.
+ */
+export function companyPrefixKeys(names: string[], company: string, max = 200): string[] {
+  const lower = company.trim().toLowerCase();
+  const keys = new Set([companyKey(company)]);
+  if (lower) for (const n of names) { if (keys.size >= max) break; if (n.toLowerCase().startsWith(lower)) keys.add(companyKey(n)); }
+  return [...keys];
+}

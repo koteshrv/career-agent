@@ -100,6 +100,12 @@
               "description": "Strict maximum 20 jobs per request"
             },
             {
+              "key": "include_unstated",
+              "value": "0",
+              "description": "Default 1: the salary_lpa_* and notice_max_days filters let through jobs that state no pay/notice. 0 or false also drops them. The response carries `applied` (effective filters, country and its source, max_depth, dropped_filters).",
+              "disabled": true
+            },
+            {
               "key": "posted_within_days",
               "value": "30",
               "description": "Only jobs posted within this many days"

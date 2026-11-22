@@ -16,10 +16,11 @@ const lpaLo = `CASE WHEN ${known} THEN ${toLpa(lo0)} END`;
 const lpaHi = `CASE WHEN ${known} AND ${num('salary_min')} > 0 AND ${num('salary_max')} > ${num('salary_min')} THEN ${toLpa(num('salary_max'))} END`;
 
 /** Jobs paying at least `min` LPA at the top of their range and starting at no more than `max`; unknown pay passes. */
-export function payCond(min?: number, max?: number): { sql: string; params: number[] } {
-  return { sql: `(${lpaLo} IS NULL OR ${lpaLo} <= 0 OR (COALESCE(${lpaHi}, ${lpaLo}) >= ? AND ${lpaLo} <= ?))`, params: [min ?? 0, max ?? 1e9] };
+export function payCond(min?: number, max?: number, includeUnstated = true): { sql: string; params: number[] } {
+  const unstated = includeUnstated ? `${lpaLo} IS NULL OR ${lpaLo} <= 0 OR ` : `${lpaLo} > 0 AND `;
+  return { sql: `(${unstated}(COALESCE(${lpaHi}, ${lpaLo}) >= ? AND ${lpaLo} <= ?))`, params: [min ?? 0, max ?? 1e9] };
 }
 /** Jobs whose notice period is at most `days`; unknown passes. */
-export function noticeCond(days: number): { sql: string; params: number[] } {
-  return { sql: `CASE WHEN jsonb_typeof(${M}->'notice_period_days') = 'number' THEN (${M}->>'notice_period_days')::numeric <= ? ELSE true END`, params: [days] };
+export function noticeCond(days: number, includeUnstated = true): { sql: string; params: number[] } {
+  return { sql: `CASE WHEN jsonb_typeof(${M}->'notice_period_days') = 'number' THEN (${M}->>'notice_period_days')::numeric <= ? ELSE ${includeUnstated} END`, params: [days] };
 }

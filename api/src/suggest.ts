@@ -23,18 +23,30 @@ export function suggestQuery(raw: unknown): string | null {
   return s.length >= SUGGEST_MIN_CHARS ? s : null;
 }
 
-/** Distinct titles first (best match first), then companies; both already ranked by the index. Pure. */
-export function pickSuggestions(hits: { title?: unknown; company?: unknown }[], q: string): Suggestion[] {
+/** Distinct job titles from the index hits, best match first. Pure. Companies come from rankCompanies, not from job hits. */
+export function pickTitles(hits: { title?: unknown }[], q: string): Suggestion[] {
   const words = q.toLowerCase().split(' ').filter(Boolean);
-  const titles = new Map<string, string>(), companies = new Map<string, string>();
+  const titles = new Map<string, string>();
   for (const h of hits) {
     const t = typeof h.title === 'string' ? h.title.replace(/\s+/g, ' ').trim() : '';
     if (t && titles.size < SUGGEST_TITLES && matches(t, words) && !titles.has(t.toLowerCase())) titles.set(t.toLowerCase(), t);
-    const c = typeof h.company === 'string' ? displayCompany(h.company).trim() : '';
-    if (c && companies.size < SUGGEST_COMPANIES && matches(c, words) && !companies.has(c.toLowerCase())) companies.set(c.toLowerCase(), c);
   }
-  return [
-    ...[...titles.values()].map((text) => ({ type: 'title' as const, text })),
-    ...[...companies.values()].map((text) => ({ type: 'company' as const, text })),
-  ];
+  return [...titles.values()].map((text) => ({ type: 'title' as const, text }));
+}
+
+/** Rank order for a company name against a lower-case query: exact 0, prefix 1, substring 2, none -1. */
+export const companyMatchRank = (name: string, q: string): number => {
+  const n = name.toLowerCase();
+  return n === q ? 0 : n.startsWith(q) ? 1 : n.includes(q) ? 2 : -1;
+};
+
+/** Up to `max` companies from the company index: exact name > prefix > substring, then job_count. Pure. */
+export function rankCompanies(companies: { name: string; job_count: number }[], q: string, max = SUGGEST_COMPANIES): Suggestion[] {
+  const lq = q.toLowerCase().trim();
+  return companies
+    .map((c) => ({ c, r: companyMatchRank(c.name, lq) }))
+    .filter((x) => x.r >= 0)
+    .sort((a, b) => a.r - b.r || b.c.job_count - a.c.job_count)
+    .slice(0, max)
+    .map((x) => ({ type: 'company' as const, text: displayCompany(x.c.name).trim() }));
 }

@@ -134,6 +134,24 @@ export function locationPattern(text: string): string {
   return `(^|\\W)${escaped}(\\W|$)`;
 }
 
+/**
+ * The city filter (`nlf.cities`) as SQL, shared by jobFilter and the Meilisearch post-filter so they cannot disagree. Jobs the
+ * enrichment has not reached (no cities yet) fall back to the location text; "No city listed" is the jobs with no city at all
+ * (then the text arm is redundant, and dropping it lets the planner use idx_jobs_cities + idx_jobs_visible_nocity). `alsoRemote`: "remote ok".
+ */
+export function citiesCond(cities: string[], alsoRemote: boolean): { sql: string; params: any[] } {
+  const noCity = cities.includes('No city listed');
+  const named = cities.filter((c) => c !== 'No city listed');
+  const byText = named.length > 0 && !noCity;
+  const params: any[] = [];
+  if (named.length) params.push(named);
+  if (byText) params.push(`(${named.map((c) => locationPattern(c)).join('|')})`);
+  return {
+    sql: `(${named.length ? `(cities && ?::text[]${byText ? ' OR (cities IS NULL AND location ~* ?)' : ''})` : 'false'}${noCity ? ' OR cities IS NULL' : ''}${alsoRemote ? ` OR workplace_type = 'remote'` : ''})`,
+    params,
+  };
+}
+
 /** Unit u as one tsquery: its word, its synonyms (a city slot is a column, not a word). */
 const unitTsq = (plan: Plan, u: number): Frag => join(slotsOf(plan, u).filter((s) => s.kind !== 'city').map(tsq), ' || ');
 const cityOf = (plan: Plan, u: number) => slotsOf(plan, u).find((s) => s.kind === 'city')?.city;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pickSuggestions, suggestQuery } from '../src/suggest';
+import { pickTitles, rankCompanies, suggestQuery } from '../src/suggest';
 
 describe('suggestQuery', () => {
   it('trims, collapses and caps; too short or non-string is null', () => {
@@ -11,28 +11,37 @@ describe('suggestQuery', () => {
   });
 });
 
-describe('pickSuggestions', () => {
-  const hits = [
-    { title: 'Data Engineer', company: 'Datadog (careers)' },
-    { title: 'data engineer', company: 'Acme' },
-    { title: 'Senior Data Engineer', company: 'Acme' },
-    { title: 'Backend Developer', company: 'Dataiku' }, // matched on company only
-  ];
-  it('dedupes, drops names that do not start with the typed words, titles before companies', () => {
-    expect(pickSuggestions(hits, 'data')).toEqual([
+describe('pickTitles', () => {
+  const hits = [{ title: 'Data Engineer' }, { title: 'data engineer' }, { title: 'Senior Data Engineer' }, { title: 'Backend Developer' }];
+  it('dedupes and drops titles that do not start with the typed words', () => {
+    expect(pickTitles(hits, 'data')).toEqual([
       { type: 'title', text: 'Data Engineer' },
       { type: 'title', text: 'Senior Data Engineer' },
-      { type: 'company', text: 'Datadog' },
-      { type: 'company', text: 'Dataiku' },
     ]);
+    expect(pickTitles(hits, 'backend data')).toEqual([]);
+    expect(pickTitles([{ title: 5 }], 'dev')).toEqual([]);
   });
-  it('needs every word; caps counts; ignores junk', () => {
-    expect(pickSuggestions(hits, 'data eng').map((s) => s.text)).toEqual(['Data Engineer', 'Senior Data Engineer']);
-    const many = Array.from({ length: 20 }, (_, i) => ({ title: `Dev ${i}`, company: `Dev Co ${i}` }));
-    const out = pickSuggestions(many, 'dev');
-    expect(out.filter((s) => s.type === 'title')).toHaveLength(5);
-    expect(out.filter((s) => s.type === 'company')).toHaveLength(3);
-    expect(pickSuggestions(hits, 'backend data').map((s) => s.text)).toEqual([]);
-    expect(pickSuggestions([{ title: 5, company: null }], 'dev')).toEqual([]);
+  it('caps at 5', () => {
+    expect(pickTitles(Array.from({ length: 20 }, (_, i) => ({ title: `Dev ${i}` })), 'dev')).toHaveLength(5);
+  });
+});
+
+describe('rankCompanies', () => {
+  const idx = [
+    { name: 'Credit Suisse', job_count: 900 },
+    { name: 'Accredited', job_count: 500 },
+    { name: 'CRED', job_count: 10 },
+    { name: 'Credence', job_count: 50 },
+    { name: 'Credera', job_count: 70 },
+    { name: 'Unrelated', job_count: 5000 },
+  ];
+  it('exact, then prefix, then substring, then job count; max 3, companies only', () => {
+    expect(rankCompanies(idx, 'cred')).toEqual([
+      { type: 'company', text: 'CRED' },
+      { type: 'company', text: 'Credit Suisse' },
+      { type: 'company', text: 'Credera' },
+    ]);
+    expect(rankCompanies(idx, 'cred', 5).map((s) => s.text)).toEqual(['CRED', 'Credit Suisse', 'Credera', 'Credence', 'Accredited']);
+    expect(rankCompanies(idx, 'zzz')).toEqual([]);
   });
 });

@@ -250,3 +250,6 @@ const MINED_PHRASES: string[] = [
 /** Every multi-word term worth keeping together when free text is cut into units, longest first. */
 export const KNOWN_PHRASES: string[] = [...new Set([...BY_TERM.keys(), ...MINED_PHRASES])].filter((t) => /\s/.test(t))
   .sort((a, b) => b.length - a.length);
+
+/** The groups as a Meilisearch `synonyms` setting: each term maps to the other members of its group. */
+export const meiliSynonyms = (): Record<string, string[]> => Object.fromEntries(BY_TERM);

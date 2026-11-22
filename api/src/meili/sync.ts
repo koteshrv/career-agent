@@ -5,6 +5,7 @@ import { recordCron } from '../cronRuns';
 import { withRunLock } from '../saas/matching';
 import { getMeiliClient, type MeiliClient } from './client';
 import { isMeiliEnabled } from './config';
+import { meiliSynonyms } from '../search/synonyms';
 import { diffMeiliSettings } from './drift';
 import { DESC_CHARS, isVisibleJob, jobToMeiliDoc, type MeiliJobDoc } from './mapper';
 import { INDIA_PLACE_SQL_RE } from '../app';
@@ -89,7 +90,10 @@ export function desiredMeiliSettings(): Record<string, unknown> {
     // words and never on skills, newest first among equally good matches, and a hard stop on slow searches.
     proximityPrecision: 'byAttribute',
     typoTolerance: { enabled: true, minWordSizeForTypos: { oneTypo: 6, twoTypos: 10 }, disableOnAttributes: ['skills'] },
-    rankingRules: ['words', 'typo', 'proximity', 'attribute', 'sort', 'exactness', 'posted:desc'],
+    // exactness before attribute: an exact token in the company (CRED) beats a prefix of a title word (credit).
+    rankingRules: ['words', 'typo', 'proximity', 'exactness', 'attribute', 'sort', 'posted:desc'],
+    // Same alias groups the Postgres search expands (src/search/synonyms.ts); Meilisearch wants term -> others.
+    synonyms: meiliSynonyms(),
     searchCutoffMs: 1500,
   };
 }

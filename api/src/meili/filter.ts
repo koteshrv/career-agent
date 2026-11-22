@@ -7,12 +7,11 @@ export function escapeMeiliString(val: string): string {
 
 export function buildMeiliQuery(search: JobSearch): string {
   const parts: string[] = [];
-  if (search.qTerms && search.qTerms.length > 0) {
-    parts.push(search.qTerms.join(' '));
-  }
-  if (search.softTerms && search.softTerms.length > 0) {
-    parts.push(search.softTerms.join(' '));
-  }
+  const words = [...(search.qTerms ?? []), ...(search.softTerms ?? [])].join(' ');
+  // matchingStrategy `last` drops words from the right when nothing matches them all, so a quoted phrase typed after
+  // other words (`python "react native"`) was dropped first. Phrases go first: they are the last thing to be dropped.
+  const phrases = words.match(/"[^"]+"/g) ?? [];
+  if (words.trim()) parts.push([...phrases, words.replace(/"[^"]+"/g, ' ')].join(' ').replace(/\s+/g, ' ').trim());
   if (search.excludeTerms && search.excludeTerms.length > 0) {
     for (const term of search.excludeTerms) {
       const clean = term.trim();
@@ -27,17 +26,25 @@ export function buildMeiliQuery(search: JobSearch): string {
   return parts.join(' ').trim();
 }
 
-export function buildMeiliFilter(search: JobSearch): string {
+export interface MeiliFilterOpts {
+  /** The India index holds country-less jobs only when their location is Indian (IN_SCOPE_SQL), so for IN a null country counts too (as countryCondition does). */
+  nullCountryIsIndia?: boolean;
+  /** Named cities also admit jobs with no cities yet; the caller then post-filters them by location text in Postgres (citiesCond). */
+  cityTextFallback?: boolean;
+  /** company_keys the `company` filter matches (companyPrefixKeys); without it only the exact key. */
+  companyKeys?: string[];
+}
+
+export function buildMeiliFilter(search: JobSearch, opts: MeiliFilterOpts = {}): string {
   const filters: string[] = [];
   const { countries, workplaceType, nlf = {}, mustSkills = [], postedWithinDays, company } = search;
 
   // 1. Country filter
   if (countries && countries.length > 0) {
-    if (countries.length === 1) {
-      filters.push(`country = ${escapeMeiliString(countries[0])}`);
-    } else {
-      filters.push(`country IN [${countries.map(escapeMeiliString).join(', ')}]`);
-    }
+    const byCode = countries.length === 1
+      ? `country = ${escapeMeiliString(countries[0])}`
+      : `country IN [${countries.map(escapeMeiliString).join(', ')}]`;
+    filters.push(opts.nullCountryIsIndia && countries.includes('IN') ? `(${byCode} OR country IS NULL)` : byCode);
   }
 
   // 2. Workplace type
@@ -59,7 +66,7 @@ export function buildMeiliFilter(search: JobSearch): string {
         cityClauses.push(`cities IN [${named.map(escapeMeiliString).join(', ')}]`);
       }
     }
-    if (noCity) {
+    if (noCity || (named.length > 0 && opts.cityTextFallback)) {
       cityClauses.push('(cities IS EMPTY OR cities IS NULL)');
     }
     if (alsoRemote) {
@@ -87,10 +94,12 @@ export function buildMeiliFilter(search: JobSearch): string {
     .map((c) => c.trim().toLowerCase())
     .filter(Boolean);
   if (categories.length > 0) {
+    // As jobFilter: unenriched jobs (no category) pass only when words are left to match their text.
+    const nullCat = (search.qTerms?.length ?? 0) + (search.softTerms?.length ?? 0) > 0 ? ' OR job_category IS NULL' : '';
     if (categories.length === 1) {
-      filters.push(`(job_category = ${escapeMeiliString(categories[0])} OR job_category IS NULL)`);
+      filters.push(`(job_category = ${escapeMeiliString(categories[0])}${nullCat})`);
     } else {
-      filters.push(`(job_category IN [${categories.map(escapeMeiliString).join(', ')}] OR job_category IS NULL)`);
+      filters.push(`(job_category IN [${categories.map(escapeMeiliString).join(', ')}]${nullCat})`);
     }
   }
 
@@ -124,7 +133,9 @@ export function buildMeiliFilter(search: JobSearch): string {
   // 10. Company
   if (search.companyKeyIn) filters.push(search.companyKeyIn.length ? `company_key IN [${search.companyKeyIn.map(escapeMeiliString).join(', ')}]` : 'company_key = "__none__"');
   if (company && company.trim().length > 0) {
-    filters.push(`company_key = ${escapeMeiliString(companyKey(company))}`);
+    // Exact company_key or a name prefix, as jobFilter.
+    const keys = opts.companyKeys?.length ? opts.companyKeys : [companyKey(company)];
+    filters.push(keys.length === 1 ? `company_key = ${escapeMeiliString(keys[0])}` : `company_key IN [${keys.map(escapeMeiliString).join(', ')}]`);
   }
 
   // 11. Posted within days

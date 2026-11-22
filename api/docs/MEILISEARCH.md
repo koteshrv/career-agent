@@ -43,7 +43,9 @@ Each indexed document corresponds to an active, visible job posting:
 - **Sortable Attributes**: `["posted"]`
 - **Pagination**: `maxTotalHits: 5000` (`MEILI_MAX_TOTAL_HITS`)
 - **Faceting**: `sortFacetValuesBy: { '*': 'count' }`, `maxValuesPerFacet: 200` (above the largest vocabulary; skills are cut to the top 20 in the response).
-- **Matching Strategy**: `last` (default loose matching)
+- **Ranking rules**: `words, typo, proximity, exactness, attribute, sort, posted:desc`. `exactness` sits before `attribute` so an exact token in a lower-weight attribute (company `CRED`) beats a prefix in the title (`credit`). Changing the order re-ranks only; it does not reindex.
+- **Synonyms**: `synonyms` is generated from the alias groups in `src/search/synonyms.ts` (`meiliSynonyms()`: each term maps to the other members of its group: k8s/kubernetes, js/javascript, ml/machine learning ...), the same groups the Postgres ranker expands. Edit the groups, not the index. Applied through the same drift mechanism; the first boot after this change sends one settings task (re-indexes the words, not the documents).
+- **Matching Strategy**: `last` (default loose matching). It drops words from the right, so `buildMeiliQuery` moves quoted phrases to the front of the query.
 
 `desiredMeiliSettings()` in `src/meili/sync.ts` is the single source. `applyMeiliSettings` reads the live settings first (`diffMeiliSettings`, `src/meili/drift.ts`) and sends nothing when they match, so a restart enqueues no task.
 
@@ -56,6 +58,24 @@ The faceting change touches no filterable attribute, so no document is re-indexe
 - `GET /v1/jobs?facets=workplace_type,seniority,job_category,employment_type,skills,sector` adds `facets.<name>: [{key,count}]` (most frequent first) to the first page of a search served by Meilisearch (free text or `sector`). Opt-in because each facet is a count pass over the matches. `sector` keeps its old behaviour (always on the first page of such a search).
 - Free text `q`: uppercase `OR` outside quotes (max 5 alternatives) and a leading `title:` are parsed first (`src/search/operators.ts`). Alternatives become comma parts (the route's existing "alternatives scored together"; Meilisearch ranks all-words matches first under `matchingStrategy: last`, it has no true OR). `title:` sends `attributesToSearchOn: ['title']`. Not applied to the Postgres fallback outside India. Ambiguous input is searched as typed.
 - `ignored_params` / `ignored_values` on the response name unknown query params and unknown values of closed vocabularies with a `did_you_mean`; `src/search/queryParams.ts` (keep `JOBS_PARAMS` in step when the route reads a new param).
+
+### Meilisearch vs Postgres filter parity
+
+`buildMeiliFilter` (`src/meili/filter.ts`) and `jobFilter` (`src/app.ts`) must select the same jobs. Where Meilisearch cannot express the SQL rule, the filter is widened and `meiliSearchJobs` post-filters in Postgres:
+
+- `company=`: exact `company_key` OR name prefix in both (`companyPrefixKeys` lists the prefix keys from the cached company index for Meilisearch).
+- Country `IN`: SQL `country_code = 'IN' OR (country_code IS NULL AND Indian location)`; the India index holds country-less jobs only when their location is Indian (`IN_SCOPE_SQL`), so the Meilisearch filter adds `OR country IS NULL` (not on the world index).
+- Named cities: Meilisearch adds `cities IS EMPTY`, Postgres then applies the shared `citiesCond` (`src/search/rank.ts`, location-text fallback).
+- `job_category`: null category passes only when words remain (as `jobFilter`).
+- Known gap: `must_skills` for unenriched jobs (SQL falls back to text, Meilisearch needs the skill in `skills`).
+
+### Post-filtered pages
+
+Salary, notice, `ats_provider`, `location` city and the named-city text fallback run in Postgres after Meilisearch. `meiliSearchJobs` scans Meilisearch in windows (up to 4 x 1,000 hits) until the page plus one row is filled. `total` is then exact (no `total_estimated`) only when every hit was scanned; otherwise it is the survivors scaled by the survivor share and `total_estimated: true`, never Meilisearch's raw `estimatedTotalHits`. `facets` still count the unfiltered Meilisearch matches. `include_unstated=0` makes the salary/notice filters also drop jobs that state nothing.
+
+### Phrase search (follow-up, not applied)
+
+`"react native" python` kept the phrase in the query, but two things weaken it. (1) `matchingStrategy: last` drops from the right: fixed by putting phrases first. (2) `proximityPrecision: 'byAttribute'` (set in `desiredMeiliSettings`) stores no word positions inside an attribute, so a phrase only requires its words in the same attribute, not adjacent: `react ... native` matches. Restoring exact phrases needs `proximityPrecision: 'byWord'`, which REINDEXES every document and grows the index. Not applied; do it in a quiet hour if exact phrases matter, then check `settings_drift` and `is_indexing`.
 
 ## What Runs
 
