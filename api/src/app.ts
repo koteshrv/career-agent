@@ -747,6 +747,20 @@ app.get('/v1/jobs/default', async (request, reply) => {
   const query = (request.query ?? {}) as Record<string, unknown>;
   const asked = typeof query.country === 'string' && /^[A-Za-z]{2}$/.test(query.country) ? query.country.toUpperCase() : null;
   const country = flagParam(query.anywhere) ? null : asked;
+  // sort=recent: the Jobs tab's list, every posting newest first, paged. Still the same for everyone (one list per country),
+  // public and never counted, so the edge serves it; deeper than the default feed's depth needs a filter, as on /v1/jobs.
+  if (query.sort === 'recent') {
+    const limit = Math.min(Math.max(parseInt(String(query.limit ?? '20'), 10) || 20, 1), 20);
+    const offset = Math.max(parseInt(String(query.offset ?? '0'), 10) || 0, 0);
+    if (offset + limit > MAX_SEARCH_DEPTH) return reply.status(400).send({ error: `Depth limit reached (maximum ${MAX_SEARCH_DEPTH} results). Use filters to narrow.` });
+    const found = await searchJobRows({ qTerms: [], countries: country ? [country] : [], sort: 'recent', limit, offset });
+    reply.header('Cache-Control', DEFAULT_FEED_CACHE);
+    return reply.send({
+      success: true, jobs: forList(found.rows.slice(0, limit)), limit, offset, has_more: found.rows.length > limit && offset + limit < MAX_SEARCH_DEPTH,
+      country, country_source: country ? 'request' : null,
+      ...(found.total != null ? { total: found.total, ...(found.totalCapped ? { total_capped: true } : {}), max_depth: MAX_SEARCH_DEPTH } : {}),
+    });
+  }
   const jobs = await defaultFeed(country, flagParam(query.include_hidden));
   reply.header('Cache-Control', DEFAULT_FEED_CACHE);
   return reply.send({

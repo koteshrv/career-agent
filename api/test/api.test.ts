@@ -1498,4 +1498,15 @@ describe('GET /v1/jobs sort=recent reads the newest rows first', () => {
     expect(await searchTitles('/v1/jobs?sort=recent&country=IN&limit=2&offset=2')).toEqual(['C', 'A old']);
     expect(await searchTitles('/v1/jobs?sort=recent&country=IN&limit=10')).toEqual(['D', 'B dup newer', 'C', 'A old']);
   });
+
+  it('GET /v1/jobs/default?sort=recent serves the same list publicly, edge-cacheable, uncounted', async () => {
+    const t = (n: number) => new Date(Date.UTC(2026, 0, 1, 0, n)).toISOString();
+    for (let n = 1; n <= 3; n++) await seedJob({ title: `J${n}`, country_code: 'IN', created_at: t(n), posted_at: t(n) });
+    const res = await app.inject({ method: 'GET', url: '/v1/jobs/default?sort=recent&country=IN&limit=2' });
+    expect(res.statusCode).toBe(200);
+    expect(String(res.headers['cache-control'])).toContain('s-maxage');
+    expect(res.json().jobs.map((j: any) => j.title)).toEqual(['J3', 'J2']);
+    expect(res.json().has_more).toBe(true);
+    expect((await app.inject({ method: 'GET', url: '/v1/jobs/default?sort=recent&country=IN&offset=250' })).statusCode).toBe(400);
+  });
 });
