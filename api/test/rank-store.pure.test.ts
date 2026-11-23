@@ -141,28 +141,29 @@ describe('extra countries', () => {
 });
 
 describe('freshness weighting of Best match', () => {
-  it('boosts under 7 days, is neutral between, penalises past 60 days, capped', async () => {
+  it('boosts under 7 days, is neutral to 21, then loses 1 point per 4 days, capped at 12', async () => {
     const { freshnessAdj, FRESH_BOOST, STALE_MAX } = await import('../src/saas/matching');
     expect(freshnessAdj(0)).toBe(FRESH_BOOST);
     expect(freshnessAdj(3.5)).toBeCloseTo(FRESH_BOOST / 2);
     expect(freshnessAdj(7)).toBe(0);
-    expect(freshnessAdj(40)).toBe(0); // a good-fit 40-day-old job keeps its place
-    expect(freshnessAdj(60)).toBe(0);
-    expect(freshnessAdj(90)).toBe(-3);
+    expect(freshnessAdj(21)).toBe(0);
+    expect(freshnessAdj(32)).toBeCloseTo(-2.75);
+    expect(freshnessAdj(41)).toBe(-5);
     expect(freshnessAdj(1000)).toBe(-STALE_MAX);
+    expect(STALE_MAX).toBe(12);
     expect(freshnessAdj(-2)).toBe(FRESH_BOOST); // a future date is as fresh as today
   });
-  it('is modest: an equal-fit fresh job wins, a much better old one still wins', async () => {
+  it('a 32-day-old posting no longer beats an equal-fit fresh one, nor a slightly weaker week-old one', async () => {
     const { freshnessAdj } = await import('../src/saas/matching');
     const rank = (shown: number, age: number) => shown + freshnessAdj(age);
     expect(rank(80, 1)).toBeGreaterThan(rank(80, 8));
-    expect(rank(80, 1)).toBeGreaterThan(rank(80, 70));
-    expect(rank(88, 70)).toBeGreaterThan(rank(80, 1)); // 8 points of fit beat the 5 + 1 age swing
-    expect(rank(86, 40)).toBeGreaterThan(rank(80, 1));
+    expect(rank(98, 32)).toBeLessThan(rank(98, 2));
+    expect(rank(96, 5)).toBeGreaterThan(rank(98, 32));
+    expect(rank(98, 70)).toBeGreaterThan(rank(80, 1)); // a much better fit still beats the swing
   });
   it('the SQL carries the same constants', async () => {
     const { freshnessSql } = await import('../src/saas/matching');
     expect(freshnessSql('posted')).toMatch(/< 7 THEN 5 \* /);
-    expect(freshnessSql('posted')).toMatch(/> 60 THEN -LEAST\(6, /);
+    expect(freshnessSql('posted')).toMatch(/> 21 THEN -LEAST\(12, /);
   });
 });

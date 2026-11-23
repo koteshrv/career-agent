@@ -85,6 +85,6 @@ export async function citiesRoutes(app: FastifyInstance) {
     const cities = (await loadCities()).get(cc) ?? [];
     const none = (await loadNoCity()).get(cc) ?? 0;
     if (none >= 50) cities.push({ city: 'No city listed', jobs: none });
-    return reply.header('Cache-Control', 'public, max-age=3600, s-maxage=3600').send({ success: true, country: cc, cities });
+    return reply.header('Cache-Control', 'public, max-age=3600, s-maxage=3600').send({ success: true, country: cc, cities, unspecified: none });
   });
 }

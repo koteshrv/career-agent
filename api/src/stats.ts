@@ -134,7 +134,8 @@ export async function rollupStats(): Promise<{ keys: number }> {
     const q = async (sql: string) => (await client.query(sql)).rows;
     const top = (dim: string, n: number) => q(topSql(DIMS[dim], '(SELECT *, ' + BAND + ' AS band FROM v) x', 'true', n));
     const [tot] = await q(`SELECT count(*)::int jobs, count(DISTINCT NULLIF(slug, ''))::int companies, count(DISTINCT ats_provider)::int sources, max(last_verified_at) last_pull,
-      count(*) FILTER (WHERE created_at >= now() - interval '24 hours')::int added_24h, count(*) FILTER (WHERE created_at >= now() - interval '1 hour')::int added_1h FROM v`);
+      count(*) FILTER (WHERE created_at >= now() - interval '24 hours')::int added_24h, count(*) FILTER (WHERE created_at >= now() - interval '1 hour')::int added_1h,
+      count(*) FILTER (WHERE cities IS NULL)::int no_city FROM v`);
     const [{ closed_24h }] = await q(`SELECT count(*)::int closed_24h FROM jobs WHERE status = 'expired' AND updated_at >= now() - interval '24 hours'`);
     const dims: Record<string, { key: string; count: number }[]> = {};
     for (const d of Object.keys(DIMS)) dims[d] = await top(d, 30);
@@ -149,6 +150,7 @@ export async function rollupStats(): Promise<{ keys: number }> {
     });
     data.set('explore', {
       total: tot.jobs,
+      unspecified: { city: tot.no_city }, // jobs with no city: also a row named 'No city listed' in facets.city (older builds); newer ones drop it from the ranked list
       facets: Object.fromEntries(Object.entries(dims).map(([k, rows]) => [k, rows.slice(0, 20)])),
     });
     data.set('status', { last_pull_at: tot.last_pull ? new Date(tot.last_pull).toISOString() : null });
@@ -261,8 +263,9 @@ async function liveExplore(filters: Record<string, string[]>) {
     const total = (await client.query(`SELECT count(*)::int n FROM jobs WHERE ${where}`, params)).rows[0].n;
     const facets: Record<string, unknown> = {};
     for (const d of Object.keys(DIMS)) facets[d] = (await client.query(topSql(DIMS[d], `(SELECT *, ${BAND} AS band FROM jobs) j`, where, 20), params)).rows;
+    const noCity = (await client.query(`SELECT count(*)::int n FROM jobs WHERE ${where} AND cities IS NULL`, params)).rows[0].n;
     await client.query('COMMIT');
-    return { total, facets };
+    return { total, unspecified: { city: noCity }, facets };
   } catch (e) {
     await client.query('ROLLBACK').catch(() => undefined);
     throw e;

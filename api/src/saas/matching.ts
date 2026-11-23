@@ -611,8 +611,8 @@ export const rankAllBar = (minScore: number, margin = RANK_ALL_MARGIN) => Math.m
 
 // Freshness weighting for the default 'Best match' order only (never the shown score, 'newest' or 'ai'): up to +FRESH_BOOST
 // points at age 0 fading linearly to 0 at FRESH_DAYS, nothing between, then 1 point lost per STALE_PER_POINT days past
-// STALE_AFTER_DAYS, capped at STALE_MAX. Computed in ORDER BY from the posted date, so it ages by itself with no rebuild.
-export const FRESH_BOOST = 5, FRESH_DAYS = 7, STALE_AFTER_DAYS = 60, STALE_PER_POINT = 10, STALE_MAX = 6;
+// STALE_AFTER_DAYS (21 days, 4 days per point), capped at STALE_MAX (12, reached at 69 days). Computed in ORDER BY from the posted date, so it ages by itself with no rebuild.
+export const FRESH_BOOST = 5, FRESH_DAYS = 7, STALE_AFTER_DAYS = 21, STALE_PER_POINT = 4, STALE_MAX = 12;
 export const freshnessAdj = (ageDays: number) => {
   const a = Math.max(ageDays, 0);
   return a < FRESH_DAYS ? FRESH_BOOST * (1 - a / FRESH_DAYS) : a > STALE_AFTER_DAYS ? -Math.min(STALE_MAX, (a - STALE_AFTER_DAYS) / STALE_PER_POINT) : 0;
@@ -631,7 +631,7 @@ export const tierSql = (company: string) =>
   `COALESCE((SELECT CASE t.tier WHEN 'product' THEN ${TIER_BOOST.product} WHEN 'mnc' THEN ${TIER_BOOST.mnc} WHEN 'service' THEN ${TIER_BOOST.service} ELSE 0 END FROM company_tier t WHERE t.company_key = lower(btrim(${company}))), 0)`;
 
 /** Part of the cache key: bump when the body's order or shape changes, so lists cached by an older build are not served. v2: ordered by the shown score, cut at min_score. */
-const CANDIDATES_VERSION = 7; // 7: company-type boost in the Best match order (6: experience-fit penalty, scores spread below 100, duplicates collapsed, company display names (5: Best match order weighted by posting age (4: total in the stored list's body (3: group fields, seeder flags, hidden jobs left out))))
+const CANDIDATES_VERSION = 8; // 8: steeper stale penalty (7: company-type boost in the Best match order (6: experience-fit penalty, scores spread below 100, duplicates collapsed, company display names (5: Best match order weighted by posting age (4: total in the stored list's body (3: group fields, seeder flags, hidden jobs left out)))))
 // Concurrent identical requests in this process share one computation (single-flight); settled entries are deleted, so errors are never cached.
 const candidatesInflight = new Map<string, Promise<unknown>>();
 export const candVersionKey = (userId: string) => `cand:ver:${userId}`;
