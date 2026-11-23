@@ -94,7 +94,7 @@ function Shell({
           <div className="mb-2 flex items-center justify-between gap-2">
             <h2 id="about-heading" className="text-xs font-medium uppercase tracking-wider text-muted-foreground">About</h2>
             {aboutSource && (
-              <span className="text-[11px] text-muted-foreground/75">
+              <span className="text-xs text-muted-foreground/75">
                 {aboutSource === 'computed' ? 'Synthesized from index' : `Source: ${aboutSource}`}
               </span>
             )}

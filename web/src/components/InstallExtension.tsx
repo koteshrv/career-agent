@@ -6,7 +6,7 @@ import { useExtensionInstallUrl } from '../lib/saas/hooks';
 export function InstallExtension({ variant = 'link' }: { variant?: ButtonProps['variant'] }) {
   const url = useExtensionInstallUrl();
   return (
-    <Button asChild variant={variant}>
+    <Button asChild variant={variant} className="max-sm:min-h-10">
       <a href={url} target="_blank" rel="noreferrer">
         Get the extension
         <ExternalLink />

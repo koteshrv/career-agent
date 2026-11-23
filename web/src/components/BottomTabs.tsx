@@ -18,7 +18,7 @@ const SIGNED_OUT_TABS = [
   { to: '/signin', label: 'Sign in', icon: LogIn },
 ] as const;
 
-const tab = 'relative flex h-14 w-full flex-col items-center justify-center gap-0.5 text-[11px] font-medium min-[400px]:text-xs';
+const tab = 'relative flex h-14 w-full flex-col items-center justify-center gap-0.5 text-xs font-medium';
 
 /** Phone and tablet navigation, under 1024px where the header has no room for it. It slides away while the list scrolls down and returns on scroll up. */
 export function BottomTabs() {
@@ -50,7 +50,7 @@ export function BottomTabs() {
               <t.icon className="size-5" aria-hidden="true" />
               {t.label}
               {t.to === '/pipeline' && dueCount > 0 && (
-                <span className="absolute top-2 right-[calc(50%-20px)] flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[11px] font-medium text-primary-foreground" aria-hidden="true">
+                <span className="absolute top-2 right-[calc(50%-20px)] flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-xs font-medium text-primary-foreground" aria-hidden="true">
                   {dueCount}
                 </span>
               )}

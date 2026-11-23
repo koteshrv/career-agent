@@ -19,7 +19,7 @@ export function ExtensionCounter() {
       {data.total > 0 ? (
         <span><strong className="font-semibold text-foreground tabular-nums">{data.month}</strong> applied from the extension this month · <span className="tabular-nums">{data.total}</span> all time</span>
       ) : (
-        <span>Install the extension to autofill and track applications automatically. <a href={url} target="_blank" rel="noreferrer" className="underline underline-offset-4 hover:text-foreground">Get the extension</a></span>
+        <span>Install the extension to autofill and track applications automatically. <a href={url} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center underline underline-offset-4 hover:text-foreground sm:min-h-0">Get the extension</a></span>
       )}
     </div>
   );

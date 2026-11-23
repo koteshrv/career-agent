@@ -493,7 +493,7 @@ export function JobsToolbar({
       {!isSearchUnavailable && canParse && (
         <div className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
           <button type="button" onClick={searchAsFilters} disabled={parsing}
-            className="inline-flex h-6 items-center rounded-full border border-border-strong bg-card px-2.5 text-xs font-medium text-foreground hover:bg-muted cursor-pointer transition-colors disabled:opacity-60">
+            className="inline-flex h-6 max-sm:h-10 items-center rounded-full border border-border-strong bg-card px-2.5 text-xs font-medium text-foreground hover:bg-muted cursor-pointer transition-colors disabled:opacity-60">
             {parsing ? 'Reading…' : 'Search as filters'}
           </button>
           <span>Free. Turns your sentence into filters you can remove.</span>
@@ -515,7 +515,7 @@ export function JobsToolbar({
               key={hint.id}
               type="button"
               onClick={() => applyHint(hint)}
-              className="inline-flex h-6 items-center gap-1 rounded-full border border-border-strong bg-card px-2.5 text-xs font-medium text-foreground hover:bg-muted cursor-pointer transition-colors"
+              className="inline-flex h-6 max-sm:h-10 items-center gap-1 rounded-full border border-border-strong bg-card px-2.5 text-xs font-medium text-foreground hover:bg-muted cursor-pointer transition-colors"
             >
               {hint.label}
             </button>
@@ -539,7 +539,7 @@ export function JobsToolbar({
         >
           <SlidersHorizontal className="size-3.5" aria-hidden="true" />
           <span className="hidden sm:inline">Filters</span>
-          {filterCount > 0 && <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-foreground px-1.5 text-[11px] leading-5 text-background">{filterCount}</span>}
+          {filterCount > 0 && <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-foreground px-1.5 text-xs leading-5 text-background">{filterCount}</span>}
         </button>
       </div>
       {searchNoticeOrHints}

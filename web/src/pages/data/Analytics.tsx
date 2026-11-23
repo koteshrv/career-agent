@@ -69,12 +69,13 @@ export function Analytics() {
       {!failed && !degraded && (
         <div className="mt-8 grid gap-8 sm:grid-cols-2 xl:grid-cols-3">
           {FACETS.filter((f) => !data?.facets || data.facets[f]).map((f) => { // a snapshot from before a facet existed lacks it: hide the column until the next rollup
-            const rows = data?.facets?.[f];
+            const NONE = /^(no city listed|unknown)$/i; // the biggest bucket is 'not stated': keep it out of the ranking's top
+            const rows = f === 'city' ? data?.facets?.[f]?.slice().sort((a, b) => +NONE.test(a.key) - +NONE.test(b.key)) : data?.facets?.[f];
             return (
               <section key={f} aria-labelledby={`facet-${f}`}>
                 <h2 id={`facet-${f}`} className="mb-2 text-sm font-medium text-muted-foreground">{TITLES[f]}</h2>
                 {!rows ? <div role="status" aria-label="Loading" className="space-y-2">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-8" />)}</div>
-                  : rows.length ? <Bars rows={rows.slice(0, 12)} selected={filters.getAll(f)} onPick={(v) => toggle(f, v)} pretty={f === 'work_mode' || f === 'seniority' || f === 'category'} country={f === 'country'} />
+                  : rows.length ? <Bars show={f === 'city' ? (k) => (NONE.test(k) ? 'Location not specified' : k) : undefined} rows={rows.slice(0, 12)} selected={filters.getAll(f)} onPick={(v) => toggle(f, v)} pretty={f === 'work_mode' || f === 'seniority' || f === 'category'} country={f === 'country'} />
                   : <p className="text-sm text-muted-foreground">Nothing matches these filters.</p>}
               </section>
             );

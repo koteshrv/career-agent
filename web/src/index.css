@@ -4,8 +4,9 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 /* Touch tap target: on coarse pointers an invisible 44px square centred on the element (add `relative`); the look does not change. */
+@custom-variant touch (@media (pointer: coarse), (width < 40rem));
 @utility hit {
-  @media (pointer: coarse) {
+  @media (pointer: coarse), (width < 40rem) {
     &::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
   }
 }
@@ -18,7 +19,7 @@
   --font-sans: 'Google Sans Variable', 'Google Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'Geist Mono Variable', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  --text-xs: 11px;
+  --text-xs: 12px;
   --text-xs--line-height: 16px;
   --text-sm: 13px;
   --text-sm--line-height: 18px;

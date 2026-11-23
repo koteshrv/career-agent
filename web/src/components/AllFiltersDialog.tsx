@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import useSWR from 'swr';
 import { Link } from 'react-router-dom';
-import { Bell, Bookmark, Loader2, UserRound, X } from 'lucide-react';
+import { Bell, Bookmark, ChevronDown, Loader2, UserRound, X } from 'lucide-react';
 import { Button } from './ui/button';
 import { IconButton } from './ui/icon-button';
 import { cn } from '../lib/utils';
@@ -29,6 +29,7 @@ const LPA = [3, 6, 10, 15, 25, 40].map((n) => ({ value: String(n), label: `₹${
 const NOTICE = [{ value: '0', label: 'Immediate' }, ...[15, 30, 60, 90].map((n) => ({ value: String(n), label: `Up to ${n} days` }))];
 const entries = (o: Record<string, string>) => Object.entries(o).map(([value, label]) => ({ value, label }));
 
+const TOP = 5;
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 const SECTIONS = [
   ['role', 'Role & seniority'], ['location', 'Location'], ['work', 'Work type'], ['pay', 'Pay & notice'],
@@ -58,9 +59,14 @@ interface Props {
 
 /** Chip group: single choice (click again to clear) or a list stored comma-separated. */
 function Chips({ options, value, onPick, counts, label }: { options: { value: string; label: string }[]; value: string[]; onPick: (v: string) => void; counts?: Record<string, number>; label: string }) {
+  const [all, setAll] = useState(false);
+  // Top 5 (by count when counts are known); selected values always stay visible.
+  const ranked = counts && Object.keys(counts).length ? options.slice().sort((a, b) => (counts[b.value] ?? 0) - (counts[a.value] ?? 0)) : options;
+  const fold = !all && ranked.length > TOP + 1;
+  const shown = fold ? ranked.filter((o, i) => i < TOP || value.includes(o.value)) : ranked;
   return (
     <div role="group" aria-label={label} className="flex flex-wrap gap-2">
-      {options.map((o) => {
+      {shown.map((o) => {
         const on = value.includes(o.value);
         const n = counts?.[o.value];
         return (
@@ -72,17 +78,21 @@ function Chips({ options, value, onPick, counts, label }: { options: { value: st
           </button>
         );
       })}
+      {fold && <button type="button" onClick={() => setAll(true)} className="inline-flex h-8 items-center px-2 text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground cursor-pointer">Show more ({ranked.length - shown.length})</button>}
     </div>
   );
 }
 
 function Section({ id, title, hint, className, children }: { id: string; title: string; hint?: string; className?: string; children: React.ReactNode }) {
   return (
-    <section id={`af-${id}`} aria-labelledby={`af-h-${id}`} className={cn('scroll-mt-2 border-b border-border py-5 first:pt-0 last:border-b-0', className)}>
-      <h3 id={`af-h-${id}`} className="text-base font-semibold text-foreground">{title}</h3>
+    <details id={`af-${id}`} className={cn('group scroll-mt-2 border-b border-border py-3 last:border-b-0', className)}>
+      <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
+        <h3 id={`af-h-${id}`} className="text-base font-semibold text-foreground">{title}</h3>
+        <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" />
+      </summary>
       {hint && <p className="mt-0.5 text-sm text-muted-foreground">{hint}</p>}
-      <div className="mt-3 space-y-4">{children}</div>
-    </section>
+      <div className="mt-3 space-y-4 pb-2">{children}</div>
+    </details>
   );
 }
 const Sub = ({ children }: { children: React.ReactNode }) => <p className="mb-2 text-sm font-medium text-muted-foreground">{children}</p>;
@@ -221,6 +231,7 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
   const scrollTo = (id: string) => {
     const el = bodyRef.current?.querySelector<HTMLElement>(`#af-${id}`);
     if (!el || !bodyRef.current) return;
+    if (el instanceof HTMLDetailsElement) el.open = true;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     bodyRef.current.scrollTo({ top: bodyRef.current.scrollTop + el.getBoundingClientRect().top - bodyRef.current.getBoundingClientRect().top, behavior: reduce ? 'auto' : 'smooth' });
   };

@@ -491,7 +491,7 @@ function Board({
                   {col.length === 0 ? (
                     <li className="flex flex-col items-center justify-center rounded-xs border border-dashed border-border/70 py-8 px-4 text-center">
                       <p className="text-xs text-muted-foreground font-light">No {STATUS_CONFIG[status].label.toLowerCase()} jobs</p>
-                      <p className="mt-0.5 text-[11px] text-muted-foreground/60">Drag cards here</p>
+                      <p className="mt-0.5 text-xs text-muted-foreground/60">Drag cards here</p>
                     </li>
                   ) : (
                     col.map((app) => (
@@ -639,7 +639,7 @@ function PipelineCard({
             rel="noopener noreferrer"
             aria-label={`Open ${app.company} posting in a new tab`}
             title={`Open ${app.company} posting`}
-            className="relative hit -mr-1.5 -mt-1.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+            className="relative hit -mr-1.5 -mt-1.5 inline-flex h-8 w-8 max-sm:h-10 max-sm:w-10 shrink-0 items-center justify-center rounded-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
           >
             <ExternalLink className="size-4" />
           </a>

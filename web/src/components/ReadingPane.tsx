@@ -350,7 +350,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate, chosen
                        {evaluating ? 'Scoring this posting…' : 'Evaluate with AI'}
                      </Button>
                    </UpgradeGate>
-                   <span className="text-[11px] font-medium text-foreground bg-background/90 px-2 py-0.5 rounded-sm border border-border shadow-sm mb-2">
+                   <span className="text-xs font-medium text-foreground bg-background/90 px-2 py-0.5 rounded-sm border border-border shadow-sm mb-2">
                      {!description ? 'No description to read' : aiGate === 'ok' && !BETA_FREE ? `${fmtCredits(evalCost)} AI credit${evalCost === 1 ? '' : 's'}` : 'Scores this posting against your profile'}
                    </span>
                    </>)}
