@@ -449,7 +449,7 @@ export function Drafts() {
           <p className="max-w-prose text-sm text-muted-foreground">
             {isResume
             ? 'AI tailors a copy of the resume you pick: it moves your most relevant bullets and skills up and rewords a few in the posting’s terms. Your resume itself never changes, nothing is left out, and every edit is checked against what your resume says.' + (BETA_FREE ? '' : ` Tailoring uses ${fmtCredits(weights.tailor)} AI credit${weights.tailor === 1 ? '' : 's'}; the PDF is free.`)
-            : 'Written by AI from your profile and the posting.' + (BETA_FREE ? '' : ` Each draft uses ${fmtCredits(weights.draft)} AI credit${weights.draft === 1 ? '' : 's'}.`) + ' Edit before you send.'}
+            : (BETA_FREE ? '' : `Each draft uses ${fmtCredits(weights.draft)} AI credit${weights.draft === 1 ? '' : 's'}. `) + 'Edit before you send.'}
           </p>
           <div>
             <p className="mb-1.5 text-sm font-medium text-foreground">What to draft</p>
