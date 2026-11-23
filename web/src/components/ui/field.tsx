@@ -53,7 +53,7 @@ export function Field({ label, hint, error, hideLabel, className, children }: Fi
         </p>
       )}
       {error && (
-        <p id={errorId} className="text-sm text-destructive">
+        <p id={errorId} role="alert" className="text-sm text-destructive">
           {error}
         </p>
       )}

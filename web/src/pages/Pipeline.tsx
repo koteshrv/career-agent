@@ -930,12 +930,19 @@ function AddJobDialog({ open, onClose, onAdded }: { open: boolean; onClose: () =
   const [url, setUrl] = useState('');
   const [location, setLocation] = useState('');
   const [salary, setSalary] = useState('');
-  const [status, setStatus] = useState<ApplicationStatus>('APPLIED');
+  const [status, setStatus] = useState<ApplicationStatus>('SAVED');
+  const [errors, setErrors] = useState<{ company?: string; title?: string; url?: string }>({});
   const formId = 'add-job-form';
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!company.trim() || !title.trim()) return;
+    const errs = {
+      company: company.trim() ? undefined : 'Enter the company name.',
+      title: title.trim() ? undefined : 'Enter the job title.',
+      url: url.trim() && !safeHttpUrl(url) ? 'Enter a full link starting with https://' : undefined,
+    };
+    setErrors(errs);
+    if (errs.company || errs.title || errs.url) return;
     addTrackedApplication({
       company: company.trim(),
       title: title.trim(),
@@ -949,7 +956,7 @@ function AddJobDialog({ open, onClose, onAdded }: { open: boolean; onClose: () =
     setUrl('');
     setLocation('');
     setSalary('');
-    setStatus('APPLIED');
+    setStatus('SAVED');
     onAdded();
     onClose();
   };
@@ -969,14 +976,14 @@ function AddJobDialog({ open, onClose, onAdded }: { open: boolean; onClose: () =
         </>
       }
     >
-      <form id={formId} onSubmit={submit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="Company">
+      <form id={formId} onSubmit={submit} noValidate className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Field label="Company" error={errors.company}>
           <Input required value={company} onChange={(e) => setCompany(e.target.value)} placeholder="Datadog" autoFocus />
         </Field>
-        <Field label="Job title">
+        <Field label="Job title" error={errors.title}>
           <Input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Senior Backend Engineer" />
         </Field>
-        <Field label="Posting URL" hint="Optional" className="sm:col-span-2">
+        <Field label="Posting URL" hint="Optional" error={errors.url} className="sm:col-span-2">
           <Input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://boards.greenhouse.io/…" />
         </Field>
         <Field label="Location">

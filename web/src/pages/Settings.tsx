@@ -168,7 +168,7 @@ function NotificationsSection() {
   const hasAlerts = hasInstantAlerts(session);
   const isPlus = session.subscription?.plan === 'plus';
   return (
-    <Section id="notifications" title="Notifications">
+    <Section id="notifications" title="Notifications" description="Free includes your account and data on every device, search, the pipeline and extension autofill. Telegram alerts (Pro) and the email digest (Plus or Pro) are paid.">
       <TelegramRow hasAlerts={hasAlerts} isPlus={isPlus} />
       <DigestRow allowed={hasDigest(session)} />
     </Section>

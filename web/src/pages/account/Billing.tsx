@@ -38,8 +38,8 @@ function statusLine({ subscription: s }: Session): { label: string; tone: 'good'
   if (s.status === 'past_due') return { label: 'Payment failed', tone: 'warn', detail: 'We could not charge your last renewal.' };
   if (s.status === 'canceled') return { label: 'Canceled', tone: 'neutral', detail: end ? `${name} access until ${end}.` : `${name} has ended.` };
   if (s.once) {
-    const what = s.interval === 'quarter' ? `3 months of ${name} end` : `month of ${name} ends`;
-    return { label: 'One-time', tone: 'neutral', detail: `Your ${what} on ${end}. Pay again to continue.` };
+    // The date is the truth (passes can be extended or stacked), so no "month of" length is promised.
+    return { label: 'One-time', tone: 'neutral', detail: end ? `Your ${name} pass runs until ${end}. Pay again to continue.` : `Your ${name} pass is active. Pay again to continue.` };
   }
   if (s.nextPlan) return { label: 'Switching', tone: 'neutral', detail: `${name} until ${end}, then ${planName(s.nextPlan)} starts and renews monthly.` };
   if (s.cancelAtPeriodEnd) return { label: 'Ends soon', tone: 'warn', detail: `${name} ends on ${end}. You will not be charged again. To continue after that, subscribe again.` };

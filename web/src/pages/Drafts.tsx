@@ -10,7 +10,9 @@ import { Page, PageHeader } from '../components/ui/page';
 import { useToast } from '../components/ui/toast';
 import { getStoredProfile, useProfileReadyForAi } from '../lib/profileStorage';
 import { ResumeFirst } from '../components/ResumeFirst';
+import { SampleResumeWarning } from '../components/SampleResumeWarning';
 import { ResumeHint } from '../components/ResumeHint';
+import { getNote, saveNote } from '../lib/linkedinNotes';
 import { sendExtensionMessage, type MaterialKind } from '../lib/extensionBridge';
 import { useExtensionStatus } from '../lib/useExtensionStatus';
 import { addLog } from '../lib/logger';
@@ -155,7 +157,7 @@ export function Drafts() {
   const key = draftKey(kind as MaterialKind, ctx?.jobId ?? jobParam ?? undefined, company, jobTitle);
   const isResume = kind === 'resume';
   useEffect(() => {
-    const d = getDraft(key);
+    const d = kind === 'linkedin_note' ? getNote(key) : getDraft(key);
     const r = isResume && d ? parseResumeDraft(d.text) : null;
     const t = isResume && d && !r && isTex(d.text) ? d.text : null;
     setOutput(isResume ? '' : d?.text ?? '');
@@ -166,16 +168,19 @@ export function Drafts() {
     setRejected([]);
     setNotes([]);
     setWarnings([]);
-    setLegacyPdf(isResume && !r && !t ? d?.pdf ?? null : null);
-    setChanges(d?.changes ?? []);
+    setLegacyPdf(isResume && !r && !t && d && 'pdf' in d ? d.pdf ?? null : null);
+    setChanges(d && 'changes' in d ? d.changes ?? [] : []);
     setSavedAt(d?.savedAt ?? null);
-    if (d?.baseId) setBaseId(d.baseId);
+    if (d && 'baseId' in d && d.baseId) setBaseId(d.baseId);
     setView(r || t ? 'preview' : 'changes');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   const persist = (text: string, changeList: string[]) => {
-    if (kind === 'linkedin_note') return;
     const now = new Date().toISOString();
+    if (kind === 'linkedin_note') {
+      saveNote({ key, jobId: ctx?.jobId ?? jobParam ?? undefined, company, title: jobTitle, kind, text, savedAt: now });
+      return setSavedAt(now);
+    }
     saveDraft({ key, jobId: ctx?.jobId ?? jobParam ?? undefined, company, title: jobTitle, kind, text, pdf: null, changes: changeList, ...(isResume ? { baseId } : {}), savedAt: now });
     setSavedAt(now);
   };
@@ -514,6 +519,7 @@ export function Drafts() {
           {isResume && !missing.tailor && !needsResume && aiGate === 'ok' && (!chosen || baseReady(chosen)) && (
             <MatchEvidence job={{ title: jobTitle, company, description }} profile={profile} {...(chosen ? { resumeId: chosen.id } : { base: profileResume(profile) })} />
           )}
+          <SampleResumeWarning />
           <div className="flex flex-wrap gap-2">
             {!(isResume && missing.tailor) && (needsResume ? <ResumeFirst why="Drafts are written from it." /> : <UpgradeGate feature="ai_drafts">{submit}</UpgradeGate>)}
             {isResume && (

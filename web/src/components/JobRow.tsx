@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { useStoredApplications } from '../lib/useStoredApplications';
-import { isApplied, trackedFor } from '../lib/applyFlow';
+import { isApplied, stageLabel, trackedFor } from '../lib/applyFlow';
 import type { Job } from '../lib/api';
 import { CompanyLogo } from './CompanyLogo';
 import { formatFullDate } from '../lib/utils';
@@ -43,7 +43,8 @@ export const JobRow = memo(function JobRow({ job, selected, onSelect, href, eval
   const credit = sourceCredit(job);
   const hidden = hiddenReason(job);
   const [apps] = useStoredApplications();
-  const applied = isApplied(trackedFor(apps, job));
+  const trackedJob = trackedFor(apps, job);
+  const applied = isApplied(trackedJob);
   const where = [location, workplace === 'remote' ? 'Remote' : workplace === 'hybrid' ? 'Hybrid' : null].filter((x, i, a) => x && a.findIndex((y) => y?.toLowerCase() === x.toLowerCase()) === i).join(' · ');
   // One score and one line why, only once a resume exists to score against.
   const reason = hasProfile ? scoreReason(evaluation?.reason, estimate) : null;
@@ -79,7 +80,7 @@ export const JobRow = memo(function JobRow({ job, selected, onSelect, href, eval
           {reason && <p className="mt-1.5 line-clamp-2 text-xs text-muted-foreground" title={reason}>{reason}</p>}
           <p className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground" title={formatFullDate(posted)}>
             {hasProfile && <ScoreBadge evaluation={evaluation} estimate={estimate} />}
-            {applied && <span className="rounded-full bg-tint-blue px-2 py-0.5 font-medium text-foreground">Applied</span>}
+            {applied && <span className="rounded-full bg-tint-blue px-2 py-0.5 font-medium text-foreground">{trackedJob && stageLabel(trackedJob)}</span>}
             <span>{fresh.posted ?? 'Recently'}</span>
             {fresh.checked && <span className="text-success">{fresh.checked}</span>}
             {credit && <span>{credit.text}</span>}

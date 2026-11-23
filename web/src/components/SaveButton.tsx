@@ -1,7 +1,7 @@
 import { Bookmark } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { Job } from '../lib/api';
-import { isApplied, trackedFor } from '../lib/applyFlow';
+import { isApplied, stageLabel, trackedFor } from '../lib/applyFlow';
 import { addTrackedApplication, deleteTrackedApplication } from '../lib/profileStorage';
 import { useStoredApplications } from '../lib/useStoredApplications';
 import { cn } from '../lib/utils';
@@ -36,7 +36,7 @@ export function SaveButton({ job, variant = 'icon', className }: { job: Job; var
     return (
       <Button variant="secondary" size="lg" onClick={toggle} aria-pressed={inPipeline} title={label} className={className}>
         <Bookmark className={cn(inPipeline && 'fill-current')} />
-        {isApplied(tracked) ? 'Applied' : inPipeline ? 'Saved' : 'Save'}
+        {tracked && isApplied(tracked) ? stageLabel(tracked) : inPipeline ? 'Saved' : 'Save'}
       </Button>
     );
   }

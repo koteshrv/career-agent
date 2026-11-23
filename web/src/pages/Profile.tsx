@@ -23,6 +23,7 @@ import { formatDate } from '../components/account/format';
 import { ResumeHint } from '../components/ResumeHint';
 import { Link } from 'react-router-dom';
 import { yoeRange } from '../lib/yoeRange';
+import { yearsFromExperience } from '../lib/onboarding';
 
 /** '' clears a number field; anything else is read as a number. */
 const num = (v: string): number | null => (v.trim() === '' || Number.isNaN(Number(v)) ? null : Number(v));
@@ -421,7 +422,7 @@ export function Profile() {
           </Field>
           <div className="grid grid-cols-2 gap-4">
             <Field label="Total experience" hint="Years.">
-              <Input type="number" inputMode="decimal" min={0} max={50} step={0.5} value={numValue(profile.totalExperienceYears)} onChange={(e) => change('totalExperienceYears', num(e.target.value))} placeholder="4" />
+              <Input type="number" inputMode="decimal" min={0} max={50} step={0.5} value={numValue(profile.totalExperienceYears)} onChange={(e) => change('totalExperienceYears', num(e.target.value))} placeholder={String(yearsFromExperience(profile) ?? 4)} />
             </Field>
             <Field label="Relevant experience" hint="Years.">
               <Input type="number" inputMode="decimal" min={0} max={50} step={0.5} value={numValue(profile.relevantExperienceYears)} onChange={(e) => change('relevantExperienceYears', num(e.target.value))} placeholder="3" />

@@ -38,6 +38,7 @@ import { primaryLocation } from './JobRow';
 import { UpgradeGate } from './billing/UpgradeGate';
 import { UpgradeDialog } from './billing/UpgradeDialog';
 import { ResumeFirst } from './ResumeFirst';
+import { SampleResumeWarning } from './SampleResumeWarning';
 import { QuotaNotice } from './QuotaNotice';
 import { useCreditWeights } from '../lib/saas/hooks';
 import { credits as fmtCredits } from '../lib/saas/limits';
@@ -332,6 +333,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate, chosen
             {!evaluation && needsResume && (
               <ResumeFirst className="mt-4 flex-col items-start gap-3 rounded-md border border-border bg-card p-4" />
             )}
+            {!evaluation && !needsResume && <SampleResumeWarning className="mt-4" />}
             {!evaluation && !needsResume && (
               <div className="mt-4 relative overflow-hidden rounded-md border border-border bg-card">
                  {/* Placeholder bars, so no made-up score ever reads as this posting's result */}
