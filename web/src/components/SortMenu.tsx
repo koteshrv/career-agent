@@ -62,7 +62,7 @@ export function SortMenu({
                     <Lock className="size-3.5 shrink-0" aria-hidden="true" />
                     <span>{o.label}</span>
                   </span>
-                  <span className="text-[11px] text-muted-foreground">Sign in for best match</span>
+                  <span className="text-xs text-muted-foreground">Sign in for best match</span>
                 </div>
               );
             }

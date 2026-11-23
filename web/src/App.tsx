@@ -7,6 +7,7 @@ import { BottomTabs } from './components/BottomTabs';
 import { BotCheck, Verify } from './components/BotCheck';
 import { WorkspaceFooter } from './components/SiteFooter';
 import { InstallHint } from './components/InstallHint';
+import { ExtensionNudge } from './components/ExtensionNudge';
 import { ThemeProvider } from './components/ThemeProvider';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastProvider } from './components/ui/toast';
@@ -212,6 +213,7 @@ function App() {
                     </main>
                   </ErrorBoundary>
                   {HOSTED && <InstallHint />}
+                  {HOSTED && <ExtensionNudge />}
                   <WorkspaceFooter />
                   <BottomTabs />
                   <BotCheck />

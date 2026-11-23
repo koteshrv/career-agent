@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Plus, Trash2, X, Upload, Sparkles, Lock } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Plus, Trash2, X, Upload, Sparkles, Lock, ChevronDown } from 'lucide-react';
 import { UpgradeGate } from '../components/billing/UpgradeGate';
 import { Button } from '../components/ui/button';
 import { IconButton } from '../components/ui/icon-button';
@@ -34,6 +34,26 @@ const readFilters = getSearchDefaults;
 
 /** type=month needs yyyy-MM; older profiles hold just a year. */
 const monthValue = (v: string) => (/^\d{4}$/.test(v) ? `${v}-01` : v);
+
+/** A collapsed group of sections; opens when the URL hash names one of its sections. */
+function Fold({ title, ids, children }: { title: string; ids: string[]; children: React.ReactNode }) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const open = () => { if (ids.includes(location.hash.slice(1)) && ref.current) ref.current.open = true; };
+    open();
+    window.addEventListener('hashchange', open);
+    return () => window.removeEventListener('hashchange', open);
+  }, [ids]);
+  return (
+    <details ref={ref} className="group mt-6 rounded-md border border-border">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 text-sm font-medium text-foreground [&::-webkit-details-marker]:hidden">
+        {title}
+        <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" />
+      </summary>
+      <div className="px-4 pb-4">{children}</div>
+    </details>
+  );
+}
 
 export function Profile() {
   const [profile, setProfile] = useState<CandidateProfile>(getStoredProfile);
@@ -225,7 +245,80 @@ export function Profile() {
         }
       />
 
-            <Section
+      {(() => {
+        const hasResume = (accountResumes.data?.resumes ?? []).length > 0 || Boolean(profile.resumeText || profile.resumeFileName);
+        const key = [hasResume, Boolean(filters.roles.trim()), Boolean(profile.firstName.trim() && profile.lastName.trim()), Boolean(profile.email.trim()), profile.skills.length > 0, profile.experiences.length > 0 || profile.totalExperienceYears != null];
+        return <p className="-mt-2 mb-4 text-sm text-muted-foreground">{key.filter(Boolean).length} of {key.length} key fields done: resume, target roles, name, email, skills, experience.</p>;
+      })()}
+
+      <Section
+        id="resume"
+        title="Resumes"
+        description={
+          <>
+            Resumes are kept in your account and work on any browser. A .tex resume becomes the template the AI rewrites for each job; PDF, .md and .txt are read into your profile content first (a Word file is kept for tailoring only). With the extension connected, a PDF can also be attached when a form asks for a resume. Up to 6,000 characters of the resume text are stored with your account profile and used only to compute the matching embedding (also sent to the embedding model provider), deletable by deleting your account.
+          </>
+        }
+      >
+        <ResumeHint className="mb-3" to="/documents#resumes" message="Add your resume to get tailored drafts and AI match scores." actionLabel="Add resume" />
+        <div className="rounded-md border border-border bg-card">
+          {(accountResumes.data?.resumes ?? []).length > 0 ? (
+            <ul className="divide-y divide-border">
+              {accountResumes.data!.resumes.map((r) => (
+                <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
+                  <Chip size="sm">{typeLabel(r)}</Chip>
+                  <span className="min-w-0 flex-1 truncate text-sm text-foreground">{baseName(r)}</span>
+                  <span className="text-xs text-muted-foreground">added {formatDate(r.created_at)}</span>
+                  <Chip size="sm" tone={baseReady(r) ? 'good' : undefined}>{baseReady(r) ? 'Parsed' : 'Needs parsing'}</Chip>
+                  {r.is_primary && <Chip size="sm">Default</Chip>}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="p-4 text-sm text-muted-foreground">No resumes yet. Add a PDF, Word, .txt, .md or .tex file up to 2 MB.</p>
+          )}
+          {resumeNote && <p role="alert" className="px-4 pb-3 text-sm text-destructive">{resumeNote}</p>}
+          {resumes !== null && resumes.length > 0 && (
+            <div className="border-t border-border">
+              <p className="px-4 pt-3 text-xs text-muted-foreground">Also in the extension, for filling application forms:</p>
+              <ul className="divide-y divide-border">
+                {resumes.map((r) => (
+                  <li key={r.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                    <Chip size="sm">{kindLabel[r.kind]}</Chip>
+                    <span className="min-w-0 flex-1 truncate text-sm text-foreground">{r.name}</span>
+                    <span className="text-xs text-muted-foreground">{(r.size / 1024).toFixed(0)} KB</span>
+                    {r.kind === 'pdf' && (
+                      r.forUploads ? (
+                        <Chip size="sm" tone="good">Used for uploads</Chip>
+                      ) : (
+                        <Button size="sm" variant="ghost" onClick={() => markForUploads(r.id)}>Use for uploads</Button>
+                      )
+                    )}
+                    <IconButton label={`Remove ${r.name} from the extension`} size="sm" tone="danger" onClick={() => removeResume(r.id)}>
+                      <Trash2 />
+                    </IconButton>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border px-4 py-3">
+            <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xs border border-border-strong bg-card px-3.5 text-sm font-medium text-foreground hover:bg-muted">
+              <Upload className="size-4" />
+              {resumeBusy ? 'Adding…' : 'Add resume'}
+              <input type="file" accept={BASE_ACCEPT} onChange={handleResume} disabled={resumeBusy} className="sr-only" />
+            </label>
+            <Link to="/documents#resumes" className="text-sm text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">Manage resumes in My documents</Link>
+          </div>
+        </div>
+        {resumes === null && (
+          <p className="mt-3 text-xs text-muted-foreground">
+            Optional: <Link to="/settings" className="underline underline-offset-2">connect the extension</Link> (Chrome or Edge on a computer) to autofill applications.
+          </p>
+        )}
+      </Section>
+
+      <Section
         id="search-defaults"
         title="Search defaults"
         description="Used to filter and rank postings on the Jobs page to match your criteria. Filling from your resume sets these too."
@@ -260,6 +353,7 @@ export function Profile() {
         </div>
       </Section>
 
+      <Fold title="Open to and match alerts" ids={['open-to', 'match-alerts']}>
       <Section id="open-to" title="Open to" description={<>Where you would take a job. Searches prioritize these places, your preferred cities first.</>}>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label className="flex items-start gap-3 rounded-md border border-border bg-card p-3.5 cursor-pointer">
@@ -357,7 +451,9 @@ export function Profile() {
           )}
         </Section>
       )}
+      </Fold>
 
+<Fold title="Contact and links" ids={['contact', 'links']}>
       <Section id="contact" title="Contact">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="First name">
@@ -391,7 +487,9 @@ export function Profile() {
           </Field>
         </div>
       </Section>
+      </Fold>
 
+<Fold title="Job search details and work authorization" ids={['job-search', 'authorization']}>
       <Section
         id="job-search"
         title="Job search details"
@@ -509,7 +607,9 @@ export function Profile() {
           </label>
         </div>
       </Section>
+      </Fold>
 
+<Fold title="Experience, education, summary and skills" ids={['experience', 'education', 'summary']}>
       <Section
         id="experience"
         title="Experience"
@@ -657,73 +757,8 @@ export function Profile() {
           </div>
         </div>
       </Section>
+      </Fold>
 
-      <Section
-        id="resume"
-        title="Resumes"
-        description={
-          <>
-            Resumes are kept in your account and work on any browser. A .tex resume becomes the template the AI rewrites for each job; PDF, .md and .txt are read into your profile content first (a Word file is kept for tailoring only). With the extension connected, a PDF can also be attached when a form asks for a resume. Up to 6,000 characters of the resume text are stored with your account profile and used only to compute the matching embedding (also sent to the embedding model provider), deletable by deleting your account.
-          </>
-        }
-      >
-        <ResumeHint className="mb-3" to="/documents#resumes" message="Add your resume to get tailored drafts and AI match scores." actionLabel="Add resume" />
-        <div className="rounded-md border border-border bg-card">
-          {(accountResumes.data?.resumes ?? []).length > 0 ? (
-            <ul className="divide-y divide-border">
-              {accountResumes.data!.resumes.map((r) => (
-                <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
-                  <Chip size="sm">{typeLabel(r)}</Chip>
-                  <span className="min-w-0 flex-1 truncate text-sm text-foreground">{baseName(r)}</span>
-                  <span className="text-xs text-muted-foreground">added {formatDate(r.created_at)}</span>
-                  <Chip size="sm" tone={baseReady(r) ? 'good' : undefined}>{baseReady(r) ? 'Parsed' : 'Needs parsing'}</Chip>
-                  {r.is_primary && <Chip size="sm">Default</Chip>}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="p-4 text-sm text-muted-foreground">No resumes yet. Add a PDF, Word, .txt, .md or .tex file up to 2 MB.</p>
-          )}
-          {resumeNote && <p role="alert" className="px-4 pb-3 text-sm text-destructive">{resumeNote}</p>}
-          {resumes !== null && resumes.length > 0 && (
-            <div className="border-t border-border">
-              <p className="px-4 pt-3 text-xs text-muted-foreground">Also in the extension, for filling application forms:</p>
-              <ul className="divide-y divide-border">
-                {resumes.map((r) => (
-                  <li key={r.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                    <Chip size="sm">{kindLabel[r.kind]}</Chip>
-                    <span className="min-w-0 flex-1 truncate text-sm text-foreground">{r.name}</span>
-                    <span className="text-xs text-muted-foreground">{(r.size / 1024).toFixed(0)} KB</span>
-                    {r.kind === 'pdf' && (
-                      r.forUploads ? (
-                        <Chip size="sm" tone="good">Used for uploads</Chip>
-                      ) : (
-                        <Button size="sm" variant="ghost" onClick={() => markForUploads(r.id)}>Use for uploads</Button>
-                      )
-                    )}
-                    <IconButton label={`Remove ${r.name} from the extension`} size="sm" tone="danger" onClick={() => removeResume(r.id)}>
-                      <Trash2 />
-                    </IconButton>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border px-4 py-3">
-            <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xs border border-border-strong bg-card px-3.5 text-sm font-medium text-foreground hover:bg-muted">
-              <Upload className="size-4" />
-              {resumeBusy ? 'Adding…' : 'Add resume'}
-              <input type="file" accept={BASE_ACCEPT} onChange={handleResume} disabled={resumeBusy} className="sr-only" />
-            </label>
-            <Link to="/documents#resumes" className="text-sm text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">Manage resumes in My documents</Link>
-          </div>
-        </div>
-        {resumes === null && (
-          <p className="mt-3 text-xs text-muted-foreground">
-            Optional: <Link to="/settings" className="underline underline-offset-2">connect the extension</Link> (Chrome or Edge on a computer) to autofill applications.
-          </p>
-        )}
-      </Section>
 
       
 

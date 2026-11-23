@@ -65,7 +65,7 @@ export const JobRow = memo(function JobRow({ job, selected, onSelect, href, eval
       />
       <div className="pointer-events-none relative flex gap-4 px-5 py-5 sm:px-6">
         {onCheck && (
-          <label className="pointer-events-auto relative z-10 -ml-1.5 -mr-0.5 flex shrink-0 cursor-pointer self-start mt-3.5 [@media(pointer:coarse)]:mt-0 [@media(pointer:coarse)]:-mb-3.5 [@media(pointer:coarse)]:-ml-3.5 [@media(pointer:coarse)]:-mr-[22px] [@media(pointer:coarse)]:p-3.5">
+          <label className="pointer-events-auto relative z-10 -ml-1.5 -mr-0.5 flex shrink-0 cursor-pointer self-start mt-3.5 touch:mt-0 touch:-mb-3.5 touch:-ml-3.5 touch:-mr-[22px] touch:p-3.5">
             <input type="checkbox" checked={Boolean(checked)} onChange={(e) => onCheck(job, e.target.checked)}
               aria-label={`Select ${job.title} at ${job.company}`}
               className={cn('size-4 cursor-pointer accent-foreground focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100', selecting ? 'opacity-100' : 'opacity-0')} />
@@ -75,9 +75,9 @@ export const JobRow = memo(function JobRow({ job, selected, onSelect, href, eval
         <div className="min-w-0 flex-1">
           <h3 className="text-[15px] font-medium leading-snug text-primary-text line-clamp-2 pr-8">{job.title}</h3>
           <p className="mt-2 truncate text-sm text-foreground">{job.company}</p>
-          {where && <p className="mt-2 truncate text-xs text-muted-foreground">{where}</p>}
-          {reason && <p className="mt-1.5 line-clamp-2 text-xs text-muted-foreground" title={reason}>{reason}</p>}
-          <p className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          {where && <p className="mt-2 truncate text-xs max-sm:text-[13px] text-muted-foreground">{where}</p>}
+          {reason && <p className="mt-1.5 line-clamp-2 text-xs max-sm:text-[13px] text-muted-foreground" title={reason}>{reason}</p>}
+          <p className="mt-3 flex flex-wrap items-center gap-2 text-xs max-sm:text-[13px] text-muted-foreground">
             {hasProfile && <ScoreBadge evaluation={evaluation} estimate={estimate} />}
             {applied && <span className="rounded-full bg-tint-blue px-2 py-0.5 font-medium text-foreground">{trackedJob && stageLabel(trackedJob)}</span>}
             <span title={fresh.exact || undefined}>{fresh.ago ?? 'Recently'}</span>
@@ -85,8 +85,8 @@ export const JobRow = memo(function JobRow({ job, selected, onSelect, href, eval
             {fresh.checked && <span className="text-success">{fresh.checked}</span>}
             {credit && <span>{credit.text}</span>}
           </p>
-          {hidden && <p className="mt-3 text-xs text-muted-foreground">{hidden}</p>}
-          {job.signals?.some((s) => s !== stale) ? <p className="mt-2 truncate text-xs text-muted-foreground" title="Hints only. We never hide or rank down a listing for these.">{job.signals.filter((s) => s !== stale).map((s) => s.text).join(' · ')}</p> : null}
+          {hidden && <p className="mt-3 text-xs max-sm:text-[13px] text-muted-foreground">{hidden}</p>}
+          {job.signals?.some((s) => s !== stale) ? <p className="mt-2 truncate text-xs max-sm:text-[13px] text-muted-foreground" title="Hints only. We never hide or rank down a listing for these.">{job.signals.filter((s) => s !== stale).map((s) => s.text).join(' · ')}</p> : null}
         </div>
       </div>
     </li>
