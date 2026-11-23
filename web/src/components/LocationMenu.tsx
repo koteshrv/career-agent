@@ -66,7 +66,7 @@ export function LocationMenu({ params, country, onChange }: { params: URLSearchP
             className="mt-1 h-9 w-full rounded-xs border border-border-strong bg-card px-2 text-sm"
           >
             <option value={ANYWHERE}>Anywhere</option>
-            {countryList.map((c) => <option key={c.code} value={c.code}>{c.count ? `${c.name} · ${c.count.toLocaleString()}` : c.name}</option>)}
+            {countryList.map((c) => <option key={c.code} value={c.code}>{c.count ? `${c.name} · ${c.count.toLocaleString('en-IN')}` : c.name}</option>)}
           </select>
 
           {country && (
@@ -86,7 +86,7 @@ export function LocationMenu({ params, country, onChange }: { params: URLSearchP
                       <button type="button" aria-pressed={on} onClick={() => toggleCity(c.key)} className="flex w-full items-center gap-2 rounded-xs px-2 py-1.5 text-left text-sm hover:bg-muted cursor-pointer">
                         <span className="flex size-4 shrink-0 items-center justify-center">{on && <Check className="size-4" aria-hidden="true" />}</span>
                         <span className={cn('min-w-0 flex-1 truncate', on && 'font-medium')}>{c.key}</span>
-                        {c.count > 0 && <span className="text-xs tabular-nums text-muted-foreground">{c.count.toLocaleString()}</span>}
+                        {c.count > 0 && <span className="text-xs tabular-nums text-muted-foreground">{c.count.toLocaleString('en-IN')}</span>}
                       </button>
                     </li>
                   );

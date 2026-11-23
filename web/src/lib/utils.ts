@@ -5,6 +5,17 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
+/** The one number format for counts everywhere (Indian grouping: 11,84,591). */
+export const fmtNum = (n: number): string => n.toLocaleString('en-IN');
+
+/** "22 Nov, 10:59 pm" in the viewer's time zone; the year only when it is not this one. The one date-and-time format for lists and stamps. */
+export function formatListDate(iso?: string | null, now = Date.now()): string {
+  const d = new Date(iso ?? '');
+  if (Number.isNaN(d.getTime())) return '';
+  const sameYear = d.getFullYear() === new Date(now).getFullYear();
+  return d.toLocaleString('en-GB', { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }), hour: 'numeric', minute: '2-digit', hour12: true });
+}
+
 export function formatRelativeTime(dateString?: string | null): string {
   if (!dateString) return 'Recently';
   const date = new Date(dateString);

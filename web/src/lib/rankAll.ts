@@ -62,9 +62,9 @@ export function rankAllProgressText(progress?: RankAllProgress | null): string {
   if (!progress || typeof progress.scanned !== 'number' || progress.scanned === 0) {
     return 'Ranking is queued and starts shortly. Keep browsing.';
   }
-  const n = progress.scanned.toLocaleString();
+  const n = progress.scanned.toLocaleString('en-IN');
   if (typeof progress.total_estimate === 'number' && progress.total_estimate > 0) {
-    return `Ranking ${n} of ~${progress.total_estimate.toLocaleString()} jobs. Keep browsing.`;
+    return `Ranking ${n} of ~${progress.total_estimate.toLocaleString('en-IN')} jobs. Keep browsing.`;
   }
   return `Ranking ${n} jobs. Keep browsing.`;
 }

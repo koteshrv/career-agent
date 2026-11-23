@@ -432,7 +432,7 @@ function SuggestedCompaniesEmptyState({
                     {c.name}
                   </Link>
                   <span className="block text-xs text-muted-foreground truncate">
-                    {c.job_count ? `${c.job_count.toLocaleString()} open jobs` : 'View jobs'}
+                    {c.job_count ? `${c.job_count.toLocaleString('en-IN')} open jobs` : 'View jobs'}
                   </span>
                 </div>
               </div>

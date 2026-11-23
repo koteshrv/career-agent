@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { countText, countUrl, jobsParams, listUrl, pageFilters, splitQueryPills, joinQueryPills, normalizeQuery } from '../src/lib/jobQuery.ts';
+import { countLine, countText, countUrl, jobsParams, listUrl, pageFilters, splitQueryPills, joinQueryPills, normalizeQuery } from '../src/lib/jobQuery.ts';
 
 const f = (qs: string, implicit = '') => pageFilters(new URLSearchParams(qs), implicit);
 
@@ -72,7 +72,7 @@ test('the dialog count and the results list use the same params, so they cannot 
 
 test('the count shows 1,000+ when the API capped it', () => {
   assert.equal(countText(1000, true), '1,000+');
-  assert.equal(countText(1234567, false), '1,234,567');
+  assert.equal(countText(1234567, false), '12,34,567');
   assert.equal(countText(11), '11');
 });
 
@@ -108,4 +108,9 @@ test('Open to filters postings in the browser for older APIs', () => {
   assert.equal(openToAllows({ country_code: 'IN', workplace_type: 'onsite' }, { india: false, remote: 'india', relocate_countries: [] }), false);
   // Nothing chosen at all: no restriction.
   assert.equal(openToAllows({ country_code: 'US' }, { india: false, remote: 'none', relocate_countries: [] }), true);
+});
+
+test('countLine never undercounts loaded rows and says what the depth means', () => {
+  assert.equal(countLine(40, { loaded: 61 }, 'matches'), '61 matches');
+  assert.equal(countLine(1000, { capped: true, depth: 100 }, 'jobs'), '1,000+ jobs, you can browse the first 100');
 });

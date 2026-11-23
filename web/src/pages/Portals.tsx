@@ -54,11 +54,11 @@ export function Portals() {
         <dl className="mb-6 grid grid-cols-2 gap-3 sm:max-w-md">
           <div className="rounded-md border border-border bg-card px-4 py-3">
             <dt className="text-xs text-muted-foreground">Companies</dt>
-            <dd className="text-2xl font-medium tabular-nums text-foreground">{totals.companies.toLocaleString()}</dd>
+            <dd className="text-2xl font-medium tabular-nums text-foreground">{totals.companies.toLocaleString('en-IN')}</dd>
           </div>
           <div className="rounded-md border border-border bg-card px-4 py-3">
             <dt className="text-xs text-muted-foreground">Open jobs</dt>
-            <dd className="text-2xl font-medium tabular-nums text-foreground">{totals.active_jobs.toLocaleString()}</dd>
+            <dd className="text-2xl font-medium tabular-nums text-foreground">{totals.active_jobs.toLocaleString('en-IN')}</dd>
           </div>
         </dl>
       )}
@@ -96,7 +96,7 @@ export function Portals() {
               onClick={() => setIndustry(i.key)}
               className={`h-8 rounded-full border px-3 text-sm transition-colors ${industry === i.key ? 'border-foreground bg-foreground text-background' : 'border-border text-muted-foreground hover:border-border-strong hover:text-foreground'}`}
             >
-              {i.key ? `${INDUSTRIES[i.key] ?? i.key} · ${i.count.toLocaleString()}` : 'All'}
+              {i.key ? `${INDUSTRIES[i.key] ?? i.key} · ${i.count.toLocaleString('en-IN')}` : 'All'}
             </button>
           ))}
         </div>
@@ -114,13 +114,13 @@ export function Portals() {
                 <Link
                   to={`/jobs?company=${encodeURIComponent(c.name)}`}
                   className="group flex items-center gap-3 rounded-md border border-border bg-card p-4 transition-colors hover:border-border-strong hover:bg-muted/40"
-                  aria-label={`${c.name}: ${c.job_count.toLocaleString()} open jobs`}
+                  aria-label={`${c.name}: ${c.job_count.toLocaleString('en-IN')} open jobs`}
                 >
                   <CompanyLogo name={c.name} size={40} className="shrink-0 rounded-xs" />
                   <div className="min-w-0 flex-1">
                     <h2 className="truncate text-base font-medium text-foreground">{c.name}</h2>
                     <p className="text-sm text-muted-foreground tabular-nums">
-                      {c.job_count.toLocaleString()} open {c.job_count === 1 ? 'job' : 'jobs'}
+                      {c.job_count.toLocaleString('en-IN')} open {c.job_count === 1 ? 'job' : 'jobs'}
                     </p>
                   </div>
                   <ArrowRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" aria-hidden="true" />

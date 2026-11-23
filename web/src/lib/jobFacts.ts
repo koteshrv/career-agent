@@ -1,5 +1,6 @@
 /** Display facts for a posting. Every field is optional: a fact that is missing is left out, never guessed. */
 import type { Job } from './api.ts';
+import { formatListDate } from './utils.ts';
 
 const DAY = 864e5;
 const daysSince = (iso?: string | null, now = Date.now()) => {
@@ -8,28 +9,28 @@ const daysSince = (iso?: string | null, now = Date.now()) => {
 };
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
 
-/** "22 Oct, 1:30 pm" in the viewer's time zone; the year only when it is not this one. */
-const exactTime = (iso: string, now: number) => {
-  const d = new Date(iso);
-  const sameYear = d.getFullYear() === new Date(now).getFullYear();
-  return d.toLocaleString('en-GB', { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }), hour: 'numeric', minute: '2-digit', hour12: true });
-};
 
 /**
  * "Posted 2d ago · 22 Oct, 1:30 pm" and "Still open · checked today" (checked within two weeks; an older check says nothing useful).
  * A posting whose employer gave no date is "Added": the day we first saw it, not when it was posted.
  */
-export function freshness(job: Pick<Job, 'posted_at' | 'created_at' | 'last_verified_at'>, now = Date.now()): { posted: string | null; checked: string | null } {
+export function freshness(job: Pick<Job, 'posted_at' | 'created_at' | 'last_verified_at'>, now = Date.now()): { posted: string | null; ago: string | null; exact: string; checked: string | null } {
   const iso = job.posted_at || job.created_at;
   const p = daysSince(iso, now);
   const c = daysSince(job.last_verified_at, now);
   const word = job.posted_at ? 'Posted' : 'Added';
-  const when = p === null || !iso ? null : `${p === 0 ? (word === 'Posted' ? 'Posted today' : 'Added today') : `${word} ${p}d ago`} · ${exactTime(iso, now)}`;
+  const ago = p === null ? null : p === 0 ? (word === 'Posted' ? 'Posted today' : 'Added today') : `${word} ${p}d ago`;
+  const when = !ago || !iso ? null : `${ago} · ${formatListDate(iso, now)}`;
   return {
     posted: when,
+    ago,
+    exact: formatListDate(iso, now),
     checked: c === null || c > 14 ? null : `Still open · checked ${c === 0 ? 'today' : c === 1 ? 'yesterday' : `${c}d ago`}`,
   };
 }
+
+/** The API's "Posted over 60 days ago" hint, shown on its own on the row (the rest stay in the hints line). */
+export const staleSignal = (job: Pick<Job, 'signals'>) => job.signals?.find((s) => /\d+ days/i.test(s.text) || /old|stale/i.test(s.code)) ?? null;
 
 /** The place name before its state or country: "Bengaluru, Karnataka, India" -> "Bengaluru". */
 const place = (l: string) => l.split(',')[0].trim();

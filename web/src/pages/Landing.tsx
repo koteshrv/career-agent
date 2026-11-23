@@ -14,7 +14,7 @@ import { countryName } from '../lib/countries';
 import { useOverview } from '../lib/useOverview';
 import { label, type Overview } from '../lib/stats';
 import { extractSectorLandingStats } from '../lib/sectorApi';
-import { cn } from '../lib/utils';
+import { cn, fmtNum } from '../lib/utils';
 
 /** The official Chrome logo (public/chrome.svg, from Wikimedia Commons), as the extension's store listing shows it. */
 function ChromeMark({ className }: { className?: string; 'aria-hidden'?: 'true' }) {
@@ -101,7 +101,7 @@ function ProductPreview() {
 function Hero({ data, totals }: { data?: Overview; totals?: { active_jobs: number; companies: number } }) {
   const navigate = useNavigate();
   const [q, setQ] = useState('');
-  const n = (v: number) => v.toLocaleString();
+  const n = (v: number) => v.toLocaleString('en-IN');
   const name = (k: string) => label(k).replace(/^It /, 'IT '); // "it_support_infra" -> "IT support infra"
   const chip = 'relative hit inline-flex h-8 items-center gap-2 rounded-full border border-border bg-card px-3 text-sm text-foreground hover:bg-muted';
   const categories = data?.by_category.slice(0, 6) ?? [];
@@ -118,7 +118,7 @@ function Hero({ data, totals }: { data?: Overview; totals?: { active_jobs: numbe
       <h1 className="text-[32px] font-semibold leading-[1.08] tracking-[-0.02em] text-foreground sm:text-[48px]">Every job, straight from the company.</h1>
       <p className="mx-auto mt-4 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">
         {totals ? (
-          <>{totals.active_jobs.toLocaleString()} open jobs from {totals.companies.toLocaleString()} companies</>
+          <>{totals.active_jobs.toLocaleString('en-IN')} open jobs from {totals.companies.toLocaleString('en-IN')} companies</>
         ) : (
           <span aria-label="Open jobs from many companies" className="inline-block h-[0.8em] w-[17ch] translate-y-[0.1em] rounded-sm bg-muted motion-safe:animate-pulse" />
         )}
@@ -186,7 +186,7 @@ function Hero({ data, totals }: { data?: Overview; totals?: { active_jobs: numbe
 
 /** The catalogue today, from the hourly stats snapshot. Reserves space with a skeleton until it loads. */
 function Catalogue({ data }: { data?: Overview }) {
-  const n = (v: number) => v.toLocaleString();
+  const n = (v: number) => v.toLocaleString('en-IN');
   const stats: [string, string][] = data?.jobs
     ? [
         [n(data.jobs), 'open jobs'],
@@ -218,8 +218,8 @@ function Catalogue({ data }: { data?: Overview }) {
   );
 }
 
-/** "178k+" from a total: the thousands, rounded down. */
-const thousands = (n: number) => (n < 1000 ? n.toLocaleString('en-US') : `${Math.floor(n / 1000)}k+`);
+/** "11,84,000+" from a total: the thousands, rounded down, grouped like every other count. */
+const thousands = (n: number) => (n < 1000 ? fmtNum(n) : `${fmtNum(Math.floor(n / 1000) * 1000)}+`);
 
 
 // The bots' column holds only what we say about them in the intro; CareerAgent's rows are the product's own claims.

@@ -3,8 +3,7 @@ import { useStoredApplications } from '../lib/useStoredApplications';
 import { isApplied, trackedFor } from '../lib/applyFlow';
 import type { Job } from '../lib/api';
 import { CompanyLogo } from './CompanyLogo';
-import { formatFullDate } from '../lib/utils';
-import { freshness, locationSummary, sourceCredit, hiddenReason } from '../lib/jobFacts';
+import { freshness, locationSummary, sourceCredit, hiddenReason, staleSignal } from '../lib/jobFacts';
 import { cn } from '../lib/utils';
 import { ScoreBadge } from './MatchEstimate';
 import { scoreReason, type Estimate } from '../lib/matchEstimate';
@@ -38,8 +37,8 @@ export const JobRow = memo(function JobRow({ job, selected, onSelect, href, eval
   const meta = job.structured_metadata;
   const location = locationSummary(job) ?? primaryLocation(job);
   const workplace = (job.workplace_type || meta?.remote_policy || '').toLowerCase();
-  const posted = job.posted_at || job.created_at;
   const fresh = freshness(job);
+  const stale = staleSignal(job);
   const credit = sourceCredit(job);
   const hidden = hiddenReason(job);
   const [apps] = useStoredApplications();
@@ -77,15 +76,16 @@ export const JobRow = memo(function JobRow({ job, selected, onSelect, href, eval
           <p className="mt-2 truncate text-sm text-foreground">{job.company}</p>
           {where && <p className="mt-2 truncate text-xs text-muted-foreground">{where}</p>}
           {reason && <p className="mt-1.5 line-clamp-2 text-xs text-muted-foreground" title={reason}>{reason}</p>}
-          <p className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground" title={formatFullDate(posted)}>
+          <p className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             {hasProfile && <ScoreBadge evaluation={evaluation} estimate={estimate} />}
             {applied && <span className="rounded-full bg-tint-blue px-2 py-0.5 font-medium text-foreground">Applied</span>}
-            <span>{fresh.posted ?? 'Recently'}</span>
+            <span title={fresh.exact || undefined}>{fresh.ago ?? 'Recently'}</span>
+            {stale && <span>{stale.text}</span>}
             {fresh.checked && <span className="text-success">{fresh.checked}</span>}
             {credit && <span>{credit.text}</span>}
           </p>
           {hidden && <p className="mt-3 text-xs text-muted-foreground">{hidden}</p>}
-          {job.signals?.length ? <p className="mt-2 truncate text-xs text-muted-foreground" title="Hints only. We never hide or rank down a listing for these.">{job.signals.map((s) => s.text).join(' · ')}</p> : null}
+          {job.signals?.some((s) => s !== stale) ? <p className="mt-2 truncate text-xs text-muted-foreground" title="Hints only. We never hide or rank down a listing for these.">{job.signals.filter((s) => s !== stale).map((s) => s.text).join(' · ')}</p> : null}
         </div>
       </div>
     </li>

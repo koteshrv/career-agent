@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams, useParams, useNavigate, useLocation, Link } from 'react-router-dom';
+import { useSearchParams, useParams, useNavigate, useLocation, Link, Navigate } from 'react-router-dom';
 import useSWR from 'swr';
 import useSWRInfinite from 'swr/infinite';
 import { usePoll } from '../lib/usePoll';
@@ -367,7 +367,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const total = hasStoredTotal ? storedTotal : countSource?.total;
   // How the count reads: capped, estimated, and how deep this caller can page (API `applied.max_depth`, else `max_depth`).
   const countHead = hasStoredTotal ? candPages?.[0] : countSource;
-  const countMeta = { capped: hasStoredTotal ? false : countSource?.total_capped, estimated: countHead?.total_estimated, depth: countHead?.applied?.max_depth ?? (countHead as JobsResponse | undefined)?.max_depth };
+  const countMeta = { capped: hasStoredTotal ? false : countSource?.total_capped, estimated: countHead?.total_estimated, depth: countHead?.applied?.max_depth ?? (countHead as JobsResponse | undefined)?.max_depth, loaded: jobs.length };
   const dropped = (data?.[0]?._k === feedKey ? data[0].applied?.dropped_filters : undefined) ?? candPages?.[0]?.applied?.dropped_filters;
   const aiMin = sort === 'ai' && fromCand ? candPages?.[0]?.min_score : undefined;
   // An extra country being ranked: look again every few seconds until its list is ready.
@@ -496,6 +496,9 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     />
   );
 
+  // Signed in with a profile, bare /jobs opens For you; the Jobs tab (link state) and any query or filter keep the public list.
+  if (mode === 'all' && !pathId && !searchParams.toString() && session && hasProfile && hasDefaults && !(location.state as { jobsTab?: boolean } | null)?.jobsTab) return <Navigate to="/matches" replace />;
+
   return (
     <div className="flex-1 min-h-0 flex flex-col">
       <Onboarding />
@@ -526,7 +529,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
               <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-border bg-card">
               <div className="flex items-center gap-1 border-b border-border px-3">
                 {([['all', '/jobs', 'Jobs'], ['matches', '/matches', 'For you']] as const).map(([m, to, label]) => (
-                  <Link key={m} to={to + (searchParams.toString() ? '?' + searchParams.toString() : '')} replace aria-current={mode === m ? 'page' : undefined} className={cn('-mb-px border-b-2 px-2.5 py-2.5 text-sm font-medium', mode === m ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}>{label}</Link>
+                  <Link key={m} to={to + (searchParams.toString() ? '?' + searchParams.toString() : '')} replace state={m === 'all' ? { jobsTab: true } : undefined} aria-current={mode === m ? 'page' : undefined} className={cn('-mb-px border-b-2 px-2.5 py-2.5 text-sm font-medium', mode === m ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}>{label}</Link>
                 ))}
                 <span className="ml-auto [&_button]:h-auto [&_button]:border-transparent [&_button]:bg-transparent [&_button]:px-2.5 [&_button]:py-2.5 [&_button]:rounded-none [&_button]:font-medium [&_button]:-mr-2.5">{sortMenu}</span>
               </div>

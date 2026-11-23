@@ -9,7 +9,6 @@ import { appliedFilters } from '../lib/appliedFilters';
 import { countryName } from '../lib/countries';
 import { cn } from '../lib/utils';
 import { detectSearchHints, type SearchHint } from '../lib/nlquery';
-import { splitQueryPills, joinQueryPills } from '../lib/jobQuery';
 import { fitChips } from '../lib/searchBar';
 import { paramsFromSaved, savedParamsFromUrl } from '../lib/savedSearch';
 import { isSearchUnavailableError } from '../lib/feedRetry';
@@ -20,7 +19,7 @@ import { LIMIT_MESSAGES } from '../lib/alerts';
 import { useToast } from './ui/toast';
 import { Button } from './ui/button';
 import { track } from '../lib/track';
-import { cleanSuggestions, exactCompany, moveActive, pillType, rememberPill, suggestionQuery, suggestUrl, SUGGEST_DEBOUNCE_MS, type PillType, type Suggestion } from '../lib/suggest';
+import { cleanSuggestions, exactCompany, moveActive, rememberPill, suggestionQuery, suggestUrl, SUGGEST_DEBOUNCE_MS, type PillType, type Suggestion } from '../lib/suggest';
 import { fetcher } from '../lib/api';
 
 const KIND = { company: [Building2, 'Company'], title: [Briefcase, 'Job title'], skill: [Wrench, 'Skill'], keyword: [Search, 'Keyword'] } as const;
@@ -79,7 +78,6 @@ export function JobsToolbar({
 }: JobsToolbarProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const queryParam = searchParams.get('q') || '';
-  const queryPills = useMemo(() => splitQueryPills(queryParam), [queryParam]);
 
   const { session } = useAuth();
   const toast = useToast();
@@ -106,15 +104,17 @@ export function JobsToolbar({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const queryPillsChars = useMemo(() => queryPills.reduce((sum, p) => sum + p.length + 5, 0), [queryPills]);
-  const effectiveBudget = Math.max(0, budget - queryPillsChars);
+  const effectiveBudget = Math.max(0, budget - Math.min(queryParam.length, 30));
   const { shown, hidden } = fitChips(chips, effectiveBudget);
   const removeChip = (f: (typeof chips)[number]) => {
     const next = f.without(searchParams);
     next.delete('job');
     setSearchParams(next, { replace: true });
   };
-  const [input, setInput] = useState('');
+  // The box always shows the search in the URL as typed (words stay words); it follows the URL when that changes (a link, back, a chip).
+  const [input, setInput] = useState(queryParam);
+  const [shownQuery, setShownQuery] = useState(queryParam);
+  if (shownQuery !== queryParam) { setShownQuery(queryParam); setInput(queryParam); }
   const inputRef = useRef<HTMLInputElement>(null);
 
   // Type-ahead: names from /v1/jobs/suggest, fetched after a pause in typing; a failure just shows no list.
@@ -133,81 +133,27 @@ export function JobsToolbar({
   const suggestDown = open && Boolean(suggestError) && input.trim().length >= 2;
   const activeId = listOpen && active >= 0 && active < options.length ? `${listId}-${active}` : undefined;
 
-  const removeQueryPill = (idx: number) => {
-    const nextPills = queryPills.filter((_, i) => i !== idx);
-    const next = new URLSearchParams(searchParams);
-    const serialized = joinQueryPills(nextPills);
-    if (serialized) next.set('q', serialized); else next.delete('q');
-    next.delete('job');
-    setSearchParams(next, { replace: true });
-    inputRef.current?.focus();
-  };
-
-  /**
-   * Enter: the words in the box turn into pills and are sent to the API as `q`.
-   * Multi-word phrases like 'azure apim' stay as one pill unless separated by commas.
-   * Free text is never split into skill filters or auto-applied keyword chips.
-   */
+  /** Enter: the box's text is sent to the API as `q`, exactly as typed. Free text is never split into filters or chips. */
   const commit = (text = input) => {
     const raw = text.trim();
     const company = exactCompany(raw, options);
+    const next = new URLSearchParams(searchParams);
     if (company) {
       // Enter on a company's exact name filters by that employer instead of adding a keyword.
-      const next = new URLSearchParams(searchParams);
       next.set('company', company);
-      next.delete('job');
-      setInput('');
-      setSearchParams(next, { replace: true });
-    } else if (raw) {
-      const newPills = splitQueryPills(raw);
-      if (newPills.length > 0) {
-        const nextPills = [...queryPills];
-        for (const pill of newPills) {
-          if (!nextPills.includes(pill)) nextPills.push(pill);
-        }
-        const next = new URLSearchParams(searchParams);
-        const serialized = joinQueryPills(nextPills);
-        if (serialized) next.set('q', serialized); else next.delete('q');
-        track('search', { has_query: Boolean(serialized) });
-        next.delete('job');
-        setInput('');
-        setSearchParams(next, { replace: true });
-      }
+      setInput(queryParam);
+    } else {
+      if (raw) next.set('q', raw); else next.delete('q');
+      setInput(raw);
+      track('search', { has_query: Boolean(raw) });
     }
+    next.delete('job');
+    setSearchParams(next, { replace: true });
     inputRef.current?.blur();
   };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value;
-    if (val.includes(',')) {
-      // Find if comma is outside quotes
-      let inQuotes = false;
-      let lastCommaIndex = -1;
-      for (let i = 0; i < val.length; i++) {
-        if (val[i] === '"') inQuotes = !inQuotes;
-        else if (val[i] === ',' && !inQuotes) lastCommaIndex = i;
-      }
-      if (lastCommaIndex !== -1) {
-        const before = val.slice(0, lastCommaIndex);
-        const after = val.slice(lastCommaIndex + 1);
-        const newPills = splitQueryPills(before);
-        if (newPills.length > 0) {
-          const nextPills = [...queryPills];
-          for (const pill of newPills) {
-            if (!nextPills.includes(pill)) nextPills.push(pill);
-          }
-          const next = new URLSearchParams(searchParams);
-          const serialized = joinQueryPills(nextPills);
-          if (serialized) next.set('q', serialized); else next.delete('q');
-          track('search', { has_query: Boolean(serialized) });
-          next.delete('job');
-          setSearchParams(next, { replace: true });
-        }
-        setInput(after);
-        return;
-      }
-    }
-    setInput(val);
+    setInput(e.target.value);
     setOpen(true);
     setActive(-1);
   };
@@ -220,7 +166,7 @@ export function JobsToolbar({
       const next = new URLSearchParams(searchParams);
       next.set('company', o.text);
       next.delete('job');
-      setInput('');
+      setInput(queryParam);
       setSearchParams(next, { replace: true });
       inputRef.current?.blur();
       return;
@@ -247,8 +193,6 @@ export function JobsToolbar({
       setOpen(false);
       commit();
       inputRef.current?.blur();
-    } else if (e.key === 'Backspace' && !input && queryPills.length > 0) {
-      removeQueryPill(queryPills.length - 1);
     }
   };
 
@@ -264,10 +208,8 @@ export function JobsToolbar({
     }
     if (hint.cleanQ) {
       next.set('q', hint.cleanQ);
-      setInput('');
     } else {
       next.delete('q');
-      setInput('');
     }
     next.delete('job');
     track('search', { has_query: Boolean(hint.cleanQ) });
@@ -287,7 +229,6 @@ export function JobsToolbar({
       for (const [k, v] of Object.entries(r.params)) next.set(k, v);
       if (r.q) next.set('q', r.q); else next.delete('q');
       next.delete('job');
-      setInput('');
       track('search', { has_query: Boolean(r.q), ai: true });
       setSearchParams(next, { replace: true });
     } catch (e) {
@@ -341,7 +282,7 @@ export function JobsToolbar({
   }, []);
 
   const filterCount = chips.length;
-  const hasItems = chips.length > 0 || queryPills.length > 0;
+  const hasItems = chips.length > 0 || queryParam !== '';
   const searchForm = (
     <div className="relative flex min-w-0 flex-1">
       <form
@@ -373,23 +314,6 @@ export function JobsToolbar({
             +{hidden}
           </button>
         )}
-        {queryPills.map((pill, idx) => (
-          <span key={`pill-${idx}-${pill}`} className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full bg-muted pl-2 pr-0.5 text-xs font-medium text-foreground">
-            <KindIcon type={pillType(pill)} />
-            <span className="max-w-[12rem] truncate">{pill}</span>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                removeQueryPill(idx);
-              }}
-              aria-label={`Remove ${pill}`}
-              className="inline-flex size-5 items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/10 hover:text-foreground cursor-pointer"
-            >
-              <X className="size-3" aria-hidden="true" />
-            </button>
-          </span>
-        ))}
         <input
           ref={inputRef}
           type="search"
@@ -409,12 +333,12 @@ export function JobsToolbar({
           autoComplete="off"
           className={cn('min-w-[6ch] flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground/80 [&::-webkit-search-cancel-button]:hidden', hasItems && 'max-sm:placeholder:text-transparent')}
         />
-        {input.trim() && (
+        {input.trim() && input.trim() !== queryParam && (
           <span className="hidden sm:inline min-[1280px]:hidden shrink-0 text-xs text-muted-foreground" aria-hidden="true">
             Press <kbd className="rounded-xs border border-border-strong bg-muted px-1 font-sans">Enter</kbd> to search
           </span>
         )}
-        {(queryPills.length > 0 || input) && (
+        {(queryParam || input) && (
           <button
             type="button"
             onClick={(e) => {

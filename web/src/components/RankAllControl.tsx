@@ -72,25 +72,25 @@ export function RankAllControl({ mode, onReady, onRanked, country, countryName, 
       {country && country.state !== 'ready' && country.state !== 'running' ? (
         <span role="status" className="text-xs text-muted-foreground">
           {country.state === 'limit'
-            ? `${countryName} is not ranked yet: ranking another country is a Pro feature. Showing ${(total ?? 0).toLocaleString()} from your top 10,000 ranked matches.`
-            : `${countryName} could not be ranked just now. Showing ${(total ?? 0).toLocaleString()} from your top 10,000 ranked matches.`}
+            ? `${countryName} is not ranked yet: ranking another country is a Pro feature. Showing ${(total ?? 0).toLocaleString('en-IN')} from your top 10,000 ranked matches.`
+            : `${countryName} could not be ranked just now. Showing ${(total ?? 0).toLocaleString('en-IN')} from your top 10,000 ranked matches.`}
         </span>
       ) : country?.state === 'running' ? (
-        <Progress label={`Ranking ${countryName}${country.progress?.scanned ? `: ${country.progress.scanned.toLocaleString()}${country.progress.total_estimate ? ` of ~${country.progress.total_estimate.toLocaleString()}` : ''} jobs` : ''}. Saved for next time.`} progress={country.progress} />
+        <Progress label={`Ranking ${countryName}${country.progress?.scanned ? `: ${country.progress.scanned.toLocaleString('en-IN')}${country.progress.total_estimate ? ` of ~${country.progress.total_estimate.toLocaleString('en-IN')}` : ''} jobs` : ''}. Saved for next time.`} progress={country.progress} />
       ) : country ? (
         <span role="status" className="text-xs text-muted-foreground">
           {status?.scan === 'candidates' || status?.scan === 'basic'
-            ? <>{countryName}: your best {status.scan === 'basic' ? '1,000' : '5,000'} matches, ranked. <Link to="/pricing" className="text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">Pro ranks every job</Link></>
+            ? <>{countryName}: ranking covers your best {status.scan === 'basic' ? '1,000' : '5,000'} matches. <Link to="/pricing" className="text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">Pro ranks every job</Link></>
             : `${countryName}: every job ranked`}
         </span>
       ) : status?.state === 'running' || status?.refreshing ? (
-        <Progress label={status.refreshing ? `Updating your ranking${status.progress?.scanned ? `: ${status.progress.scanned.toLocaleString()}${status.progress.total_estimate ? ` of ~${status.progress.total_estimate.toLocaleString()}` : ''} jobs` : ''}` : rankAllProgressText(status.progress)} progress={status.progress} />
+        <Progress label={status.refreshing ? `Updating your ranking${status.progress?.scanned ? `: ${status.progress.scanned.toLocaleString('en-IN')}${status.progress.total_estimate ? ` of ~${status.progress.total_estimate.toLocaleString('en-IN')}` : ''} jobs` : ''}` : rankAllProgressText(status.progress)} progress={status.progress} />
       ) : isExact ? (
         <span role="status" className="text-xs text-muted-foreground">
           {status?.scan === 'full'
             ? 'Ranked: every job in your location'
             : status?.scan === 'candidates' || status?.scan === 'basic'
-              ? <>Ranked: your best {status.scan === 'basic' ? '1,000' : '5,000'} matches. <Link to="/pricing" className="text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">Pro ranks every job</Link></>
+              ? <>Ranking covers your best {status.scan === 'basic' ? '1,000' : '5,000'} matches. <Link to="/pricing" className="text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">Pro ranks every job</Link></>
               : 'Ranked: your best matches'}
         </span>
       ) : null}

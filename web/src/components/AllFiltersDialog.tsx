@@ -68,7 +68,7 @@ function Chips({ options, value, onPick, counts, label }: { options: { value: st
             className={cn('inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-sm font-medium cursor-pointer transition-colors',
               on ? 'border-foreground bg-foreground text-background' : 'border-border-strong bg-card text-foreground hover:bg-muted')}>
             {o.label}
-            {n != null && <span className={cn('text-xs tabular-nums', on ? 'opacity-70' : 'text-muted-foreground')}>{n.toLocaleString()}</span>}
+            {n != null && <span className={cn('text-xs tabular-nums', on ? 'opacity-70' : 'text-muted-foreground')}>{n.toLocaleString('en-IN')}</span>}
           </button>
         );
       })}
@@ -325,7 +325,7 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
                 <Sub>Country</Sub>
                 <select aria-label="Country" className={select} value={countryValue} onChange={(e) => (e.target.value === ANYWHERE ? set({ country: null, cities: null, anywhere: '1' }) : set({ country: e.target.value, cities: null, anywhere: null }))}>
                   <option value={ANYWHERE}>Anywhere</option>
-                  {countryList.map((c) => <option key={c.code} value={c.code}>{c.count ? `${c.name} · ${c.count.toLocaleString()}` : c.name}</option>)}
+                  {countryList.map((c) => <option key={c.code} value={c.code}>{c.count ? `${c.name} · ${c.count.toLocaleString('en-IN')}` : c.name}</option>)}
                 </select>
                 {!g('country') && g('anywhere') !== '1' && servedCountry && <p className="mt-1 text-xs text-muted-foreground">Pick another country, or Anywhere, to change it.</p>}
               </div>

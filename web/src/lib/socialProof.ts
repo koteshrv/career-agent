@@ -7,7 +7,7 @@ const num = (n: unknown): n is number => typeof n === 'number' && Number.isFinit
 export function socialProofLines(s: JobStats | null | undefined): string[] {
   if (!s || typeof s !== 'object') return [];
   const days = num(s.window_days) ? s.window_days : 30;
-  const fmt = (n: number) => n.toLocaleString('en-US');
+  const fmt = (n: number) => n.toLocaleString('en-IN');
   const out: string[] = [];
   if (num(s.views)) out.push(`${fmt(s.views)} ${s.views === 1 ? 'view' : 'views'} in the last ${days} days`);
   if (num(s.applies)) out.push(`${fmt(s.applies)} ${s.applies === 1 ? 'apply click' : 'apply clicks'}`);

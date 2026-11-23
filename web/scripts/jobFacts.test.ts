@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { freshness, locationSummary, salaryLpa, jobChips, applyTarget, allowJobPostingLd, sourceCredit, applyKind } from '../src/lib/jobFacts.ts';
+import { staleSignal, freshness, locationSummary, salaryLpa, jobChips, applyTarget, allowJobPostingLd, sourceCredit, applyKind } from '../src/lib/jobFacts.ts';
 import type { Job } from '../src/lib/api.ts';
 
 const job = (o: Partial<Job> = {}): Job => ({ id: '1', company: 'Acme', title: 'Dev', location: null, url: 'https://acme/1', created_at: '2026-10-01T00:00:00Z', ...o });
@@ -12,6 +12,14 @@ test('freshness', () => {
   assert.match(freshness(job({ posted_at: null, created_at: '2026-10-22T08:00:00Z' }), now).posted!, /^Added 2d ago · /);
   assert.equal(f.checked, 'Still open · checked today');
   assert.equal(freshness(job({ posted_at: '2026-10-22T08:00:00Z', last_verified_at: '2026-09-01T00:00:00Z' }), now).checked, null);
+});
+
+test('row shows relative time only; exact date is separate; stale cue is picked from signals', () => {
+  const f = freshness(job({ posted_at: '2026-10-22T08:00:00Z' }), now);
+  assert.equal(f.ago, 'Posted 2d ago');
+  assert.ok(f.exact);
+  assert.equal(staleSignal(job({ signals: [{ code: 'x', text: 'Wide pay range' }, { code: 'old', text: 'Posted over 60 days ago' }] }))?.text, 'Posted over 60 days ago');
+  assert.equal(staleSignal(job()), null);
 });
 
 test('grouped locations', () => {

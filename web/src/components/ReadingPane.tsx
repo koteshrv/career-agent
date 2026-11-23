@@ -18,7 +18,7 @@ import { SaveButton } from './SaveButton';
 import { ReportModal } from './ReportModal';
 import { useToast } from './ui/toast';
 import { Link } from 'react-router-dom';
-import { formatFullDate, formatSalary, cn } from '../lib/utils';
+import { formatFullDate, formatListDate, formatSalary, cn } from '../lib/utils';
 /** Where shared job links point (the host that serves crawler job pages). */
 const JOBS_HOST = String(import.meta.env.VITE_JOBS_HOST || 'https://jobs.careeragent.fyi').replace(/\/+$/, '');
 import { jobMeta, useDocumentMeta } from '../lib/docMeta';
@@ -419,7 +419,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate, chosen
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <ScoreBadge evaluation={evaluation} estimate={estimate} />
                   <span className="text-xs text-muted-foreground">
-                    {evaluation ? `AI reviewed, read against the full description and your resume · ${new Date(evaluation.evaluatedAt).toLocaleDateString()}` : 'Estimated from skills, target roles and experience, not read by AI'}
+                    {evaluation ? `AI reviewed, read against the full description and your resume · ${formatListDate(evaluation.evaluatedAt)}` : 'Estimated from skills, target roles and experience, not read by AI'}
                   </span>
                 </div>
                 <div role="meter" aria-label={`${pct} out of 100`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} className="mt-3 h-1 overflow-hidden rounded-full bg-muted-foreground/20">
