@@ -1,5 +1,5 @@
 import type { Job } from './api';
-import type { TrackedApplication } from '../types/tracker';
+import { STATUS_CONFIG, type TrackedApplication } from '../types/tracker';
 import { accountUserId, addTrackedApplication, getStoredApplications, SYNC_EVENT, updateApplicationStatus } from './profileStorage';
 import { track } from './track';
 
@@ -13,6 +13,9 @@ export const trackedFor = (apps: TrackedApplication[], job: Job) =>
   apps.find((a) => a.id === job.id || (Boolean(a.url) && (a.url === job.url || a.url === job.apply_url)));
 
 export const isApplied = (app?: TrackedApplication) => Boolean(app && (app.status === 'APPLIED' || app.status === 'INTERVIEWING' || app.status === 'OFFER'));
+
+/** The pipeline stage's own label (Applied, Interviewing, Offer): the board and every badge read STATUS_CONFIG. */
+export const stageLabel = (app: TrackedApplication) => STATUS_CONFIG[app.status].label;
 
 /**
  * Moves the posting to APPLIED in the account's pipeline (the one the Pipeline page reads). Adds it first if it is not

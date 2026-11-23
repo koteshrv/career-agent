@@ -9,13 +9,14 @@ import { useToast } from '../components/ui/toast';
 import { AccountDocuments, AccountResumes } from '../components/account/AccountFiles';
 import { formatDate } from '../components/account/format';
 import { deleteDraft, useDrafts, type SavedDraft } from '../lib/drafts';
+import { deleteNote, useNotes, type LinkedinNote } from '../lib/linkedinNotes';
 import { saas } from '../lib/saas/client';
 import { parseResumeDraft } from '../lib/tailoredResume';
 
-const KIND_LABEL: Record<string, string> = { resume: 'Tailored resume', cover_letter: 'Cover letter', cold_email: 'Cold email', referral: 'Referral' };
+const KIND_LABEL: Record<string, string> = { resume: 'Tailored resume', cover_letter: 'Cover letter', cold_email: 'Cold email', referral: 'Referral', linkedin_note: 'LinkedIn note' };
 const say = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const isTex = (t: string) => /\\begin\s*\{document\}/.test(t);
-const stem = (d: SavedDraft) => [d.kind === 'resume' ? 'resume' : d.kind, d.company, d.title].filter(Boolean).join('-').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'draft';
+const stem = (d: SavedDraft | LinkedinNote) => [d.kind === 'resume' ? 'resume' : d.kind, d.company, d.title].filter(Boolean).join('-').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'draft';
 
 function save(blob: Blob, name: string) {
   const a = document.createElement('a');
@@ -27,19 +28,19 @@ function save(blob: Blob, name: string) {
 
 /** Everything the account holds for the user: drafts made per job, uploaded resumes, saved PDFs. */
 export function Documents() {
-  const drafts = Object.values(useDrafts()).sort((a, b) => b.savedAt.localeCompare(a.savedAt));
+  const drafts = [...Object.values(useDrafts()), ...Object.values(useNotes())].sort((a, b) => b.savedAt.localeCompare(a.savedAt));
   const navigate = useNavigate();
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
 
-  const open = (d: SavedDraft) => {
+  const open = (d: SavedDraft | LinkedinNote) => {
     try {
       sessionStorage.setItem('careeragent_draft_context', JSON.stringify({ jobId: d.jobId, company: d.company, title: d.title, description: '' }));
     } catch { /* the company and title in the address still find it */ }
     navigate(`/drafts?kind=${d.kind}&company=${encodeURIComponent(d.company)}&title=${encodeURIComponent(d.title)}`);
   };
 
-  const download = async (d: SavedDraft) => {
+  const download = async (d: SavedDraft | LinkedinNote) => {
     setBusy(d.key);
     try {
       if (d.kind !== 'resume') return save(new Blob([d.text], { type: 'text/markdown' }), `${stem(d)}.md`);
@@ -84,7 +85,7 @@ export function Documents() {
                 </div>
                 <IconButton label="Open in Drafts" size="sm" onClick={() => open(d)}><Pencil /></IconButton>
                 <IconButton label={d.kind === 'resume' ? 'Download PDF' : 'Download text'} size="sm" disabled={busy === d.key} onClick={() => download(d)}><Download /></IconButton>
-                <IconButton label="Delete draft" size="sm" tone="danger" onClick={() => { deleteDraft(d.key); toast('Draft deleted', 'success'); }}><Trash2 /></IconButton>
+                <IconButton label="Delete draft" size="sm" tone="danger" onClick={() => { (d.kind === 'linkedin_note' ? deleteNote : deleteDraft)(d.key); toast('Draft deleted', 'success'); }}><Trash2 /></IconButton>
               </li>
             ))}
           </ul>

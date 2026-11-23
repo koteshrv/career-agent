@@ -84,9 +84,15 @@ export function UpgradeGate({ feature, children, size = 'md', className }: Upgra
     );
   }
   return (
-    <Button size={size} className={className} disabled aria-disabled="true" title={`Not enough ${what.toLowerCase()} left this period`}>
-      <Sparkles />
-      {label}
-    </Button>
+    <>
+      <Button size={size} className={className} disabled aria-disabled="true" title={`Not enough ${what.toLowerCase()} left this period`}>
+        <Sparkles />
+        {label}
+      </Button>
+      <span className="flex items-center gap-3 text-sm">
+        <Link to="/pricing" className="underline underline-offset-2">Upgrade</Link>
+        <Link to="/account#invite-pass" className="underline underline-offset-2">Invite a friend</Link>
+      </span>
+    </>
   );
 }

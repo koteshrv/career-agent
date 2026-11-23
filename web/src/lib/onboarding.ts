@@ -6,10 +6,10 @@ export interface OnboardingDraft { role: string; years: string; skills: string; 
 const list = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
 const numOrNull = (s: string) => (s.trim() !== '' && Number.isFinite(Number(s)) ? Number(s) : null);
 
-/** Whole years from the earliest start date in the work history to now, when the dates can be read. */
+/** Years (to the nearest half) from the earliest start date in the work history to now, when the dates can be read. */
 export function yearsFromExperience(p: Pick<CandidateProfile, 'experiences'>, now = new Date()): number | null {
   const starts = p.experiences.map((e) => Date.parse(e.startDate)).filter((t) => !Number.isNaN(t));
-  return starts.length ? Math.max(0, Math.floor((now.getTime() - Math.min(...starts)) / 3.156e10)) : null;
+  return starts.length ? Math.max(0, Math.round((now.getTime() - Math.min(...starts)) / 3.156e10 * 2) / 2) : null;
 }
 
 /** "Platform Engineer Hyderabad" -> "Platform Engineer": drops the profile's own place when the parser left it on the role. */
@@ -22,8 +22,11 @@ export function stripPlace(role: string, location?: string | null): string {
   return r;
 }
 
+/** The one value for total years: what the user entered, else derived from the work history. */
+export const totalYears = (p: Pick<CandidateProfile, 'totalExperienceYears' | 'experiences'>) => p.totalExperienceYears ?? yearsFromExperience(p);
+
 export function draftFrom(p: CandidateProfile): OnboardingDraft {
-  const years = p.totalExperienceYears ?? yearsFromExperience(p);
+  const years = totalYears(p);
   return {
     role: stripPlace(p.headline || p.experiences[0]?.role || '', p.currentCity || p.location),
     years: years == null ? '' : String(years),

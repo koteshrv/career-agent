@@ -58,7 +58,12 @@ export function UpgradeDialog({ open, onClose: close, reason }: { open: boolean;
         </>
       }
     >
-      {shown && <p role="status" className="mb-4 rounded-md bg-muted px-3 py-2 text-sm text-foreground">{shown}</p>}
+      {shown && (
+        <p role="status" className="mb-4 rounded-md bg-muted px-3 py-2 text-sm text-foreground">
+          {shown}{' '}
+          <Link to="/account#invite-pass" onClick={onClose} className="underline underline-offset-2">Invite a friend for free credits</Link>
+        </p>
+      )}
       <ul className="space-y-2 text-sm text-foreground">
         {planFeatures(plan, credits.basic).map((f) => (
           <li key={f} className="flex items-start gap-2">

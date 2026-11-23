@@ -186,7 +186,7 @@ function TierCard({ tier, days, currency, sessionExists, isCurrent, canUpgrade, 
           </li>
         ) : (
           <li className="flex items-center gap-2 text-muted-foreground">
-            <No /> No instant alerts
+            <No /> No Telegram alerts or email digest (paid)
           </li>
         )}
       </ul>
@@ -307,12 +307,12 @@ function PricingPlans() {
                 <Tick /> Rank your best 1,000 matches
               </li>
               <li className="flex items-center gap-2 text-muted-foreground">
-                <No /> No instant alerts
+                <No /> No Telegram alerts or email digest (paid)
               </li>
             </ul>
 
             <ul className="mt-6 space-y-2 border-t border-border pt-5 text-sm text-muted-foreground">
-              <li className="flex gap-2"><ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />No credit card required to start. Keep your data on every device.</li>
+              <li className="flex gap-2"><ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />No credit card required to start. Your account and data stay on every device, free. Alerts and the digest are the paid extras.</li>
             </ul>
           </section>
 
