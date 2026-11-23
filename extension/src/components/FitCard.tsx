@@ -72,23 +72,18 @@ export const FitCard: React.FC<{ job: JobDetails }> = ({ job }) => {
   }
   if (note) return <p className="px-0.5 text-[11px] text-muted-foreground">{note}</p>;
   if (!canScore && !busy) return null;
-  // Same shape as the dashboard: placeholder lines with the action over them; the steps replace the lines while it scores.
+  if (busy) return <section aria-label="AI evaluation" className="rounded-lg border border-border bg-card p-3.5"><Working /></section>;
   return (
-    <section aria-label="AI evaluation" className="relative overflow-hidden rounded-lg border border-border bg-card">
-      <div className="p-3.5 pb-16">
-        {busy ? <Working /> : (
-          <div aria-hidden="true" className="space-y-2"><div className="h-4 w-1/3 rounded-sm bg-muted" /><div className="h-3 w-full rounded-sm bg-muted" /><div className="h-3 w-3/4 rounded-sm bg-muted" /></div>
-        )}
+    <section aria-label="AI evaluation" className="rounded-lg border border-border bg-card p-3.5">
+      <p className="text-[13px] font-medium">How well do you fit this job?</p>
+      <p className="mt-0.5 text-[12px] leading-snug text-muted-foreground">AI compares the posting with your profile and gives a score out of 100.</p>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <button type="button" onClick={run} className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-md bg-primary px-3.5 text-[13px] font-medium text-primary-foreground transition-opacity hover:opacity-90">
+          <Sparkles className="size-4" />Evaluate with AI
+        </button>
+        <span className="text-[11px] text-muted-foreground">0.5 AI credits</span>
       </div>
-      {!busy && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-background/20 p-3 text-center backdrop-blur-[1px]">
-          <button type="button" onClick={run} className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-md bg-primary px-3.5 text-[13px] font-medium text-primary-foreground shadow-lg transition-opacity hover:opacity-90">
-            <Sparkles className="size-4" />Evaluate with AI
-          </button>
-          <span className="rounded-sm border border-border bg-background/90 px-2 py-0.5 text-[11px] font-medium shadow-sm">0.5 AI credits</span>
-          {err && <span role="alert" className="text-[11px] text-destructive">{err}</span>}
-        </div>
-      )}
+      {err && <p role="alert" className="mt-2 text-[11px] text-destructive">{err}</p>}
     </section>
   );
 };

@@ -11,7 +11,7 @@ import { autofillAshby } from './ashby';
 import { autofillGeneric } from './generic';
 import { fillQuestions, answerFor, type FillContext } from './profile-fields';
 import { applyAnswer, collectQuestions, comboboxOptions, isEmptyQuestion, type Question, type Answer } from './fields';
-import { isAIMappableKey, canonicalKey, isConsentOptions } from './canonical';
+import { isAIMappableKey, canonicalKey, isConsentOptions, isEeoKey } from './canonical';
 import { countryOf } from './geo';
 import { normalizeQuestion } from '../answers';
 import { mapLabelsWithAI, answerForm, aiRequestsSent, type FormQuestion, type FormAnswer } from '../ai-client';
@@ -267,7 +267,16 @@ export async function executeAutofill(
     ...(Object.keys(ai.learned).length ? { learnedLabelKeys: ai.learned } : {}),
     message:
       fieldsFilled > 0
-        ? `Filled ${fieldsFilled} ${fieldsFilled === 1 ? 'field' : 'fields'}${fromBank ? `, ${fromBank} from saved answers` : ''}${aiCount ? `, ${aiCount} mapped by AI (check them)` : ''}${draftCount ? `, ${draftCount} drafted by AI (read them)` : ''}${attached ? ', resume attached' : ''}.${formNote ? ` ${formNote}` : ''}${report.empty.length ? ` ${report.empty.length} required ${report.empty.length === 1 ? 'field is' : 'fields are'} still empty.` : ''}${steps}`
+        ? `Filled ${fieldsFilled} ${fieldsFilled === 1 ? 'field' : 'fields'}${fromBank ? `, ${fromBank} from saved answers` : ''}${aiCount ? `, ${aiCount} mapped by AI (check them)` : ''}${draftCount ? `, ${draftCount} drafted by AI (read them)` : ''}${attached ? ', resume attached' : ''}.${formNote ? ` ${formNote}` : ''}${leftNote(report.empty)}${steps}`
         : base.message,
   };
+}
+
+/** What is left after a run, in words: questions that are the user's call by design, then anything a rule could not fill. */
+function leftNote(empty: string[]): string {
+  const mine = (l: string) => { const k = canonicalKey(l); return k === 'consent' || k === 'user' || isEeoKey(k); };
+  const forYou = empty.filter(mine);
+  const rest = empty.length - forYou.length;
+  const short = (l: string) => l.replace(/\s*\(.*?\)\s*/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+  return `${forYou.length ? ` Left for you: ${forYou.slice(0, 4).map(short).join(', ')}${forYou.length > 4 ? ` and ${forYou.length - 4} more` : ''} (we don't guess these).` : ''}${rest ? ` ${rest} required ${rest === 1 ? 'field is' : 'fields are'} still empty.` : ''}`;
 }

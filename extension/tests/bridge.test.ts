@@ -49,7 +49,7 @@ describe('External bridge', () => {
 
   it('never exposes settings through get_state', async () => {
     const state = (await handleExternal({ action: 'get_state' })) as Record<string, unknown>;
-    assert.deepStrictEqual(Object.keys(state).sort(), ['applications', 'profile']);
+    assert.deepStrictEqual(Object.keys(state).sort(), ['applications', 'deleted', 'profile']);
   });
 
   it('clamps and validates application records', () => {

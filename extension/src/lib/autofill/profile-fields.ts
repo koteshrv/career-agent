@@ -98,7 +98,20 @@ function degreeAlts(degree: string | undefined): string[] {
 }
 
 /** The current role from the profile's experiences. */
-const currentJob = (p: CandidateProfile) => p.experiences?.find((e) => e.current) ?? null;
+const currentJob = (p: CandidateProfile) =>
+  p.experiences?.find((e) => e.current) ?? p.experiences?.find((e) => !e.endDate?.trim() || /present|current|now|ongoing/i.test(e.endDate)) ?? null;
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** Year and month (1-12, when known) of a resume date: "2022", "2022-03", "03/2022", "Mar 2022". */
+export function parseYearMonth(s: string | undefined): { year: number; month?: number } | null {
+  const t = (s ?? '').trim();
+  const y = t.match(/\b(19|20)\d{2}\b/);
+  if (!y) return null;
+  const name = MONTHS.findIndex((m) => new RegExp(`\\b${m.slice(0, 3)}`, 'i').test(t));
+  const num = t.match(/\b(19|20)\d{2}[-/.](\d{1,2})\b/)?.[2] ?? t.match(/\b(\d{1,2})[-/.](19|20)\d{2}\b/)?.[1];
+  const month = name >= 0 ? name + 1 : num && +num >= 1 && +num <= 12 ? +num : undefined;
+  return { year: +y[0], month };
+}
 
 /**
  * The profile's answer for a canonical key, shaped to what the label asks for (lakhs, rupees, days or months), or null
@@ -152,6 +165,20 @@ export function profileAnswer(key: string, label: string, p: CandidateProfile, c
       return text('Country', loc.country, { alts: loc.code ? COUNTRY_NAMES[loc.code] : [] });
     case 'currentCompany': return text('Current company', p.currentCompany || currentJob(p)?.company);
     case 'currentTitle': return text('Current title', currentJob(p)?.role);
+    case 'jobStartMonth':
+    case 'jobEndMonth':
+    case 'jobStartYear':
+    case 'jobEndYear': {
+      const job = currentJob(p);
+      // A job that has not ended has no end date to give.
+      const d = parseYearMonth(key.startsWith('jobStart') ? job?.startDate : job?.current ? '' : job?.endDate);
+      if (!d) return null;
+      const label = key.startsWith('jobStart') ? 'Job start' : 'Job end';
+      if (key.endsWith('Year')) return { field: `${label} year`, text: String(d.year), num: d.year };
+      if (!d.month) return null;
+      const name = MONTHS[d.month - 1];
+      return { field: `${label} month`, text: name, num: d.month, alts: [name.slice(0, 3), String(d.month).padStart(2, '0'), String(d.month)] };
+    }
     case 'expectedCtcLpa': return money(num(p.expectedCtcLpa), 'Expected CTC');
     case 'currentCtcLpa': return money(num(p.currentCtcLpa), 'Current CTC');
     case 'noticeDays': {

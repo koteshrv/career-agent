@@ -25,7 +25,7 @@ export const PROFILE_KEYS = new Set([
   'firstName', 'lastName', 'fullName', 'email', 'phone', 'location', 'city', 'country', 'linkedinUrl', 'githubUrl',
   'portfolioUrl', 'website', 'headline', 'summary', 'currentCompany', 'currentTitle', 'totalYoe', 'skills',
   'workAuthorization', 'requiresSponsorship', 'noticeDays', 'currentCtcLpa', 'expectedCtcLpa', 'degree', 'institution',
-  'fieldOfStudy', 'gradYear', 'phoneType', 'preferredLocation', 'saved:worked_here_before',
+  'fieldOfStudy', 'gradYear', 'jobStartMonth', 'jobStartYear', 'jobEndMonth', 'jobEndYear', 'phoneType', 'preferredLocation', 'saved:worked_here_before',
 ]);
 /** Canonical keys the profile has no field for: the user's own answer is saved and reused by key. */
 const BANK_CANONICAL = new Set(['relevantYoe', 'willingToRelocate', 'servingNotice', 'address', 'postalCode', 'expectedSalary', 'degree', 'institution', 'fieldOfStudy', 'gradYear']);
@@ -93,6 +93,12 @@ const RULES: Rule[] = [
   [/(expect|desired|expectation|asking)\w*.*\b(ctc|salary|compensation|pay|package|remuneration|lpa|ote)\b|\b(ctc|salary|compensation|package|remuneration)\b.*\b(expect|desired)/, 'expectedCtcLpa'],
   [/(current|present|existing|last drawn|latest|annual)\w*.*\b(ctc|salary|compensation|package|remuneration|fixed pay|ote)\b|\bctc\b/, 'currentCtcLpa'],
   // Notice period and availability.
+  // The dates of the job in an employment-history block ("Start date month", "End date year"): from the resume, not the
+  // date the candidate could join.
+  [/^(job |employment |role )?(start|from)( date)?\W*(month|mm)$|^(month|mm)\W*(of )?(job |employment )?(start|from)( date)?$/, 'jobStartMonth'],
+  [/^(job |employment |role )?(start|from)( date)?\W*(year|yyyy)$|^(year|yyyy)\W*(of )?(job |employment )?(start|from)( date)?$/, 'jobStartYear'],
+  [/^(job |employment |role )?(end|to)( date)?\W*(month|mm)$|^(month|mm)\W*(of )?(job |employment )?(end|to)( date)?$/, 'jobEndMonth'],
+  [/^(job |employment |role )?(end|to)( date)?\W*(year|yyyy)$|^(year|yyyy)\W*(of )?(job |employment )?(end|to)( date)?$/, 'jobEndYear'],
   // A date the form wants ("Earliest start date", "Last working day"): not the notice period in days.
   [/last working (day|date)/, 'lastWorkingDay'],
   [/(start|joining|availability|available from) date|date (of joining|you can (start|join))|^available from/, 'availableFrom'],
