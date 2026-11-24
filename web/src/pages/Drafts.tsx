@@ -86,7 +86,7 @@ type View = 'changes' | 'edit' | 'preview';
 
 // The edit list, refused suggestions, notes and warnings of a tailored draft are not in the account's drafts (their
 // schema only has the one-line `changes`), so they are kept in this browser, per draft key, to show again on reopening.
-interface TailorMeta { edits: TailorEdit[]; rejected: string[]; notes: string[]; warnings: TailorWarning[] }
+interface TailorMeta { edits: TailorEdit[]; rejected: string[]; notes: string[]; warnings: TailorWarning[]; opts?: Pick<DraftUi, 'mode' | 'tone' | 'emphasis' | 'addSkills' | 'note' | 'extra'> }
 const META = 'ca_tailor_meta:';
 const readMeta = (key: string): TailorMeta | null => { try { return JSON.parse(localStorage.getItem(META + key) ?? 'null'); } catch { return null; } };
 const writeMeta = (key: string, m: TailorMeta) => { try { localStorage.setItem(META + key, JSON.stringify(m)); } catch { /* storage unavailable: shown this once only */ } };
@@ -178,6 +178,7 @@ export function Drafts() {
     setRejected(m?.rejected ?? []);
     setNotes(m?.notes ?? []);
     setWarnings(m?.warnings ?? []);
+    if (m?.opts) setUi((u) => ({ ...u, ...m.opts })); // the options this draft was made with
     setLegacyPdf(isResume && !r && !t && d && 'pdf' in d ? d.pdf ?? null : null);
     setChanges(d && 'changes' in d ? d.changes ?? [] : []);
     setSavedAt(d?.savedAt ?? null);
@@ -218,13 +219,13 @@ export function Drafts() {
   const [previewError, setPreviewError] = useState<string | null>(null);
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
 
-  const loadResult = (r: TailoredResume | null, t: string | null, changeList: string[]) => {
+  const loadResult = (r: TailoredResume | null, t: string | null, changeList: string[], next: View = 'preview') => {
     setResume(r);
     setTex(t);
     setResumeVersion((v) => v + 1);
     setLegacyPdf(null);
     setChanges(changeList);
-    setView('preview');
+    setView(next);
     persist(t ?? JSON.stringify(r), changeList);
   };
   const editResume = (r: TailoredResume) => {
@@ -301,8 +302,8 @@ export function Drafts() {
         setRejected(res.rejected ?? res.dropped ?? []);
         setNotes(res.notes ?? []);
         setWarnings(res.warnings ?? []);
-        writeMeta(key, { edits: res.edits ?? [], rejected: res.rejected ?? res.dropped ?? [], notes: res.notes ?? [], warnings: res.warnings ?? [] });
-        loadResult(res.resume ?? null, res.tex ?? null, res.changes ?? []);
+        writeMeta(key, { edits: res.edits ?? [], rejected: res.rejected ?? res.dropped ?? [], notes: res.notes ?? [], warnings: res.warnings ?? [], opts: { mode: ui.mode, tone: ui.tone, emphasis: ui.emphasis, addSkills: ui.addSkills, note: ui.note, extra: ui.extra } });
+        loadResult(res.resume ?? null, res.tex ?? null, res.changes ?? [], res.edits?.length ? 'changes' : 'preview'); // a fresh tailor opens on what changed
         addLog({ endpoint, action: 'Draft: Tailored resume', timestamp: new Date().toISOString(), status: 200, requestBody: { company, title: jobTitle, base: chosen ? typeLabel(chosen) : 'profile' }, responseBody: { edits: res.edits?.length ?? res.changes.length, rejected: res.rejected?.length ?? 0, creditsLeft: res.creditsLeft } });
       } else {
         const res = await draftWithAi({ kind, job, profile, ...optionsBody(ui) });

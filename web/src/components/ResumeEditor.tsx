@@ -392,6 +392,7 @@ export function TailorChanges({ edits, changes, rejected, notes, warnings = [], 
           <ul className="mt-1 list-disc space-y-0.5 pl-5">{notes.map((n, i) => <li key={i}>{n}</li>)}</ul>
         </div>
       )}
+      {rejected.length === 0 && edits.length > 0 && <p className="text-xs text-muted-foreground">Nothing was refused: every suggestion was supported by your resume or what you wrote.</p>}
       {rejected.length > 0 && (
         <details>
           <summary className="cursor-pointer text-xs text-muted-foreground">Suggestions refused because your resume does not support them ({rejected.length})</summary>
