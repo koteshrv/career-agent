@@ -23,3 +23,12 @@ test('dates come from the latest job, and an open-ended job has no end', () => {
   assert.deepEqual(parseYearMonth('03/2022'), { year: 2022, month: 3 });
   assert.deepEqual(parseYearMonth('2022'), { year: 2022, month: undefined });
 });
+
+test('Current role checkbox is ticked for a current job', () => {
+  assert.equal(canonicalKey('Current role'), 'jobCurrent');
+  assert.equal(profileAnswer('jobCurrent', 'Current role', p, {}, 'checkbox')?.text, 'Current role');
+});
+
+test('Current Designation can fall back to a career stage', () => {
+  assert.ok(profileAnswer('currentTitle', 'Current Designation', p)?.alts?.includes('Experienced Professional'));
+});

@@ -164,7 +164,13 @@ export function profileAnswer(key: string, label: string, p: CandidateProfile, c
       if (/anticipate|plan to work|intend to work|expect to work/.test(l)) return ctx.jobCountry ? text('Country', COUNTRY_NAMES[ctx.jobCountry]?.[0], { alts: COUNTRY_NAMES[ctx.jobCountry] }) : null;
       return text('Country', loc.country, { alts: loc.code ? COUNTRY_NAMES[loc.code] : [] });
     case 'currentCompany': return text('Current company', p.currentCompany || currentJob(p)?.company);
-    case 'currentTitle': return text('Current title', currentJob(p)?.role);
+    case 'currentTitle': return text('Current title', currentJob(p)?.role, p.experiences?.length ? { alts: ['Experienced Professional'] } : {});
+    // A lone "Current role" checkbox: ticked only while the job has no end date (its option text is the label itself).
+    case 'jobCurrent': {
+      if (kind !== 'checkbox') return text('Current title', currentJob(p)?.role);
+      const job = currentJob(p);
+      return job && (job.current || !job.endDate?.trim() || /present|current|now|ongoing/i.test(job.endDate)) ? { field: 'Current role', text: label.trim() } : null;
+    }
     case 'jobStartMonth':
     case 'jobEndMonth':
     case 'jobStartYear':

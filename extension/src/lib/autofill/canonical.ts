@@ -25,7 +25,7 @@ export const PROFILE_KEYS = new Set([
   'firstName', 'lastName', 'fullName', 'email', 'phone', 'location', 'city', 'country', 'linkedinUrl', 'githubUrl',
   'portfolioUrl', 'website', 'headline', 'summary', 'currentCompany', 'currentTitle', 'totalYoe', 'skills',
   'workAuthorization', 'requiresSponsorship', 'noticeDays', 'currentCtcLpa', 'expectedCtcLpa', 'degree', 'institution',
-  'fieldOfStudy', 'gradYear', 'jobStartMonth', 'jobStartYear', 'jobEndMonth', 'jobEndYear', 'phoneType', 'preferredLocation', 'saved:worked_here_before',
+  'fieldOfStudy', 'gradYear', 'jobStartMonth', 'jobStartYear', 'jobEndMonth', 'jobEndYear', 'jobCurrent', 'phoneType', 'preferredLocation', 'saved:worked_here_before',
 ]);
 /** Canonical keys the profile has no field for: the user's own answer is saved and reused by key. */
 const BANK_CANONICAL = new Set(['relevantYoe', 'willingToRelocate', 'servingNotice', 'address', 'postalCode', 'expectedSalary', 'degree', 'institution', 'fieldOfStudy', 'gradYear']);
@@ -115,6 +115,7 @@ const RULES: Rule[] = [
   [/\b(total|overall)\b.*\bexperi|years of (professional |work |industry |full[- ]time )?experience|^(work |total |professional )?experience( \(.*\))?$|\byoe\b|experinece|^experience (in )?(years|yrs)\b/, 'totalYoe'],
   // Current employer and title.
   [/current (company|employer|organi[sz]ation|firm|workplace)|present (company|employer|organi[sz]ation)|currently (working|employed) (at|with|for)|most recent (employer|company)|current or (previous|most recent|last) (employer|company)|(previous|last) employer|firm you'?re (part of|with)|employer name|company name|name of (your )?(current )?(company|employer|organi[sz]ation)/, 'currentCompany'],
+  [/^(this is )?(my )?(current|present)( role| job| position)?$|^i (currently )?(work|am working) (here|there)|^i currently work/, 'jobCurrent'],
   [/^(what is |what's |please (share|enter|mention|provide) )?(your )?(current|present) (job )?(title|designation|role|position)\b\s*\??$|current or (previous|most recent|last) (job )?title|most recent (job )?title|^(job )?title$|^designation$/, 'currentTitle'],
   // Location, in the shape asked for.
   [/preferred (work |job |base )?(location|city|cities|place)|location preference|where would you like to (work|be based)|(preferred|desired) (work )?location/, 'preferredLocation'],
