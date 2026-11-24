@@ -84,6 +84,13 @@ const fromBase64 = (b64: string) => new Blob([Uint8Array.from(atob(b64), (c) => 
 
 type View = 'changes' | 'edit' | 'preview';
 
+// The edit list, refused suggestions, notes and warnings of a tailored draft are not in the account's drafts (their
+// schema only has the one-line `changes`), so they are kept in this browser, per draft key, to show again on reopening.
+interface TailorMeta { edits: TailorEdit[]; rejected: string[]; notes: string[]; warnings: TailorWarning[] }
+const META = 'ca_tailor_meta:';
+const readMeta = (key: string): TailorMeta | null => { try { return JSON.parse(localStorage.getItem(META + key) ?? 'null'); } catch { return null; } };
+const writeMeta = (key: string, m: TailorMeta) => { try { localStorage.setItem(META + key, JSON.stringify(m)); } catch { /* storage unavailable: shown this once only */ } };
+
 export function Drafts() {
   const weights = useCreditWeights();
   const [params] = useSearchParams();
@@ -166,10 +173,11 @@ export function Drafts() {
     setResume(r);
     setTex(t);
     setResumeVersion((v) => v + 1);
-    setEdits([]);
-    setRejected([]);
-    setNotes([]);
-    setWarnings([]);
+    const m = r || t ? readMeta(key) : null; // what tailoring said about this draft (kept on this device)
+    setEdits(m?.edits ?? []);
+    setRejected(m?.rejected ?? []);
+    setNotes(m?.notes ?? []);
+    setWarnings(m?.warnings ?? []);
     setLegacyPdf(isResume && !r && !t && d && 'pdf' in d ? d.pdf ?? null : null);
     setChanges(d && 'changes' in d ? d.changes ?? [] : []);
     setSavedAt(d?.savedAt ?? null);
@@ -293,6 +301,7 @@ export function Drafts() {
         setRejected(res.rejected ?? res.dropped ?? []);
         setNotes(res.notes ?? []);
         setWarnings(res.warnings ?? []);
+        writeMeta(key, { edits: res.edits ?? [], rejected: res.rejected ?? res.dropped ?? [], notes: res.notes ?? [], warnings: res.warnings ?? [] });
         loadResult(res.resume ?? null, res.tex ?? null, res.changes ?? []);
         addLog({ endpoint, action: 'Draft: Tailored resume', timestamp: new Date().toISOString(), status: 200, requestBody: { company, title: jobTitle, base: chosen ? typeLabel(chosen) : 'profile' }, responseBody: { edits: res.edits?.length ?? res.changes.length, rejected: res.rejected?.length ?? 0, creditsLeft: res.creditsLeft } });
       } else {
