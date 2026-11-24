@@ -431,7 +431,7 @@ export function applyAnswer(q: Question, a: Answer): string | null | Promise<str
     case 'dropdown':
       return pickDropdown(q.el, a);
     case 'combobox': {
-      const typed = a.exact ? '' : a.yes !== undefined && a.num === undefined ? (a.yes ? 'Yes' : 'No') : a.num !== undefined ? '' : a.text;
+      const typed = a.exact || q.options.length ? '' : a.yes !== undefined && a.num === undefined ? (a.yes ? 'Yes' : 'No') : a.num !== undefined ? '' : a.text;
       return pickCombobox(q.el as HTMLInputElement, typed, a);
     }
   }
