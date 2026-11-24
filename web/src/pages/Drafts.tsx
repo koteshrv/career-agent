@@ -98,19 +98,21 @@ export function Drafts() {
   const [ui, setUi] = useState<DraftUi>(() => ({ ...readRemembered(), addSkills: [], mode: 'polish', note: '', extra: '' }));
   const setOptions = (next: DraftUi) => { setUi(next); writeRemembered({ tone: next.tone, emphasis: next.emphasis }); };
   // A link from the weekly digest (/drafts?job=<id>): the posting is fetched and filled in, unless one is already there.
+  // Opening a saved draft passes its job in the context with no description: the posting is fetched again so it sits beside the result.
   const jobParam = params.get('job');
+  const postingId = jobParam ?? ctx?.jobId ?? null;
   useEffect(() => {
-    if (!jobParam || !/^[0-9a-f-]{36}$/i.test(jobParam) || ctx?.jobId === jobParam) return;
+    if (!postingId || !/^[0-9a-f-]{36}$/i.test(postingId) || (ctx?.jobId === postingId && ctx.description)) return;
     let live = true;
-    (fetcher(`/v1/jobs/${jobParam}`) as Promise<JobDetailResponse>).then((r) => {
+    (fetcher(`/v1/jobs/${postingId}`) as Promise<JobDetailResponse>).then((r) => {
       if (!live || !r.job) return;
-      setCompany(r.job.company || '');
-      setJobTitle(r.job.title || '');
-      setDescription((r.job.description || r.job.cleaned_description || r.job.raw_description || '').slice(0, 8000));
+      setCompany((c) => c || r.job.company || '');
+      setJobTitle((t) => t || r.job.title || '');
+      setDescription((d) => d || (r.job.description || r.job.cleaned_description || r.job.raw_description || '').slice(0, 8000));
     }).catch(() => { /* the form stays empty: paste the posting */ });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [jobParam]);
+  }, [postingId]);
   // Letters and emails are text; a tailored resume is the structured JSON, or the user's own LaTeX, tailored.
   const [output, setOutput] = useState('');
   const [resume, setResume] = useState<TailoredResume | null>(null);

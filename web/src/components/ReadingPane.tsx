@@ -335,28 +335,23 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate, chosen
             )}
             {!evaluation && !needsResume && <SampleResumeWarning className="mt-4" />}
             {!evaluation && !needsResume && (
-              <div className="mt-4 relative overflow-hidden rounded-md border border-border bg-card">
-                 {/* Placeholder bars, so no made-up score ever reads as this posting's result */}
-                 <div className="p-5 pb-24">
-                   {evaluating
-                     ? <AiWorking steps={['Reading the posting', 'Comparing it with your resume', 'Scoring the fit']} hint="usually 5-15 s" />
-                     : <div aria-hidden="true" className="space-y-2"><Skeleton className="h-5 w-1/3" /><Skeleton className="h-3.5 w-full" /><Skeleton className="h-3.5 w-3/4" /></div>}
-                 </div>
-
-                 {/* Overlay CTA */}
-                 <div className={cn("absolute inset-x-0 bottom-0 z-10 flex flex-col items-center justify-center p-4 text-center", !evaluating && "inset-y-0 bg-background/20 backdrop-blur-[1px]")}>
-                   {(<>
-                   <UpgradeGate feature="ai_evaluate" className="shadow-lg mb-2">
-                     <Button onClick={evaluateOne} disabled={!description} loading={evaluating} variant="primary" className="shadow-lg mb-2">
-                       {!evaluating && <Sparkles className="size-4" />}
-                       {evaluating ? 'Scoring this posting…' : 'Evaluate with AI'}
-                     </Button>
-                   </UpgradeGate>
-                   <span className="text-xs font-medium text-foreground bg-background/90 px-2 py-0.5 rounded-sm border border-border shadow-sm mb-2">
-                     {!description ? 'No description to read' : aiGate === 'ok' && !BETA_FREE ? `${fmtCredits(evalCost)} AI credit${evalCost === 1 ? '' : 's'}` : 'Scores this posting against your profile'}
-                   </span>
-                   </>)}
-                 </div>
+              <div className="mt-4 rounded-md border border-border bg-card p-5">
+                {evaluating ? <AiWorking steps={['Reading the posting', 'Comparing it with your resume', 'Scoring the fit']} hint="usually 5-15 s" /> : (
+                  <>
+                    <p className="text-sm font-medium text-foreground">How well do you fit this job?</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">AI compares the posting with your profile and gives a score out of 100.</p>
+                    <div className="mt-3 flex flex-wrap items-center gap-3">
+                      <UpgradeGate feature="ai_evaluate">
+                        <Button onClick={evaluateOne} disabled={!description} variant="primary">
+                          <Sparkles className="size-4" />Evaluate with AI
+                        </Button>
+                      </UpgradeGate>
+                      <span className="text-xs text-muted-foreground">
+                        {!description ? 'No description to read' : aiGate === 'ok' && !BETA_FREE ? `${fmtCredits(evalCost)} AI credit${evalCost === 1 ? '' : 's'}` : 'Scores this posting against your profile'}
+                      </span>
+                    </div>
+                  </>
+                )}
               </div>
             )}
             <div className="mt-4 grid gap-3 sm:grid-cols-2 2xl:grid-cols-1">
