@@ -290,7 +290,11 @@ export function ResumeEditor({
 }
 
 /** Roughly what the PDF shows: one column, standard headings, real text. */
-export function ResumePreview({ resume }: { resume: TailoredResume }) {
+export function ResumePreview({ resume, edits }: { resume: TailoredResume; edits?: TailorEdit[] }) {
+  // Changed lines get a green wash (reworded and added bullets, the summary, the skills line).
+  const changed = new Set((edits ?? []).filter((e) => e.kind === 'rewrite' || e.kind === 'add').map((e) => e.after.trim()));
+  const hi = (changedLine: boolean) => (changedLine ? 'rounded-xs bg-tint-green px-1 -mx-1' : undefined);
+  const hasEdit = (k: TailorEdit['kind']) => !!edits?.some((e) => e.kind === k);
   const skills = clean(resume.skills);
   const h = 'mt-5 mb-1.5 text-xs font-semibold tracking-wider text-foreground uppercase';
   return (
@@ -298,8 +302,8 @@ export function ResumePreview({ resume }: { resume: TailoredResume }) {
       {resume.name && <h3 className="text-center text-xl font-semibold">{resume.name}</h3>}
       {resume.headline && <p className="text-center">{resume.headline}</p>}
       {resume.contact.length > 0 && <p className="text-center text-muted-foreground">{resume.contact.join('  |  ')}</p>}
-      {resume.summary.trim() && (<><h4 className={h}>Summary</h4><p>{resume.summary}</p></>)}
-      {skills.length > 0 && (<><h4 className={h}>Skills</h4><p>{skills.join(', ')}</p></>)}
+      {resume.summary.trim() && (<><h4 className={h}>Summary</h4><p className={hi(hasEdit('summary'))}>{resume.summary}</p></>)}
+      {skills.length > 0 && (<><h4 className={h}>Skills</h4><p className={hi(hasEdit('skills'))}>{skills.join(', ')}</p></>)}
       {resume.experience.length > 0 && <h4 className={h}>Experience</h4>}
       {resume.experience.map((e, i) => (
         <section key={i} className="mb-3">
@@ -309,7 +313,7 @@ export function ResumePreview({ resume }: { resume: TailoredResume }) {
           </p>
           {e.location && <p className="italic">{e.location}</p>}
           <ul className="mt-1 list-disc space-y-0.5 pl-5">
-            {clean(e.bullets).map((b, j) => <li key={j}>{b}</li>)}
+            {clean(e.bullets).map((b, j) => <li key={j} className={hi(changed.has(b))}>{b}</li>)}
           </ul>
         </section>
       ))}
@@ -326,7 +330,7 @@ export function ResumePreview({ resume }: { resume: TailoredResume }) {
       {(resume.sections ?? []).map((x, i) => (
         <section key={`s${i}`}>
           <h4 className={h}>{x.title}</h4>
-          <ul className="list-disc space-y-0.5 pl-5">{clean(x.items).map((b, j) => <li key={j}>{b}</li>)}</ul>
+          <ul className="list-disc space-y-0.5 pl-5">{clean(x.items).map((b, j) => <li key={j} className={hi(changed.has(b))}>{b}</li>)}</ul>
         </section>
       ))}
       {(resume.details?.length ?? 0) > 0 && (<><h4 className={h}>Personal details</h4><ul className="list-disc space-y-0.5 pl-5">{resume.details!.map((d, j) => <li key={j}>{d}</li>)}</ul></>)}
@@ -334,13 +338,13 @@ export function ResumePreview({ resume }: { resume: TailoredResume }) {
   );
 }
 
-const KIND_TITLE: Record<TailorEdit['kind'], string> = { summary: 'Summary rewritten', skills: 'Skills reordered', order: 'Bullets reordered', rewrite: 'Bullet reworded' };
+const KIND_TITLE: Record<TailorEdit['kind'], string> = { summary: 'Summary rewritten', skills: 'Skills reordered', order: 'Bullets reordered', rewrite: 'Bullet reworded', add: 'Bullet added from what you wrote' };
 
 /**
  * What tailoring changed, edit by edit, with the before and after; and what the check refused (the original was kept).
  * `changes` is the one-line list an older API (or a reopened draft) has instead of `edits`.
  */
-export function TailorChanges({ edits, changes, rejected, notes, warnings = [] }: { edits: TailorEdit[]; changes: string[]; rejected: string[]; notes: string[]; warnings?: TailorWarning[] }) {
+export function TailorChanges({ edits, changes, rejected, notes, warnings = [], resume }: { resume?: TailoredResume; edits: TailorEdit[]; changes: string[]; rejected: string[]; notes: string[]; warnings?: TailorWarning[] }) {
   const empty = !edits.length && !changes.length;
   const flagged = groupWarnings(warnings);
   return (
@@ -356,6 +360,12 @@ export function TailorChanges({ edits, changes, rejected, notes, warnings = [] }
         <p className="text-muted-foreground">Nothing needed changing: your resume already leads with what this posting asks for. Every section is as you wrote it.</p>
       ) : (
         <p className="text-muted-foreground">Only these parts changed. Every other section, role and bullet is exactly as in your resume.</p>
+      )}
+      {resume && edits.some((e) => e.kind !== 'order') && (
+        <div>
+          <p className="mb-1 text-xs text-muted-foreground"><span className="rounded-xs bg-tint-green px-1 text-foreground">Highlighted</span> lines are the ones tailoring changed or added.</p>
+          <div className="rounded-sm border border-border"><ResumePreview resume={resume} edits={edits} /></div>
+        </div>
       )}
       {edits.length > 0 ? (
         <ol className="space-y-3">

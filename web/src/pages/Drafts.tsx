@@ -652,7 +652,7 @@ export function Drafts() {
           ) : isResume && hasResult ? (
             <div className="flex-1 overflow-auto">
               {view === 'changes' ? (
-                <TailorChanges edits={edits} changes={changes} rejected={rejected} notes={notes} warnings={warnings} />
+                <TailorChanges resume={rendered ?? undefined} edits={edits} changes={changes} rejected={rejected} notes={notes} warnings={warnings} />
               ) : view === 'edit' ? (
                 resume ? (
                   <ResumeEditor key={resumeVersion} resume={resume} onChange={editResume} jobDescription={description} />
