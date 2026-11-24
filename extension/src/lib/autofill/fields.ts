@@ -1,6 +1,7 @@
 import { detectQuestionText } from './questions';
 import { setNativeValue } from './helpers';
 import { markFilled } from './report';
+import { canonicalKey } from './canonical';
 
 /**
  * One form question, whatever control it uses: text, textarea, native select, radio group, checkbox group,
@@ -137,7 +138,9 @@ export function collectQuestions(doc: Document): Question[] {
       group.forEach((g) => grouped.add(g));
       const options = group.map(labelOfChoice);
       // A lone checkbox is its own question ("I agree to …"); a group asks the question above it.
-      const label = group.length === 1 && input.type === 'checkbox' ? groupQuestionText(group) || options[0] : groupQuestionText(group);
+      const own = group.length === 1 && input.type === 'checkbox';
+      // "Current role" beside an employment's dates is its own question, not part of the heading above it.
+      const label = own ? (canonicalKey(options[0]) === 'jobCurrent' ? options[0] : groupQuestionText(group) || options[0]) : groupQuestionText(group);
       out.push({ label, kind: input.type as Kind, el: group[0], controls: group, options, required: required || group.some((g) => g.required) });
       continue;
     }

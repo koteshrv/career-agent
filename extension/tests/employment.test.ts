@@ -32,3 +32,15 @@ test('Current role checkbox is ticked for a current job', () => {
 test('Current Designation can fall back to a career stage', () => {
   assert.ok(profileAnswer('currentTitle', 'Current Designation', p)?.alts?.includes('Experienced Professional'));
 });
+
+test('lone Current role checkbox under a heading gets ticked', async () => {
+  const { JSDOM } = await import('jsdom');
+  const { collectQuestions } = await import('../src/lib/autofill/fields');
+  const { fillQuestions } = await import('../src/lib/autofill/profile-fields');
+  const dom = new JSDOM(`<div><h3>Company name</h3><input id="co"><div class="checkbox__wrapper"><div class="checkbox__input"><input aria-required="false" type="checkbox" id="current-role-0_1" name="current-role-0" value="1"></div><label for="current-role-0_1">Current role</label></div></div>`);
+  const doc = dom.window.document;
+  assert.equal(collectQuestions(doc).find((q) => q.kind === 'checkbox')?.label, 'Current role');
+  const cur = { ...p, experiences: [{ ...p.experiences![0], current: true }] } as CandidateProfile;
+  await fillQuestions(doc, cur, {});
+  assert.equal((doc.getElementById('current-role-0_1') as HTMLInputElement).checked, true);
+});
