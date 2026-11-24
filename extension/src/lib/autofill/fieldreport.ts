@@ -65,7 +65,7 @@ export function buildFieldReports(doc: Document, url: string, ats: string, profi
   const add = (r: FieldReport | null) => { if (r) out.push(r); };
 
   for (const q of collectQuestions(doc) as Question[]) {
-    if (!q.required || !q.label || !isEmptyQuestion(q)) continue;
+    if (!q.required || !q.label || q.el.closest('[aria-disabled="true"]') || (q.el as HTMLInputElement).readOnly || !isEmptyQuestion(q)) continue;
     const key = canonicalKey(q.label);
     let reason: ReportReason;
     if (key === 'consent' || key === 'user' || isEeoKey(key) || isConsentOptions(q.options)) reason = 'needs_user';

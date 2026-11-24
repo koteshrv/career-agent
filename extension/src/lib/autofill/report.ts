@@ -130,7 +130,7 @@ export function buildFillReport(doc: Document): FillReport {
   for (const el of candidates) {
     // A file input is often hidden behind an "Attach" button, with "required" on its upload group instead.
     const required = el.hasAttribute('required') || el.getAttribute('aria-required') === 'true' || (isFile(el) && !!el.closest('[aria-required="true"]'));
-    if (!required || (el as HTMLInputElement).disabled || el.closest('[aria-disabled="true"]') || !isVisible(el) || !isEmpty(el) || el.hasAttribute(ATTR)) continue;
+    if (!required || (el as HTMLInputElement).disabled || (el as HTMLInputElement).readOnly || el.closest('[aria-disabled="true"]') || !isVisible(el) || !isEmpty(el) || el.hasAttribute(ATTR)) continue;
     const label = labelFor(el);
     const key = `${(el as HTMLInputElement).name || ''}|${label}`;
     if (seen.has(key)) continue;
