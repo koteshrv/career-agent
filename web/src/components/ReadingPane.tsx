@@ -29,7 +29,7 @@ import { hasSkill, scoreReason, type Estimate } from '../lib/matchEstimate';
 import { Skeleton } from './ui/skeleton';
 import { AiWorking } from './AiWorking';
 import { saveEvaluations, score100, type JobEvaluation } from '../lib/evaluations';
-import { getStoredProfile, useProfileReadyForAi } from '../lib/profileStorage';
+import { getStoredProfile, useProfileReadyForAi, useStoredProfile } from '../lib/profileStorage';
 import { BETA_FREE } from '../lib/beta';
 import { aiError, evaluateJobs } from '../lib/saas/ai';
 import { useAiGate } from '../lib/saas/flags';
@@ -91,6 +91,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate, chosen
   const evalCost = useCreditWeights().evaluate;
   // Signing in (or upgrading) comes first; the resume prompt is for someone who could run the evaluation now.
   const profileReady = useProfileReadyForAi();
+  const profileUpdatedAt = useStoredProfile().updatedAt;
   const needsResume = !profileReady && aiGate === 'ok';
   const reason = scoreReason(evaluation?.reason, estimate);
   const [copied, setCopied] = useState(false);
@@ -423,6 +424,14 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate, chosen
                   <div className="h-full rounded-full bg-foreground/70" style={{ width: `${pct}%` }} />
                 </div>
                 {reason && evaluation && <p className="mt-3 text-sm text-foreground">{evaluation.reason}</p>}
+                {evaluation && profileUpdatedAt && Date.parse(profileUpdatedAt) > Date.parse(evaluation.evaluatedAt) && (
+                  <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                    <span>Your profile changed after this score.</span>
+                    <Button onClick={evaluateOne} disabled={!description} loading={evaluating} variant="secondary">
+                      {evaluating ? 'Scoring…' : 'Re-evaluate'}
+                    </Button>
+                  </div>
+                )}
                 {(bring.length > 0 || want.length > 0) && (
                   <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm">
                     {bring.length > 0 && <div><dt className="text-xs text-muted-foreground">You bring</dt><dd className="text-foreground">{bring.join(' · ')}</dd></div>}
