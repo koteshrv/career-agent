@@ -44,3 +44,12 @@ test('lone Current role checkbox under a heading gets ticked', async () => {
   await fillQuestions(doc, cur, {});
   assert.equal((doc.getElementById('current-role-0_1') as HTMLInputElement).checked, true);
 });
+
+test('a disabled required field is not reported as empty', async () => {
+  const { JSDOM } = await import('jsdom');
+  const { buildFillReport } = await import('../src/lib/autofill/report');
+  const w = new JSDOM(`<label for="a">End date year</label><input id="a" required disabled><label for="b">Name</label><input id="b" required>`).window;
+  for (const k of ['HTMLInputElement', 'HTMLTextAreaElement', 'HTMLSelectElement', 'HTMLElement', 'HTMLButtonElement']) (globalThis as Record<string, unknown>)[k] = (w as unknown as Record<string, unknown>)[k];
+  const doc = w.document;
+  assert.deepEqual(buildFillReport(doc).empty, ['Name']);
+});
