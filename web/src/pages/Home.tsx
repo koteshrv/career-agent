@@ -6,7 +6,7 @@ import { usePoll } from '../lib/usePoll';
 import { useNoIndex } from '../lib/docMeta';
 import { Search, AlertCircle, Loader2, RefreshCw, ArrowLeft, SearchX } from 'lucide-react';
 import { searchNotice } from '../lib/searchNotice';
-import { fromServerMatch, useEvaluations } from '../lib/evaluations';
+import { fromServerMatch, useEvaluations, type JobEvaluation } from '../lib/evaluations';
 import { countLine, countUrl, jobsParams, listUrl, pageFilters, profilePlace } from '../lib/jobQuery';
 import { useProfileReadyForAi, useSearchDefaults, useStoredProfile } from '../lib/profileStorage';
 import type { Job, JobDetailResponse, JobsResponse } from '../lib/api';
@@ -317,7 +317,9 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     () => Object.fromEntries(Object.entries(estimateOf).filter(([, e]) => typeof e.score === 'number').map(([id, e]) => [id, fromServerMatch({ job: { id }, score: e.score as number, reason: '', scored_at: '', verdict: e.verdict ?? undefined })])),
     [estimateOf]
   );
-  const evaluationOf = useCallback((job: Job) => (allJobs ? undefined : evaluations[job.id] ?? estEvaluations[job.id]), [allJobs, evaluations, estEvaluations]);
+  // An AI read written before the profile last changed describes the old profile: the score stays, its text goes until the job is read again.
+  const current = useCallback((e: JobEvaluation | undefined) => (e && e.reason && profile.updatedAt && e.evaluatedAt && e.evaluatedAt < profile.updatedAt ? { ...e, reason: '', matches: [], gaps: [] } : e), [profile.updatedAt]);
+  const evaluationOf = useCallback((job: Job) => (allJobs ? undefined : current(evaluations[job.id]) ?? estEvaluations[job.id]), [allJobs, evaluations, estEvaluations, current]);
   const scoreOf = useCallback((job: Job) => shownScore(evaluationOf(job), estimateOf[job.id]), [evaluationOf, estimateOf]);
 
   const jobs = useMemo(() => {
@@ -693,7 +695,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
             {/* Reading pane */}
             {selectedJob ? (
               <section aria-label="Job details" className={cn('min-h-0 min-w-0 flex-1', detailOpen ? 'block' : 'hidden lg:block')}>
-                <ReadingPane key={selectedJob.id} chosen={Boolean(selectedJobId)} forYou={false} estimate={estimateOf[selectedJob.id]} evaluation={evaluationOf(selectedJob)} job={selectedJob} onBack={() => setJob(null)} />
+                <ReadingPane key={selectedJob.id} chosen={Boolean(selectedJobId)} forYou={false} estimate={estimateOf[selectedJob.id]} evaluation={current(evaluations[selectedJob.id]) ?? evaluationOf(selectedJob)} job={selectedJob} onBack={() => setJob(null)} />
               </section>
             ) : selectedJobId ? (
               <section aria-label="Job details" className="min-h-0 min-w-0 flex-1 rounded-md border border-border bg-card">

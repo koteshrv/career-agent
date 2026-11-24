@@ -25,7 +25,14 @@ import { BETA_FREE } from '../lib/beta';
 const SCALAR_FIELDS = ['firstName', 'lastName', 'email', 'phone', 'location', 'linkedinUrl', 'githubUrl', 'portfolioUrl', 'headline', 'summary', 'resumeText'] as const;
 
 /** Fills empty fields by default; with overwrite, incoming values win wherever they exist. */
-export function mergeProfile(current: CandidateProfile, incoming: ResumeImport['profile'], overwrite: boolean): CandidateProfile {
+export function mergeProfile(current: CandidateProfile, rawIncoming: ResumeImport['profile'], overwrite: boolean): CandidateProfile {
+  // A personal site the AI put under GitHub ("hari.dev") belongs in Website; only a github.com link stays a GitHub link.
+  const incoming = { ...rawIncoming };
+  const gh = incoming.githubUrl?.trim();
+  if (gh && !/github\.com/i.test(gh)) {
+    if (!incoming.portfolioUrl?.trim()) incoming.portfolioUrl = gh;
+    incoming.githubUrl = '';
+  }
   const next: CandidateProfile = { ...current };
   for (const f of SCALAR_FIELDS) {
     const v = incoming[f];
@@ -73,7 +80,7 @@ export function ResumeImportDialog({ startOpen = false }: { startOpen?: boolean 
   const [result, setResult] = useState<ResumeImport | null>(null);
   const [applyProfile, setApplyProfile] = useState(true);
   const [applyFilters, setApplyFilters] = useState(true);
-  const [overwrite, setOverwrite] = useState(false);
+  const [overwrite, setOverwrite] = useState(true); // importing a resume replaces the profile; untick to keep what is filled
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const toast = useToast();
   const { session } = useAuth();
@@ -89,7 +96,7 @@ export function ResumeImportDialog({ startOpen = false }: { startOpen?: boolean 
       setResult(null);
       setError(null);
       setFileName(null);
-      setOverwrite(false);
+      setOverwrite(true);
       setOpen(true);
     };
     window.addEventListener('open_onboarding_modal', onOpen);
