@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { EXTENSION_INSTALL_URL } from '../lib/extensionBridge';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { Search, Check, X, Gift } from 'lucide-react';
+import { Search, Check, X, Gift, Upload } from 'lucide-react';
 import { pendingRefLink, pendingRefOffer } from '../lib/referralLink';
 import { Page } from '../components/ui/page';
 import { Button } from '../components/ui/button';
@@ -10,11 +10,24 @@ import { RankingIllustration } from '../components/landing/RankingIllustration';
 import { AutofillDemo } from '../components/AutofillDemo';
 import { CompanyLogo } from '../components/CompanyLogo';
 import { useAuth } from '../context/AuthContext';
+import { useProfileReadyForAi } from '../lib/profileStorage';
 import { countryName } from '../lib/countries';
 import { useOverview } from '../lib/useOverview';
 import { label, type Overview } from '../lib/stats';
 import { extractSectorLandingStats } from '../lib/sectorApi';
 import { cn, fmtNum } from '../lib/utils';
+
+/** Known Indian city names (lowercase) used to surface Indian cities first from overview.by_city without extra API calls. */
+const INDIA_CITIES = new Set([
+  'bengaluru', 'bangalore', 'hyderabad', 'secunderabad', 'mumbai', 'navi mumbai', 'thane',
+  'pune', 'chennai', 'kolkata', 'delhi', 'new delhi', 'gurugram', 'gurgaon', 'noida',
+  'greater noida', 'ghaziabad', 'faridabad', 'ahmedabad', 'gandhinagar', 'jaipur', 'lucknow',
+  'kanpur', 'indore', 'bhopal', 'nagpur', 'nashik', 'surat', 'vadodara', 'coimbatore',
+  'madurai', 'kochi', 'thiruvananthapuram', 'trivandrum', 'kozhikode', 'mysuru', 'mysore',
+  'mangaluru', 'mangalore', 'visakhapatnam', 'vijayawada', 'bhubaneswar', 'patna', 'ranchi',
+  'jamshedpur', 'guwahati', 'chandigarh', 'mohali', 'dehradun', 'ludhiana', 'raipur',
+  'goa', 'panaji', 'puducherry', 'tiruchirappalli', 'hosur', 'jodhpur', 'udaipur',
+]);
 
 /** The official Chrome logo (public/chrome.svg, from Wikimedia Commons), as the extension's store listing shows it. */
 function ChromeMark({ className }: { className?: string; 'aria-hidden'?: 'true' }) {
@@ -97,17 +110,33 @@ function ProductPreview() {
   );
 }
 
-/** The hero: one search box, and the biggest categories and places as one-tap searches. */
+/** The hero: resume upload CTA, one search box, and India-first chips for quick searches. */
 function Hero({ data, totals }: { data?: Overview; totals?: { active_jobs: number; companies: number } }) {
   const navigate = useNavigate();
+  const { session } = useAuth();
+  const profileReady = useProfileReadyForAi();
   const [q, setQ] = useState('');
   const n = (v: number) => v.toLocaleString('en-IN');
   const name = (k: string) => label(k).replace(/^It /, 'IT '); // "it_support_infra" -> "IT support infra"
   const chip = 'relative hit inline-flex h-8 items-center gap-2 rounded-full border border-border bg-card px-3 text-sm text-foreground hover:bg-muted';
   const categories = data?.by_category.slice(0, 6) ?? [];
   const sectorStats = extractSectorLandingStats(data);
+  const showGov = sectorStats.government !== undefined && sectorStats.government >= 1000;
+  const showBanking = sectorStats.banking !== undefined && sectorStats.banking > 0;
   // From the public stats snapshot: no bot check, so the first paint never sends a visitor to /verify.
-  const places = [...(data?.by_country ?? [])].sort((x, y) => y.count - x.count).slice(0, 6).map((c) => ({ code: c.key, name: countryName(c.key), count: c.count }));
+  const countriesSorted = [...(data?.by_country ?? [])].sort((x, y) => y.count - x.count);
+  const indiaPlace = countriesSorted.find((c) => c.key.toUpperCase() === 'IN');
+  const indiaJobs = indiaPlace?.count;
+  const otherPlaces = countriesSorted
+    .filter((c) => c.key.toUpperCase() !== 'IN')
+    .slice(0, indiaPlace ? 5 : 6)
+    .map((c) => ({ code: c.key, name: countryName(c.key), count: c.count }));
+  const indianCities = [...(data?.by_city ?? [])]
+    .filter((c) => INDIA_CITIES.has(c.key.toLowerCase()) && c.count > 0)
+    .sort((x, y) => y.count - x.count)
+    .slice(0, 5);
+  const hasLoadedChips = Boolean(indiaPlace || indianCities.length > 0 || otherPlaces.length > 0 || categories.length > 0 || showGov || showBanking);
+
   return (
     <div className="relative">
     <div className="relative mx-auto max-w-[760px] text-center">
@@ -115,20 +144,48 @@ function Hero({ data, totals }: { data?: Overview; totals?: { active_jobs: numbe
         <span className="rounded-full border border-border-strong px-2 py-0.5 text-xs font-medium text-foreground">Beta</span>
         <span>New and improving. <Link to="/report" className={a}>Send feedback</Link></span>
       </p>
-      <h1 className="text-[32px] font-semibold leading-[1.08] tracking-[-0.02em] text-foreground sm:text-[48px]">Every job, straight from the company.</h1>
+      <h1 className="text-[32px] font-semibold leading-[1.08] tracking-[-0.02em] text-foreground sm:text-[48px]">Jobs in India, ranked against your resume.</h1>
       <p className="mx-auto mt-4 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">
         {totals ? (
-          <>{totals.active_jobs.toLocaleString('en-IN')} open jobs from {totals.companies.toLocaleString('en-IN')} companies</>
+          indiaJobs ? (
+            <>{n(indiaJobs)} open jobs in India ({n(totals.active_jobs)} across {n(totals.companies)} company career sites worldwide, remote included). </>
+          ) : (
+            <>{n(totals.active_jobs)} open jobs from {n(totals.companies)} company career sites in India and worldwide, remote included. </>
+          )
         ) : (
-          <span aria-label="Open jobs from many companies" className="inline-block h-[0.8em] w-[17ch] translate-y-[0.1em] rounded-sm bg-muted motion-safe:animate-pulse" />
+          <>
+            <span aria-label="Open jobs in India from company career sites" className="inline-block h-[0.8em] w-[17ch] translate-y-[0.1em] rounded-sm bg-muted motion-safe:animate-pulse" />
+            {' in India and worldwide, remote included. '}
+          </>
         )}
-        , taken from their own career sites, worldwide, remote roles included. Scored against your resume, with the skills you bring and the ones the job still wants.
+        Scored against your resume, with the skills you bring and the ones each role still wants.
       </p>
+      <div className="mt-7 flex justify-center">
+        {session && !profileReady ? (
+          <Button
+            type="button"
+            variant="primary"
+            size="lg"
+            onClick={() => window.dispatchEvent(new CustomEvent('open_onboarding_modal'))}
+            className="h-auto min-h-11 max-w-full whitespace-normal px-6 py-2.5 text-center"
+          >
+            <Upload aria-hidden="true" />
+            Upload your resume, see your ranked jobs
+          </Button>
+        ) : (
+          <Button asChild variant="primary" size="lg" className="h-auto min-h-11 max-w-full whitespace-normal px-6 py-2.5 text-center">
+            <Link to={session ? '/matches' : '/signin?next=%2Fjobs'}>
+              <Upload aria-hidden="true" />
+              Upload your resume, see your ranked jobs
+            </Link>
+          </Button>
+        )}
+      </div>
       <form
         role="search"
         action="/jobs"
         onSubmit={(e) => { e.preventDefault(); navigate(q.trim() ? `/jobs?q=${encodeURIComponent(q.trim())}` : '/jobs'); }}
-        className="mx-auto mt-8 flex max-w-[640px] gap-2 rounded-lg border border-border-strong bg-card p-2 shadow-sm"
+        className="mx-auto mt-5 flex max-w-[640px] gap-2 rounded-lg border border-border-strong bg-card p-2 shadow-sm"
       >
         <label className="relative min-w-0 flex-1">
           <span className="sr-only">Search jobs</span>
@@ -138,25 +195,35 @@ function Hero({ data, totals }: { data?: Overview; totals?: { active_jobs: numbe
             className="h-12 w-full rounded-sm bg-transparent pl-11 pr-3 text-lg text-foreground placeholder:text-muted-foreground/80 focus:outline-none [&::-webkit-search-cancel-button]:hidden"
           />
         </label>
-        <Button type="submit" variant="primary" size="lg" className="h-12 px-6">Search</Button>
+        <Button type="submit" variant="secondary" size="lg" className="h-12 shrink-0 px-5 sm:px-6">Search</Button>
       </form>
       <p className="mt-3 text-sm text-muted-foreground">Free to search. No signup. We never submit applications for you.</p>
       <ProductPreview />
       <div className="mx-auto mt-6 flex min-h-[192px] sm:min-h-[72px] max-w-[760px] flex-wrap justify-center gap-2">
-        <Link to="/jobs?workplace_type=remote" className={chip}>Remote</Link>
-        {sectorStats.government !== undefined && (
-          <Link to="/jobs?sector=government" className={chip}>
-            Government jobs{sectorStats.government !== null ? <span className="tabular-nums text-muted-foreground">{n(sectorStats.government)}</span> : null}
-          </Link>
-        )}
-        {sectorStats.banking !== undefined && (
-          <Link to="/jobs?sector=banking" className={chip}>
-            Banking jobs{sectorStats.banking !== null ? <span className="tabular-nums text-muted-foreground">{n(sectorStats.banking)}</span> : null}
-          </Link>
-        )}
-        {categories.length > 0 || places.length > 0 || sectorStats.government !== undefined || sectorStats.banking !== undefined ? (
+        {hasLoadedChips ? (
           <>
-            {places.map((c) => (
+            {indiaPlace && (
+              <Link key={indiaPlace.key} to={`/jobs?country=${indiaPlace.key}`} className={chip}>
+                {countryName(indiaPlace.key)} <span className="tabular-nums text-muted-foreground">{n(indiaPlace.count)}</span>
+              </Link>
+            )}
+            {indianCities.map((c) => (
+              <Link key={c.key} to={`/jobs?cities=${encodeURIComponent(c.key)}`} className={chip}>
+                {c.key} <span className="tabular-nums text-muted-foreground">{n(c.count)}</span>
+              </Link>
+            ))}
+            {showBanking && sectorStats.banking !== undefined && (
+              <Link to="/jobs?sector=banking" className={chip}>
+                Banking jobs <span className="tabular-nums text-muted-foreground">{n(sectorStats.banking)}</span>
+              </Link>
+            )}
+            {showGov && sectorStats.government !== undefined && (
+              <Link to="/jobs?sector=government" className={chip}>
+                Government jobs <span className="tabular-nums text-muted-foreground">{n(sectorStats.government)}</span>
+              </Link>
+            )}
+            <Link to="/jobs?workplace_type=remote" className={chip}>Remote</Link>
+            {otherPlaces.map((c) => (
               <Link key={c.code} to={`/jobs?country=${c.code}`} className={chip}>
                 {c.name} <span className="tabular-nums text-muted-foreground">{n(c.count)}</span>
               </Link>
@@ -168,14 +235,17 @@ function Hero({ data, totals }: { data?: Overview; totals?: { active_jobs: numbe
             ))}
           </>
         ) : (
-          [100, 140, 130, 110, 105, 115, 160, 120, 150, 135, 95, 105].map((w, i) => (
-            <div
-              key={i}
-              aria-hidden="true"
-              style={{ width: `${w}px` }}
-              className="h-8 rounded-full border border-border/60 bg-card/60 motion-safe:animate-pulse"
-            />
-          ))
+          <>
+            <Link to="/jobs?workplace_type=remote" className={chip}>Remote</Link>
+            {[100, 140, 130, 110, 105, 115, 160, 120, 150, 135, 95, 105].map((w, i) => (
+              <div
+                key={i}
+                aria-hidden="true"
+                style={{ width: `${w}px` }}
+                className="h-8 rounded-full border border-border/60 bg-card/60 motion-safe:animate-pulse"
+              />
+            ))}
+          </>
         )}
       </div>
       <LogoRow />
@@ -251,7 +321,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'Which countries and roles do you cover?',
-    a: 'Worldwide, including remote roles, and we keep adding employers. Filter by country, city, work mode and experience on any list, in tech and outside it.',
+    a: 'India first, plus worldwide and remote roles, and we keep adding employers. Filter by country, city, work mode and experience on any list, in tech and outside it.',
   },
   {
     q: 'How does the match score work?',

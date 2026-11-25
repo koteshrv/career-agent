@@ -84,12 +84,12 @@ function LandingFallback() {
             <div>
               <div className="relative mx-auto max-w-[760px] text-center">
                 <h1 className="text-[32px] font-semibold leading-[1.08] tracking-[-0.02em] text-foreground sm:text-[48px]">
-                  Every job, straight from the company.
+                  Jobs in India, ranked against your resume.
                 </h1>
                 <p className="mx-auto mt-4 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">
-                  Open jobs taken from companies' own career sites, worldwide, remote roles included. Scored against your resume, with the skills you bring and the ones the job still wants.
+                  Open jobs from company career sites in India and worldwide, remote included. Scored against your resume, with the skills you bring and the ones each role still wants.
                 </p>
-                <div className="mx-auto mt-8 flex h-16 max-w-[640px] items-center gap-2 rounded-lg border border-border-strong bg-card p-2 shadow-sm" />
+                <div className="mx-auto mt-16 flex h-16 max-w-[640px] items-center gap-2 rounded-lg border border-border-strong bg-card p-2 shadow-sm" />
               </div>
             </div>
           </div>
