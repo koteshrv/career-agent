@@ -1,11 +1,11 @@
-import { lazy, Suspense, useState, useMemo, useEffect } from 'react';
+import { lazy, Suspense, useState, useMemo, useEffect, useRef, type KeyboardEvent } from 'react';
 import { track } from '../lib/track';
 
 // react-markdown + rehype-raw/sanitize are ~150 kB: loaded when the first posting opens, not with the list.
 const Markdown = lazy(() => import('./Markdown'));
 import { useNavigate } from 'react-router-dom';
 import useSWR from 'swr';
-import { ExternalLink, Copy, Check, Flag, Bug, ArrowLeft, FileText, Sparkles, PenLine, Mail } from 'lucide-react';
+import { ExternalLink, Copy, Check, Flag, Bug, ArrowLeft, FileText, Sparkles, PenLine, Mail, Puzzle } from 'lucide-react';
 import type { Job, JobDetailResponse } from '../lib/api';
 import { ApiError, fetcher } from '../lib/api';
 import { CompanyLogo } from './CompanyLogo';
@@ -40,13 +40,16 @@ import { UpgradeDialog } from './billing/UpgradeDialog';
 import { ResumeFirst } from './ResumeFirst';
 import { SampleResumeWarning } from './SampleResumeWarning';
 import { QuotaNotice } from './QuotaNotice';
-import { useCreditWeights } from '../lib/saas/hooks';
+import { useCreditWeights, useExtensionInstallUrl } from '../lib/saas/hooks';
 import { credits as fmtCredits } from '../lib/saas/limits';
 import { AppliedPrompt } from './AppliedPrompt';
 import { noteApplyTap } from '../lib/applyFlow';
 import { parseResumeDraft } from '../lib/tailoredResume';
 import { socialProofLines, type JobStats } from '../lib/socialProof';
 import { SimilarJobs } from './SimilarJobs';
+import { useAuth } from '../context/AuthContext';
+import { useExtensionStatus } from '../lib/useExtensionStatus';
+import { isApplyExtensionNudgeSnoozed, shouldShowApplyExtensionNudge, snoozeApplyExtensionNudge } from '../lib/extensionInstall';
 
 interface ReadingPaneProps {
   job: Job;
@@ -98,6 +101,12 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate, chosen
   const toast = useToast();
   const navigate = useNavigate();
   const { isReported, markReported } = useReportedJobs();
+  const { session } = useAuth();
+  const extensionInstalled = useExtensionStatus();
+  const extensionInstallUrl = useExtensionInstallUrl();
+  const [clickedJobId, setClickedJobId] = useState<string | null>(null);
+  const [snoozed, setSnoozed] = useState(() => isApplyExtensionNudgeSnoozed());
+  const applyRef = useRef<HTMLAnchorElement>(null);
 
   // The feed omits long fields; fetch the full posting when they are missing.
   const needsFullFetch = Boolean(job && !job.description && !job.cleaned_description && !job.raw_description);
@@ -105,6 +114,34 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate, chosen
   const detailQuota = detailError instanceof ApiError && detailError.daily;
 
   const current: Job = detailData?.job || job;
+  const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  const showExtensionNudge = shouldShowApplyExtensionNudge({
+    clicked: clickedJobId === current.id,
+    signedIn: Boolean(session),
+    extensionInstalled,
+    userAgent,
+    snoozed,
+  });
+
+  const handleApplyClick = () => {
+    noteApplyTap(current.id);
+    setSnoozed(isApplyExtensionNudgeSnoozed());
+    setClickedJobId(current.id);
+  };
+
+  const handleSnoozeExtensionNudge = () => {
+    snoozeApplyExtensionNudge();
+    setSnoozed(true);
+    setClickedJobId(null);
+    applyRef.current?.focus();
+  };
+
+  const handleNudgeKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape') {
+      setClickedJobId(null);
+      applyRef.current?.focus();
+    }
+  };
   // Aggregate view/apply counts (the API hides any under 5). Optional: no polling, a 404 or any error just shows nothing.
   const { data: stats } = useSWR<JobStats>(current.id ? `/v1/jobs/${current.id}/stats` : null,
      fetcher, { revalidateOnFocus: false, revalidateOnReconnect: false, shouldRetryOnError: false });
@@ -311,7 +348,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate, chosen
           <div>
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <Button asChild variant="primary" size="lg" className="max-w-full">
-              <a href={destinationUrl} target="_blank" rel="noopener noreferrer" onClick={() => noteApplyTap(current.id)}>
+              <a ref={applyRef} href={destinationUrl} target="_blank" rel="noopener noreferrer" onClick={handleApplyClick}>
                 <span>Apply</span>
                 <ExternalLink />
               </a>
@@ -319,6 +356,34 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate, chosen
             <SaveButton job={current} variant="labelled" />
             <FollowButton company={current.company} size="lg" />
           </div>
+          {showExtensionNudge && (
+            <div
+              role="region"
+              aria-label="Chrome extension autofill"
+              aria-live="polite"
+              onKeyDown={handleNudgeKeyDown}
+              className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 rounded-md border border-border bg-muted/50 px-4 py-3 text-sm"
+            >
+              <div className="flex min-w-0 items-start gap-2.5">
+                <Puzzle className="mt-0.5 size-4 shrink-0 text-foreground" aria-hidden="true" />
+                <p className="min-w-0 text-foreground">
+                  Applying? The CareerAgent extension fills this form for you.{' '}
+                  <span className="text-muted-foreground">It never submits.</span>
+                </p>
+              </div>
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <Button asChild variant="secondary" size="sm">
+                  <a href={extensionInstallUrl} target="_blank" rel="noopener noreferrer">
+                    <span>Install extension</span>
+                    <ExternalLink aria-hidden="true" />
+                  </a>
+                </Button>
+                <Button variant="ghost" size="sm" onClick={handleSnoozeExtensionNudge}>
+                  Not now
+                </Button>
+              </div>
+            </div>
+          )}
           </div>
 
           {/* At 2xl the AI box and the evaluation sit in a sticky right column beside the posting; below that, in the flow. */}
