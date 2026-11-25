@@ -16,7 +16,7 @@ Each signed-in user has one stored list of jobs scored against their profile. `G
 | Free | `basic` | The same pools at a fifth of the size (600 each); the best 1,000 by score are kept (`depthCap`). |
 | Pro | `full` | Every active job in scope (about 350,000 on the live corpus), walked in `(created_at, id)` batches of `RANK_BATCH` (5,000). |
 
-The scorer is the same for both (`matchScore` on title, skills, years, seniority). The embedding-similarity bonus (up to +10 points) is on for every plan; it only orders rows that already cleared the base score and never gates one.
+The scorer is the same for both (`matchScore` on title, skills, years, seniority). The embedding-similarity bonus (up to +10 points) is on for every plan; it only orders rows that already cleared the base score and never gates one. `skills_missing` never lists skills.json entries typed `other` (mentoring, leadership, UX design...): they still count when matched, but are not shown as gaps.
 
 ## What is stored
 

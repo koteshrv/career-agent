@@ -331,3 +331,11 @@ describe('matchScore: user experience range preference (yoe_pref_min / yoe_pref_
     expect(matchScore(base, job, null).match).toBe(matchScore({ ...base, yoe_pref_min: 3, yoe_pref_max: 5 }, job, null).match);
   });
 });
+
+describe('missing skills: soft skills are never listed', () => {
+  it('keeps tech gaps, drops skills.json "other" entries', () => {
+    const r = matchScore({ skills: ['Java', 'Python'] } as any, { title: 'Senior Software Engineer', skills: ['Java', 'Kafka', 'Mentoring', 'Leadership', 'UX Design'] } as any, null);
+    expect(r.skills_missing).toEqual(['Kafka']);
+    expect(r.skills_total).toBe(5);
+  });
+});

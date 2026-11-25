@@ -93,6 +93,8 @@ const rawKey = (s: string) => {
 // Alias -> canonical map and canonical -> all lower-cased spellings group.
 const ALIAS_KEY = new Map<string, string>();
 const ALIAS_GROUP = new Map<string, string[]>();
+/** Canonical keys of skills.json entries typed 'other' (mentoring, leadership, UX design...): never listed as missing. */
+const SOFT_KEYS = new Set<string>();
 
 function registerAliasGroup(canonicalName: string, aliases: string[]) {
   const canonical = rawKey(canonicalName);
@@ -148,10 +150,13 @@ for (const g of DEFAULT_ALIASES) {
 for (const entry of (skillsData as SkillEntry[])) {
   if (entry?.name) {
     registerAliasGroup(entry.name, entry.aliases ?? []);
+    if (entry.type === 'other') SOFT_KEYS.add(ALIAS_KEY.get(rawKey(entry.name)) ?? rawKey(entry.name));
   }
 }
 
 export const skillKey = (s: string) => ALIAS_KEY.get(rawKey(s)) ?? rawKey(s);
+/** A soft or non-technical skill: it still counts towards the score when matched, but is never shown as missing. */
+export const isSoftSkill = (s: string) => SOFT_KEYS.has(skillKey(s));
 
 const LEVEL_WORDS = new Set(['senior', 'sr', 'junior', 'jr', 'lead', 'staff', 'principal', 'head', 'associate', 'intern', 'trainee', 'entry', 'mid', 'level', 'i', 'ii', 'iii', 'iv']);
 const words = (s: string, ignoreLevel = false) => {
@@ -366,7 +371,7 @@ export function matchScore(p: MatchProfile, job: MatchJob, similarity: number | 
       return mineLow.some((m) => m.length > 1 && (hasWord(slow, m) || hasWord(m, slow)));
     };
     const hit = theirs.filter(has);
-    have = hit; missing = theirs.filter((s) => !has(s));
+    have = hit; missing = theirs.filter((s) => !has(s) && !isSoftSkill(s));
     matched = hit.length; total = theirs.length; skills = Math.min(matched / skillBar(total, k.skillCap), 1);
   } else if (mine.length) {
     have = mine.filter((s) => spellings(s).some((x) => hasWord(hay, x)));
