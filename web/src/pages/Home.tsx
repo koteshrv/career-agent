@@ -35,6 +35,7 @@ import type { Estimate } from '../lib/matchEstimate';
 import { QuotaNotice, ResultCapNotice } from '../components/QuotaNotice';
 import { RankAllControl } from '../components/RankAllControl';
 import { BulkEvaluateBar } from '../components/BulkEvaluateBar';
+import { NextSteps } from '../components/NextSteps';
 
 const PAGE_SIZE = 50;
 /** The list's scroll offset per feed (mode + filters) for this tab: back, or the tab bar, returns to the same row. */
@@ -647,6 +648,10 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                       </div>
                     }
                   />
+                )}
+
+                {mode === 'matches' && fromCand && (
+                  <NextSteps ready={ranked && !rankingPreparing && !countryBusy && !isLoadingInitialData && !stale && shownJobs.length > 0} job={sort === 'best' ? shownJobs[0] : undefined} />
                 )}
 
                 {shownJobs.length > 0 && !isLoadingInitialData && (
