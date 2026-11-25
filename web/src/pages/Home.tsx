@@ -475,7 +475,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
         : 'Site busy'
       : 'Feed unavailable'
     : total !== undefined
-    ? allJobs ? `${countLine(total, countMeta, total === 1 ? 'job' : 'jobs')}, newest first` : countLine(total, countMeta, total === 1 ? 'match' : 'matches')
+    ? allJobs ? countLine(total, countMeta, `${total === 1 ? 'job' : 'jobs'}, ${filters.q.trim() ? 'best matches first' : 'newest first'}`) : countLine(total, countMeta, total === 1 ? 'match' : 'matches')
     : allJobs
     ? 'All jobs, newest first'
     : !hasActiveFilters
