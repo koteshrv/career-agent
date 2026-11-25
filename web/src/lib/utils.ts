@@ -8,6 +8,10 @@ export function cn(...inputs: ClassValue[]) {
 /** The one number format for counts everywhere (Indian grouping: 11,84,591). */
 export const fmtNum = (n: number): string => n.toLocaleString('en-IN');
 
+/** "1.18M+" / "178k+" / "950": a large total for a headline, rounded down. */
+export const fmtBig = (n: number): string =>
+  n >= 1_000_000 ? `${(Math.floor(n / 10_000) / 100).toFixed(2)}M+` : n >= 1000 ? `${Math.floor(n / 1000)}k+` : fmtNum(n);
+
 /** "22 Nov, 10:59 pm" in the viewer's time zone; the year only when it is not this one. The one date-and-time format for lists and stamps. */
 export function formatListDate(iso?: string | null, now = Date.now()): string {
   const d = new Date(iso ?? '');

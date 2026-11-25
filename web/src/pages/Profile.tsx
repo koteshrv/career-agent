@@ -194,7 +194,7 @@ export function Profile() {
         await storeBase(file, profile);
         await accountResumes.mutate();
       } else if (!text.trim()) {
-        throw new Error('No text could be read from that file. Use a text-based PDF, .txt or .md.');
+        throw new Error('No text could be read from that file. Use a text-based PDF, Word (.docx), .txt or .md.');
       }
       change('resumeFileName', file.name);
       if (text.trim()) change('resumeText', text);
@@ -256,7 +256,7 @@ export function Profile() {
         title="Resumes"
         description={
           <>
-            Resumes are kept in your account and work on any browser. A .tex resume becomes the template the AI rewrites for each job; PDF, .md and .txt are read into your profile content first (a Word file is kept for tailoring only). With the extension connected, a PDF can also be attached when a form asks for a resume. Up to 6,000 characters of the resume text are stored with your account profile and used only to compute the matching embedding (also sent to the embedding model provider), deletable by deleting your account.
+            Resumes are kept in your account and work on any browser. A .tex resume becomes the template the AI rewrites for each job; PDF, Word, .md and .txt are read into your profile content first. With the extension connected, a PDF can also be attached when a form asks for a resume. Up to 6,000 characters of the resume text are stored with your account profile and used only to compute the matching embedding (also sent to the embedding model provider), deletable by deleting your account.
           </>
         }
       >

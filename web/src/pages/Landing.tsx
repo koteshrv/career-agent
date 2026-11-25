@@ -14,7 +14,7 @@ import { countryName } from '../lib/countries';
 import { useOverview } from '../lib/useOverview';
 import { label, type Overview } from '../lib/stats';
 import { extractSectorLandingStats } from '../lib/sectorApi';
-import { cn, fmtNum } from '../lib/utils';
+import { cn, fmtBig } from '../lib/utils';
 
 /** The official Chrome logo (public/chrome.svg, from Wikimedia Commons), as the extension's store listing shows it. */
 function ChromeMark({ className }: { className?: string; 'aria-hidden'?: 'true' }) {
@@ -218,9 +218,6 @@ function Catalogue({ data }: { data?: Overview }) {
   );
 }
 
-/** "11,84,000+" from a total: the thousands, rounded down, grouped like every other count. */
-const thousands = (n: number) => (n < 1000 ? fmtNum(n) : `${fmtNum(Math.floor(n / 1000) * 1000)}+`);
-
 
 // The bots' column holds only what we say about them in the intro; CareerAgent's rows are the product's own claims.
 const BOTS = ['Send hundreds of applications a week, in your name', 'Many are screened out unread', 'Hundreds sent, no interviews to show for it'] as const;
@@ -325,7 +322,7 @@ export function Landing() {
       </div>
 
       <Band id="what" title="One application for everything." intro="CareerAgent is a job search app: find the job, tailor your resume, apply, autofill the form and track it to an offer, in one place instead of five tools and a spreadsheet.">
-        <Bento jobs={totals ? `${thousands(totals.active_jobs)} postings` : 'Postings'} />
+        <Bento jobs={totals ? `${fmtBig(totals.active_jobs)} postings` : 'Postings'} />
       </Band>
 
       <Band

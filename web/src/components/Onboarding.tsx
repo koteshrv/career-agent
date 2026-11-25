@@ -95,7 +95,7 @@ export function Onboarding() {
     markSeen(uid);
     setDismissed(true);
     pushServerProfile().catch(() => toast('Profile saved, but matching did not update. Try again from your profile.', 'error'));
-    navigate('/jobs');
+    navigate('/matches');
   };
 
   const set = (k: keyof OnboardingDraft) => (e: React.ChangeEvent<HTMLInputElement>) => setDraft((d) => (d ? { ...d, [k]: e.target.value } : d));
@@ -119,10 +119,10 @@ export function Onboarding() {
           <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-md border border-dashed border-border-strong bg-card p-8 text-center hover:bg-muted">
             {busy ? <WorkingMark className="size-7" /> : <Upload className="size-7 text-muted-foreground" aria-hidden="true" />}
             <span className="text-base font-medium text-foreground">{busy ? 'Reading your resume' : 'Choose your resume'}</span>
-            <span className="text-sm text-muted-foreground">{busy ? 'This usually takes 15 to 45 seconds.' : 'PDF, .txt or .md, up to 5 MB. We read it in your browser and send the text to the AI.'}</span>
-            <input type="file" accept=".pdf,.txt,.md,.markdown" onChange={onFile} disabled={busy} className="sr-only" />
+            <span className="text-sm text-muted-foreground">{busy ? 'This usually takes 15 to 45 seconds. Keep this window open.' : 'PDF, Word (.docx), .txt or .md, up to 5 MB. We read it in your browser and send the text to the AI.'}</span>
+            <input type="file" accept=".pdf,.docx,.txt,.md,.markdown" onChange={onFile} disabled={busy} className="sr-only" />
           </label>
-          {error && <p role="alert" className="mt-3 rounded-sm border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
+          {error && <p role="alert" className="mt-3 rounded-sm border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error} Choose the file again to retry, or skip and fill your profile by hand.</p>}
         </>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">

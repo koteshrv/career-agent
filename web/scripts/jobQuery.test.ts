@@ -112,5 +112,5 @@ test('Open to filters postings in the browser for older APIs', () => {
 
 test('countLine never undercounts loaded rows and says what the depth means', () => {
   assert.equal(countLine(40, { loaded: 61 }, 'matches'), '61 matches');
-  assert.equal(countLine(1000, { capped: true, depth: 100 }, 'jobs'), '1,000+ jobs, you can browse the first 100');
+  assert.equal(countLine(1000, { capped: true, depth: 100 }, 'jobs'), '1,000+ jobs, showing the first 100, refine your search to narrow it');
 });

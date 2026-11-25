@@ -153,7 +153,7 @@ export function ResumeImportDialog({ startOpen = false }: { startOpen?: boolean 
     // The matching profile drives server matching and match alerts.
     if (signedIn) pushServerProfile().catch((e) => toast(`Profile saved, but matching did not update: ${e instanceof Error ? e.message : String(e)}`, 'error'));
     const pdf = read.current;
-    if (storesPdf && pdf && /\.(pdf|txt|md)$/i.test(pdf.file.name) && pdf.file.size <= 2 * 1024 * 1024) {
+    if (storesPdf && pdf && /\.(pdf|docx|txt|md)$/i.test(pdf.file.name) && pdf.file.size <= 2 * 1024 * 1024) {
       storeBase(pdf.file, getStoredProfile())
         .then(() => resumes.mutate())
         .catch((e) => {
@@ -221,9 +221,9 @@ export function ResumeImportDialog({ startOpen = false }: { startOpen?: boolean 
             {busy ? (
               <AiWorking className="mt-1 w-full max-w-sm text-left" steps={['Reading the file', 'Finding your details with AI']} current={stage === 'ai' ? 1 : 0} hint="usually 15-45 s" />
             ) : (
-              <span className="text-sm text-muted-foreground">PDF, .txt or .md, up to 5 MB.</span>
+              <span className="text-sm text-muted-foreground">PDF, Word (.docx), .txt or .md, up to 5 MB.</span>
             )}
-            <input type="file" accept=".pdf,.txt,.md,.markdown" onChange={handleFile} disabled={busy} className="sr-only" />
+            <input type="file" accept=".pdf,.docx,.txt,.md,.markdown" onChange={handleFile} disabled={busy} className="sr-only" />
           </label>
           {error && (
             <p role="alert" className="mt-3 rounded-sm border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
