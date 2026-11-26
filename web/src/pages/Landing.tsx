@@ -110,7 +110,7 @@ function ProductPreview() {
   );
 }
 
-/** The hero: resume upload CTA, one search box, and India-first chips for quick searches. */
+/** The hero: resume upload CTA, one search box, and quick-search chips (India and its cities first, then other countries). */
 function Hero({ data, totals }: { data?: Overview; totals?: { active_jobs: number; companies: number } }) {
   const navigate = useNavigate();
   const { session } = useAuth();
@@ -126,7 +126,6 @@ function Hero({ data, totals }: { data?: Overview; totals?: { active_jobs: numbe
   // From the public stats snapshot: no bot check, so the first paint never sends a visitor to /verify.
   const countriesSorted = [...(data?.by_country ?? [])].sort((x, y) => y.count - x.count);
   const indiaPlace = countriesSorted.find((c) => c.key.toUpperCase() === 'IN');
-  const indiaJobs = indiaPlace?.count;
   const otherPlaces = countriesSorted
     .filter((c) => c.key.toUpperCase() !== 'IN')
     .slice(0, indiaPlace ? 5 : 6)
@@ -144,18 +143,14 @@ function Hero({ data, totals }: { data?: Overview; totals?: { active_jobs: numbe
         <span className="rounded-full border border-border-strong px-2 py-0.5 text-xs font-medium text-foreground">Beta</span>
         <span>New and improving. <Link to="/report" className={a}>Send feedback</Link></span>
       </p>
-      <h1 className="text-[32px] font-semibold leading-[1.08] tracking-[-0.02em] text-foreground sm:text-[48px]">Jobs in India, ranked against your resume.</h1>
+      <h1 className="text-[32px] font-semibold leading-[1.08] tracking-[-0.02em] text-foreground sm:text-[48px]">Every job, straight from the company.</h1>
       <p className="mx-auto mt-4 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">
         {totals ? (
-          indiaJobs ? (
-            <>{n(indiaJobs)} open jobs in India ({n(totals.active_jobs)} across {n(totals.companies)} company career sites worldwide, remote included). </>
-          ) : (
-            <>{n(totals.active_jobs)} open jobs from {n(totals.companies)} company career sites in India and worldwide, remote included. </>
-          )
+          <>{n(totals.active_jobs)} open jobs from {n(totals.companies)} company career sites worldwide, remote included. </>
         ) : (
           <>
-            <span aria-label="Open jobs in India from company career sites" className="inline-block h-[0.8em] w-[17ch] translate-y-[0.1em] rounded-sm bg-muted motion-safe:animate-pulse" />
-            {' in India and worldwide, remote included. '}
+            <span aria-label="Open jobs from company career sites" className="inline-block h-[0.8em] w-[17ch] translate-y-[0.1em] rounded-sm bg-muted motion-safe:animate-pulse" />
+            {' worldwide, remote included. '}
           </>
         )}
         Scored against your resume, with the skills you bring and the ones each role still wants.
@@ -318,7 +313,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'Which countries and roles do you cover?',
-    a: 'India first, plus worldwide and remote roles, and we keep adding employers. Filter by country, city, work mode and experience on any list, in tech and outside it.',
+    a: 'Worldwide, including remote roles, and we keep adding employers. Filter by country, city, work mode and experience on any list, in tech and outside it.',
   },
   {
     q: 'How does the match score work?',

@@ -326,9 +326,10 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const jobs = useMemo(() => {
     const base = fromCand ? candidates.map((c) => c.job) : effectiveRawJobs;
     // Best shown score first (the AI score, else the estimate the row displays); unscored postings follow in the API's order.
-    // The ranked list too: the API orders by its stored score, the row shows the AI score when there is one, so the two can disagree.
-    if (allJobs) return base;
-    return fromCand && sort !== 'best' ? base : sortByShownScore(base, scoreOf);
+    // Not the ranked list: the API already orders it (shown score, AI score first, plus freshness and company type), and re-sorting
+    // here by the bare score put month-old postings above equal-fit new ones.
+    if (allJobs || fromCand) return base;
+    return sortByShownScore(base, scoreOf);
   }, [fromCand, allJobs, sort, candidates, effectiveRawJobs, scoreOf]);
 
   // AI-review view: the ranked list is sorted and filtered by the server (candFilters); any other list does it over the loaded rows.
@@ -475,7 +476,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
         : 'Site busy'
       : 'Feed unavailable'
     : total !== undefined
-    ? allJobs ? countLine(total, countMeta, `${total === 1 ? 'job' : 'jobs'}, ${filters.q.trim() ? 'best matches first' : 'newest first'}`) : countLine(total, countMeta, total === 1 ? 'match' : 'matches')
+    ? allJobs ? countLine(total, countMeta, `${total === 1 ? 'job' : 'jobs'}, newest first`) : countLine(total, countMeta, total === 1 ? 'match' : 'matches')
     : allJobs
     ? 'All jobs, newest first'
     : !hasActiveFilters
