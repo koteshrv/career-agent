@@ -432,7 +432,7 @@ def apply(args):
                        [r["fingerprint"] for r in keep], args.allow_mass_close, args.release_board)
     report(plan, boards, keep, day, args, conn, flushed)
     if not args.apply:
-        print(f"AGE\twould expire {fr.expire_aged(conn, args.age_expire_days, dry_run=True)} jobs dated over {args.age_expire_days} days ago")
+        print(f"AGE\twould expire {fr.expire_aged(conn, args.age_expire_days, dry_run=True)} aggregator-board jobs dated over {args.age_expire_days} days ago")
         print("DRY RUN: nothing written. Add --apply to do this.")
         return
     rest = [r for r in keep if r["fingerprint"] not in flushed]
@@ -443,7 +443,7 @@ def apply(args):
         if fp in db:
             board_fps[b].append(fp)
     fr.execute(conn, plan, board_fps, {b: len(s) for b, s in listed.items()}, new_by_board, args.date)
-    print(f"AGE\texpired {fr.expire_aged(conn, args.age_expire_days)} jobs dated over {args.age_expire_days} days ago")
+    print(f"AGE\texpired {fr.expire_aged(conn, args.age_expire_days)} aggregator-board jobs dated over {args.age_expire_days} days ago")
     with open(FRESH / "known.tsv", "a", encoding="utf-8") as f:
         f.writelines(new_lines)
     (day / "APPLIED").write_text(datetime.now(timezone.utc).isoformat(), encoding="utf-8")

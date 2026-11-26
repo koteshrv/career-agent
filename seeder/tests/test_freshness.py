@@ -338,3 +338,8 @@ def test_employer_is_ignored_for_other_providers():
 def test_age_expiry_is_off_at_zero_and_never_reopened():
     assert fr.expire_aged(None, 0) == 0
     assert "'a'" in fr._CLOSED_BY_US  # a board that still lists an age-expired job does not bring it back
+
+
+def test_age_expiry_only_touches_aggregator_boards():
+    assert "ats_provider = ANY(%s)" in fr._AGE_EXPIRE  # a company's own ATS listing an old date is left open
+    assert "greenhouse" not in fr.AGE_EXPIRE_PROVIDERS and {"consider", "getro"} <= set(fr.AGE_EXPIRE_PROVIDERS)

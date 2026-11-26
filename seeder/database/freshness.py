@@ -27,6 +27,9 @@ EXPIRE_DAYS, EXPIRE_MIN_RUNS = 60, 30
 # stated posting date older than this closes it (reason 'a'; never reopened by a listing, a repost has a new URL). NULL dates are left alone:
 # created_at is when we first saw it, not how old the posting is. 0 switches it off.
 AGE_EXPIRE_DAYS = 120
+# Only aggregator boards relist other sites' postings long after they close. A company's own ATS listing an old date is usually an
+# evergreen opening that is still live: those stay, and the For you order already sinks them (freshness penalty in the API).
+AGE_EXPIRE_PROVIDERS = ['consider', 'getro', 'remotive', 'jobicy', 'himalayas', 'workingnomads']
 # The MIN_RUNS: a pipeline outage is not board evidence. Days alone would condemn every failing board on the day
 # after a two-week gap in the cron.
 
@@ -210,7 +213,7 @@ _STATE_COLS = ("board", "company", "first_run_at", "last_ok_at", "last_nonempty_
 _CLOSE = """WITH c AS (UPDATE jobs SET status = 'expired' WHERE job_fingerprint = ANY(%s) AND status = 'active' RETURNING id)
             INSERT INTO job_status_events (job_id, reason) SELECT id, %s::"char" FROM c"""
 _AGE_EXPIRE = """WITH c AS (UPDATE jobs SET status = 'expired' WHERE id IN (
-                   SELECT id FROM jobs WHERE status = 'active' AND posted_at < now() - %s * interval '1 day' LIMIT %s) RETURNING id)
+                   SELECT id FROM jobs WHERE status = 'active' AND ats_provider = ANY(%s) AND posted_at < now() - %s * interval '1 day' LIMIT %s) RETURNING id)
                  INSERT INTO job_status_events (job_id, reason) SELECT id, 'a'::"char" FROM c"""
 _REOPEN = """WITH c AS (UPDATE jobs SET status = 'active' WHERE job_fingerprint = ANY(%s) AND status = 'expired' RETURNING id)
              INSERT INTO job_status_events (job_id, reason) SELECT id, 'r'::"char" FROM c"""
@@ -288,17 +291,17 @@ def execute(conn, plan: Plan, board_fps: Dict[str, List[str]], listed_counts: Di
 
 
 def expire_aged(conn, days: int = AGE_EXPIRE_DAYS, dry_run: bool = False) -> int:
-    """Closes active jobs whose stated posting date is older than `days` (reason 'a'). Returns how many (dry run: would)."""
+    """Closes active aggregator-board jobs (AGE_EXPIRE_PROVIDERS) whose stated posting date is older than `days` (reason 'a'). Returns how many (dry run: would)."""
     if days <= 0:
         return 0
     with conn.cursor() as cur:
         if dry_run:
-            cur.execute("SELECT count(*) FROM jobs WHERE status = 'active' AND posted_at < now() - %s * interval '1 day'", (days,))
+            cur.execute("SELECT count(*) FROM jobs WHERE status = 'active' AND ats_provider = ANY(%s) AND posted_at < now() - %s * interval '1 day'", (AGE_EXPIRE_PROVIDERS, days))
             return cur.fetchone()[0]
         total = 0
         while True:  # each batch its own transaction, as execute()
             with conn.transaction():
-                cur.execute(_AGE_EXPIRE, (days, BATCH))
+                cur.execute(_AGE_EXPIRE, (AGE_EXPIRE_PROVIDERS, days, BATCH))
                 n = cur.rowcount
             total += n
             if n < BATCH:
