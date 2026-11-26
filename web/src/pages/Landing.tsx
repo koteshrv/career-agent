@@ -368,7 +368,7 @@ function ProductVideo() {
       ) : (
         <button type="button" onClick={() => setPlay(true)} className="group absolute inset-0 size-full" aria-label="Play the CareerAgent video (70 seconds)">
           <img src={`https://i.ytimg.com/vi/${VIDEO_ID}/maxresdefault.jpg`} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
-          <span className="absolute bottom-3 left-3 inline-flex items-center gap-2 rounded-full bg-foreground/90 py-2 pl-3 pr-4 text-sm font-medium text-background shadow-lg transition-transform group-hover:scale-105 group-focus-visible:ring-2 group-focus-visible:ring-ring sm:bottom-5 sm:left-5 sm:text-base">
+          <span className="absolute bottom-3 right-3 inline-flex items-center gap-2 rounded-full bg-foreground/90 py-2 pl-3 pr-4 text-sm font-medium text-background shadow-lg transition-transform group-hover:scale-105 group-focus-visible:ring-2 group-focus-visible:ring-ring sm:bottom-5 sm:right-5 sm:text-base">
             <Play className="size-4 fill-current sm:size-5" aria-hidden="true" />
             Watch · 1:09
           </span>
