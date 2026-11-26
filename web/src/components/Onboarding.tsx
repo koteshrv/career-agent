@@ -39,6 +39,7 @@ export function Onboarding() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<OnboardingDraft | null>(null);
+  const [tooLargeToKeep, setTooLargeToKeep] = useState(false);
   const imported = useRef<ReturnType<typeof getStoredProfile> | null>(null);
   const file = useRef<File | null>(null);
   const resumes = useResumes();
@@ -64,6 +65,7 @@ export function Onboarding() {
     e.target.value = '';
     if (!f) return;
     setError(null);
+    setTooLargeToKeep(false);
     if (f.size > 5 * 1024 * 1024) return setError('Keep the file under 5 MB.');
     setBusy(true);
     try {
@@ -72,6 +74,7 @@ export function Onboarding() {
       const res = await importResumeText(text.slice(0, 50_000));
       const merged = mergeProfile(getStoredProfile(), { ...res.profile, resumeFileName: f.name, resumeText: text }, false);
       file.current = f;
+      setTooLargeToKeep(f.size > 2 * 1024 * 1024);
       imported.current = merged;
       setDraft(draftFrom(merged));
       setStep(2);
@@ -89,8 +92,12 @@ export function Onboarding() {
     setSearchDefaults(defaults);
     // Keep the file as the default base resume (with its content filled from this profile) so Drafts works at once.
     const kept = file.current;
-    if (kept && resumes.data && kept.size <= 2 * 1024 * 1024) {
-      storeBase(kept, profile).then(() => resumes.mutate()).catch(() => toast('Profile saved; the resume file could not be kept in your account. Add it under My documents.', 'error'));
+    if (kept && resumes.data) {
+      if (kept.size <= 2 * 1024 * 1024) {
+        storeBase(kept, profile).then(() => resumes.mutate()).catch(() => toast('Profile saved; the resume file could not be kept in your account. Add it under My documents.', 'error'));
+      } else {
+        toast('Profile saved; the file was read, but is too large to keep in My documents (limit 2 MB).');
+      }
     }
     markSeen(uid);
     setDismissed(true);
@@ -119,7 +126,7 @@ export function Onboarding() {
           <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-md border border-dashed border-border-strong bg-card p-8 text-center hover:bg-muted">
             {busy ? <WorkingMark className="size-7" /> : <Upload className="size-7 text-muted-foreground" aria-hidden="true" />}
             <span className="text-base font-medium text-foreground">{busy ? 'Reading your resume' : 'Choose your resume'}</span>
-            <span className="text-sm text-muted-foreground">{busy ? 'This usually takes 15 to 45 seconds. Keep this window open.' : 'PDF, Word (.docx), .txt or .md, up to 5 MB. We read it in your browser and send the text to the AI.'}</span>
+            <span className="text-sm text-muted-foreground">{busy ? 'This usually takes 15 to 45 seconds. Keep this window open.' : 'PDF, Word (.docx), .txt or .md, up to 5 MB (up to 2 MB to keep the file in My documents). We read it in your browser and send the text to the AI.'}</span>
             <input type="file" accept=".pdf,.docx,.txt,.md,.markdown" onChange={onFile} disabled={busy} className="sr-only" />
           </label>
           {error && <p role="alert" className="mt-3 rounded-sm border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error} Choose the file again to retry, or skip and fill your profile by hand.</p>}
@@ -132,6 +139,11 @@ export function Onboarding() {
           <Field label="Skills" hint="Comma separated" className="sm:col-span-2"><Input value={draft.skills} onChange={set('skills')} placeholder="Java, Spring Boot, AWS" /></Field>
           <Field label="Notice period (days)"><Input inputMode="numeric" value={draft.notice} onChange={set('notice')} placeholder="30" /></Field>
           <Field label="Expected CTC (LPA)"><Input inputMode="decimal" value={draft.ctc} onChange={set('ctc')} placeholder="25" /></Field>
+          {tooLargeToKeep && resumes.data && (
+            <p role="status" className="text-sm text-muted-foreground sm:col-span-2">
+              The file was read, but it is over 2 MB so it is too large to keep in My documents.
+            </p>
+          )}
         </div>
       )}
     </Dialog>

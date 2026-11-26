@@ -112,23 +112,25 @@ export function Profile() {
     if (saving) return;
     if (profile.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(profile.email.trim())) return toast('Enter a valid email address.', 'error');
     // A link typed without https:// is completed; anything else that is not a URL blocks the save.
-    const links = { linkedinUrl: profile.linkedinUrl, githubUrl: profile.githubUrl, portfolioUrl: profile.portfolioUrl } as const;
-    for (const [k, v] of Object.entries(links)) {
+    let nextProfile = profile;
+    for (const k of ['linkedinUrl', 'githubUrl', 'portfolioUrl'] as const) {
+      const v = nextProfile[k];
       const t = v.trim();
       if (!t) continue;
       const full = /^https?:\/\//i.test(t) ? t : `https://${t}`;
       try { new URL(full); } catch { return toast(`${k.replace('Url', '')} link is not a valid URL.`, 'error'); }
-      if (full !== v) change(k as keyof typeof profile, full as never);
+      if (full !== v) nextProfile = { ...nextProfile, [k]: full };
     }
+    if (nextProfile !== profile) setProfile(nextProfile);
     setSaving(true);
     try {
-      await saveAll();
+      await saveAll(nextProfile);
     } finally {
       setSaving(false);
     }
   };
-  const saveAll = async () => {
-    saveStoredProfile(profile);
+  const saveAll = async (toSave: CandidateProfile = profile) => {
+    saveStoredProfile(toSave);
     setSearchDefaults(filters);
     try {
       await flushAccount();

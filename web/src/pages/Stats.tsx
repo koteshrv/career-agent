@@ -237,13 +237,16 @@ export function InsightPage() {
 }
 
 export function InsightsIndex() {
-  const { data } = useStat<{ by_category?: { key: string; count: number }[] }>('overview');
+  const { data, failed } = useStat<{ by_category?: { key: string; count: number }[] }>('overview');
+  const loading = !data && !failed;
   useDocumentMeta('Job market insights by category | CareerAgent', 'Skills, roles, companies and cities for each job category.');
   return (
     <Page width="wide">
       <MarketTabs />
       <h1 className="text-3xl font-semibold tracking-tight text-foreground">Insights by category</h1>
+      {failed && <p className="mt-4 text-sm text-muted-foreground">The numbers could not load right now. <Link to="/jobs" className="underline underline-offset-4">Browse jobs</Link> instead.</p>}
       <ul className="mt-6 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        {loading && Array.from({ length: 9 }, (_, i) => <li key={i}><Skeleton className="h-12 w-full" /></li>)}
         {(data?.by_category ?? []).map(({ key, count }) => <li key={key}><Link to={`/insights/${enc(key)}`} className="block rounded-md border border-border bg-card px-4 py-3 text-foreground hover:bg-muted">{label(key)} <span className="text-muted-foreground">({count.toLocaleString('en-IN')})</span></Link></li>)}
       </ul>
     </Page>

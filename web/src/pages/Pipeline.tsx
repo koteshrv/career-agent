@@ -226,7 +226,7 @@ export function Pipeline({ tab }: { tab: Tab }) {
               </div>
             )}
             {tab === 'board' && (
-              <div className="hidden sm:inline-flex">
+              <div className="hidden lg:inline-flex">
                 <SegmentedControl<'board' | 'list'>
                   ariaLabel="Pipeline layout"
                   value={layout}
@@ -792,6 +792,7 @@ function FollowUps({ apps, onNudge }: { apps: TrackedApplication[]; onNudge: (a:
         <ul className="max-w-[760px] divide-y divide-border rounded-md border border-border bg-card">
           {list.map((app) => {
             const d = daysUntilFollowUp(app);
+            const target = followUpTarget(app);
             return (
               <li key={app.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
@@ -806,7 +807,7 @@ function FollowUps({ apps, onNudge }: { apps: TrackedApplication[]; onNudge: (a:
                   <input
                     type="date"
                     aria-label={`Follow-up date for ${app.title} at ${app.company}`}
-                    value={new Date(followUpTarget(app) - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)}
+                    value={Number.isFinite(target) ? new Date(target - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10) : ''}
                     onChange={(e) => setApplicationFollowUpDate(app.id, e.target.value)}
                     className="h-8 rounded-sm border border-border bg-card px-2 text-sm text-foreground"
                   />

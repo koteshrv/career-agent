@@ -94,7 +94,10 @@ const writeMeta = (key: string, m: TailorMeta) => { try { localStorage.setItem(M
 export function Drafts() {
   const weights = useCreditWeights();
   const [params] = useSearchParams();
-  const ctx = readContext();
+  const jobParam = params.get('job');
+  const rawCtx = readContext();
+  const ctx = jobParam && rawCtx?.jobId !== jobParam ? null : rawCtx;
+  const postingId = jobParam ?? ctx?.jobId ?? null;
   const extension = useExtensionStatus();
   const toast = useToast();
   const [kind, setKind] = useState<Tab>(KINDS.some((k) => k.value === params.get('kind')) ? (params.get('kind') as Tab) : 'resume');
@@ -106,8 +109,6 @@ export function Drafts() {
   const setOptions = (next: DraftUi) => { setUi(next); writeRemembered({ tone: next.tone, emphasis: next.emphasis }); };
   // A link from the weekly digest (/drafts?job=<id>): the posting is fetched and filled in, unless one is already there.
   // Opening a saved draft passes its job in the context with no description: the posting is fetched again so it sits beside the result.
-  const jobParam = params.get('job');
-  const postingId = jobParam ?? ctx?.jobId ?? null;
   useEffect(() => {
     if (!postingId || !/^[0-9a-f-]{36}$/i.test(postingId) || (ctx?.jobId === postingId && ctx.description)) return;
     let live = true;
@@ -163,7 +164,7 @@ export function Drafts() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resumes.data, baseId]);
 
-  const key = draftKey(kind as MaterialKind, ctx?.jobId ?? jobParam ?? undefined, company, jobTitle);
+  const key = draftKey(kind as MaterialKind, postingId ?? undefined, company, jobTitle);
   const isResume = kind === 'resume';
   useEffect(() => {
     const d = kind === 'linkedin_note' ? getNote(key) : getDraft(key);
@@ -189,10 +190,10 @@ export function Drafts() {
   const persist = (text: string, changeList: string[]) => {
     const now = new Date().toISOString();
     if (kind === 'linkedin_note') {
-      saveNote({ key, jobId: ctx?.jobId ?? jobParam ?? undefined, company, title: jobTitle, kind, text, savedAt: now });
+      saveNote({ key, jobId: postingId ?? undefined, company, title: jobTitle, kind, text, savedAt: now });
       return setSavedAt(now);
     }
-    saveDraft({ key, jobId: ctx?.jobId ?? jobParam ?? undefined, company, title: jobTitle, kind, text, pdf: null, changes: changeList, ...(isResume ? { baseId } : {}), savedAt: now });
+    saveDraft({ key, jobId: postingId ?? undefined, company, title: jobTitle, kind, text, pdf: null, changes: changeList, ...(isResume ? { baseId } : {}), savedAt: now });
     setSavedAt(now);
   };
   const profile = getStoredProfile();
@@ -235,6 +236,10 @@ export function Drafts() {
   const editTex = (t: string) => {
     setTex(t);
     persist(t, changes);
+  };
+  const editOutput = (text: string) => {
+    setOutput(text);
+    persist(text, changes);
   };
   const fromProfile = () => {
     setError(null);
@@ -411,7 +416,7 @@ export function Drafts() {
     try {
       const file = await ensurePdf();
       if (!file) return;
-      await saas().uploadDocument({ file, filename: `${fileStem}.pdf`, kind: 'tailored_resume', company: company || undefined, title: jobTitle || undefined, jobId: ctx?.jobId, resumeId: chosen?.id });
+      await saas().uploadDocument({ file, filename: `${fileStem}.pdf`, kind: 'tailored_resume', company: company || undefined, title: jobTitle || undefined, jobId: postingId ?? undefined, resumeId: chosen?.id });
       await documents.mutate();
       toast('Saved to your account, under My documents', 'success');
     } catch (e) {
@@ -457,7 +462,7 @@ export function Drafts() {
           }}
           className="min-w-0 space-y-4"
         >
-          <ResumeHint to="/profile#resume" message="Browser extension not connected. Add your resume to start drafting with AI." actionLabel="Add resume" />
+          <ResumeHint to="/profile#resume" message="Add your resume to start drafting with AI." actionLabel="Add resume" />
           <p className="max-w-prose text-sm text-muted-foreground">
             {isResume
             ? 'AI tailors a copy of the resume you pick: it moves your most relevant bullets and skills up and rewords a few in the posting’s terms. Your resume itself never changes, nothing is left out, and every edit is checked against what your resume says.' + (BETA_FREE ? '' : ` Tailoring uses ${fmtCredits(weights.tailor)} AI credit${weights.tailor === 1 ? '' : 's'}; the PDF is free.`)
@@ -690,7 +695,7 @@ export function Drafts() {
               This is an older resume draft. Its PDF still downloads; tailor again to edit it here.
             </p>
           ) : output ? (
-            <Textarea aria-label="Draft text" value={output} onChange={(e) => setOutput(e.target.value)} className="min-h-[380px] flex-1 rounded-none border-0 font-sans text-[15px] leading-relaxed focus:ring-0" />
+            <Textarea aria-label="Draft text" value={output} onChange={(e) => editOutput(e.target.value)} className="min-h-[380px] flex-1 rounded-none border-0 font-sans text-[15px] leading-relaxed focus:ring-0" />
           ) : (
             <p className="m-auto max-w-xs p-6 text-center text-sm text-muted-foreground">
               {isResume ? 'A copy of your resume with the most relevant experience first, in one of eight ATS-friendly templates or your own LaTeX. Every section stays.' : kind === 'cover_letter' ? 'A short, specific letter that names what in the posting matches your experience.' : kind === 'referral' ? 'A short message to someone at the company asking for a referral, in your voice.' : 'A four-line note to a recruiter or hiring manager.'}

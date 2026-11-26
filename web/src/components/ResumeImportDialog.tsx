@@ -88,6 +88,7 @@ export function ResumeImportDialog({ startOpen = false }: { startOpen?: boolean 
   // An API with /v1/resumes keeps the PDF too (on apply); without it the file itself is never uploaded.
   const resumes = useResumes();
   const storesPdf = Boolean(resumes.data);
+  const [tooLargeToKeep, setTooLargeToKeep] = useState(false);
   const read = useRef<{ file: File; text: string } | null>(null);
 
   useEffect(() => {
@@ -96,6 +97,7 @@ export function ResumeImportDialog({ startOpen = false }: { startOpen?: boolean 
       setResult(null);
       setError(null);
       setFileName(null);
+      setTooLargeToKeep(false);
       setOverwrite(true);
       setOpen(true);
     };
@@ -109,6 +111,7 @@ export function ResumeImportDialog({ startOpen = false }: { startOpen?: boolean 
     if (!file) return;
     setFileName(file.name);
     setError(null);
+    setTooLargeToKeep(false);
     read.current = null;
     if (file.size > 5 * 1024 * 1024) {
       setError('Keep the file under 5 MB.');
@@ -123,6 +126,7 @@ export function ResumeImportDialog({ startOpen = false }: { startOpen?: boolean 
       setStage('ai');
       const res = await importResumeText(text.slice(0, 50_000));
       read.current = { file, text };
+      setTooLargeToKeep(/\.(pdf|docx|txt|md)$/i.test(file.name) && file.size > 2 * 1024 * 1024);
       setResult({ profile: { ...res.profile, resumeFileName: file.name, resumeText: text }, filters: filtersFrom(res.profile) });
       addLog({
         endpoint: 'POST /v1/ai/resume-import',
@@ -147,13 +151,23 @@ export function ResumeImportDialog({ startOpen = false }: { startOpen?: boolean 
     if (!result) return;
     if (applyProfile) saveStoredProfile(mergeProfile(getStoredProfile(), result.profile, overwrite));
     if (applyFilters) setSearchDefaults(result.filters);
-    localStorage.setItem('careeragent_onboarded', 'true');
-    toast('Profile updated from your resume', 'success');
+    const uid = session?.user.id;
+    try {
+      localStorage.setItem(uid ? `careeragent_onboarded:${uid}` : 'careeragent_onboarded', 'true');
+    } catch { /* private mode */ }
+    const pdf = read.current;
+    const canStoreKind = Boolean(pdf && /\.(pdf|docx|txt|md)$/i.test(pdf.file.name));
+    const tooLargeToStore = Boolean(storesPdf && canStoreKind && pdf && pdf.file.size > 2 * 1024 * 1024);
+    toast(
+      tooLargeToStore
+        ? 'Profile updated; the file was read, but is too large to keep in My documents (limit 2 MB).'
+        : 'Profile updated from your resume',
+      'success'
+    );
     setOpen(false);
     // The matching profile drives server matching and match alerts.
     if (signedIn) pushServerProfile().catch((e) => toast(`Profile saved, but matching did not update: ${e instanceof Error ? e.message : String(e)}`, 'error'));
-    const pdf = read.current;
-    if (storesPdf && pdf && /\.(pdf|docx|txt|md)$/i.test(pdf.file.name) && pdf.file.size <= 2 * 1024 * 1024) {
+    if (storesPdf && canStoreKind && pdf && pdf.file.size <= 2 * 1024 * 1024) {
       storeBase(pdf.file, getStoredProfile())
         .then(() => resumes.mutate())
         .catch((e) => {
@@ -273,6 +287,11 @@ export function ResumeImportDialog({ startOpen = false }: { startOpen?: boolean 
               </label>
             )}
           </fieldset>
+          {storesPdf && tooLargeToKeep && (
+            <p role="status" className="text-sm text-muted-foreground">
+              The file was read, but it is over 2 MB so it is too large to keep in My documents.
+            </p>
+          )}
           <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
             <CheckCircle2 className="size-4 text-success" />
             Work authorization and sponsorship are never inferred. Set them yourself.
