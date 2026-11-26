@@ -18,6 +18,10 @@ export const CARD_META = `jsonb_strip_nulls(jsonb_build_object(${[
 /** Meilisearch window per post-filter round, and how many rounds before giving up on filling a page. */
 const POSTFILTER_ROUNDS = 4;
 const POSTFILTER_MAX_WINDOW = 1000;
+/** sort=recent with text: Meilisearch ranks `sort` only after relevance, so take the relevant pool and date-sort it here. */
+const RECENT_POOL = 1000;
+const RECENT_MIN_SCORE = 0.8;
+type MeiliHits = Awaited<ReturnType<typeof MeiliClient.prototype.search<{ id: string; posted?: number }>>>;
 
 export async function meiliSearchJobs(
   client: MeiliClient,
@@ -40,7 +44,10 @@ export async function meiliSearchJobs(
   // Named cities admit jobs with no cities yet; Postgres then applies the location-text arm (citiesCond).
   const cityText = Boolean(nlf.cities?.some((c) => c !== 'No city listed')) && !nlf.cities!.includes('No city listed');
   const filter = buildMeiliFilter(search, { nullCountryIsIndia: !indexOverride, cityTextFallback: cityText, companyKeys });
-  const sortParam = sort === 'recent' ? ['posted:desc'] : [];
+  // With text, the Meilisearch `sort` rule only breaks relevance ties (it cannot move earlier without undoing the CRED exactness fix).
+  const byDate = sort === 'recent' && q.trim() !== '';
+  const sortParam = sort === 'recent' && !byDate ? ['posted:desc'] : [];
+  let pool: string[] | undefined;
 
   // Leftover Postgres filters that cannot live in Meilisearch
   const leftoverWhere: string[] = [];
@@ -104,27 +111,31 @@ export async function meiliSearchJobs(
     return ids.map((id) => cardById.get(id)).filter(Boolean);
   };
 
-  let firstRes: Awaited<ReturnType<typeof client.search<{ id: string }>>> | null = null;
+  let firstRes: MeiliHits | null = null;
   let kept: any[] = [];
   let scanned = 0;
   let exhausted = false;
   for (let round = 0; round < (hasLeftover ? POSTFILTER_ROUNDS : 1); round++) {
-    const res = await client.search<{ id: string }>(indexOverride || process.env.MEILI_SEARCH_INDEX || client.index, {
+    const start = hasLeftover ? scanned : offset;
+    const fetched = byDate && round > 0 ? undefined : await client.search<{ id: string; posted?: number }>(indexOverride || process.env.MEILI_SEARCH_INDEX || client.index, {
       q,
       filter: filter || undefined,
       sort: sortParam.length ? sortParam : undefined,
-      limit: window,
-      offset: hasLeftover ? scanned : offset,
-      attributesToRetrieve: ['id'],
+      limit: byDate ? RECENT_POOL : window,
+      offset: byDate ? 0 : start,
+      attributesToRetrieve: byDate ? ['id', 'posted'] : ['id'],
       matchingStrategy: 'last',
+      rankingScoreThreshold: byDate ? RECENT_MIN_SCORE : undefined,
       facets: round === 0 && facetNames.length ? facetNames : undefined,
       attributesToSearchOn: search.titleOnly ? ['title'] : undefined,
     });
+    if (byDate && fetched) pool = [...fetched.hits].sort((a, b) => (b.posted ?? 0) - (a.posted ?? 0)).map((h) => h.id);
+    const res: MeiliHits = fetched ?? firstRes!;
     firstRes ??= res;
-    const ids = res.hits.map((h) => h.id);
+    const ids = byDate ? pool!.slice(start, start + window) : res.hits.map((h) => h.id);
     scanned += ids.length;
     if (ids.length) kept.push(...(await hydrate(ids)));
-    exhausted = ids.length < window || (res.estimatedTotalHits !== undefined && scanned >= res.estimatedTotalHits);
+    exhausted = ids.length < window || (!byDate && res.estimatedTotalHits !== undefined && scanned >= res.estimatedTotalHits);
     if (exhausted || kept.length >= need) break;
   }
   const meiliRes = firstRes!;
@@ -156,7 +167,8 @@ export async function meiliSearchJobs(
   const rows = await withGroupInfo(orderedRows, pref);
   // Post-filtered: Meilisearch's count is of rows the filters have not seen. Exact when every hit was scanned; otherwise the
   // survivors so far, scaled by the share of scanned hits that survived (an estimate, flagged).
-  const meiliTotal = meiliRes.estimatedTotalHits ?? meiliRes.totalHits ?? rows.length;
+  // byDate: only the pool is reachable, so that is the honest count.
+  const meiliTotal = byDate ? pool!.length : meiliRes.estimatedTotalHits ?? meiliRes.totalHits ?? rows.length;
   const total = !hasLeftover ? meiliTotal : exhausted ? kept.length : Math.max(kept.length, Math.round(meiliTotal * (kept.length / scanned)));
 
   return {
