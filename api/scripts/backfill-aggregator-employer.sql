@@ -34,5 +34,6 @@ WHERE j.ats_provider IN ('getro', 'consider') AND j.company ~* '\(\s*portfolio'
 LIMIT :lim;
 
 INSERT INTO jobs_company_backfill_bak (job_id, old_company, new_company) SELECT id, old_company, new_company FROM todo ON CONFLICT DO NOTHING;
-UPDATE jobs j SET company = t.new_company FROM todo t WHERE j.id = t.id;
+-- the board stays as attribution: structured_metadata.company_raw, as freshness.py writes it for new rows
+UPDATE jobs j SET company = t.new_company, structured_metadata = j.structured_metadata || jsonb_build_object('company_raw', t.old_company) FROM todo t WHERE j.id = t.id;
 SELECT count(*) AS updated FROM todo;
