@@ -368,7 +368,8 @@ describe('Search Path Ordering & Hydration', () => {
 
     const p1 = await run(0, ['engineer']);
     expect(p1.rows.map((r) => r.id)).toEqual(['new', 'mid', 'old']); // limit+1 rows: has_more
-    expect(p1.total).toBe(3);
+    expect(p1.total).toBe(3); // pool not full: the pool is the count
+    expect(p1.depth).toBe(3);
     const call = searchFn.mock.calls[0][1];
     expect(call.sort).toBeUndefined();
     expect(call.showRankingScoreDetails).toBe(true); // 'prefix' (cred -> credit) left the pool

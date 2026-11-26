@@ -53,7 +53,7 @@ export async function meiliSearchJobs(
   // With text, the Meilisearch `sort` rule only breaks relevance ties (it cannot move earlier without undoing the CRED exactness fix).
   const byDate = sort === 'recent' && q.trim() !== '';
   const sortParam = sort === 'recent' && !byDate ? ['posted:desc'] : [];
-  let pool: string[] | undefined;
+  let pool: string[] | undefined, poolHits = 0;
 
   // Leftover Postgres filters that cannot live in Meilisearch
   const leftoverWhere: string[] = [];
@@ -135,6 +135,7 @@ export async function meiliSearchJobs(
       facets: round === 0 && facetNames.length ? facetNames : undefined,
       attributesToSearchOn: search.titleOnly ? ['title'] : undefined,
     });
+    if (byDate && fetched) poolHits = fetched.hits.length;
     if (byDate && fetched) pool = fetched.hits.filter(exactWordsHit).sort((a, b) => (b.posted ?? 0) - (a.posted ?? 0)).map((h) => h.id);
     const res: MeiliHits = fetched ?? firstRes!;
     firstRes ??= res;
@@ -173,14 +174,16 @@ export async function meiliSearchJobs(
   const rows = await withGroupInfo(orderedRows, pref);
   // Post-filtered: Meilisearch's count is of rows the filters have not seen. Exact when every hit was scanned; otherwise the
   // survivors so far, scaled by the share of scanned hits that survived (an estimate, flagged).
-  // byDate: only the pool is reachable, so that is the honest count.
-  const meiliTotal = byDate ? pool!.length : meiliRes.estimatedTotalHits ?? meiliRes.totalHits ?? rows.length;
+  // byDate: a full pool stands for Meilisearch's count, scaled by the share the exact-word filter kept; only the pool is pageable (`depth`).
+  const meiliCount = meiliRes.estimatedTotalHits ?? meiliRes.totalHits ?? rows.length;
+  const meiliTotal = !byDate ? meiliCount : poolHits < RECENT_POOL ? pool!.length : Math.max(pool!.length, Math.round(meiliCount * (pool!.length / poolHits)));
   const total = !hasLeftover ? meiliTotal : exhausted ? kept.length : Math.max(kept.length, Math.round(meiliTotal * (kept.length / scanned)));
 
   return {
     rows,
     total,
     ...(!hasLeftover || !exhausted ? { total_estimated: true } : {}),
+    ...(byDate ? { depth: pool!.length } : {}),
     search_ms: meiliRes.processingTimeMs,
     search: {
       mode: rows.length > 0 ? 'all' : 'none',
