@@ -503,8 +503,8 @@ function PricingPlans() {
 
       {/* Compare table */}
       <div className="[&>section]:mb-0"><Section title="Free, Plus and Pro, side by side" id="compare">
-        <div className="overflow-hidden rounded-md border border-border bg-card">
-          <table className="w-full text-sm">
+        <div className="overflow-x-auto rounded-md border border-border bg-card">
+          <table className="w-full min-w-[30rem] text-sm">
             <thead>
               <tr className="border-b border-border text-left text-muted-foreground">
                 <th scope="col" className="px-4 py-3 font-medium"><span className="sr-only">Feature</span></th>

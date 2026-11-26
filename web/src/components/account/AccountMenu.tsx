@@ -88,8 +88,8 @@ export function AccountMenu() {
             className={item}
             onClick={async () => {
               close();
-              if (pathname.startsWith('/account')) navigate('/jobs');
               await signOut();
+              if (pathname.startsWith('/account')) navigate('/jobs');
             }}
           >
             Sign out

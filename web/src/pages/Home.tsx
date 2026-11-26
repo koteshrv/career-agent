@@ -117,7 +117,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const candLast = candPages?.[candPages.length - 1];
   const candPending = candActive && !candPages && !candError;
   const candFailed = Boolean(candError) && candidates.length === 0;
-  const fromCand = candActive && !candFailed && !candPending && (candidates.length > 0 || hasActiveFilters || aiOnly);
+  // For you never falls back to the public feed: a failed or empty ranking shows its own error or empty state.
+  const fromCand = candActive && !candPending;
   const rankingPreparing = fromCand && candPages?.[0]?.mode === 'keyword' && !hasActiveFilters;
   const candLoadingMore = candActive && candSize > 0 && candPages !== undefined && typeof candPages[candSize - 1] === 'undefined';
 
@@ -150,7 +151,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     } else {
       navigate(basePath + qs, { replace: true });
     }
-  }, [searchParams, selectedJobId, location.state, navigate]);
+  }, [searchParams, selectedJobId, location.state, navigate, mode]);
 
   const handleSelectJob = useCallback((job: Job) => {
     setJob(job.id);
@@ -177,12 +178,13 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
       return { ...d, _k: feedKey };
     });
   // keepPreviousData: a new search leaves the old results on screen (dimmed) until the new ones arrive, instead of a skeleton flash.
-  const { data, size, setSize, error, mutate, isValidating } = useSWRInfinite<JobsResponse>(getKey, listFetcher, {
+  const { data, size, setSize, error: feedError, mutate, isValidating } = useSWRInfinite<JobsResponse>(getKey, listFetcher, {
     revalidateFirstPage: false,
     revalidateOnFocus: false,
     shouldRetryOnError: false,
     keepPreviousData: true,
   });
+  const error = fromCand ? (candFailed ? candError : undefined) : feedError;
   // Not tied to isValidating: that flips a render late, and the old count would show for that moment.
   // The ranked list fetches no plain-feed page, so pages left over from the plain feed are not 'loading' then.
   const stale = !fromCand && Boolean(data?.[0]) && data![0]._k !== feedKey && !error;
@@ -263,7 +265,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     retryTimerRef.current = setTimeout(() => {
       retryTimerRef.current = null;
       setRetryAttempt(nextAttempt);
-      void mutate(undefined, { revalidate: true });
+      void (fromCand ? candMutate() : mutate(undefined, { revalidate: true }));
     }, delay);
 
     return () => {
@@ -273,7 +275,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
         retryTimerRef.current = null;
       }
     };
-  }, [error, retryAttempt, isRetryable, mutate]);
+  }, [error, retryAttempt, isRetryable, mutate, fromCand, candMutate]);
 
   const handleRetry = async () => {
     if (retryTimerRef.current) {
@@ -283,8 +285,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     setIsRetrying(true);
     setRetriesExhausted(false);
     try {
-      setSize(1);
-      await mutate(undefined, { revalidate: true });
+      if (fromCand) await candMutate();
+      else { setSize(1); await mutate(undefined, { revalidate: true }); }
     } finally {
       setIsRetrying(false);
     }

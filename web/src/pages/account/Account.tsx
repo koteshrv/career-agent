@@ -85,8 +85,8 @@ export function Account() {
         actions={
           <Button
             onClick={async () => {
-              navigate('/jobs');
               await signOut();
+              navigate('/jobs');
             }}
           >
             <LogOut />

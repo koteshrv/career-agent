@@ -112,9 +112,6 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
   useEffect(() => {
     if (open) {
       const d = new URLSearchParams(params);
-      // Experience starts at the user's range from Profile (else total years rounded up, plus or minus 1), visible in the boxes.
-      const r = yoeRange(profile);
-      if (r && !d.get('yoe_min') && !d.get('yoe_max')) { d.set('yoe_min', String(r.min)); d.set('yoe_max', String(r.max)); }
       setDraft(d); setSkillInput('');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -323,11 +320,11 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
               <div>
                 <Sub>Experience (years)</Sub>
                 <div className="flex max-w-xs items-center gap-2">
-                  <input type="number" min={0} step={0.5} aria-label="Minimum years" placeholder="Min" value={g('yoe_min')} onChange={(e) => set({ yoe_min: e.target.value })} className={select + ' px-3 outline-none focus:border-foreground'} />
+                  <input type="number" min={0} step={0.5} aria-label="Minimum years" placeholder={years ? String(years.min) : 'Min'} value={g('yoe_min')} onChange={(e) => set({ yoe_min: e.target.value })} className={select + ' px-3 outline-none focus:border-foreground'} />
                   <span className="text-muted-foreground">to</span>
-                  <input type="number" min={0} step={0.5} aria-label="Maximum years" placeholder="Max" value={g('yoe_max')} onChange={(e) => set({ yoe_max: e.target.value })} className={select + ' px-3 outline-none focus:border-foreground'} />
+                  <input type="number" min={0} step={0.5} aria-label="Maximum years" placeholder={years ? String(years.max) : 'Max'} value={g('yoe_max')} onChange={(e) => set({ yoe_max: e.target.value })} className={select + ' px-3 outline-none focus:border-foreground'} />
                 </div>
-                {yoeBad ? <p role="alert" className="mt-1.5 text-xs text-destructive">Minimum years can't be higher than maximum years.</p> : years && <p className="mt-1.5 text-xs text-muted-foreground">Your range is {years.min} to {years.max} years (change it in Profile). Edit or clear it for this search.</p>}
+                {yoeBad ? <p role="alert" className="mt-1.5 text-xs text-destructive">Minimum years can't be higher than maximum years.</p> : years && <p className="mt-1.5 text-xs text-muted-foreground">Your range is {years.min} to {years.max} years (change it in Profile). Type a range here to filter by it.</p>}
               </div>
             </Section>
 
@@ -433,7 +430,7 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
           </div>
         </div>
 
-        <footer className="flex items-center gap-2 border-t border-border bg-card px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
+        <footer className="flex flex-wrap items-center gap-2 border-t border-border bg-card px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
           <Button variant="ghost" onClick={clear} disabled={!draft.toString()}>Clear{activeCount ? ` (${activeCount})` : ''}</Button>
           {canSave && signedIn && draft.toString() && (
             <Button variant="secondary" onClick={() => void onSave(draft)}><Bookmark aria-hidden="true" /><span className="hidden sm:inline">Save this search</span><span className="sm:hidden">Save</span></Button>
