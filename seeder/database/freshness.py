@@ -23,6 +23,10 @@ RUN_BRAKE_PCT, RUN_BRAKE_MIN = 0.05, 2000    # closes more than max(these) of al
 EMPTY_DAYS, EMPTY_MIN_RUNS = 14, 7
 HIDE_DAYS, HIDE_MIN_RUNS = 14, 7
 EXPIRE_DAYS, EXPIRE_MIN_RUNS = 60, 30
+# A board that keeps listing a posting never reports it gone (Lightspeed's consider board still lists instahyre jobs dated February), so a
+# stated posting date older than this closes it (reason 'a'; never reopened by a listing, a repost has a new URL). NULL dates are left alone:
+# created_at is when we first saw it, not how old the posting is. 0 switches it off.
+AGE_EXPIRE_DAYS = 120
 # The MIN_RUNS: a pipeline outage is not board evidence. Days alone would condemn every failing board on the day
 # after a two-week gap in the cron.
 
@@ -200,11 +204,14 @@ def plan_run(boards: Dict[str, dict], listed: Dict[str, Set[str]], known: Dict[s
 
 _LOAD = "SELECT job_fingerprint, status, group_id FROM jobs"
 _CLOSED_BY_US = """SELECT j.job_fingerprint FROM jobs j WHERE j.status = 'expired'
-                   AND j.id IN (SELECT job_id FROM job_status_events WHERE reason <> 'r')"""
+                   AND j.id IN (SELECT job_id FROM job_status_events WHERE reason NOT IN ('r', 'a'))"""
 _STATE_COLS = ("board", "company", "first_run_at", "last_ok_at", "last_nonempty_at", "last_verified_at", "last_listed",
                "fail_runs", "empty_runs", "hold_runs", "held_listed", "hidden")
 _CLOSE = """WITH c AS (UPDATE jobs SET status = 'expired' WHERE job_fingerprint = ANY(%s) AND status = 'active' RETURNING id)
             INSERT INTO job_status_events (job_id, reason) SELECT id, %s::"char" FROM c"""
+_AGE_EXPIRE = """WITH c AS (UPDATE jobs SET status = 'expired' WHERE id IN (
+                   SELECT id FROM jobs WHERE status = 'active' AND posted_at < now() - %s * interval '1 day' LIMIT %s) RETURNING id)
+                 INSERT INTO job_status_events (job_id, reason) SELECT id, 'a'::"char" FROM c"""
 _REOPEN = """WITH c AS (UPDATE jobs SET status = 'active' WHERE job_fingerprint = ANY(%s) AND status = 'expired' RETURNING id)
              INSERT INTO job_status_events (job_id, reason) SELECT id, 'r'::"char" FROM c"""
 _HIDE = """UPDATE jobs SET structured_metadata = structured_metadata || '{"hidden_reason": "board_down"}'::jsonb
@@ -278,3 +285,21 @@ def execute(conn, plan: Plan, board_fps: Dict[str, List[str]], listed_counts: Di
                 cur.execute(_RUN, (run_date, cur.fetchone()[0], listed_counts.get(d.board, 0),
                                    new_by_board.get(d.board, 0), len(d.close), d.outcome))
             cur.execute(_PRUNE, (run_date,))
+
+
+def expire_aged(conn, days: int = AGE_EXPIRE_DAYS, dry_run: bool = False) -> int:
+    """Closes active jobs whose stated posting date is older than `days` (reason 'a'). Returns how many (dry run: would)."""
+    if days <= 0:
+        return 0
+    with conn.cursor() as cur:
+        if dry_run:
+            cur.execute("SELECT count(*) FROM jobs WHERE status = 'active' AND posted_at < now() - %s * interval '1 day'", (days,))
+            return cur.fetchone()[0]
+        total = 0
+        while True:  # each batch its own transaction, as execute()
+            with conn.transaction():
+                cur.execute(_AGE_EXPIRE, (days, BATCH))
+                n = cur.rowcount
+            total += n
+            if n < BATCH:
+                return total

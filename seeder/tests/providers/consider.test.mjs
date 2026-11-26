@@ -41,7 +41,7 @@ try {
   eq('sends csrf-token + session cookie', [calls[1][2], calls[1][3]], ['tok123', 'session=abc']);
   eq('first page size capped at 500, second asks for the remainder',
     [calls[1][4], calls[2][4]], [{ size: 500 }, { size: 3, sequence: 'cur1' }]);
-  eq('job shape', jobs[0], { title: 'Engineer 0', url: 'https://jobs.ashbyhq.com/acme/0', company: 'Acme', location: 'Berlin', postedAt: 1790000000000 });
+  eq('job shape', jobs[0], { title: 'Engineer 0', url: 'https://jobs.ashbyhq.com/acme/0', company: 'Acme', employer: 'Acme', location: 'Berlin', postedAt: 1790000000000 });
 } catch (err) {
   fail(`consider tests crashed: ${err.stack || err.message}`);
 }

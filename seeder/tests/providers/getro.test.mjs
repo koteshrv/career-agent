@@ -38,6 +38,7 @@ test('fetch: resolves id, paginates newest-first, stops at the age cutoff, uses 
   assert.equal(bodies[0].opts.headers.referer, 'https://jobs.example.com/');
   assert.equal(jobs.length, 1);
   assert.equal(jobs[0].company, 'X Corp');
+  assert.equal(jobs[0].employer, 'X Corp');
   assert.equal(jobs[0].location, 'Bengaluru, India, Remote');
 });
 

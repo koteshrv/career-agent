@@ -283,6 +283,7 @@ export default {
           // Portfolio jobs belong to the portfolio company, not the fund —
           // expose the real employer so dedup and the tracker read correctly.
           company: j.organization?.name || j.organization_name || entry.name,
+          ...((j.organization?.name || j.organization_name) ? { employer: j.organization?.name || j.organization_name } : {}),  // see consider.mjs
           location: locationString(j),
           postedAt: createdMs,
         };

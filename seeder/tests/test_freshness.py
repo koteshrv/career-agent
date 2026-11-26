@@ -314,3 +314,27 @@ def test_board_brake_trusts_a_listing_that_matches_the_providers_total_but_not_a
     assert decide_board(st(last_listed=100), listed, fps(100), None, False, NOW).outcome == "board_brake"
     # a board whose listing collapsed (Autodesk: 1 job, total 1) is not trusted even when it is "complete"
     assert decide_board(st(last_listed=300), fps(1), fps(100), None, False, NOW, complete=True).outcome != "clean"
+
+
+def _portfolio_result(provider="consider", employer="Oolka"):
+    jd = "Build backend services in Java. " * 20
+    return {"company": "Lightspeed (portfolio)", "provider": provider, "title": "Backend Engineer", "text": jd, "quality": "ok",
+            "final": "keep", "status": "ok", "fingerprint": "p1", "url": "https://x.example/p1",
+            "listing": {"employer": employer, "company": "Lightspeed (portfolio)"}}
+
+
+def test_portfolio_job_is_stored_under_its_employer_and_stays_on_the_board():
+    keep, _ = script.prepare_new({"p1": _portfolio_result()}, {}, set())
+    assert keep[0]["company"] == "Oolka" and keep[0]["company_raw"] == "Lightspeed (portfolio)"
+    assert script.to_row(keep[0])["company"] == "Oolka"
+    assert script.known_line("p1", keep[0].get("company_raw") or keep[0]["company"], "x").split("\t")[1] == "Lightspeed (portfolio)"
+
+
+def test_employer_is_ignored_for_other_providers():
+    keep, _ = script.prepare_new({"p1": _portfolio_result(provider="greenhouse")}, {}, set())
+    assert keep[0]["company"] == "Lightspeed (portfolio)" and "company_raw" not in keep[0]
+
+
+def test_age_expiry_is_off_at_zero_and_never_reopened():
+    assert fr.expire_aged(None, 0) == 0
+    assert "'a'" in fr._CLOSED_BY_US  # a board that still lists an age-expired job does not bring it back

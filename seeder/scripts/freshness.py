@@ -46,6 +46,10 @@ ADDITIONS = CLAUDE / "additions"
 HOME_HOSTS = ("linkedin.com", "indeed.com", "instahyre.com", "glassdoor.com", "glassdoor.co.in", "naukri.com", "mahindracareers.com", "careers.orica.com")
 RETRY_STATUS = ("blocked", "uncertain", "error", "throttled")  # as fetch_jds: left out of known.tsv, tried tomorrow
 # As push_final.py: rules that keep a job for a region or time zone rather than an Indian place.
+# Boards whose listing names the real employer (the VC portfolio boards): jobs.company is the employer, the board stays in
+# company_raw / known.tsv (closure is per board). pull_listings overwrites `company` with the board name; the provider's
+# `employer` field survives in the result's `listing`.
+EMPLOYER_PROVIDERS = ("getro", "consider")
 REGION_RULES = {"india_region", "remote_open", "remote_open_jd", "remote_company_in_india", "ist_timezone"}
 SOURCES = {"himalayas.app": "himalayas", "weworkremotely.com": "weworkremotely", "remotive.com": "remotive",
            "www.workatastartup.com": "workatastartup"}
@@ -392,8 +396,11 @@ def prepare_new(results, names, staffing):
         if r.get("company") in staffing and not r["flags"].get("staffing"):
             r["flags"].update(staffing=True, hidden=True)
             r["flags"]["reasons"]["staffing"] = ["company: staffing agency or job portal (name review)"]
+        employer = ((r.get("listing") or {}).get("employer") or "").strip() if r.get("provider") in EMPLOYER_PROVIDERS else ""
         if r.get("company") in names:
             r["company_raw"], r["company"] = r["company"], names[r["company"]]
+        elif employer and employer != r.get("company"):
+            r["company_raw"], r["company"] = r["company"], employer
     return keep, settled
 
 
@@ -425,6 +432,7 @@ def apply(args):
                        [r["fingerprint"] for r in keep], args.allow_mass_close, args.release_board)
     report(plan, boards, keep, day, args, conn, flushed)
     if not args.apply:
+        print(f"AGE\twould expire {fr.expire_aged(conn, args.age_expire_days, dry_run=True)} jobs dated over {args.age_expire_days} days ago")
         print("DRY RUN: nothing written. Add --apply to do this.")
         return
     rest = [r for r in keep if r["fingerprint"] not in flushed]
@@ -435,6 +443,7 @@ def apply(args):
         if fp in db:
             board_fps[b].append(fp)
     fr.execute(conn, plan, board_fps, {b: len(s) for b, s in listed.items()}, new_by_board, args.date)
+    print(f"AGE\texpired {fr.expire_aged(conn, args.age_expire_days)} jobs dated over {args.age_expire_days} days ago")
     with open(FRESH / "known.tsv", "a", encoding="utf-8") as f:
         f.writelines(new_lines)
     (day / "APPLIED").write_text(datetime.now(timezone.utc).isoformat(), encoding="utf-8")
@@ -541,6 +550,7 @@ def main():
     p.add_argument("--date", default=date.today().isoformat())
     p.add_argument("--run", default="", help="folder suffix when several runs share a day")
     p.add_argument("--apply", action="store_true", help="write; without it a dry run that prints what would close")
+    p.add_argument("--age-expire-days", type=int, default=fr.AGE_EXPIRE_DAYS, help="close active jobs whose posting date is older (0 = off)")
     p.add_argument("--allow-mass-close", action="store_true", help="override the per-run brake, this run")
     p.add_argument("--release-board", action="append", default=[], help="override the per-board brake for a board")
     p.add_argument("--force", action="store_true", help="apply a day already applied")

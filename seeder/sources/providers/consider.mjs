@@ -156,6 +156,9 @@ export default {
           title: j.title || '',
           url,
           company: j.companyName || entry.name,
+          // The portfolio company. pull_listings overwrites `company` with the board name (closure is per board),
+          // so the employer travels in its own field; scripts/freshness.py stores it as jobs.company.
+          ...(j.companyName ? { employer: j.companyName } : {}),
           location: locationString(j),
           postedAt: toEpochMs(j.timeStamp),
         };

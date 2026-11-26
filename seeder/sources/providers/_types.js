@@ -17,6 +17,8 @@
  * @property {string} url      Required, absolute URL — used as the dedup key.
  * @property {string} company  May be empty when the source can't expose it
  *                             at the list-page level; populated downstream.
+ * @property {string} [employer] Real employer on an aggregator board (getro, consider), whose `company`
+ *                               is overwritten with the board name downstream (closure is per board).
  * @property {string} location May be empty.
  * @property {string} [description] Job description text, populated ONLY when the
  *                               provider's list payload carries it for free (no
