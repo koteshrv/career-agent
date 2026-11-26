@@ -32,7 +32,7 @@ export interface MeiliSearchParams {
   matchingStrategy?: 'all' | 'last';
   facets?: string[];
   attributesToSearchOn?: string[];
-  rankingScoreThreshold?: number;
+  showRankingScoreDetails?: boolean;
 }
 
 export interface MeiliSearchResponse<T = { id: string }> {
@@ -149,7 +149,7 @@ export class MeiliClient {
     if (params.facets && params.facets.length > 0) body.facets = params.facets;
     if (params.attributesToSearchOn && params.attributesToSearchOn.length > 0) body.attributesToSearchOn = params.attributesToSearchOn;
 
-    if (params.rankingScoreThreshold !== undefined) body.rankingScoreThreshold = params.rankingScoreThreshold;
+    if (params.showRankingScoreDetails) body.showRankingScoreDetails = true;
 
     return this.request<MeiliSearchResponse<T>>(`/indexes/${encodeURIComponent(index)}/search`, {
       method: 'POST',

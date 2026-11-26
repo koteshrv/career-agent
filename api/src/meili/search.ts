@@ -20,8 +20,14 @@ const POSTFILTER_ROUNDS = 4;
 const POSTFILTER_MAX_WINDOW = 1000;
 /** sort=recent with text: Meilisearch ranks `sort` only after relevance, so take the relevant pool and date-sort it here. */
 const RECENT_POOL = 1000;
-const RECENT_MIN_SCORE = 0.8;
-type MeiliHits = Awaited<ReturnType<typeof MeiliClient.prototype.search<{ id: string; posted?: number }>>>;
+type RecentHit = { id: string; posted?: number; _rankingScoreDetails?: { exactness?: { matchType?: string; matchingWords?: number; maxMatchingWords?: number } } };
+type MeiliHits = Awaited<ReturnType<typeof MeiliClient.prototype.search<RecentHit>>>;
+/** A hit whose query words all match whole words somewhere (not only as a prefix: `cred` in `credit`). Relevance ranks prefix hits
+ * after exact ones, but a date sort would interleave them, so they leave the pool. No details (older Meilisearch): kept. */
+export const exactWordsHit = (h: RecentHit) => {
+  const e = h._rankingScoreDetails?.exactness;
+  return !e || e.matchType !== 'noExactMatch' || (e.matchingWords ?? 0) >= (e.maxMatchingWords ?? 1);
+};
 
 export async function meiliSearchJobs(
   client: MeiliClient,
@@ -117,7 +123,7 @@ export async function meiliSearchJobs(
   let exhausted = false;
   for (let round = 0; round < (hasLeftover ? POSTFILTER_ROUNDS : 1); round++) {
     const start = hasLeftover ? scanned : offset;
-    const fetched = byDate && round > 0 ? undefined : await client.search<{ id: string; posted?: number }>(indexOverride || process.env.MEILI_SEARCH_INDEX || client.index, {
+    const fetched = byDate && round > 0 ? undefined : await client.search<RecentHit>(indexOverride || process.env.MEILI_SEARCH_INDEX || client.index, {
       q,
       filter: filter || undefined,
       sort: sortParam.length ? sortParam : undefined,
@@ -125,11 +131,11 @@ export async function meiliSearchJobs(
       offset: byDate ? 0 : start,
       attributesToRetrieve: byDate ? ['id', 'posted'] : ['id'],
       matchingStrategy: 'last',
-      rankingScoreThreshold: byDate ? RECENT_MIN_SCORE : undefined,
+      showRankingScoreDetails: byDate || undefined,
       facets: round === 0 && facetNames.length ? facetNames : undefined,
       attributesToSearchOn: search.titleOnly ? ['title'] : undefined,
     });
-    if (byDate && fetched) pool = [...fetched.hits].sort((a, b) => (b.posted ?? 0) - (a.posted ?? 0)).map((h) => h.id);
+    if (byDate && fetched) pool = fetched.hits.filter(exactWordsHit).sort((a, b) => (b.posted ?? 0) - (a.posted ?? 0)).map((h) => h.id);
     const res: MeiliHits = fetched ?? firstRes!;
     firstRes ??= res;
     const ids = byDate ? pool!.slice(start, start + window) : res.hits.map((h) => h.id);

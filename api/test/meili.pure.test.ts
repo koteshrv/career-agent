@@ -352,7 +352,8 @@ describe('Search Path Ordering & Hydration', () => {
   });
 
   it('sort=recent with text date-sorts the relevant pool, paginates it, and leaves no-text sort to Meilisearch', async () => {
-    const hits = [{ id: 'old', posted: 100 }, { id: 'new', posted: 300 }, { id: 'mid', posted: 200 }];
+    const ex = (matchType: string, matchingWords = 1) => ({ _rankingScoreDetails: { exactness: { matchType, matchingWords, maxMatchingWords: 1 } } });
+    const hits = [{ id: 'old', posted: 100, ...ex('exactMatch') }, { id: 'new', posted: 300, ...ex('noExactMatch') }, { id: 'prefix', posted: 400, ...ex('noExactMatch', 0) }, { id: 'mid', posted: 200 }];
     const searchFn = vi.fn().mockResolvedValue({ hits, processingTimeMs: 5, estimatedTotalHits: 99999 });
     const mockClient = { index: 'jobs', search: searchFn } as unknown as MeiliClient;
     const db = {
@@ -370,13 +371,13 @@ describe('Search Path Ordering & Hydration', () => {
     expect(p1.total).toBe(3);
     const call = searchFn.mock.calls[0][1];
     expect(call.sort).toBeUndefined();
-    expect(call.rankingScoreThreshold).toBe(0.8);
+    expect(call.showRankingScoreDetails).toBe(true); // 'prefix' (cred -> credit) left the pool
     expect((await run(2, ['engineer'])).rows.map((r) => r.id)).toEqual(['old']);
 
     searchFn.mockClear();
     await run(0, []);
     expect(searchFn.mock.calls[0][1].sort).toEqual(['posted:desc']);
-    expect(searchFn.mock.calls[0][1].rankingScoreThreshold).toBeUndefined();
+    expect(searchFn.mock.calls[0][1].showRankingScoreDetails).toBeUndefined();
   });
 
   it('identifies Meili unavailable errors properly', () => {
