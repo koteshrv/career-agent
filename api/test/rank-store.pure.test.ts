@@ -55,8 +55,8 @@ describe('scoreHash (what makes a stored list rebuild)', () => {
     const x = { ...profile, headline: 'h', summary: 's', pay_min_lpa: 30, digest_enabled: true, notice_days: 30 } as unknown as Profile;
     expect(h(x)).toBe(a);
   });
-  it('is on version 3 for experience range preference', () => {
-    expect(RANK_SCORE_VERSION).toBe(3);
+  it('is on version 4 (score curve knee 70, ceiling 85)', () => {
+    expect(RANK_SCORE_VERSION).toBe(4);
   });
   it('changes with skills, roles, excludes, work mode, years, yoe_pref_min/max, country, min_score floor and the vector tag', () => {
     const a = h(profile);

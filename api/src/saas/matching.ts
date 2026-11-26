@@ -631,7 +631,7 @@ export const tierSql = (company: string) =>
   `COALESCE((SELECT CASE t.tier WHEN 'product' THEN ${TIER_BOOST.product} WHEN 'mnc' THEN ${TIER_BOOST.mnc} WHEN 'service' THEN ${TIER_BOOST.service} ELSE 0 END FROM company_tier t WHERE t.company_key = lower(btrim(${company}))), 0)`;
 
 /** Part of the cache key: bump when the body's order or shape changes, so lists cached by an older build are not served. v2: ordered by the shown score, cut at min_score. */
-const CANDIDATES_VERSION = 8; // 8: steeper stale penalty (7: company-type boost in the Best match order (6: experience-fit penalty, scores spread below 100, duplicates collapsed, company display names (5: Best match order weighted by posting age (4: total in the stored list's body (3: group fields, seeder flags, hidden jobs left out)))))
+const CANDIDATES_VERSION = 9; // 9: score curve knee 70, ceiling 85 (8: steeper stale penalty (7: company-type boost in the Best match order (6: experience-fit penalty, scores spread below 100, duplicates collapsed, company display names (5: Best match order weighted by posting age (4: total in the stored list's body (3: group fields, seeder flags, hidden jobs left out))))))
 // Concurrent identical requests in this process share one computation (single-flight); settled entries are deleted, so errors are never cached.
 const candidatesInflight = new Map<string, Promise<unknown>>();
 export const candVersionKey = (userId: string) => `cand:ver:${userId}`;

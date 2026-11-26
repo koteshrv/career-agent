@@ -76,28 +76,28 @@ describe('matchScore: skills', () => {
 describe('matchScore: title', () => {
   const t = (title: string, roles = me.target_roles) => matchScore({ target_roles: roles }, { title }, null).match;
   it('exact phrase is 1, partial overlap is a share, filler is ignored', () => {
-    expect(t('Senior Machine Learning Engineer')).toBe(94); // a full match is 94, not 100 (spread)
+    expect(t('Senior Machine Learning Engineer')).toBe(83); // a full match is 83, not 100 (spread)
     expect(t('Backend Engineer')).toBe(50); // "engineer" of [ml, engineer] (machine learning -> ml)
     expect(t('Chef')).toBe(0);
-    expect(t('Head of Platform', ['Head of Platform'])).toBe(94);
+    expect(t('Head of Platform', ['Head of Platform'])).toBe(83);
   });
   it('knows ml, ai, sre, swe, dev and mgr', () => {
-    expect(t('ML Engineer')).toBe(94);
-    expect(t('AI Engineer', ['Artificial Intelligence Engineer'])).toBe(94);
+    expect(t('ML Engineer')).toBe(83);
+    expect(t('AI Engineer', ['Artificial Intelligence Engineer'])).toBe(83);
     expect(t('SRE', ['Site Reliability Engineer'])).toBe(50);
-    expect(t('Software Engineer II', ['SWE'])).toBe(94);
-    expect(t('Python Developer', ['Python Dev'])).toBe(94);
-    expect(t('Product Manager', ['Product Mgr'])).toBe(94);
+    expect(t('Software Engineer II', ['SWE'])).toBe(83);
+    expect(t('Python Developer', ['Python Dev'])).toBe(83);
+    expect(t('Product Manager', ['Product Mgr'])).toBe(83);
   });
 });
 
 describe('matchScore: experience', () => {
   const e = (yoe: number, yoe_min: number | null, yoe_max: number | null) => matchScore({ total_yoe: yoe, yoe_pref_min: yoe, yoe_pref_max: yoe }, { yoe_min, yoe_max }, null).match; // an exact-years range, to test the mechanism
   it('in range is 1; a year under the minimum costs 6 points', () => {
-    expect(e(4, 3, 5)).toBe(94);
-    expect(e(2, 3, 5)).toBe(88);
-    expect(e(6, 3, 5)).toBe(94);
-    expect(e(9, 5, null)).toBe(94);
+    expect(e(4, 3, 5)).toBe(83);
+    expect(e(2, 3, 5)).toBe(77);
+    expect(e(6, 3, 5)).toBe(83);
+    expect(e(9, 5, null)).toBe(83);
   });
   it('below the minimum falls off, floored at 0', () => {
     expect(e(3, 5, 8)).toBe(48); // 1 - 2/5 = 60, minus 12 for two years under
@@ -131,11 +131,11 @@ describe('matchScore: weights, bonus, labels', () => {
     expect(matchScore(base, job, 0.7).match).toBe(55);
     expect(matchScore(base, job, 0.95).match).toBe(60);
     expect(matchScore({}, {}, 0.8).match).toBe(10); // alone
-    expect(matchScore({ skills: ['a'] }, { skills: ['a'] }, 0.9).match).toBe(97); // spread, never 100
+    expect(matchScore({ skills: ['a'] }, { skills: ['a'] }, 0.9).match).toBe(84); // spread, never 100
   });
   it('labels: >=75 strong, 60-74 good, 40-59 fair, else low', () => {
     const m = (have: number) => matchScore({ skills: ['a', 'b', 'c', 'd'] }, { skills: ['a', 'b', 'c', 'd'].map((s, i) => (i < have ? s : s + 'zz')) }, null);
-    expect([m(4), m(3), m(2), m(1), m(0)].map((r) => r.match_label)).toEqual(['strong', 'strong', 'fair', 'low', 'low']);
+    expect([m(4), m(3), m(2), m(1), m(0)].map((r) => r.match_label)).toEqual(['strong', 'good', 'fair', 'low', 'low']);
     const sixty = matchScore({ skills: ['a', 'b', 'c'] }, { skills: ['a', 'b', 'c', 'd', 'e'] }, null);
     expect([sixty.match, sixty.match_label]).toEqual([60, 'good']);
   });
@@ -146,8 +146,8 @@ describe('skill coverage bar', () => {
     const mine = ['s0', 's1', 's2', 's3', 's4', 's5', 's6'];
     const long = matchScore({ skills: mine }, { skills: Array.from({ length: 21 }, (_, i) => `s${i}`) }, null);
     expect(long.match).toBeLessThan(100);
-    expect(long.match).toBe(78); // 7 / 9
-    expect(matchScore({ skills: mine }, { skills: mine }, null).match).toBe(94);
+    expect(long.match).toBe(76); // 7 / 9
+    expect(matchScore({ skills: mine }, { skills: mine }, null).match).toBe(83);
   });
 });
 
@@ -250,7 +250,8 @@ describe('matchScore: experience fit and the top of the scale', () => {
   });
   it('never reaches 100 and keeps order above the knee', () => {
     expect(spread(70)).toBe(70);
-    expect(spread(110)).toBeLessThan(100);
+    expect(spread(110)).toBeLessThan(86);
+    expect(spread(110)).toBeGreaterThan(83);
     expect(spread(100)).toBeLessThan(spread(105));
     expect(matchScore({ skills: ['a'], target_roles: ['Dev'], total_yoe: 3 }, { title: 'Dev', skills: ['a'], yoe_min: 1 }, 1).match).toBeLessThan(100);
     const a = matchScore(dev, { ...job, yoe_min: 1 }, 0.62).match, b = matchScore(dev, { ...job, yoe_min: 1 }, 0.8).match;

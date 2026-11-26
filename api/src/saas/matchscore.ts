@@ -38,7 +38,7 @@ const YOE_BEFORE = 1, YOE_AFTER = 1; // years outside [min, max] that still coun
 const YOE_OVER_PENALTY = 0.4; // score for a candidate well above the job's maximum
 const SENIORITY_UP = 12, SENIORITY_DOWN = 10, SENIORITY_MAX = 36; // points per level above / below the profile's, and the cap
 const EXP_UNDER = 6, EXP_UNDER_MAX = 24; // points per year the job's minimum is above the profile's years (the 1-year slack no longer scores full), and the cap
-const KNEE = 85, KNEE_SPAN = 14; // scores above KNEE are compressed towards KNEE + KNEE_SPAN (never 100), so the top of the scale keeps its order
+const KNEE = 70, KNEE_SPAN = 15; // scores above KNEE are compressed towards KNEE + KNEE_SPAN (85), so the top keeps its order; fitted to AI labels (docs/ESTIMATE_VALIDATION.md, 2026-11-26)
 const FALLBACK_SKILLS = 8, MAX_LISTED = 8, MAX_PROFILE_SKILLS = 40;
 // Job lists run to 20-30 skills (the AI's stack plus the rules' list); having SKILL_CAP of them counts as full coverage.
 // Tuned on prod: dividing by the whole list put most AI-scored 60-90 jobs at 0-30.
@@ -349,7 +349,7 @@ export function experiencePenalty(
   return hi >= min ? 0 : Math.min((min - hi) * k.expUnder, k.expUnderMax);
 }
 
-/** Raw points -> shown score: unchanged up to KNEE, then a soft ceiling just under 100, so strong matches stay ordered instead of all clipping at 100. */
+/** Raw points -> shown score: unchanged up to KNEE, then a soft ceiling at KNEE + KNEE_SPAN, so strong matches stay ordered instead of all clipping at 100. */
 export const spread = (raw: number) => (raw <= KNEE ? raw : KNEE + KNEE_SPAN * (1 - Math.exp(-(raw - KNEE) / KNEE_SPAN)));
 
 export function matchScore(p: MatchProfile, job: MatchJob, similarity: number | null, k: Knobs = KNOBS): MatchResult {
