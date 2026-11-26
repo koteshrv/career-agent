@@ -920,6 +920,8 @@ export type SearchResult = {
   total: number | null;
   totalCapped?: boolean;
   total_estimated?: boolean;
+  /** Rows reachable by paging when fewer than the count (newest with text: the date-sorted pool). */
+  depth?: number;
   search_ms?: number;
   search?: SearchMeta;
   facets?: {
@@ -1348,9 +1350,9 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
       ? { facets: found.facets }
       : {}),
     ...capFields(capped),
-    ...(total !== undefined ? { total, ...(totalCapped ? { total_capped: true } : {}), max_depth: cap === null ? depthMax : Math.min(depthMax, cap) } : {}),
+    ...(total !== undefined ? { total, ...(totalCapped ? { total_capped: true } : {}), max_depth: Math.min(cap === null ? depthMax : Math.min(depthMax, cap), found.depth ?? Infinity) } : {}),
     ...(found.total_estimated ? { total_estimated: true } : {}),
-    applied: applied(cap === null ? depthMax : Math.min(depthMax, cap)),
+    applied: applied(Math.min(cap === null ? depthMax : Math.min(depthMax, cap), found.depth ?? Infinity)),
     ...(found.search_ms !== undefined ? { search_ms: found.search_ms } : {}),
   });
 });
