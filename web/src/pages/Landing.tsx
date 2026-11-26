@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { EXTENSION_INSTALL_URL } from '../lib/extensionBridge';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { Search, Check, X, Gift, Upload } from 'lucide-react';
+import { Search, Check, X, Gift, Upload, Play } from 'lucide-react';
 import { pendingRefLink, pendingRefOffer } from '../lib/referralLink';
 import { Page } from '../components/ui/page';
 import { Button } from '../components/ui/button';
@@ -351,6 +351,32 @@ function Band({ id, tag, title, intro, panel, titleClassName, children }: { id: 
   );
 }
 
+const VIDEO_ID = 'blxmloTgNaQ';
+/** The product video: a thumbnail until clicked, so the landing page loads no YouTube player (about 1 MB of scripts) for visitors who never press play. */
+function ProductVideo() {
+  const [play, setPlay] = useState(false);
+  return (
+    <div className="relative mx-auto aspect-video w-full max-w-[880px] overflow-hidden rounded-xl border border-border bg-muted shadow-sm">
+      {play ? (
+        <iframe
+          className="absolute inset-0 size-full"
+          src={`https://www.youtube-nocookie.com/embed/${VIDEO_ID}?autoplay=1&rel=0&modestbranding=1`}
+          title="CareerAgent in 70 seconds"
+          allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+          allowFullScreen
+        />
+      ) : (
+        <button type="button" onClick={() => setPlay(true)} className="group absolute inset-0 size-full" aria-label="Play the CareerAgent video (70 seconds)">
+          <img src={`https://i.ytimg.com/vi/${VIDEO_ID}/maxresdefault.jpg`} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
+          <span className="absolute left-1/2 top-1/2 flex size-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-foreground/85 text-background shadow-lg transition-transform group-hover:scale-105 group-focus-visible:ring-2 group-focus-visible:ring-ring sm:size-20">
+            <Play className="size-7 translate-x-0.5 fill-current sm:size-8" aria-hidden="true" />
+          </span>
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** The front door for visitors: the latest postings first, then what it costs and how it differs. Signed-in users go straight to the jobs. */
 /** An owner pass link (/r/<code>) lands here: what it offers, and a way in that redeems it after sign-in. */
 function InviteBanner() {
@@ -385,6 +411,10 @@ export function Landing() {
         <Hero data={overview} totals={totals} />
         <Catalogue data={overview} />
       </div>
+
+      <Band id="video" title="See it in 70 seconds." intro="From a ranked list to a filled application form, then tracked to an offer.">
+        <ProductVideo />
+      </Band>
 
       <Band id="what" title="One application for everything." intro="CareerAgent is a job search app: find the job, tailor your resume, apply, autofill the form and track it to an offer, in one place instead of five tools and a spreadsheet.">
         <Bento jobs={totals ? `${fmtBig(totals.active_jobs)} postings` : 'Postings'} />
