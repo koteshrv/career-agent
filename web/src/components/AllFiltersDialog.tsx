@@ -83,9 +83,13 @@ function Chips({ options, value, onPick, counts, label }: { options: { value: st
   );
 }
 
+// Open on tablets and desktops; folded on phones, where the list would be very long.
+const wide = () => typeof window !== 'undefined' && window.matchMedia('(min-width: 640px)').matches;
+
 function Section({ id, title, hint, className, children }: { id: string; title: string; hint?: string; className?: string; children: React.ReactNode }) {
+  const [open] = useState(wide);
   return (
-    <details id={`af-${id}`} className={cn('group scroll-mt-2 border-b border-border py-3 last:border-b-0', className)}>
+    <details open={open} id={`af-${id}`} className={cn('group scroll-mt-2 border-b border-border py-3 last:border-b-0', className)}>
       <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
         <h3 id={`af-h-${id}`} className="text-base font-semibold text-foreground">{title}</h3>
         <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" />

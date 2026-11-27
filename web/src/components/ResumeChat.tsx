@@ -38,7 +38,9 @@ export function ResumeChat({ open, onClose, chat, draft, profile, onChange, onRe
   const [error, setError] = useState<string | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => { if (open) input.current?.focus({ preventScroll: true }); }, [open]);
+  // Focus the box when the user opens the chat, not when it starts open with the page.
+  const wasOpen = useRef(open);
+  useEffect(() => { if (open && !wasOpen.current) input.current?.focus({ preventScroll: true }); wasOpen.current = open; }, [open]);
   useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight }); }, [chat.turns.length, working, error, stage]);
 
   const ended = chat.ended ?? (chat.turnsLeft <= 0 ? 'This draft has used its AI edits. Tailor again for a fresh draft.' : null);

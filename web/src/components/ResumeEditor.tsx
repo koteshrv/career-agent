@@ -298,7 +298,7 @@ export function ResumePreview({ resume, edits }: { resume: TailoredResume; edits
   const skills = clean(resume.skills);
   const h = 'mt-5 mb-1.5 text-xs font-semibold tracking-wider text-foreground uppercase';
   return (
-    <article className="break-words p-5 font-serif text-sm leading-relaxed text-foreground sm:p-7">
+    <article className="break-words p-5 text-sm leading-relaxed text-foreground sm:p-7">
       {resume.name && <h3 className="text-center text-xl font-semibold">{resume.name}</h3>}
       {resume.headline && <p className="text-center">{resume.headline}</p>}
       {resume.contact.length > 0 && <p className="text-center text-muted-foreground">{resume.contact.join('  |  ')}</p>}

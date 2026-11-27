@@ -64,6 +64,7 @@ function readContext(): { jobId?: string; company: string; title: string; descri
 const notOnServer = (e: unknown) => e instanceof ApiError && e.status === 404 && !e.code;
 const isTex = (text: string) => /\\begin\s*\{document\}/.test(text);
 const say = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const wideScreen = () => typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches;
 
 // The look and the personal lines are the user's choice across jobs: remembered in this browser.
 const LOOK_KEY = 'careeragent_resume_look';
@@ -157,6 +158,7 @@ export function Drafts() {
   // Once a draft exists the job form folds to one line, and the AI chat can open beside the draft (never both on lg).
   const [chat, setChat] = useState<DraftChat | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
+  const resultPanel = useRef<HTMLDivElement>(null);
   const [formOpen, setFormOpen] = useState(false);
   const foldedBar = useRef<HTMLDivElement>(null);
   const workspace = useRef<HTMLDivElement>(null);
@@ -197,7 +199,7 @@ export function Drafts() {
     setWarnings(m?.warnings ?? []);
     if (m?.opts) setUi((u) => ({ ...u, ...m.opts })); // the options this draft was made with
     setChat(parseChat(m?.chat));
-    setChatOpen(false);
+    setChatOpen(wideScreen()); // beside the draft from lg; a sheet over it on phones, so closed there
     setFormOpen(false);
     setLegacyPdf(isResume && !r && !t && d && 'pdf' in d ? d.pdf ?? null : null);
     setChanges(d && 'changes' in d ? d.changes ?? [] : []);
@@ -330,6 +332,12 @@ export function Drafts() {
     setCopied(false);
     setBusy(true);
     setStages([]);
+    // The progress shows at the top of the draft panel: bring it into view when the button is far below it.
+    requestAnimationFrame(() => {
+      const el = resultPanel.current;
+      const top = el?.getBoundingClientRect().top ?? 0;
+      if (el && (top < 0 || top > window.innerHeight - 160)) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    });
     const job = { title: jobTitle, company, description: description.slice(0, 8000) };
     // The chat token is bound to the job: the chat sends back exactly what tailoring was given.
     const jobRef = { ...(postingId && /^[0-9a-f-]{36}$/i.test(postingId) ? { job_id: postingId } : {}), job };
@@ -344,6 +352,7 @@ export function Drafts() {
         setWarnings(res.warnings ?? []);
         const fresh = newChat(res, jobRef);
         setChat(fresh);
+        setChatOpen(wideScreen());
         setFormOpen(false);
         requestAnimationFrame(() => workspace.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })); // the form folded away under the reader
         writeMeta(key, { edits: res.edits ?? [], rejected: res.rejected ?? res.dropped ?? [], notes: res.notes ?? [], warnings: res.warnings ?? [], opts: { mode: ui.mode, tone: ui.tone, emphasis: ui.emphasis, addSkills: ui.addSkills, note: ui.note, extra: ui.extra }, ...(fresh ? { chat: fresh } : {}) });
@@ -626,7 +635,7 @@ export function Drafts() {
           </div>
         </form>
 
-        <div className={cn('flex min-h-[420px] min-w-0 flex-col overflow-hidden rounded-md border border-border bg-card', folded && 'lg:min-h-0')}>
+        <div ref={resultPanel} className={cn('flex min-h-[420px] min-w-0 scroll-mt-4 flex-col overflow-hidden rounded-md border border-border bg-card', folded && 'lg:min-h-0')}>
           {folded ? (
             <div className="flex items-center gap-2 border-b border-border py-2 pl-4 pr-2">
               <div className="min-w-0 flex-1">
@@ -644,6 +653,12 @@ export function Drafts() {
                       Ask AI to edit
                     </Button>
                   )}
+                  {extension && !missing.render && (
+                    <Button size="sm" onClick={useForUploads} disabled={rendering} title="The extension attaches this PDF when an application form asks for a resume" aria-label="Use this PDF for uploads in the extension">
+                      <Upload />
+                      <span className="max-sm:hidden">Use in extension</span>
+                    </Button>
+                  )}
                   {!missing.render && (
                     <Button size="sm" variant="primary" onClick={downloadPdf} disabled={rendering}>
                       {rendering ? <Loader2 className="animate-spin" /> : <Download />}
@@ -655,7 +670,6 @@ export function Drafts() {
                       { label: 'Edit the job or tailor again', icon: <Pencil />, onSelect: () => { setFormOpen(true); setChatOpen(false); } },
                       ...(!missing.render ? [{ label: 'Download LaTeX (.tex)', icon: <FileCode />, onSelect: downloadTex }] : []),
                       ...(documents.data && !missing.render ? [{ label: keeping ? 'Saving to your account' : 'Save the PDF to my account', icon: <CloudUpload />, onSelect: keepInAccount, disabled: keeping || rendering }] : []),
-                      ...(extension && !missing.render ? [{ label: 'Use for uploads in the extension', icon: <Upload />, onSelect: useForUploads, disabled: rendering }] : []),
                       ...(plainText ? [{ label: copied ? 'Copied' : 'Copy as text', icon: copied ? <Check /> : <Copy />, onSelect: copy }] : []),
                     ]}
                   />
