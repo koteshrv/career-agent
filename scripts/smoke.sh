@@ -24,7 +24,8 @@ API_TARGET=${API_TARGET:-runtime}         # the api Dockerfile's last stage is t
 WEB_TARGET=${WEB_TARGET:-}
 SEEDER_TARGET=${SEEDER_TARGET:-selfhost}
 
-compose() { docker compose -p "$PROJECT" -f docker-compose.yml -f scripts/smoke/compose.smoke.yml "$@"; }
+# SMOKE_COMPOSE_EXTRA: one more overlay file, for local experiments only.
+compose() { docker compose -p "$PROJECT" -f docker-compose.yml -f scripts/smoke/compose.smoke.yml ${SMOKE_COMPOSE_EXTRA:+-f "$SMOKE_COMPOSE_EXTRA"} "$@"; }
 
 build() { # name dir dockerfile target [build-args...]
   local name=$1 dir=$2 file=$3 target=$4; shift 4
