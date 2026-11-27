@@ -17,7 +17,7 @@ import { redis } from '../redis';
  *                     chain follows it as the fallback.
  *   GEMINI_MODELS_<FEATURE>   optional per-feature chain (EVALUATE, DRAFT, TAILOR, IMPORT, AUTOFILL, ANSWER, CHAT) to A/B one
  *                     feature; unset: the feature's chain above (EVALUATE/DRAFT/TAILOR/IMPORT: GEMINI_MODELS;
- *                     AUTOFILL/ANSWER: GEMINI_MODELS_ANSWER; CHAT: GEMINI_MODELS with Gemma models moved last). Slots of different chains share Redis exhaustion by key+model.
+ *                     AUTOFILL/ANSWER: GEMINI_MODELS_ANSWER; CHAT: only the Gemma models of GEMINI_MODELS then GEMINI_MODELS_ANSWER). Slots of different chains share Redis exhaustion by key+model.
  *
  * Picking: the first model in the chain with a live slot, round-robin across that model's keys. On a 429 the slot
  * cools down for Retry-After (header or the body's RetryInfo, default 20 s); a per-day quota ("PerDay" in the body)
@@ -104,9 +104,11 @@ export const geminiModels = (chain: Chain = 'default', feature?: ModelFeature) =
   const own = feature ? list(`GEMINI_MODELS_${feature.toUpperCase()}`) : [];
   if (own.length) return own;
   const base = chain === 'answer' ? first(list('GEMINI_MODELS_ANSWER'), DEFAULT_ANSWER_MODELS) : first(list('GEMINI_MODELS'), DEFAULT_MODELS);
-  // Resume chat is a person waiting on each turn: the default chain with Gemma last. Gemma is free but often times
-  // out or answers 5xx under load (a chat turn took 49 s through four Gemma failures), Flash-Lite answers in seconds.
-  return feature === 'chat' ? [...base.filter((m) => !/^gemma/.test(m)), ...base.filter((m) => /^gemma/.test(m))] : base;
+  // Resume chat is free to the user, so it runs on Gemma only (owner's choice, no paid model): the Gemma models of the
+  // default chain, then those of the answer chain as the fallback (gemma-4-26b, then gemma-4-31b by default).
+  if (feature !== 'chat') return base;
+  const gemma = [...base, ...first(list('GEMINI_MODELS_ANSWER'), DEFAULT_ANSWER_MODELS)].filter((m) => /^gemma/.test(m));
+  return [...new Set(gemma.length ? gemma : DEFAULT_ANSWER_MODELS)];
 };
 
 /**

@@ -241,16 +241,18 @@ describe('revealsSystem', () => {
 });
 
 describe('chat model order', () => {
-  it('puts Gemma last for chat unless GEMINI_MODELS_CHAT is set', async () => {
+  it('runs chat on Gemma only unless GEMINI_MODELS_CHAT is set', async () => {
     const { geminiModels } = await import('../src/saas/gemini-pool');
-    const prev = { m: process.env.GEMINI_MODELS, c: process.env.GEMINI_MODELS_CHAT };
+    const prev = { m: process.env.GEMINI_MODELS, c: process.env.GEMINI_MODELS_CHAT, a: process.env.GEMINI_MODELS_ANSWER };
     process.env.GEMINI_MODELS = 'gemma-4-26b-a4b-it,gemini-3.5-flash-lite,gemini-3.1-flash-lite';
+    process.env.GEMINI_MODELS_ANSWER = 'gemma-4-26b-a4b-it,gemma-4-31b-it';
     delete process.env.GEMINI_MODELS_CHAT;
-    expect(geminiModels('default', 'chat')).toEqual(['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemma-4-26b-a4b-it']);
+    expect(geminiModels('default', 'chat')).toEqual(['gemma-4-26b-a4b-it', 'gemma-4-31b-it']);
     expect(geminiModels('default', 'tailor')).toEqual(['gemma-4-26b-a4b-it', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite']);
     process.env.GEMINI_MODELS_CHAT = 'gemma-4-31b-it';
     expect(geminiModels('default', 'chat')).toEqual(['gemma-4-31b-it']);
-    process.env.GEMINI_MODELS = prev.m; process.env.GEMINI_MODELS_CHAT = prev.c;
+    process.env.GEMINI_MODELS = prev.m; process.env.GEMINI_MODELS_CHAT = prev.c; process.env.GEMINI_MODELS_ANSWER = prev.a;
+    if (prev.a === undefined) delete process.env.GEMINI_MODELS_ANSWER;
     if (prev.m === undefined) delete process.env.GEMINI_MODELS;
     if (prev.c === undefined) delete process.env.GEMINI_MODELS_CHAT;
   });
