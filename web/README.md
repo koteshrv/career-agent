@@ -12,11 +12,12 @@
   <a href="https://careeragent.fyi">careeragent.fyi</a> ·
   <a href="https://github.com/koteshrv/career-agent-extension">Browser extension</a> ·
   <a href="docs/ARCHITECTURE.md">Architecture</a> ·
+  <a href="#run-it-yourself">Run it yourself</a> ·
   <a href="#contributing">Contributing</a>
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-black.svg" /></a>
+  <a href="LICENSE"><img alt="AGPL-3.0 License" src="https://img.shields.io/badge/license-AGPL--3.0-black.svg" /></a>
   <img alt="React 19" src="https://img.shields.io/badge/React-19-black.svg" />
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-black.svg" />
   <img alt="Vite" src="https://img.shields.io/badge/Vite-8-black.svg" />
@@ -62,6 +63,7 @@ The dev server proxies `/v1` and `/api` to the job index API. To pair an unpacke
 | `npm run build` | Type-check and production build to `dist/` |
 | `npm run lint` | oxlint |
 | `npm test` | Unit tests in `scripts/*.test.ts` (Node 24) |
+| `npm run build:selfhost` | Self-hosted build (`VITE_APP_MODE=selfhosted`) to `dist/`: relative `/v1`, no sign-in, billing, marketing or third-party scripts |
 | `npm run build:admin` | Admin app build to `dist-admin/` (served by career-agent-ops) |
 | `npm run preview` | Serve the production build locally |
 | `node scripts/check-overflow.mjs` | Walks the main routes at 390px and 1280px, signed out and in, and fails on horizontal overflow |
@@ -73,10 +75,24 @@ The overflow check needs Playwright with Chromium, which is not a dependency: `P
 | Variable | Default | Purpose |
 |---|---|---|
 | `VITE_API_BASE_URL` | empty | Job index base URL. Empty uses the proxy in development and the production API in builds. |
+| `VITE_APP_MODE` | empty | `selfhosted` builds the self-host app (one local user, setup wizard, Settings → Self-host). Unset is the hosted site. |
 | `VITE_EXTENSION_ID` | empty | Chrome Web Store id of the extension. Overridable at runtime in Settings. |
 | `VITE_EXTENSION_STORE_URL` | built-in store link | Fallback Chrome Web Store link when `GET /v1/config` has none; unset, the built-in store link is used. |
 
 Copy `.env.example` to `.env` and fill in what you need; `.env` and `.env.local` are ignored by git.
+
+## Run it yourself
+
+The whole stack (this web app, the API, a crawler and Postgres) runs on your own machine with Docker, with no account, no billing and no data leaving your computer except the AI provider you choose. Start from the front-door repo, which has the compose file and the setup guide: **https://github.com/koteshrv/career-agent**.
+
+This repo builds the web half as one image:
+
+```bash
+docker build -f Dockerfile.selfhost -t ghcr.io/koteshrv/career-agent-web:selfhost .
+docker run --rm -p 8080:8080 ghcr.io/koteshrv/career-agent-web:selfhost   # expects the API at http://api:3000 on the same Docker network
+```
+
+nginx serves the app on port 8080 as a non-root user and proxies `/v1` and `/health` to `http://api:3000`. Open http://localhost:8080: the first visit runs a four-step setup (AI provider, resume, job boards, first crawl); every step can be skipped and says what stops working if you do. Settings → Self-host has the same forms plus the crawl schedule and the token for the browser extension. `npm run build:selfhost` makes the same build without Docker; `VITE_SAAS_MOCK=1 VITE_APP_MODE=selfhosted npm run dev` runs it with no API at all.
 
 ## Tech stack
 
@@ -100,4 +116,4 @@ Issues and pull requests are welcome. Before opening a PR:
 
 ## License
 
-[MIT](LICENSE)
+[GNU AGPL-3.0](LICENSE). If you run a modified version as a network service, you must offer its source to your users.
