@@ -6,7 +6,7 @@ import { cn } from '../../lib/utils';
 const ROW_HEIGHT = 36;
 
 /**
- * Sample jobs re-sorting by match score: Free ranks the best 1,000 matches, Plus 5,000, Pro every job in the user's location.
+ * Sample jobs re-sorting by match score: Free ranks the best 1,000 matches, Pro every job in the user's location.
  *
  * Respects prefers-reduced-motion: renders static sorted state without animation.
  * Triggers re-sort animation once when scrolled into view using IntersectionObserver.
