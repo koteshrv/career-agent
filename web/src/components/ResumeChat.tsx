@@ -34,20 +34,22 @@ interface Props {
 export function ResumeChat({ open, onClose, chat, draft, profile, onChange, onRetailor, retailorCost }: Props) {
   const [text, setText] = useState('');
   const [working, setWorking] = useState(false);
+  const [stage, setStage] = useState('');
   const [error, setError] = useState<string | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => { if (open) input.current?.focus(); }, [open]);
-  useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight }); }, [chat.turns.length, working, error]);
+  useEffect(() => { if (open) input.current?.focus({ preventScroll: true }); }, [open]);
+  useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight }); }, [chat.turns.length, working, error, stage]);
 
   const ended = chat.ended ?? (chat.turnsLeft <= 0 ? 'This draft has used its AI edits. Tailor again for a fresh draft.' : null);
   const ask = async (turns: DraftChat['turns']) => {
     const base = { ...chat, turns };
     onChange(base);
     setWorking(true);
+    setStage('Reading your request and the draft');
     setError(null);
     try {
-      const res = await resumeChat({ draft_token: chat.token, ...chat.job, ...draft, profile, messages: forApi(turns) });
+      const res = await resumeChat({ draft_token: chat.token, ...chat.job, ...draft, profile, messages: forApi(turns) }, setStage);
       const out = applyReply(base, draft, res);
       onChange(out.chat, out.draft ?? undefined);
     } catch (e) {
@@ -77,7 +79,7 @@ export function ResumeChat({ open, onClose, chat, draft, profile, onChange, onRe
         onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}
         className={cn(
           'fixed inset-x-0 bottom-0 z-50 flex h-[85dvh] min-w-0 flex-col rounded-t-md border border-border-strong bg-card shadow-md',
-          'lg:sticky lg:self-start lg:inset-x-auto lg:bottom-auto lg:top-4 lg:z-auto lg:h-[calc(100dvh-10rem)] lg:min-h-[520px] lg:rounded-md lg:border-border lg:shadow-none'
+          'lg:static lg:inset-x-auto lg:bottom-auto lg:z-auto lg:h-full lg:min-h-0 lg:rounded-md lg:border-border lg:shadow-none'
         )}
       >
         <header className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
@@ -133,9 +135,7 @@ export function ResumeChat({ open, onClose, chat, draft, profile, onChange, onRe
               ))}
             </div>
           ))}
-          {working && (
-            <p className="flex items-center gap-2 text-sm text-muted-foreground"><WorkingMark className="size-4 text-muted-foreground" />Editing your draft</p>
-          )}
+          {working && <Thinking stage={stage} />}
           {error && !working && (
             <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
               <span className="min-w-0 flex-1">{error}</span>
@@ -173,5 +173,24 @@ export function ResumeChat({ open, onClose, chat, draft, profile, onChange, onRe
         </form>
       </aside>
     </>
+  );
+}
+
+/** The live step the API reports while it works (streamed), with the seconds so far, so a slow turn never looks stuck. */
+function Thinking({ stage }: { stage: string }) {
+  const [secs, setSecs] = useState(0);
+  useEffect(() => {
+    const t0 = Date.now();
+    const t = setInterval(() => setSecs(Math.round((Date.now() - t0) / 1000)), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <div className="flex items-start gap-2.5 text-sm" role="status">
+      <WorkingMark className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+      <div className="min-w-0">
+        <p key={stage} className="text-foreground">{stage || 'Working on it'}</p>
+        <p className="text-xs tabular-nums text-muted-foreground">{secs < 2 ? 'Just started' : `${secs} s`}</p>
+      </div>
+    </div>
   );
 }

@@ -89,9 +89,9 @@ export const tailorResume = (input: { job: { title: string; company: string; des
  * One chat turn on a tailored draft. Free, so nothing is metered; the caps (429 ai_limit, 503 ai_paused) still read as
  * AiGateError. 403 draft_token_invalid and 429 chat_limit stay ApiError: the page offers to tailor again.
  */
-export async function resumeChat(input: Omit<ResumeChatInput, 'profile'> & { profile?: CandidateProfile }) {
+export async function resumeChat(input: Omit<ResumeChatInput, 'profile'> & { profile?: CandidateProfile }, onStage?: (message: string) => void) {
   try {
-    return await saas().resumeChat({ ...input, profile: input.profile && forPrompt(input.profile) });
+    return await saas().resumeChat({ ...input, profile: input.profile && forPrompt(input.profile) }, onStage);
   } catch (e) {
     throw e instanceof ApiError && (e.code === 'draft_token_invalid' || e.code === 'chat_limit') ? e : gateError(e, 'draft');
   }

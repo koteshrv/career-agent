@@ -65,7 +65,8 @@ export interface SaasClient {
    * Free (the tailor paid for it). One chat turn on a tailored draft: the draft as it now stands in, the edited draft out.
    * 403 draft_token_invalid (expired, other job or user) and 429 chat_limit (turns used up): tailor again.
    */
-  resumeChat(input: ResumeChatInput): Promise<ResumeChatResult>;
+  /** Streams progress (`onStage`) like tailor; an older API answers with one JSON body. */
+  resumeChat(input: ResumeChatInput, onStage?: (message: string) => void): Promise<ResumeChatResult>;
   /** 0.5 credit (the evaluate price). Requirement-to-evidence table, ATS keyword match and gap summary for a job against a resume. An API without it answers 404 with no code. */
   matchEvidence(input: MatchEvidenceInput): Promise<MatchEvidenceResult>;
   /** Not metered. The PDF of a resume (or its .tex with format 'tex'); 404 on an API without it. */
@@ -434,24 +435,12 @@ const http: SaasClient = {
   matchEvidence: (input) => call('/v1/ai/match-evidence', { method: 'POST', body: JSON.stringify(input) }),
   tailor: async (input, onStage) => {
     const res = await send('/v1/ai/tailor', { method: 'POST', body: JSON.stringify(input), headers: { Accept: 'application/x-ndjson' } });
-    if (!res.body || !res.headers.get('content-type')?.includes('ndjson')) return (await res.json()) as TailorResult; // an older API: one JSON body
-    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-    let buf = '';
-    for (;;) {
-      const { value, done } = await reader.read();
-      buf += value ?? '';
-      const lines = buf.split('\n');
-      buf = done ? '' : lines.pop() ?? '';
-      for (const line of lines.filter(Boolean)) {
-        const m = JSON.parse(line) as { stage: string; message?: string; result?: TailorResult; status?: number; body?: Record<string, unknown> };
-        if (m.stage === 'done' && m.result) return m.result;
-        if (m.stage === 'error') throw new ApiError(m.status ?? 500, String(m.body?.error ?? 'Tailoring failed.'), m.body ?? {});
-        if (m.message) onStage?.(m.message);
-      }
-      if (done) throw new ApiError(502, 'The connection closed before the resume was ready. No credits were used; try again.');
-    }
+    return readStages<TailorResult>(res, onStage, 'Tailoring failed.', 'The connection closed before the resume was ready. No credits were used; try again.');
   },
-  resumeChat: (input) => call('/v1/ai/resume-chat', { method: 'POST', body: JSON.stringify(input) }),
+  resumeChat: async (input, onStage) => {
+    const res = await send('/v1/ai/resume-chat', { method: 'POST', body: JSON.stringify(input), headers: { Accept: 'application/x-ndjson' } });
+    return readStages<ResumeChatResult>(res, onStage, 'The AI could not edit the draft.', 'The connection closed before the AI answered. Your edits left were not used; try again.');
+  },
   renderResume: (resume, format = 'pdf') => send(`/v1/resume/render${format === 'tex' ? '?format=tex' : ''}`, { method: 'POST', body: JSON.stringify(resume) }).then((r) => r.blob()),
   renderLatex: (tex) => send('/v1/resume/render-latex', { method: 'POST', body: JSON.stringify({ tex }) }).then((r) => r.blob()),
   getProfile: () => call('/v1/profile'),
@@ -520,3 +509,27 @@ let client: SaasClient = http;
 export const saas = (): SaasClient => client;
 export const setSaasClient = (c: SaasClient) => { client = c; };
 export const SAAS_MOCK = import.meta.env.VITE_SAAS_MOCK === '1';
+
+/**
+ * Reads an NDJSON progress stream (POST /v1/ai/tailor, /v1/ai/resume-chat): {stage, message} lines as real steps start,
+ * then {stage:'done', result} or {stage:'error', status, body}. An older API (or an error before the stream began)
+ * answers with one JSON body, returned as is; `send` has already thrown on an HTTP error status.
+ */
+async function readStages<T>(res: Response, onStage: ((message: string) => void) | undefined, failed: string, closed: string): Promise<T> {
+  if (!res.body || !res.headers.get('content-type')?.includes('ndjson')) return (await res.json()) as T;
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    buf += value ?? '';
+    const lines = buf.split('\n');
+    buf = done ? '' : lines.pop() ?? '';
+    for (const line of lines.filter(Boolean)) {
+      const m = JSON.parse(line) as { stage: string; message?: string; result?: T; status?: number; body?: Record<string, unknown> };
+      if (m.stage === 'done' && m.result) return m.result;
+      if (m.stage === 'error') throw new ApiError(m.status ?? 500, String(m.body?.error ?? failed), m.body ?? {});
+      if (m.message) onStage?.(m.message);
+    }
+    if (done) throw new ApiError(502, closed);
+  }
+}

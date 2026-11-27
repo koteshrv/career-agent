@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AiWorking } from '../components/AiWorking';
-import { Copy, Check, Sparkles, FileText, Mail, Download, Upload, CloudUpload, UserRound, FileCode, Loader2, Pencil, ChevronUp } from 'lucide-react';
+import { Copy, Check, Sparkles, FileText, Mail, Download, Upload, CloudUpload, UserRound, FileCode, Loader2, Pencil, ChevronUp, MoreHorizontal } from 'lucide-react';
 import { draftKey, getDraft, saveDraft } from '../lib/drafts';
 import { Button } from '../components/ui/button';
 import { Field, Input, Select, Textarea } from '../components/ui/field';
@@ -34,6 +34,10 @@ import { track } from '../lib/track';
 import { useCreditWeights, useDocuments, useResumes } from '../lib/saas/hooks';
 import { credits as fmtCredits } from '../lib/saas/limits';
 import { ResumeChat } from '../components/ResumeChat';
+import { PdfPages } from '../components/PdfPages';
+import { prettyCompany, prettyTitle } from '../lib/displayText';
+import { Popover } from '../components/ui/popover';
+import { IconButton } from '../components/ui/icon-button';
 import { cn } from '../lib/utils';
 import { newChat, parseChat, type ChatDraft, type DraftChat } from '../lib/resumeChat';
 
@@ -155,6 +159,7 @@ export function Drafts() {
   const [chatOpen, setChatOpen] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const foldedBar = useRef<HTMLDivElement>(null);
+  const workspace = useRef<HTMLDivElement>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [look, setLookState] = useState(readLook);
   const setLook = (next: Partial<typeof look>) => setLookState((l) => {
@@ -340,7 +345,7 @@ export function Drafts() {
         const fresh = newChat(res, jobRef);
         setChat(fresh);
         setFormOpen(false);
-        requestAnimationFrame(() => foldedBar.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })); // the form folded away under the reader
+        requestAnimationFrame(() => workspace.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })); // the form folded away under the reader
         writeMeta(key, { edits: res.edits ?? [], rejected: res.rejected ?? res.dropped ?? [], notes: res.notes ?? [], warnings: res.warnings ?? [], opts: { mode: ui.mode, tone: ui.tone, emphasis: ui.emphasis, addSkills: ui.addSkills, note: ui.note, extra: ui.extra }, ...(fresh ? { chat: fresh } : {}) });
         loadResult(res.resume ?? null, res.tex ?? null, res.changes ?? [], res.edits?.length ? 'changes' : 'preview'); // a fresh tailor opens on what changed
         addLog({ endpoint, action: 'Draft: Tailored resume', timestamp: new Date().toISOString(), status: 200, requestBody: { company, title: jobTitle, base: chosen ? typeLabel(chosen) : 'profile' }, responseBody: { edits: res.edits?.length ?? res.changes.length, rejected: res.rejected?.length ?? 0, creditsLeft: res.creditsLeft } });
@@ -486,13 +491,31 @@ export function Drafts() {
   const chatDraft: ChatDraft | null = resume ? { resume } : tex !== null ? { tex } : null;
   const canChat = isResume && Boolean(chat && chatDraft);
   const openChat = (open: boolean) => { setChatOpen(open); if (open) setFormOpen(false); };
+  // The workspace fills the visible page below its own top on large screens, so the pages and the chat scroll inside
+  // it. The page scrolls in the app shell's own container (not the window): measured against that, not assumed.
+  const [wsHeight, setWsHeight] = useState(0);
+  useLayoutEffect(() => {
+    const el = workspace.current;
+    const scroller = el?.closest<HTMLElement>('.overflow-y-auto');
+    if (!folded || !el || !scroller) return;
+    const measure = () => {
+      const offset = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+      setWsHeight(Math.round(scroller.clientHeight - offset - 20));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(scroller);
+    return () => ro.disconnect();
+  }, [folded]);
 
   return (
     <Page width="full">
       <UpgradeDialog open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />
-      <PageHeader title="Drafts" description={isResume ? 'A tailored copy of the resume you pick, for one posting.' : 'Written by AI from your profile and the posting.'} className="mb-4" />
+      {folded
+        ? <h1 className="sr-only">Drafts</h1>
+        : <PageHeader title="Drafts" description={isResume ? 'A tailored copy of the resume you pick, for one posting.' : 'Written by AI from your profile and the posting.'} className="mb-4" />}
 
-      {isResume && hasResult && (
+      {isResume && hasResult && formOpen && (
         <div ref={foldedBar} className="mb-4 flex scroll-mt-4 flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-border bg-card py-1.5 pl-4 pr-1.5 text-sm">
           <p className="min-w-0 flex-1 truncate text-muted-foreground">
             Draft for <span className="text-foreground">{jobTitle || 'this posting'}</span>{company && <> at <span className="text-foreground">{company}</span></>}
@@ -503,7 +526,13 @@ export function Drafts() {
           </Button>
         </div>
       )}
-      <div className={folded ? cn('grid grid-cols-1 gap-6', canChat && chatOpen && 'lg:grid-cols-[minmax(0,1fr)_minmax(340px,400px)] xl:grid-cols-[minmax(0,1fr)_420px]') : 'grid grid-cols-1 gap-6 lg:grid-cols-[minmax(340px,2fr)_minmax(0,3fr)]'}>
+      <div
+        ref={workspace}
+        style={folded && wsHeight > 0 ? ({ '--ws-h': `${wsHeight}px` } as React.CSSProperties) : undefined}
+        className={folded
+          ? cn('grid scroll-mt-4 grid-cols-1 gap-4 lg:h-[var(--ws-h,calc(100dvh-6rem))] lg:min-h-[560px] lg:grid-rows-[minmax(0,1fr)]', canChat && chatOpen && 'lg:grid-cols-[minmax(0,1fr)_minmax(340px,400px)] xl:grid-cols-[minmax(0,1fr)_420px]')
+          : 'grid grid-cols-1 gap-6 lg:grid-cols-[minmax(340px,2fr)_minmax(0,3fr)]'}
+      >
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -597,7 +626,43 @@ export function Drafts() {
           </div>
         </form>
 
-        <div className="flex min-h-[420px] min-w-0 flex-col rounded-md border border-border bg-card">
+        <div className={cn('flex min-h-[420px] min-w-0 flex-col overflow-hidden rounded-md border border-border bg-card', folded && 'lg:min-h-0')}>
+          {folded ? (
+            <div className="flex items-center gap-2 border-b border-border py-2 pl-4 pr-2">
+              <div className="min-w-0 flex-1">
+                <h2 className="truncate text-base font-medium text-foreground" title={jobTitle}>{prettyTitle(jobTitle) || 'Resume for this job'}</h2>
+                <p className="flex min-w-0 gap-3 text-xs text-muted-foreground">
+                  {company && <span className="truncate">{prettyCompany(company)}</span>}
+                  {savedAt && <span className="shrink-0 max-sm:hidden">Saved {new Date(savedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</span>}
+                </p>
+              </div>
+              {!busy && (
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {canChat && (
+                    <Button size="sm" onClick={() => openChat(!chatOpen)} aria-expanded={chatOpen} className={cn('max-lg:hidden', chatOpen && 'bg-muted')}>
+                      <Sparkles />
+                      Ask AI to edit
+                    </Button>
+                  )}
+                  {!missing.render && (
+                    <Button size="sm" variant="primary" onClick={downloadPdf} disabled={rendering}>
+                      {rendering ? <Loader2 className="animate-spin" /> : <Download />}
+                      {rendering ? 'Making PDF' : <><span className="sm:hidden">PDF</span><span className="max-sm:hidden">Download PDF</span></>}
+                    </Button>
+                  )}
+                  <MoreActions
+                    items={[
+                      { label: 'Edit the job or tailor again', icon: <Pencil />, onSelect: () => { setFormOpen(true); setChatOpen(false); } },
+                      ...(!missing.render ? [{ label: 'Download LaTeX (.tex)', icon: <FileCode />, onSelect: downloadTex }] : []),
+                      ...(documents.data && !missing.render ? [{ label: keeping ? 'Saving to your account' : 'Save the PDF to my account', icon: <CloudUpload />, onSelect: keepInAccount, disabled: keeping || rendering }] : []),
+                      ...(extension && !missing.render ? [{ label: 'Use for uploads in the extension', icon: <Upload />, onSelect: useForUploads, disabled: rendering }] : []),
+                      ...(plainText ? [{ label: copied ? 'Copied' : 'Copy as text', icon: copied ? <Check /> : <Copy />, onSelect: copy }] : []),
+                    ]}
+                  />
+                </div>
+              )}
+            </div>
+          ) : (
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-2.5">
             <h2 className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-base font-semibold text-foreground">
               {kind === 'cold_email' || kind === 'referral' ? <Mail className="size-4 text-muted-foreground" /> : <FileText className="size-4 text-muted-foreground" />}
@@ -654,6 +719,7 @@ export function Drafts() {
               </div>
             )}
           </div>
+          )}
           {isResume && (missing.tailor || missing.render) && (
             <p className="border-b border-border bg-muted px-4 py-2.5 text-sm text-muted-foreground">
               {missing.tailor && missing.render
@@ -664,46 +730,37 @@ export function Drafts() {
             </p>
           )}
           {isResume && hasResult && !busy && (
-            <div className="space-y-2 border-b border-border px-4 py-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <SegmentedControl
-                  size="sm"
-                  ariaLabel="Resume view"
-                  value={view}
-                  onChange={setView}
-                  options={[
-                    { value: 'changes', label: 'What changed' },
-                    { value: 'edit', label: 'Edit' },
-                    { value: 'preview', label: 'Preview' },
-                  ]}
-                />
-                {resume && (
-                  <AtsCheckPanel
-                    resume={resume}
-                    jobDescription={description}
-                    company={company}
-                    jobTitle={jobTitle}
-                  />
-                )}
-              </div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-2">
+              <SegmentedControl
+                size="sm"
+                ariaLabel="Resume view"
+                value={view}
+                onChange={setView}
+                options={[
+                  { value: 'changes', label: 'What changed' },
+                  { value: 'edit', label: 'Edit' },
+                  { value: 'preview', label: 'Preview' },
+                ]}
+              />
+              {resume && <TemplatePicker value={look.template} onChange={(t) => { setLook({ template: t }); setView('preview'); }} />}
+              {resume && details.length > 0 && (
+                <details className="relative text-sm">
+                  <summary className="cursor-pointer text-muted-foreground">Personal details ({look.details.filter((k) => details.some((d) => d.key === k)).length} shown)</summary>
+                  <fieldset className="absolute left-0 top-full z-20 mt-1.5 w-72 space-y-1 rounded-md border border-border bg-popover p-3 shadow-lg">
+                    <legend className="sr-only">Personal details to show</legend>
+                    <p className="text-xs text-muted-foreground">Hidden unless you tick them. Common on Indian resumes; leave CTC off unless a recruiter asks.</p>
+                    {details.map((d) => (
+                      <label key={d.key} className="flex items-center gap-2">
+                        <input type="checkbox" checked={look.details.includes(d.key)} onChange={(e) => setLook({ details: e.target.checked ? [...look.details, d.key] : look.details.filter((k) => k !== d.key) })} />
+                        {d.line}
+                      </label>
+                    ))}
+                  </fieldset>
+                </details>
+              )}
               {resume && (
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
-                  <TemplatePicker value={look.template} onChange={(t) => { setLook({ template: t }); setView('preview'); }} />
-                  {details.length > 0 && (
-                    <details className="relative">
-                      <summary className="cursor-pointer text-muted-foreground">Personal details ({look.details.filter((k) => details.some((d) => d.key === k)).length} shown)</summary>
-                      <fieldset className="mt-1.5 space-y-1">
-                        <legend className="sr-only">Personal details to show</legend>
-                        <p className="text-xs text-muted-foreground">Hidden unless you tick them. Common on Indian resumes; leave CTC off unless a recruiter asks.</p>
-                        {details.map((d) => (
-                          <label key={d.key} className="flex items-center gap-2">
-                            <input type="checkbox" checked={look.details.includes(d.key)} onChange={(e) => setLook({ details: e.target.checked ? [...look.details, d.key] : look.details.filter((k) => k !== d.key) })} />
-                            {d.line}
-                          </label>
-                        ))}
-                      </fieldset>
-                    </details>
-                  )}
+                <div className="ml-auto">
+                  <AtsCheckPanel resume={resume} jobDescription={description} company={company} jobTitle={jobTitle} />
                 </div>
               )}
             </div>
@@ -715,7 +772,7 @@ export function Drafts() {
                 : <AiWorking steps={['Reading the posting', 'Matching it to your experience', 'Writing']} hint="usually 8-15 s" />}
             </div>
           ) : isResume && hasResult ? (
-            <div className="flex-1 overflow-auto">
+            <div className={cn('flex-1 overflow-auto', view === 'preview' && !missing.render && previewUrl && 'bg-muted px-3 py-5 sm:px-8 sm:py-8')}>
               {view === 'changes' ? (
                 <TailorChanges resume={rendered ?? undefined} edits={edits} changes={changes} rejected={rejected} notes={notes} warnings={warnings} />
               ) : view === 'edit' ? (
@@ -726,7 +783,7 @@ export function Drafts() {
                 )
               ) : missing.render ? (
                 rendered ? <ResumePreview resume={rendered} /> : <p className="p-6 text-sm text-muted-foreground">PDF preview is coming soon.</p>
-              ) : rendering || (!previewUrl && !previewError) ? (
+              ) : !previewUrl && !previewError ? (
                 <p className="flex items-center justify-center gap-2 p-10 text-sm text-muted-foreground" aria-live="polite">
                   <Loader2 className="size-4 animate-spin" />
                   Typesetting the PDF
@@ -737,7 +794,7 @@ export function Drafts() {
                   {rendered && <ResumePreview resume={rendered} />}
                 </div>
               ) : (
-                <iframe title="Resume PDF preview" src={`${previewUrl}#view=FitH&toolbar=1`} className="h-[88vh] min-h-[560px] w-full border-0" />
+                <PdfPages url={previewUrl!} title="Resume preview" />
               )}
             </div>
           ) : isResume && legacyPdf ? (
@@ -752,10 +809,46 @@ export function Drafts() {
             </p>
           )}
         </div>
+        {canChat && !chatOpen && !busy && (
+          <Button variant="primary" onClick={() => openChat(true)} className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-4 z-30 h-11 rounded-full px-4 shadow-lg lg:hidden">
+            <Sparkles />
+            Ask AI to edit
+          </Button>
+        )}
         {canChat && (
           <ResumeChat open={chatOpen} onClose={() => setChatOpen(false)} chat={chat!} draft={chatDraft!} profile={profile} onChange={applyChat} onRetailor={generate} retailorCost={weights.tailor} />
         )}
       </div>
     </Page>
+  );
+}
+
+type Action = { label: string; icon: React.ReactNode; onSelect: () => void; disabled?: boolean };
+/** The draft's less frequent actions, behind one button: a menu that closes on pick, outside click or Escape. */
+function MoreActions({ items }: { items: Action[] }) {
+  const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLButtonElement>(null);
+  if (!items.length) return null;
+  return (
+    <div className="relative">
+      <IconButton ref={anchor} label="More actions" size="sm" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}><MoreHorizontal /></IconButton>
+      <Popover open={open} onClose={() => setOpen(false)} anchorRef={anchor} className="w-64">
+        <div role="menu" aria-label="More actions">
+          {items.map((a) => (
+            <button
+              key={a.label}
+              type="button"
+              role="menuitem"
+              disabled={a.disabled}
+              onClick={() => { setOpen(false); a.onSelect(); }}
+              className="flex w-full cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-2 text-left text-sm text-foreground hover:bg-muted focus-visible:bg-muted focus-visible:outline-none disabled:cursor-default disabled:opacity-50 [&_svg]:size-4 [&_svg]:text-muted-foreground"
+            >
+              {a.icon}
+              {a.label}
+            </button>
+          ))}
+        </div>
+      </Popover>
+    </div>
   );
 }
