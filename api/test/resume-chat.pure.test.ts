@@ -216,3 +216,16 @@ describe('POST /v1/ai/resume-chat (mocked session, credits, caps and Redis)', as
     expect(turns).toBe(3);
   });
 });
+
+describe('revealsSystem', () => {
+  it('flags a reply naming the model or its instructions, unless the resume, user or job uses the term', async () => {
+    const { revealsSystem, OFF_TOPIC } = await import('../src/saas/ai');
+    expect(revealsSystem('I am using the Gemini model to assist you.', 'Built APIs in Go')).toBe(true);
+    expect(revealsSystem('My system prompt says to keep edits short.', '')).toBe(true);
+    expect(revealsSystem('I run on GPT-4o.', '')).toBe(true);
+    expect(revealsSystem('I moved your Anthropic bullet up.', 'Software Engineer, Anthropic')).toBe(false);
+    expect(revealsSystem('Added LLM to your skills.', 'add LLM evaluation to skills')).toBe(false);
+    expect(revealsSystem('I shortened the summary to one sentence.', '')).toBe(false);
+    expect(OFF_TOPIC).toMatch(/only help with this resume/);
+  });
+});
