@@ -31,7 +31,8 @@ export const selfhostOriginOk = (request: FastifyRequest) =>
 export function installSelfhost(app: FastifyInstance): void {
   setAiConfigHooks(aiConfigHooks); // src/ai reads and writes its config in selfhost_state
   app.addHook('onRequest', async (request, reply) => {
-    if (!hostAllowed(request.headers.host, selfhost!.allowedHosts)) {
+    // /health is exempt: it holds nothing private, and the web's nginx probes it as http://api:3000/health.
+    if (!hostAllowed(request.headers.host, selfhost!.allowedHosts) && request.url !== '/health') {
       return reply.status(421).send({ error: 'This host name is not allowed. Add it to ALLOWED_HOSTS.', code: 'misdirected' });
     }
     if (blockedInSelfhost(request.method, request.url)) return reply.status(404).send({ error: 'Not found', code: 'not_found' });
@@ -180,41 +181,47 @@ export async function selfhostRoutes(app: FastifyInstance) {
       try { after = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf-8')); } catch { /* checked below */ }
       if (!Array.isArray(after) || after.length !== 2 || !after.every((x) => typeof x === 'string')) throw bad('cursor is not valid.');
     }
-    const { rows } = await pool.query(
-      `SELECT c.id, c.company, c.provider, c.domain, c.country, c.url, c.api, c.extra, c.source, c.updated_at,
-              COALESCE(b.selected, FALSE) AS selected
-       FROM selfhost_catalog c LEFT JOIN selfhost_boards b ON b.catalog_id = c.id
+    const from = `FROM selfhost_catalog c LEFT JOIN selfhost_boards b ON b.catalog_id = c.id
        WHERE ($1::text IS NULL OR c.company ILIKE $1 OR c.id ILIKE $1)
          AND ($2::text IS NULL OR c.country = $2) AND ($3::text IS NULL OR c.provider = $3) AND ($4::text IS NULL OR c.domain = $4)
-         AND ($5::boolean IS NULL OR COALESCE(b.selected, FALSE) = $5)
-         AND ($6::text IS NULL OR (c.company, c.id) > ($6, $7))
-       ORDER BY c.company, c.id LIMIT $8`,
-      [text ? `%${escapeLike(text)}%` : null, optStr(q.country, 10, 'country')?.toUpperCase() ?? null, optStr(q.provider, 50, 'provider') ?? null,
-        optStr(q.domain, 100, 'domain') ?? null, sel, after?.[0] ?? null, after?.[1] ?? null, limit + 1]
-    );
+         AND ($5::boolean IS NULL OR COALESCE(b.selected, FALSE) = $5)`;
+    const filters = [text ? `%${escapeLike(text)}%` : null, optStr(q.country, 10, 'country')?.toUpperCase() ?? null,
+      optStr(q.provider, 50, 'provider') ?? null, optStr(q.domain, 100, 'domain') ?? null, sel];
+    const [{ rows }, counted] = await Promise.all([
+      pool.query(
+        `SELECT c.id, c.company, c.provider, c.domain, c.country, c.url, c.api, c.extra, c.source, c.updated_at,
+                COALESCE(b.selected, FALSE) AS selected
+         ${from} AND ($6::text IS NULL OR (c.company, c.id) > ($6, $7))
+         ORDER BY c.company, c.id LIMIT $8`,
+        [...filters, after?.[0] ?? null, after?.[1] ?? null, limit + 1]
+      ),
+      pool.query(`SELECT COUNT(*)::int AS n ${from}`, filters),
+    ]);
     const more = rows.length > limit;
     const page = rows.slice(0, limit);
     const lastRow = page[page.length - 1];
     const selected = (await pool.query(`SELECT COUNT(*)::int AS n FROM selfhost_boards WHERE selected`)).rows[0].n;
     return {
-      boards: page, selected,
+      rows: page, selected, total: counted.rows[0].n as number,
       next_cursor: more ? Buffer.from(JSON.stringify([lastRow.company, lastRow.id])).toString('base64url') : null,
     };
   });
 
+  // The crawler writes selfhost_state.presets = [{id, label, description, board_count}] at catalog load (its
+  // config/presets.json order); before its first load, the ids found in catalog extra->'presets'.
   app.get('/v1/selfhost/boards/presets', async (request, reply) => {
     await requireUser(request);
     reply.header('Cache-Control', 'no-store');
-    const [{ rows }, labels] = await Promise.all([
-      pool.query(
-        `SELECT p AS id, COUNT(*)::int AS count FROM selfhost_catalog c,
-           jsonb_array_elements_text(CASE WHEN jsonb_typeof(c.extra->'presets') = 'array' THEN c.extra->'presets' ELSE '[]'::jsonb END) p
-         GROUP BY p ORDER BY count DESC, p`
-      ),
-      getState<{ id: string; label: string }[]>('presets'),
-    ]);
-    const label = new Map((Array.isArray(labels) ? labels : []).map((l) => [l.id, l.label]));
-    return rows.map((r) => ({ id: r.id, label: label.get(r.id) ?? titleize(r.id), count: r.count }));
+    const stored = await getState<{ id: string; label?: string; description?: string; board_count?: number }[]>('presets');
+    if (Array.isArray(stored) && stored.length) {
+      return stored.map((p) => ({ id: p.id, label: p.label ?? titleize(p.id), ...(p.description ? { description: p.description } : {}), count: p.board_count ?? 0 }));
+    }
+    const { rows } = await pool.query(
+      `SELECT p AS id, COUNT(*)::int AS count FROM selfhost_catalog c,
+         jsonb_array_elements_text(CASE WHEN jsonb_typeof(c.extra->'presets') = 'array' THEN c.extra->'presets' ELSE '[]'::jsonb END) p
+       GROUP BY p ORDER BY count DESC, p`
+    );
+    return rows.map((r) => ({ id: r.id, label: titleize(r.id), count: r.count }));
   });
 
   app.put('/v1/selfhost/boards', async (request) => {

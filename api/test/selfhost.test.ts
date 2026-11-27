@@ -60,10 +60,11 @@ describe('boot', () => {
 
 describe('guards', () => {
   it('421 for a Host outside ALLOWED_HOSTS (DNS rebinding), on every route', async () => {
-    for (const url of ['/health', '/v1/jobs/default', '/v1/selfhost/status']) {
+    for (const url of ['/v1/jobs/default', '/v1/selfhost/status', '/v1/session']) {
       expect((await call('GET', url, { host: 'evil.example:8080', cookie })).statusCode).toBe(421);
     }
     expect((await call('GET', '/health', { host: '127.0.0.1:3000' })).statusCode).not.toBe(421);
+    expect((await call('GET', '/health', { host: 'api:3000' })).statusCode).not.toBe(421); // nginx's probe
   });
 
   it('404 for sign-up, OAuth, the reader token, billing, admin, referral and account delete', async () => {
@@ -104,7 +105,7 @@ describe('guards', () => {
       expect(s.user.id).toBe(LOCAL_USER.id);
       expect(s.subscription).toMatchObject({ plan: 'pro', status: 'active' });
       expect(s.entitlements).toEqual(expect.arrayContaining(['ai_evaluate', 'ai_drafts', 'ai_resume_import', 'ai_tailor', 'instant_alerts']));
-      expect(s.selfhost).toBe(true);
+      expect([s.selfhost, s.unlimited]).toEqual([true, true]);
       expect(s.usage.credits.limit).toBeGreaterThanOrEqual(1_000_000);
     }
     expect((await call('GET', '/v1/session')).json()).toEqual({ user: null });
@@ -173,25 +174,30 @@ describe('/v1/selfhost routes', () => {
       ('ashby:gamma', 'Gamma', 'ashby', 'product', 'US', 'https://jobs.ashbyhq.com/gamma', '{"presets":["product-startups","remote-first"]}')`);
     await pool.query(`INSERT INTO selfhost_state (key, value) VALUES ('presets', '[{"id":"bfsi","label":"BFSI"}]') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`);
     const get = async (qs: string) => (await call('GET', `/v1/selfhost/boards${qs}`, { cookie })).json();
-    expect((await get('?q=acm')).boards.map((b: any) => b.id)).toEqual(['greenhouse:acme']);
-    expect((await get('?q=100%25')).boards.map((b: any) => b.id)).toEqual(['lever:beta']); // % is literal
-    expect((await get('?country=in&provider=lever')).boards.map((b: any) => b.id)).toEqual(['lever:beta']);
+    expect((await get('?q=acm')).rows.map((b: any) => b.id)).toEqual(['greenhouse:acme']);
+    expect((await get('?q=100%25')).rows.map((b: any) => b.id)).toEqual(['lever:beta']); // % is literal
+    expect((await get('?country=in&provider=lever')).rows.map((b: any) => b.id)).toEqual(['lever:beta']);
     const p1 = await get('?limit=2');
-    expect(p1.boards.map((b: any) => b.company)).toEqual(['Acme', 'Beta 100%']);
+    expect(p1.rows.map((b: any) => b.company)).toEqual(['Acme', 'Beta 100%']);
     const p2 = await get(`?limit=2&cursor=${p1.next_cursor}`);
-    expect([p2.boards.map((b: any) => b.company), p2.next_cursor]).toEqual([['Gamma'], null]);
+    expect([p2.rows.map((b: any) => b.company), p2.next_cursor]).toEqual([['Gamma'], null]);
     expect((await call('GET', '/v1/selfhost/boards?cursor=junk', { cookie })).statusCode).toBe(400);
 
-    const presets = (await call('GET', '/v1/selfhost/boards/presets', { cookie })).json();
-    expect(presets).toEqual([
-      { id: 'product-startups', label: 'Product Startups', count: 2 }, { id: 'bfsi', label: 'BFSI', count: 1 },
+    expect(p1.total).toBe(3);
+    await pool.query(`DELETE FROM selfhost_state WHERE key = 'presets'`); // before the crawler's first catalog load
+    expect((await call('GET', '/v1/selfhost/boards/presets', { cookie })).json()).toEqual([
+      { id: 'product-startups', label: 'Product Startups', count: 2 }, { id: 'bfsi', label: 'Bfsi', count: 1 },
       { id: 'india-gccs', label: 'India Gccs', count: 1 }, { id: 'remote-first', label: 'Remote First', count: 1 },
+    ]);
+    await pool.query(`INSERT INTO selfhost_state (key, value) VALUES ('presets', '[{"id":"bfsi","label":"BFSI","description":"Banks","board_count":1},{"id":"india-gccs","label":"India GCCs","board_count":1}]')`);
+    expect((await call('GET', '/v1/selfhost/boards/presets', { cookie })).json()).toEqual([
+      { id: 'bfsi', label: 'BFSI', description: 'Banks', count: 1 }, { id: 'india-gccs', label: 'India GCCs', count: 1 },
     ]);
     const put = (body: object) => call('PUT', '/v1/selfhost/boards', { cookie, body });
     expect((await put({ preset: 'product-startups' })).json()).toEqual({ selected: 2 });
     expect((await put({ select: ['lever:beta', 'not-in-catalog'], unselect: ['ashby:gamma'] })).json()).toEqual({ selected: 2 });
     const sel = await get('?selected=true');
-    expect([sel.selected, sel.boards.map((b: any) => b.id)]).toEqual([2, ['greenhouse:acme', 'lever:beta']]);
+    expect([sel.selected, sel.total, sel.rows.map((b: any) => b.id)]).toEqual([2, 2, ['greenhouse:acme', 'lever:beta']]);
     expect((await put({})).statusCode).toBe(400);
     expect((await put({ select: 'greenhouse:acme' })).statusCode).toBe(400);
   });

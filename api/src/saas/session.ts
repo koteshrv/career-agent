@@ -53,8 +53,8 @@ export interface Usage {
   creditsUsed: number;
   resetsAt: string | null;
 }
-/** selfhost: true on a self-host install (SELFHOST=1): one local user, every feature, nothing billed. */
-export interface Session { user: User; subscription: Subscription; usage: Usage; entitlements: Feature[]; selfhost?: true }
+/** selfhost / unlimited: true on a self-host install (SELFHOST=1): one local user, every feature, nothing billed. */
+export interface Session { user: User; subscription: Subscription; usage: Usage; entitlements: Feature[]; selfhost?: true; unlimited?: true }
 
 /**
  * An error the SaaS error handler (src/saas/index.ts) turns into
@@ -278,6 +278,6 @@ export async function getSessionPayload(userId: string): Promise<Session> {
     subscription,
     usage,
     entitlements: entitlementsFor(account.plan, account.included),
-    ...(SELFHOST ? { selfhost: true as const } : {}),
+    ...(SELFHOST ? { selfhost: true as const, unlimited: true as const } : {}),
   };
 }

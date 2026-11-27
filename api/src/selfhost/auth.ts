@@ -1,4 +1,5 @@
 import type { FastifyRequest } from 'fastify';
+import { getTrustedClientIp } from '../app';
 import { incrementCounter, redis } from '../redis';
 import { selfhost } from './env';
 import { casBearer, safeEqual } from './guards';
@@ -14,8 +15,8 @@ class AuthError extends Error {
   constructor(public statusCode: number, public code: string, message: string, public retryAfter?: number) { super(message); }
 }
 
-// Per client: the socket address (or TRUSTED_IP_HEADER when the operator set one in front).
-const clientKey = (request: FastifyRequest) => request.ip || request.socket?.remoteAddress || 'unknown';
+// Per client: TRUSTED_IP_HEADER when set (the web's nginx sends X-Real-IP), else the socket address.
+const clientKey = (request: FastifyRequest) => getTrustedClientIp(request) || request.ip || 'unknown';
 
 /** 429 once a client has failed FAIL_MAX times in the window. Redis down: allowed. */
 export async function checkAuthFailures(request: FastifyRequest): Promise<void> {
