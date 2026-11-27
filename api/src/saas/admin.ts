@@ -2,12 +2,11 @@ import { randomUUID } from 'node:crypto';
 import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from 'fastify';
 import { computeJobFingerprint, escapeLike, isValidUuid, sanitizeText } from '../app';
 import { pool } from '../db';
-import { earlyLimit, earlyTaken } from './pricing';
 import { deleteAccount } from './auth';
 import { geminiClient } from './ai';
 import { featureLabel } from './aiPricing';
 import { DAY_START } from './caps';
-import { accountFor, getUsage } from './credits';
+import { accountFor, CREDITS_PRO, getUsage } from './credits';
 import { getSubscription, type PaidPlan } from './billing';
 import { runDigestLocked } from './digest';
 import { countryScope, vectorReady } from './embed';
@@ -44,12 +43,12 @@ export async function grantAdminPass(q: Q, userId: string, days: number, idPrefi
   if (extended.rowCount) return { extended: true, subscriptionId: extended.rows[0].id };
   const ins = await q.query(
     `INSERT INTO subscriptions (user_id, provider, provider_subscription_id, plan, status, interval, currency, amount,
-       current_period_start, current_period_end, cancel_at_period_end, once)
+       current_period_start, current_period_end, cancel_at_period_end, once, credits)
      VALUES ($1, 'admin', $2, $4, 'active', 'month', 'INR', 0, now(),
        -- Stacks after a live paid period, so a short grant never shortens what the user already paid for.
        GREATEST(now(), COALESCE((SELECT MAX(current_period_end) FROM subscriptions WHERE user_id = $1 AND status = 'active'), now()))
-         + make_interval(days => $3::int), TRUE, TRUE) RETURNING id`,
-    [userId, `${idPrefix}_${randomUUID()}`, days, plan]
+         + make_interval(days => $3::int), TRUE, TRUE, $5) RETURNING id`,
+    [userId, `${idPrefix}_${randomUUID()}`, days, plan, CREDITS_PRO]
   );
   return { extended: false, subscriptionId: ins.rows[0].id };
 }
@@ -194,7 +193,6 @@ export async function adminRoutes(app: FastifyInstance) {
     return {
       users: { total: users, signups_24h: d1, signups_7d: d7, by_plan: byPlan },
       active_passes: byPlan.pro,
-      early_joiner: { limit: earlyLimit(), taken: Math.min(await earlyTaken(), earlyLimit()) },
       credits_used_this_month: quarters / 4,
       ai_requests_today: ai.rows[0],
       jobs: { total: jobs, active: jobs != null && inactive != null ? jobs - inactive : null, visible }, // null: not counted yet
@@ -336,7 +334,7 @@ export async function adminRoutes(app: FastifyInstance) {
     schema: {
       body: {
         type: 'object', required: ['days'],
-        // plan: optional, 'pro' default, 'plus' supported, 'basic' read as 'pro'.
+        // plan: optional, always granted as Pro (the one plan; 'basic' and 'plus' are accepted from older admin builds).
         properties: { plan: { type: 'string', enum: ['basic', 'pro', 'plus'] }, days: { type: 'integer', minimum: 1, maximum: 3650 } },
       },
     },
@@ -344,7 +342,7 @@ export async function adminRoutes(app: FastifyInstance) {
     const admin = await requireAdmin(request);
     const id = userId(request);
     const b = request.body as { days: number; plan?: string };
-    const plan: PaidPlan = b.plan === 'plus' ? 'plus' : 'pro';
+    const plan: PaidPlan = 'pro';
     const { rows: u } = await pool.query('SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL', [id]);
     if (!u[0]) throw new SaasError(404, 'not_found', 'No such user.');
     const { extended } = await grantAdminPass(pool, id, b.days, 'admin', plan);

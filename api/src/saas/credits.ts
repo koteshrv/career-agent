@@ -6,7 +6,8 @@ import type { Feature, PlanId, Usage } from './session';
 /**
  * One weighted pool of AI credits a month, what a plan sells (the daily caps, token caps and budget pause of
  * src/saas/caps.ts are extra safety under it). Free: AI_CREDITS_FREE (10) per calendar month (UTC).
- * Pro: AI_CREDITS_PRO (400; the old name AI_CREDITS_BASIC is still read) per billing month. Each kind of call spends its weight (AI_CREDIT_WEIGHTS, JSON merged over
+ * Pro: CREDITS_PRO (200) per billing month, stored on the pass at checkout (subscriptions.credits); a pass bought earlier has none stored and
+ * keeps what it was sold with (Pro 400, Plus 200). Each kind of call spends its weight (AI_CREDIT_WEIGHTS, JSON merged over
  * the defaults): a single-job evaluation 0.5, a bulk evaluation (2..20 jobs in one call) 2 flat per call, a cover letter or cold
  * email 0.5, a tailored resume 3 (its AI chat turns, POST /v1/ai/resume-chat, are then free), a resume import 0.5, an extension answer (draft-answer, or an autofill-map call that
  * reaches the model) 0.25. Usage is stored in quarter-credits, so
@@ -29,14 +30,25 @@ export function creditWeights(): Record<CreditKind, number> {
   return out;
 }
 
-/** A plan's credits a month (an integer >= 0). */
+/**
+ * AI credits a month: THE constants (the price is PASS in pricing.ts). Free 10; Pro 200, the one plan on sale: a new
+ * pass stores it on its row (subscriptions.credits), so changing it later never touches a pass already sold.
+ * The LEGACY ones are what rows without a stored value (bought before) keep until they end: Pro 400, Plus 200.
+ * Free and the legacy values can be overridden by the env name(s) listed (read at call time); CREDITS_PRO cannot.
+ */
+export const CREDITS_FREE = 10;
+export const CREDITS_PRO = 200;
+export const CREDITS_PRO_LEGACY = 400;
+export const CREDITS_PLUS_LEGACY = 200;
 const CREDITS: Record<PlanId, [string[], number]> & { basic?: [string[], number] } = {
-  free: [['AI_CREDITS_FREE'], 10],
-  plus: [['AI_CREDITS_PLUS'], 200],
-  pro: [['AI_CREDITS_PRO', 'AI_CREDITS_BASIC'], 400],
-  basic: [['AI_CREDITS_PRO', 'AI_CREDITS_BASIC'], 400],
+  free: [['AI_CREDITS_FREE'], CREDITS_FREE],
+  plus: [['AI_CREDITS_PLUS'], CREDITS_PLUS_LEGACY],
+  pro: [['AI_CREDITS_PRO', 'AI_CREDITS_BASIC'], CREDITS_PRO_LEGACY],
+  basic: [['AI_CREDITS_PRO', 'AI_CREDITS_BASIC'], CREDITS_PRO_LEGACY],
 };
-export function planCredits(plan: PlanId | 'basic'): number {
+/** The pool of a pass: what its row stored, else (a pass bought before) the legacy value of its plan. Free: its own. */
+export function planCredits(plan: PlanId | 'basic', stored?: number | null): number {
+  if (stored != null && plan !== 'free') return stored;
   const [names, fallback] = CREDITS[plan] ?? CREDITS.pro;
   const raw = names.map((k) => process.env[k]).find((v) => v);
   const n = Number(raw);
@@ -106,7 +118,7 @@ export async function accountFor(userId: string): Promise<Account> {
   // Free: the calendar month (UTC), resetting on the 1st.
   const { start, end } = creditPeriod(plan !== 'free' && sub.currentPeriodEnd ? new Date(sub.currentPeriodEnd) : null);
   // Self-host: the user's own AI provider pays, so the pool is effectively unlimited (and meter() reserves nothing).
-  return { plan, included: SELFHOST ? SELFHOST_CREDITS : planCredits(plan), periodStart: start, resetsAt: end.toISOString() };
+  return { plan, included: SELFHOST ? SELFHOST_CREDITS : planCredits(plan, sub.credits), periodStart: start, resetsAt: end.toISOString() };
 }
 
 /** Quarter-credits used this period. */

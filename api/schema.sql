@@ -282,6 +282,8 @@ CREATE TABLE IF NOT EXISTS subscriptions (
     once BOOLEAN NOT NULL DEFAULT FALSE,
     -- 0023: the plan a scheduled switch moved to at current_period_end (older rows only; one paid plan since 0067).
     next_plan TEXT,
+    -- 0095: AI credits a month the pass was sold with (credits.ts CREDITS_PRO); NULL = bought before, its plan's legacy value.
+    credits INT,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

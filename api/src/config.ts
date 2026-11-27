@@ -91,10 +91,6 @@ export const config = {
   emailReplyTo: process.env.EMAIL_REPLY_TO ?? 'support@careeragent.fyi',
   // Circuit breaker on the mail provider's quota (Resend free tier: 100/day).
   emailDailyLimit: int('EMAIL_DAILY_LIMIT', 100),
-  // Two paid plans: plus and pro. The renewing subscription's price in rupees (the one-time pass is priced by
-  // src/saas/pricing.ts). The whole amount charged: no GST (CareerAgent is not GST-registered).
-  priceInrPlusMonthly: int('PRICE_INR_PLUS_MONTHLY', 199),
-  priceInrProMonthly: int('PRICE_INR_PRO_MONTHLY', int('PRICE_INR_BASIC_MONTHLY', 299)),
   // Meilisearch (replaces Postgres free-text search)
   meiliUrl: process.env.MEILI_URL || '',
   meiliKey: process.env.MEILI_KEY || '',

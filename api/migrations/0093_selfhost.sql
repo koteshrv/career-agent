@@ -1,7 +1,7 @@
 -- 0093_selfhost: tables of self-host mode (SELFHOST=1, docs/SELFHOST.md, contract section 5). Empty on the hosted API.
 -- The api writes selfhost_boards, selfhost_crawl_requests and selfhost_state; the crawler (seeder, CRAWLER_MODE=selfhost)
 -- writes selfhost_catalog and selfhost_crawl_runs. New tables only: idempotent, no rewrite.
--- (0092 is left free: the owner has an unmerged 0092 in another checkout.)
+-- (0092 and 0095 are separate hosted-side migrations, see their files.)
 SET LOCAL lock_timeout = '5s';
 CREATE TABLE IF NOT EXISTS selfhost_catalog (
     id TEXT PRIMARY KEY,

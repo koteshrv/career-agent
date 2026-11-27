@@ -15,8 +15,6 @@ process.env.DATABASE_URL =
   process.env.DATABASE_URL || 'postgres://postgres:postgres@127.0.0.1:55432/careeragent';
 process.env.REDIS_URL = process.env.REDIS_URL || 'redis://127.0.0.1:55379';
 process.env.ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || 'http://localhost:5173';
-process.env.PRICE_INR_PRO_MONTHLY = '249';
-process.env.PRICE_INR_PLUS_MONTHLY = '149';
 process.env.RANK_ALL_CONCURRENCY = process.env.RANK_ALL_CONCURRENCY || '8';
 process.env.RANK_ALL_QUEUE_WAIT_MS = process.env.RANK_ALL_QUEUE_WAIT_MS || '15000';
 
