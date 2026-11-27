@@ -13,14 +13,14 @@ export const DAILY_LIMIT_NOTICE = 'You\u2019ve reached today\u2019s limit for th
 export interface LimitInfo { kind: 'resume_limit' | 'ai_limit' | 'ai_paused' | 'allowance'; message: string; upgrade: boolean }
 
 /** What one call of each kind spends (career-agent-api src/saas/credits.ts), when the API does not say. */
-export const CREDIT_WEIGHTS = { evaluate: 0.5, evaluate_bulk: 2, draft: 0.5, tailor: 1, resume_import: 0.5, answer: 0.25 };
+export const CREDIT_WEIGHTS = { evaluate: 0.5, evaluate_bulk: 2, draft: 0.5, tailor: 3, resume_import: 0.5, answer: 0.25 };
 /** The credit weight an entitlement spends. */
 export const KIND_OF: Record<string, keyof typeof CREDIT_WEIGHTS> = {
   ai_evaluate: 'evaluate', ai_drafts: 'draft', ai_tailor: 'tailor', ai_resume_import: 'resume_import',
 };
 /** Credits, to the quarter: 0.25, 2, 12.5. */
 export const credits = (n: number) => n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
-/** "2 job evaluations · 2 drafts · 1 per tailored resume · 4 extension answers": what one credit buys. */
+/** "2 job evaluations · 2 drafts · 3 per tailored resume · 4 extension answers": what one credit buys. */
 export function creditBuys(w: Partial<typeof CREDIT_WEIGHTS> = CREDIT_WEIGHTS): string {
   const x = { ...CREDIT_WEIGHTS, ...w };
   const per = (weight: number, one: string, many: string) =>
@@ -58,7 +58,7 @@ export const creditsLeft = (usage: UsageLike) =>
     : Math.max(0, usage.creditsIncluded - usage.creditsUsed);
 
 /**
- * How many more calls of a feature fit: the credits left over its weight (a tailored resume needs 2); an older API's
+ * How many more calls of a feature fit: the credits left over its weight (a tailored resume needs 3); an older API's
  * own allowance for it, or its unweighted pool.
  */
 export function allowanceLeft(usage: UsageLike, feature: string): number {

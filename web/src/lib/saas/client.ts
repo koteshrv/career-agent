@@ -57,10 +57,15 @@ export interface SaasClient {
   /** One application question, answered from the account's stored profile and primary resume. Counts against the AI answers allowance on APIs that have one. */
   draftAnswer(input: { question: string; job: { title: string; company: string; excerpt?: string } }): Promise<DraftAnswer>;
   /**
-   * 1 credit. A tailored copy of a base resume, which is never changed: `resume_id` (a stored one), `tex`, `base`, or
+   * 3 credits. A tailored copy of a base resume, which is never changed: `resume_id` (a stored one), `tex`, `base`, or
    * the profile. An API without it answers 404 with no code; the Drafts page then says tailoring is coming soon.
    */
   tailor(input: TailorInput, onStage?: (message: string) => void): Promise<TailorResult>;
+  /**
+   * Free (the tailor paid for it). One chat turn on a tailored draft: the draft as it now stands in, the edited draft out.
+   * 403 draft_token_invalid (expired, other job or user) and 429 chat_limit (turns used up): tailor again.
+   */
+  resumeChat(input: ResumeChatInput): Promise<ResumeChatResult>;
   /** 0.5 credit (the evaluate price). Requirement-to-evidence table, ATS keyword match and gap summary for a job against a resume. An API without it answers 404 with no code. */
   matchEvidence(input: MatchEvidenceInput): Promise<MatchEvidenceResult>;
   /** Not metered. The PDF of a resume (or its .tex with format 'tex'); 404 on an API without it. */
@@ -165,6 +170,8 @@ export type DraftMode = 'polish' | 'full';
 export interface DraftOptions { tone?: DraftTone; emphasis?: DraftEmphasis[]; skills?: string[]; add_skills?: string[]; mode?: DraftMode; note?: string; extra?: string }
 export interface TailorInput extends DraftOptions {
   job: { title: string; company: string; description: string };
+  /** The posting's CareerAgent id, when the draft is for one: the chat token is bound to the job. */
+  job_id?: string;
   profile?: AiProfile;
   resume_id?: string;
   base?: TailoredResume;
@@ -193,7 +200,33 @@ export interface TailorResult {
   warnings?: TailorWarning[];
   notes?: string[];
   dropped?: string[];
+  /** Lets this user chat on this draft for this job (POST /v1/ai/resume-chat); absent on an older API, which has no chat. */
+  draft_token?: string;
+  /** Chat turns the token allows. */
+  chat_turns?: number;
   creditsLeft: number;
+}
+export interface ChatMessage { role: 'user' | 'assistant'; content: string }
+/** The same job the draft was tailored for, and exactly one of `resume` or `tex`: the draft as it now stands. At most 20 messages, the last the user's. */
+export interface ResumeChatInput {
+  draft_token: string;
+  job_id?: string;
+  job?: { title?: string; company?: string; description?: string };
+  resume?: TailoredResume;
+  tex?: string;
+  profile?: AiProfile;
+  messages: ChatMessage[];
+}
+/** `resume` or `tex` back in the form sent; `reply` may be all there is when nothing needed changing. */
+export interface ResumeChatResult {
+  reply: string;
+  resume?: TailoredResume;
+  tex?: string;
+  edits: TailorEdit[];
+  changes: string[];
+  rejected: string[];
+  warnings: TailorWarning[];
+  turns_left: number;
 }
 /** A generated file kept for the plan's retention (5 free / 30 Pro, 90 days). */
 export interface StoredDocument {
@@ -418,6 +451,7 @@ const http: SaasClient = {
       if (done) throw new ApiError(502, 'The connection closed before the resume was ready. No credits were used; try again.');
     }
   },
+  resumeChat: (input) => call('/v1/ai/resume-chat', { method: 'POST', body: JSON.stringify(input) }),
   renderResume: (resume, format = 'pdf') => send(`/v1/resume/render${format === 'tex' ? '?format=tex' : ''}`, { method: 'POST', body: JSON.stringify(resume) }).then((r) => r.blob()),
   renderLatex: (tex) => send('/v1/resume/render-latex', { method: 'POST', body: JSON.stringify({ tex }) }).then((r) => r.blob()),
   getProfile: () => call('/v1/profile'),

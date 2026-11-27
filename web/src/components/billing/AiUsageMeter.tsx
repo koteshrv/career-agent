@@ -14,7 +14,7 @@ const COSTS: Array<[string, string[], number]> = [
   ['Single evaluation', ['evaluate', 'score'], 0.5],
   ['Cover letter', ['draft', 'cover_letter'], 0.5],
   ['Resume import', ['resume_import'], 0.5],
-  ['Tailored resume', ['tailor'], 1],
+  ['Tailored resume, chat edits included', ['tailor'], 3],
   ['Answers', ['answer', 'autofill_map'], 0.25],
 ];
 const costOf = (w: Record<string, number> | undefined, keys: string[], dflt: number) => keys.map((k) => w?.[k]).find((n) => typeof n === 'number') ?? dflt;

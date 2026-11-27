@@ -18,7 +18,7 @@ export const TEMPLATES: Array<{ value: ResumeTemplate; label: string; hint: stri
   { value: 'india', label: 'India', hint: 'Profile Summary, Key Skills, education before projects, optional personal details.' },
 ];
 /** One edit tailoring made (POST /v1/ai/tailor `edits`). */
-export interface TailorEdit { kind: 'summary' | 'skills' | 'order' | 'rewrite' | 'add'; where: string; before: string; after: string }
+export interface TailorEdit { kind: 'summary' | 'skills' | 'order' | 'rewrite' | 'add' | 'remove'; where: string; before: string; after: string }
 export interface TailoredResume {
   name: string;
   headline: string;

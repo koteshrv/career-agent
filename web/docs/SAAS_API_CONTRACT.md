@@ -323,7 +323,7 @@ Prices are the whole amount: no GST is charged. Credits are one weighted pool (`
 |---|---|---|
 | `ai_evaluate` | Evaluate with AI on For you (batch); the Evaluate CTA in the job reading pane | 1 per posting |
 | `ai_drafts` | Drafts: cover letter, cold email | 1 per draft |
-| `ai_tailor` | Drafts: tailored resume | 2 per resume (`POST /v1/ai/tailor`; the PDF from `POST /v1/resume/render` is free) |
+| `ai_tailor` | Drafts: tailored resume | 3 per resume (`POST /v1/ai/tailor`; AI chat edits on the draft, `POST /v1/ai/resume-chat`, and the PDF from `POST /v1/resume/render` are free) |
 | `ai_resume_import` | Profile: Fill from resume with AI | 1 per import |
 
 Status to entitlement mapping: `active`, `trialing` → Pro entitlements. `past_due` → Pro entitlements until `currentPeriodEnd` + 3 days. `canceled` with `cancelAtPeriodEnd` → Pro until `currentPeriodEnd`. Otherwise Free. Credits do not roll over. Keep this table in the server as the single definition and mirror it in `src/lib/saas/plans.ts` / `types.ts`.

@@ -103,3 +103,21 @@ test('rankAll sends POST /v1/matches/rank-all with JSON body and rankAllStatus s
   });
 });
 
+
+test('resumeChat posts the turn as JSON; 403 draft_token_invalid and 429 chat_limit come back with their code', async () => {
+  const seen: Array<{ path: string; body: Record<string, unknown> }> = [];
+  let status = 200;
+  globalThis.fetch = (async (url: string, init: RequestInit) => {
+    seen.push({ path: `${init.method} ${new URL(url).pathname}`, body: JSON.parse(String(init.body)) });
+    if (status === 403) return Response.json({ error: 'Tailor again.', code: 'draft_token_invalid' }, { status });
+    if (status === 429) return Response.json({ error: 'Used up.', code: 'chat_limit' }, { status });
+    return Response.json({ reply: 'Done', tex: 'b', edits: [], changes: [], rejected: [], warnings: [], turns_left: 49 });
+  }) as typeof fetch;
+  const input = { draft_token: 't', job_id: '00000000-0000-0000-0000-000000000000', tex: 'a', messages: [{ role: 'user' as const, content: 'shorter' }] };
+  assert.equal((await saas().resumeChat(input)).turns_left, 49);
+  assert.deepEqual(seen[0], { path: 'POST /v1/ai/resume-chat', body: input });
+  for (const [s, code] of [[403, 'draft_token_invalid'], [429, 'chat_limit']] as const) {
+    status = s;
+    await assert.rejects(saas().resumeChat(input), (e: { status: number; code: string }) => e.status === s && e.code === code);
+  }
+});

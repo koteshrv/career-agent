@@ -3071,7 +3071,8 @@ paths:
     post:
       summary: Tailor a Resume to a Job
       description: >
-        One credit, the `tailor` daily cap. Starts from a base resume, which it never changes: `resume_id` (a stored
+        Three credits, the `tailor` daily cap; AI chat edits on the draft (`POST /v1/ai/resume-chat`) are then free.
+        Starts from a base resume, which it never changes: `resume_id` (a stored
         resume: its LaTeX source, or its structured `data`), `tex` (the user's own LaTeX), `base` (a structured
         resume), or else the `profile` sent or stored. The model sees the base as an outline of numbered bullets and
         answers with an edit plan (reorder bullets within a role or section, reword a bullet with the same facts,
@@ -3147,6 +3148,12 @@ paths:
                         where: { type: string, description: The role or section. }
                         before: { type: string }
                         after: { type: string }
+                  draft_token:
+                    type: string
+                    description: >
+                      Opaque, 14 days. Lets this user chat on this draft for this job (`POST /v1/ai/resume-chat`); bound
+                      to `job_id` when sent, else to the posting text. Also in the ndjson `done` result.
+                  chat_turns: { type: integer, description: Chat turns the token allows (50). }
                   changes:
                     type: array
                     items: { type: string }
@@ -3188,6 +3195,86 @@ paths:
           description: The `job_id` is not in the index, or `resume_id` is not one of the user's resumes.
         '429':
           $ref: '#/components/responses/SaasRateLimited'
+        '502':
+          $ref: '#/components/responses/AiUpstream'
+
+  /v1/ai/resume-chat:
+    post:
+      summary: Edit a Tailored Draft by Chat
+      description: >
+        Free (the tailor paid for it); the per-minute and monthly token caps still apply. One turn: the draft as it now
+        stands (`resume` or `tex`, the user's own edits included) and the conversation in, the edited draft out in the
+        same form. Same grounding check as tailoring, plus `add` (new bullets only from facts the user stated in the
+        chat) and `remove`. `reply` is the model's own words; `rejected` is what the check refused. Stores nothing.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [draft_token, messages]
+              description: Send the same `job_id`, or the same `job.description`, the tailor call got.
+              properties:
+                draft_token: { type: string }
+                job_id: { type: string, format: uuid }
+                job:
+                  type: object
+                  properties:
+                    title: { type: string, maxLength: 300 }
+                    company: { type: string, maxLength: 200 }
+                    description: { type: string, maxLength: 8000 }
+                resume:
+                  $ref: '#/components/schemas/Resume'
+                tex: { type: string, maxLength: 100000 }
+                profile:
+                  $ref: '#/components/schemas/CandidateProfile'
+                messages:
+                  type: array
+                  maxItems: 20
+                  description: The last one is the user's.
+                  items:
+                    type: object
+                    required: [role, content]
+                    properties:
+                      role: { type: string, enum: [user, assistant] }
+                      content: { type: string, maxLength: 2000 }
+      responses:
+        '200':
+          description: The edited draft.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reply: { type: string }
+                  resume:
+                    $ref: '#/components/schemas/Resume'
+                  tex: { type: string }
+                  edits:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        kind: { type: string, enum: [summary, skills, order, rewrite, add, remove] }
+                        where: { type: string }
+                        before: { type: string }
+                        after: { type: string, description: Empty for `remove`. }
+                  changes: { type: array, items: { type: string } }
+                  rejected: { type: array, items: { type: string } }
+                  warnings: { type: array, items: { type: object } }
+                  turns_left: { type: integer }
+        '400':
+          description: '`invalid_input` (last message not the user''s, no draft); `invalid_latex`.'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: '`draft_token_invalid`: expired, or another user''s or job''s token. Tailor again.'
+        '404':
+          description: The `job_id` is not in the index.
+        '429':
+          description: '`chat_limit` (the token''s turns are used up; tailor again), or `ai_limit`.'
         '502':
           $ref: '#/components/responses/AiUpstream'
 

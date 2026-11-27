@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AiWorking } from '../components/AiWorking';
-import { Copy, Check, Sparkles, FileText, Mail, Download, Upload, CloudUpload, UserRound, FileCode, Loader2 } from 'lucide-react';
+import { Copy, Check, Sparkles, FileText, Mail, Download, Upload, CloudUpload, UserRound, FileCode, Loader2, Pencil, ChevronUp } from 'lucide-react';
 import { draftKey, getDraft, saveDraft } from '../lib/drafts';
 import { Button } from '../components/ui/button';
 import { Field, Input, Select, Textarea } from '../components/ui/field';
@@ -32,6 +32,9 @@ import { ResumeEditor, ResumePreview, TailorChanges, AtsCheckPanel } from '../co
 import { track } from '../lib/track';
 import { useCreditWeights, useDocuments, useResumes } from '../lib/saas/hooks';
 import { credits as fmtCredits } from '../lib/saas/limits';
+import { ResumeChat } from '../components/ResumeChat';
+import { cn } from '../lib/utils';
+import { newChat, parseChat, type ChatDraft, type DraftChat } from '../lib/resumeChat';
 
 // The LinkedIn note is not a synced draft kind (the extension and the account know four), so it is never saved.
 type Tab = MaterialKind | 'linkedin_note';
@@ -86,7 +89,9 @@ type View = 'changes' | 'edit' | 'preview';
 
 // The edit list, refused suggestions, notes and warnings of a tailored draft are not in the account's drafts (their
 // schema only has the one-line `changes`), so they are kept in this browser, per draft key, to show again on reopening.
-interface TailorMeta { edits: TailorEdit[]; rejected: string[]; notes: string[]; warnings: TailorWarning[]; opts?: Pick<DraftUi, 'mode' | 'tone' | 'emphasis' | 'addSkills' | 'note' | 'extra'> }
+// The chat beside the draft (its token, edits left, turns and undo points) is kept here too: the account's drafts
+// schema drops unknown fields, so it stays on this device.
+interface TailorMeta { edits: TailorEdit[]; rejected: string[]; notes: string[]; warnings: TailorWarning[]; opts?: Pick<DraftUi, 'mode' | 'tone' | 'emphasis' | 'addSkills' | 'note' | 'extra'>; chat?: DraftChat }
 const META = 'ca_tailor_meta:';
 const readMeta = (key: string): TailorMeta | null => { try { return JSON.parse(localStorage.getItem(META + key) ?? 'null'); } catch { return null; } };
 const writeMeta = (key: string, m: TailorMeta) => { try { localStorage.setItem(META + key, JSON.stringify(m)); } catch { /* storage unavailable: shown this once only */ } };
@@ -144,6 +149,11 @@ export function Drafts() {
   // Which of the new routes this API does not have yet (web can deploy before the API).
   const [missing, setMissing] = useState<{ tailor?: boolean; render?: boolean }>({});
   const [view, setView] = useState<View>('changes');
+  // Once a draft exists the job form folds to one line, and the AI chat can open beside the draft (never both on lg).
+  const [chat, setChat] = useState<DraftChat | null>(null);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [formOpen, setFormOpen] = useState(false);
+  const foldedBar = useRef<HTMLDivElement>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [look, setLookState] = useState(readLook);
   const setLook = (next: Partial<typeof look>) => setLookState((l) => {
@@ -180,6 +190,9 @@ export function Drafts() {
     setNotes(m?.notes ?? []);
     setWarnings(m?.warnings ?? []);
     if (m?.opts) setUi((u) => ({ ...u, ...m.opts })); // the options this draft was made with
+    setChat(parseChat(m?.chat));
+    setChatOpen(false);
+    setFormOpen(false);
     setLegacyPdf(isResume && !r && !t && d && 'pdf' in d ? d.pdf ?? null : null);
     setChanges(d && 'changes' in d ? d.changes ?? [] : []);
     setSavedAt(d?.savedAt ?? null);
@@ -241,7 +254,21 @@ export function Drafts() {
     setOutput(text);
     persist(text, changes);
   };
+  const saveChat = (c: DraftChat | null) => {
+    setChat(c);
+    writeMeta(key, { edits: [], rejected: [], notes: [], warnings: [], ...readMeta(key), chat: c ?? undefined });
+  };
+  // A chat turn (or its undo) changed the draft: shown, saved and typeset like an edit in the editor.
+  const applyChat = (c: DraftChat, next?: ChatDraft) => {
+    saveChat(c);
+    if (!next) return;
+    if ('resume' in next) setResume(next.resume);
+    else setTex(next.tex);
+    setResumeVersion((v) => v + 1);
+    persist('resume' in next ? JSON.stringify(next.resume) : next.tex, changes);
+  };
   const fromProfile = () => {
+    saveChat(null);
     setError(null);
     setEdits([]);
     setRejected([]);
@@ -298,16 +325,22 @@ export function Drafts() {
     setBusy(true);
     setStages([]);
     const job = { title: jobTitle, company, description: description.slice(0, 8000) };
+    // The chat token is bound to the job: the chat sends back exactly what tailoring was given.
+    const jobRef = { ...(postingId && /^[0-9a-f-]{36}$/i.test(postingId) ? { job_id: postingId } : {}), job };
     const endpoint = isResume ? 'POST /v1/ai/tailor' : 'POST /v1/ai/draft';
     try {
       if (isResume) {
-        const res = await tailorResume({ job, profile, ...optionsBody(ui), ...(chosen ? { resumeId: chosen.id } : { base: profileResume(profile) }) }, (m) => setStages((s) => [...s, m]));
+        const res = await tailorResume({ ...jobRef, profile, ...optionsBody(ui), ...(chosen ? { resumeId: chosen.id } : { base: profileResume(profile) }) }, (m) => setStages((s) => [...s, m]));
         track('resume_build', { action: 'tailor' });
         setEdits(res.edits ?? []);
         setRejected(res.rejected ?? res.dropped ?? []);
         setNotes(res.notes ?? []);
         setWarnings(res.warnings ?? []);
-        writeMeta(key, { edits: res.edits ?? [], rejected: res.rejected ?? res.dropped ?? [], notes: res.notes ?? [], warnings: res.warnings ?? [], opts: { mode: ui.mode, tone: ui.tone, emphasis: ui.emphasis, addSkills: ui.addSkills, note: ui.note, extra: ui.extra } });
+        const fresh = newChat(res, jobRef);
+        setChat(fresh);
+        setFormOpen(false);
+        requestAnimationFrame(() => foldedBar.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })); // the form folded away under the reader
+        writeMeta(key, { edits: res.edits ?? [], rejected: res.rejected ?? res.dropped ?? [], notes: res.notes ?? [], warnings: res.warnings ?? [], opts: { mode: ui.mode, tone: ui.tone, emphasis: ui.emphasis, addSkills: ui.addSkills, note: ui.note, extra: ui.extra }, ...(fresh ? { chat: fresh } : {}) });
         loadResult(res.resume ?? null, res.tex ?? null, res.changes ?? [], res.edits?.length ? 'changes' : 'preview'); // a fresh tailor opens on what changed
         addLog({ endpoint, action: 'Draft: Tailored resume', timestamp: new Date().toISOString(), status: 200, requestBody: { company, title: jobTitle, base: chosen ? typeLabel(chosen) : 'profile' }, responseBody: { edits: res.edits?.length ?? res.changes.length, rejected: res.rejected?.length ?? 0, creditsLeft: res.creditsLeft } });
       } else {
@@ -448,24 +481,39 @@ export function Drafts() {
   );
   const hasResult = Boolean(resume || tex);
   const hasOutput = isResume ? hasResult || !!legacyPdf : !!output;
+  const folded = isResume && hasResult && !formOpen;
+  const chatDraft: ChatDraft | null = resume ? { resume } : tex !== null ? { tex } : null;
+  const canChat = isResume && Boolean(chat && chatDraft);
+  const openChat = (open: boolean) => { setChatOpen(open); if (open) setFormOpen(false); };
 
   return (
     <Page width="full">
       <UpgradeDialog open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />
       <PageHeader title="Drafts" description={isResume ? 'A tailored copy of the resume you pick, for one posting.' : 'Written by AI from your profile and the posting.'} className="mb-4" />
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(340px,2fr)_minmax(0,3fr)]">
+      {isResume && hasResult && (
+        <div ref={foldedBar} className="mb-4 flex scroll-mt-4 flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-border bg-card py-1.5 pl-4 pr-1.5 text-sm">
+          <p className="min-w-0 flex-1 truncate text-muted-foreground">
+            Draft for <span className="text-foreground">{jobTitle || 'this posting'}</span>{company && <> at <span className="text-foreground">{company}</span></>}
+          </p>
+          <Button size="sm" variant="ghost" onClick={() => { setFormOpen(!formOpen); if (!formOpen) setChatOpen(false); }} aria-expanded={formOpen}>
+            {formOpen ? <ChevronUp /> : <Pencil />}
+            {formOpen ? 'Hide the job form' : <><span className="sm:hidden">Edit job</span><span className="max-sm:hidden">Edit job or tailor again</span></>}
+          </Button>
+        </div>
+      )}
+      <div className={folded ? cn('grid grid-cols-1 gap-6', canChat && chatOpen && 'lg:grid-cols-[minmax(0,1fr)_minmax(340px,400px)] xl:grid-cols-[minmax(0,1fr)_420px]') : 'grid grid-cols-1 gap-6 lg:grid-cols-[minmax(340px,2fr)_minmax(0,3fr)]'}>
         <form
           onSubmit={(e) => {
             e.preventDefault();
             generate();
           }}
-          className="min-w-0 space-y-4"
+          className={cn('min-w-0 space-y-4', folded && 'hidden')}
         >
           <ResumeHint to="/profile#resume" message="Add your resume to start drafting with AI." actionLabel="Add resume" />
           <p className="max-w-prose text-sm text-muted-foreground">
             {isResume
-            ? 'AI tailors a copy of the resume you pick: it moves your most relevant bullets and skills up and rewords a few in the posting’s terms. Your resume itself never changes, nothing is left out, and every edit is checked against what your resume says.' + (BETA_FREE ? '' : ` Tailoring uses ${fmtCredits(weights.tailor)} AI credit${weights.tailor === 1 ? '' : 's'}; the PDF is free.`)
+            ? 'AI tailors a copy of the resume you pick: it moves your most relevant bullets and skills up and rewords a few in the posting’s terms. Your resume itself never changes, nothing is left out, and every edit is checked against what your resume says.' + (BETA_FREE ? '' : ` Tailoring uses ${fmtCredits(weights.tailor)} AI credit${weights.tailor === 1 ? '' : 's'}, and asking the AI for changes to that draft is included; the PDF is free.`)
             : (BETA_FREE ? '' : `Each draft uses ${fmtCredits(weights.draft)} AI credit${weights.draft === 1 ? '' : 's'}. `) + 'Edit before you send.'}
           </p>
           <div>
@@ -559,6 +607,12 @@ export function Drafts() {
               <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                 {isResume ? (
                   <>
+                    {canChat && (
+                      <Button size="sm" onClick={() => openChat(!chatOpen)} aria-expanded={chatOpen} className={cn(chatOpen && 'bg-muted')}>
+                        <Sparkles />
+                        Ask AI to edit
+                      </Button>
+                    )}
                     {!missing.render && (
                       <Button size="sm" variant="primary" onClick={downloadPdf} disabled={rendering}>
                         {rendering ? <Loader2 className="animate-spin" /> : <Download />}
@@ -702,6 +756,9 @@ export function Drafts() {
             </p>
           )}
         </div>
+        {canChat && (
+          <ResumeChat open={chatOpen} onClose={() => setChatOpen(false)} chat={chat!} draft={chatDraft!} profile={profile} onChange={applyChat} onRetailor={generate} retailorCost={weights.tailor} />
+        )}
       </div>
     </Page>
   );

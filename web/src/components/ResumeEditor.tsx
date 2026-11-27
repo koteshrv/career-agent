@@ -338,7 +338,7 @@ export function ResumePreview({ resume, edits }: { resume: TailoredResume; edits
   );
 }
 
-const KIND_TITLE: Record<TailorEdit['kind'], string> = { summary: 'Summary rewritten', skills: 'Skills reordered', order: 'Bullets reordered', rewrite: 'Bullet reworded', add: 'Bullet added from what you wrote' };
+const KIND_TITLE: Record<TailorEdit['kind'], string> = { summary: 'Summary rewritten', skills: 'Skills reordered', order: 'Bullets reordered', rewrite: 'Bullet reworded', add: 'Bullet added from what you wrote', remove: 'Bullet removed' };
 
 /**
  * What tailoring changed, edit by edit, with the before and after; and what the check refused (the original was kept).
@@ -361,7 +361,7 @@ export function TailorChanges({ edits, changes, rejected, notes, warnings = [], 
       ) : (
         <p className="text-muted-foreground">Only these parts changed. Every other section, role and bullet is exactly as in your resume.</p>
       )}
-      {resume && edits.some((e) => e.kind !== 'order') && (
+      {resume && edits.some((e) => e.kind !== 'order' && e.kind !== 'remove') && (
         <div>
           <p className="mb-1 text-xs text-muted-foreground"><span className="rounded-xs bg-tint-green px-1 text-foreground">Highlighted</span> lines are the ones tailoring changed or added.</p>
           <div className="rounded-sm border border-border"><ResumePreview resume={resume} edits={edits} /></div>
@@ -377,7 +377,7 @@ export function TailorChanges({ edits, changes, rejected, notes, warnings = [], 
               ) : (
                 <div className="mt-1.5 space-y-1">
                   {e.before && <p className={cn('rounded-xs bg-tint-pink px-2 py-1 text-muted-foreground line-through decoration-destructive/60')}><span className="sr-only">Before: </span>{e.before}</p>}
-                  <p className="rounded-xs bg-tint-green px-2 py-1 text-foreground"><span className="sr-only">After: </span>{e.after}</p>
+                  {e.kind !== 'remove' && <p className="rounded-xs bg-tint-green px-2 py-1 text-foreground"><span className="sr-only">After: </span>{e.after}</p>}
                 </div>
               )}
             </li>

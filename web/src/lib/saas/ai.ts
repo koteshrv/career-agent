@@ -1,4 +1,4 @@
-import { ApiError, saas, type AiJob, type AiProfile, type AiDraftKind, type DraftOptions, type ImportedProfile } from './client';
+import { ApiError, saas, type AiJob, type AiProfile, type AiDraftKind, type DraftOptions, type ImportedProfile, type ResumeChatInput } from './client';
 import { mutate } from 'swr';
 import { currentPlan, setCreditsLeft } from '../../context/AuthContext';
 import { limitInfo, type Allowance } from './limits';
@@ -37,24 +37,27 @@ async function meter<T extends { creditsLeft: number }>(feature: Allowance, call
     void mutate('v1/ai/usage'); // the usage meter, when one is on screen
     return out;
   } catch (e) {
-    if (e instanceof ApiError) {
-      if (e.status === 401) throw new AiGateError('signin', 'Sign in to use AI features.');
-      if (e.status === 403) throw new AiGateError('upgrade', e.message);
-      if (e.status === 402) {
-        // out_of_credits carries what is left of the pool (a tailored resume can need more than is left); an older
-        // API's allowance_exhausted names the feature that ran out.
-        const info = limitInfo(402, e.body, BETA_FREE ? 'beta' : currentPlan());
-        setCreditsLeft(typeof e.body.left === 'number' ? e.body.left : 0, (e.body.feature as Allowance | undefined) ?? feature);
-        if (info && !info.upgrade) throw new AiGateError('limit', info.message);
-        upgradeReason = info?.message ?? '';
-        throw new AiGateError('credits', info?.message ?? e.message);
-      }
-      // 429 ai_limit (daily or monthly cap, with resets_at) and 503 ai_paused: a plain message, no upgrade dialog.
-      const limit = limitInfo(e.status, e.body, BETA_FREE ? 'beta' : undefined);
-      if (limit) throw new AiGateError(limit.kind === 'ai_paused' ? 'paused' : 'limit', limit.message);
-    }
-    throw e;
+    throw gateError(e, feature);
   }
+}
+
+/** The API's gate statuses as an AiGateError; anything else as it was. */
+function gateError(e: unknown, feature: Allowance): unknown {
+  if (!(e instanceof ApiError)) return e;
+  if (e.status === 401) return new AiGateError('signin', 'Sign in to use AI features.');
+  if (e.status === 403) return new AiGateError('upgrade', e.message);
+  if (e.status === 402) {
+    // out_of_credits carries what is left of the pool (a tailored resume can need more than is left); an older
+    // API's allowance_exhausted names the feature that ran out.
+    const info = limitInfo(402, e.body, BETA_FREE ? 'beta' : currentPlan());
+    setCreditsLeft(typeof e.body.left === 'number' ? e.body.left : 0, (e.body.feature as Allowance | undefined) ?? feature);
+    if (info && !info.upgrade) return new AiGateError('limit', info.message);
+    upgradeReason = info?.message ?? '';
+    return new AiGateError('credits', info?.message ?? e.message);
+  }
+  // 429 ai_limit (daily or monthly cap, with resets_at) and 503 ai_paused: a plain message, no upgrade dialog.
+  const limit = limitInfo(e.status, e.body, BETA_FREE ? 'beta' : undefined);
+  return limit ? new AiGateError(limit.kind === 'ai_paused' ? 'paused' : 'limit', limit.message) : e;
 }
 
 /** Drops the fields the AI routes must not see (see AiProfile). */
@@ -75,12 +78,24 @@ export const draftWithAi = (input: { kind: AiDraftKind; job: { title: string; co
 
 /**
  * A tailored copy of a base resume: a stored one (`resumeId`), the user's LaTeX (`tex`), a structured `base`, or the
- * profile. The profile goes along as extra facts the grounding check accepts. 1 credit.
+ * profile. The profile goes along as extra facts the grounding check accepts. 3 credits, chat edits on the draft included.
  */
-export const tailorResume = (input: { job: { title: string; company: string; description: string }; profile: CandidateProfile; resumeId?: string; base?: TailoredResume; tex?: string } & DraftOptions, onStage?: (message: string) => void) => {
+export const tailorResume = (input: { job: { title: string; company: string; description: string }; job_id?: string; profile: CandidateProfile; resumeId?: string; base?: TailoredResume; tex?: string } & DraftOptions, onStage?: (message: string) => void) => {
   const { resumeId, profile, ...rest } = input;
   return meter('draft', () => saas().tailor({ ...rest, profile: forPrompt(profile), resume_id: resumeId }, onStage));
 };
+
+/**
+ * One chat turn on a tailored draft. Free, so nothing is metered; the caps (429 ai_limit, 503 ai_paused) still read as
+ * AiGateError. 403 draft_token_invalid and 429 chat_limit stay ApiError: the page offers to tailor again.
+ */
+export async function resumeChat(input: Omit<ResumeChatInput, 'profile'> & { profile?: CandidateProfile }) {
+  try {
+    return await saas().resumeChat({ ...input, profile: input.profile && forPrompt(input.profile) });
+  } catch (e) {
+    throw e instanceof ApiError && (e.code === 'draft_token_invalid' || e.code === 'chat_limit') ? e : gateError(e, 'draft');
+  }
+}
 
 /** Requirement-to-evidence table, ATS keyword match and gap summary for a job against a resume. 0.5 credit. */
 export const matchEvidence = (input: { job: { title: string; company: string; description: string }; profile: CandidateProfile; resumeId?: string; base?: TailoredResume }) =>

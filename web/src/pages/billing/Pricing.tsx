@@ -49,7 +49,7 @@ const inr = (amount: number) => formatPrice({ amount, currency: 'INR', interval:
 const PRO_FEATURES: { icon: LucideIcon; tint: string; title: string; body: string }[] = [
   { icon: Sparkles, tint: 'bg-tint-yellow', title: 'AI review', body: 'Deep evaluation of full job descriptions against your resume with qualification fit breakdown.' },
   { icon: Target, tint: 'bg-tint-green', title: 'Match scores and fit summaries', body: 'See how a posting fits your resume before you spend time on it.' },
-  { icon: FileText, tint: 'bg-tint-lavender', title: 'Tailored resumes', body: 'A resume rewritten for each job you pick, from your own experience.' },
+  { icon: FileText, tint: 'bg-tint-lavender', title: 'Tailored resumes', body: 'A resume rewritten for each job you pick, from your own experience, then edited by asking the AI in plain words at no extra cost.' },
   { icon: Mail, tint: 'bg-tint-pink', title: 'Cover letters, referrals, answers and outreach', body: 'Cover letters, cold emails, referral requests and extension answers, grounded in your profile.' },
   { icon: Send, tint: 'bg-tint-blue', title: 'Instant Telegram alerts', body: 'A message when a new job matches your profile. Matches are checked every couple of minutes.' },
 ];

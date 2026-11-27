@@ -116,7 +116,7 @@ async function withAccount(fn: (a: Session, s: MockState) => Session): Promise<S
 /**
  * Mock AI metering: 401 signed out, 403 without the feature, 402 out_of_credits {needed, left} when not even one call
  * fits at its weight (a stored account from an older mock: allowance_exhausted per feature); otherwise spends what fits
- * of `n` calls. `kind` overrides the weight (tailor spends 2).
+ * of `n` calls. `kind` overrides the weight (tailor spends 3).
  */
 function spend(feature: Feature, n: number, kind = KIND_OF[feature]): { spent: number; creditsLeft: number } {
   const s = load();
@@ -267,7 +267,7 @@ export const mockClient: SaasClient = {
     list: 299, price: 249, early: { active: true, limit: 200, taken: 37, left: 163 }, credits: 400,
     per_action: [
       { key: 'score', label: 'Match score', description: 'How well one job fits your profile.', credits: CREDIT_WEIGHTS.evaluate },
-      { key: 'tailor', label: 'Tailored resume', description: 'Your resume rewritten for one job.', credits: CREDIT_WEIGHTS.tailor },
+      { key: 'tailor', label: 'Tailored resume', description: 'Your resume rewritten for one job, with AI chat edits on that draft included.', credits: CREDIT_WEIGHTS.tailor },
       { key: 'draft', label: 'Cover letter or cold email', description: 'A draft for one job.', credits: CREDIT_WEIGHTS.draft },
       { key: 'answer', label: 'Extension answer', description: 'One application question answered.', credits: CREDIT_WEIGHTS.answer },
     ],
@@ -410,15 +410,47 @@ export const mockClient: SaasClient = {
         if (stored && !stored.tex && !stored.data) throw new ApiError(400, 'This resume has not been read into sections yet.', { code: 'needs_structure' });
         const { creditsLeft } = spend('ai_drafts', 1, 'tailor');
         const source = stored?.tex ?? tex;
-        if (source) return { tex: source, resume_id, edits: [], changes: [], rejected: [], notes: ['Mock: the LaTeX comes back as it was'], creditsLeft };
+        const chat = { draft_token: `mock.${job.title.length}.${Date.now()}`, chat_turns: 50 };
+        if (source) return { tex: source, resume_id, edits: [], changes: [], rejected: [], notes: ['Mock: the LaTeX comes back as it was'], ...chat, creditsLeft };
         const resume = stored?.data ?? base ?? profileResume({ ...DEFAULT_PROFILE, ...profile });
         const summary = `Mock summary aimed at ${job.title} at ${job.company}.`;
         return {
           resume: { ...resume, summary }, resume_id,
           edits: [{ kind: 'summary' as const, where: 'Summary', before: resume.summary, after: summary }],
-          changes: ['Rewrote the summary for this job.'], rejected: ['Skill not added: Kubernetes (your resume does not mention it).'], notes: [], creditsLeft,
+          changes: ['Rewrote the summary for this job.'], rejected: ['Skill not added: Kubernetes (your resume does not mention it).'], notes: [], ...chat, creditsLeft,
         };
       }),
+  // Mock: shortens the summary, or drops the last bullet of the first role when asked to remove something. Free.
+  // localStorage `careeragent-saas-mock-chat` = 'invalid' or 'limit' answers 403 draft_token_invalid or 429 chat_limit.
+  resumeChat: ({ draft_token, resume, tex, messages }) =>
+    tryAsync(() => {
+      const fail = localStorage.getItem('careeragent-saas-mock-chat');
+      if (fail === 'invalid' || !draft_token.startsWith('mock.')) throw new ApiError(403, 'This draft can no longer be edited in chat. Tailor it again for a fresh draft.', { code: 'draft_token_invalid' });
+      if (fail === 'limit') throw new ApiError(429, 'This draft has used its 50 AI edits. Tailor again for a fresh draft.', { code: 'chat_limit' });
+      const ask = messages[messages.length - 1]?.content ?? '';
+      const turns_left = 50 - messages.filter((m) => m.role === 'user').length;
+      if (tex !== undefined) return { reply: 'Mock: the LaTeX comes back as it was.', tex, edits: [], changes: [], rejected: [], warnings: [], turns_left };
+      const r = resume!;
+      const role = r.experience[0];
+      if (/drop|remove|delete/i.test(ask) && role?.bullets.length) {
+        const gone = role.bullets[role.bullets.length - 1];
+        return {
+          reply: `Removed the last bullet under ${role.title}.`,
+          resume: { ...r, experience: r.experience.map((e, i) => (i === 0 ? { ...e, bullets: e.bullets.slice(0, -1) } : e)) },
+          edits: [{ kind: 'remove' as const, where: `${role.title}, ${role.company}`, before: gone, after: '' }],
+          changes: [`Removed a bullet under ${role.title}.`], rejected: [], warnings: [], turns_left,
+        };
+      }
+      const summary = r.summary.split(/(?<=\.)\s+/)[0] || r.summary;
+      return {
+        reply: 'I cut the summary to its first sentence and moved TypeScript to the front of your skills.',
+        resume: { ...r, summary, skills: ['TypeScript', ...r.skills.filter((s) => s !== 'TypeScript')] },
+        edits: [{ kind: 'summary' as const, where: 'Summary', before: r.summary, after: summary }, { kind: 'skills' as const, where: 'Skills', before: r.skills.join(', '), after: '' }],
+        changes: ['Shortened the summary to one sentence.', 'Moved TypeScript to the front of your skills.'],
+        rejected: ['Not added: "10 years" (your resume does not say how many years).'],
+        warnings: [{ where: 'Summary', claim: 'led', kind: 'term' as const, reason: 'Mock warning' }], turns_left,
+      };
+    }),
   matchEvidence: ({ job }) =>
     tryAsync(() => {
       const { creditsLeft } = spend('ai_evaluate', 1, 'evaluate');

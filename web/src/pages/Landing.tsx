@@ -325,7 +325,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'How do AI credits and refunds work?',
-    a: 'Each AI action spends credits: a job evaluation or a draft is half a credit, a tailored resume is 1, a resume import is half a credit and an extension answer a quarter. Credits come with your plan and reset every 30 days. The pass is not refundable once used, so try the free credits first.',
+    a: 'Each AI action spends credits: a job evaluation or a draft is half a credit, a tailored resume is 3 (asking the AI for changes to that draft is included), a resume import is half a credit and an extension answer a quarter. Credits come with your plan and reset every 30 days. The pass is not refundable once used, so try the free credits first.',
   },
   {
     q: 'What happens to my data and my resume?',
