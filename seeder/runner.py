@@ -2298,6 +2298,9 @@ async def run_seeder_async(
 
 
 def main():
+    if os.environ.get("CRAWLER_MODE") == "selfhost":  # the self-hosted crawler loop, never the hosted pipeline
+        import selfhost_runner
+        return selfhost_runner.main()
     parser = argparse.ArgumentParser(description="User 0 Genesis Seeder Engine")
     parser.add_argument("--limit", type=int, default=None, help="Limit number of companies to scrape")
     parser.add_argument("--max-jobs", type=int, default=None, help="Limit total jobs to process")

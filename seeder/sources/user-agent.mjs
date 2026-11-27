@@ -10,7 +10,10 @@
 // release would be an unintended variable in every provider's fingerprint,
 // introduced without anyone deciding it should be there. Pin it.
 
-export const DEFAULT_USER_AGENT = 'Mozilla/5.0 (compatible; career-agent/1.0; +https://github.com/koteshrv/job-scraper)';
+// CAREERAGENT_USER_AGENT replaces it for a whole process: the self-host crawler (selfhost_runner.py) sets
+// CareerAgent-selfhost/<version>, so a board owner can tell a person's own install apart from the hosted pipeline.
+export const DEFAULT_USER_AGENT = process.env.CAREERAGENT_USER_AGENT
+  || 'Mozilla/5.0 (compatible; career-agent/1.0; +https://github.com/koteshrv/job-scraper)';
 
 /**
  * Browser-like User-Agent for callers that must clear WAF/CDN bot management

@@ -1,0 +1,72 @@
+{
+  "_comment": "Self-host board presets (selfhost_runner.py). A catalog entry is in a preset when its domain, provider or company matches (any of them). The crawler writes the matching preset ids into selfhost_catalog.extra->'presets'; the API lists and selects by them. Keep this list short: each preset is one click in /setup. Counts are of the bundled catalog.",
+  "presets": [
+    {
+      "id": "india-gcc",
+      "label": "India GCCs",
+      "description": "Global companies with large engineering and capability centres in India",
+      "companies": [
+        "ABB", "AMD", "Adobe", "Airbus", "American Express", "Applied Materials", "AstraZeneca", "Atlassian",
+        "Autodesk", "BNY", "Barclays", "Bosch India", "Cadence Design Systems", "Caterpillar", "Cisco", "Dell",
+        "Deutsche Bank", "Fidelity International", "GSK", "Goldman Sachs", "Google", "HSBC", "Honeywell", "Intel",
+        "Intuit", "JP Morgan Chase", "Lloyds Technology Centre India", "Lowe's", "Maersk", "Mastercard", "Micron Technology",
+        "Microsoft", "Morgan Stanley", "NXP Semiconductors", "Nvidia", "Oracle", "PayPal", "PepsiCo", "Philips", "Qualcomm",
+        "SAP", "Salesforce", "ServiceNow", "Shell", "Siemens", "Standard Chartered", "Synopsys",
+        "T-Systems India (Deutsche Telekom)", "Target", "Tesco", "Texas Instruments", "Thomson Reuters", "Visa",
+        "Walmart Global Tech", "Wells Fargo", "Workday", "eBay"
+      ]
+    },
+    {
+      "id": "product-startups",
+      "label": "Product & startups",
+      "description": "SaaS, developer tools and venture-backed product companies",
+      "domains": ["enterprise-saas", "startup", "dev-tools-infra", "tech", "crypto-web3"]
+    },
+    {
+      "id": "big-tech",
+      "label": "FAANG-scale",
+      "description": "The largest technology employers",
+      "domains": ["big-tech"]
+    },
+    {
+      "id": "it-services",
+      "label": "IT services & consulting",
+      "domains": ["it-services", "consulting", "it-consulting"]
+    },
+    {
+      "id": "bfsi",
+      "label": "BFSI & fintech",
+      "description": "Banks, financial services, insurance and payments",
+      "domains": ["banking-finance", "banking", "fintech-payments"]
+    },
+    {
+      "id": "remote-first",
+      "label": "Remote-first",
+      "description": "Remote job boards",
+      "domains": ["remote-job-board"],
+      "providers": ["remotive", "remoteok", "weworkremotely", "weworkremotely-categories", "himalayas", "himalayas-india",
+                    "jobicy", "jobicy-geo", "workingnomads", "nodesk", "jobspresso", "4dayweek", "remotli"]
+    },
+    {
+      "id": "government-india",
+      "label": "Government & PSUs (India)",
+      "description": "Official central, state and public-sector recruitment notices",
+      "domains": ["government", "state-government", "energy-psu", "defence-psu", "mining-psu"]
+    },
+    {
+      "id": "consumer",
+      "label": "E-commerce & consumer",
+      "domains": ["ecommerce-retail", "fmcg", "travel-hospitality", "travel", "food-hospitality", "consumer-goods", "food-beverage", "media"]
+    },
+    {
+      "id": "hardware-industrial",
+      "label": "Semiconductors & industrial",
+      "domains": ["semiconductor", "manufacturing", "manufacturing-auto", "engineering", "automotive", "energy", "telecom"]
+    },
+    {
+      "id": "healthcare",
+      "label": "Healthcare & pharma",
+      "domains": ["healthcare", "pharma", "healthcare-eldercare"]
+    }
+  ]
+}

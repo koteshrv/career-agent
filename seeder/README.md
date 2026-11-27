@@ -1,10 +1,74 @@
-# CareerAgent Genesis Seeder (User 0)
+# CareerAgent seeder
 
-Autonomous, rate-limited, multi-worker job discovery and extraction engine for CareerAgent. Designed to run 24/7 on a Raspberry Pi 5 (ARM64) routed through a ProtonVPN WireGuard sidecar.
+The job-board crawler behind [CareerAgent](https://careeragent.fyi): about 4,500 public company boards (Greenhouse, Lever,
+Ashby, Workday, SmartRecruiters, Darwinbox, Oracle Cloud, SuccessFactors, Indian government notices and 230 provider
+adapters in all), full job descriptions through 25 platform detail rules, deterministic metadata (experience, skills,
+salary, workplace, ...) and upserts into the Postgres `jobs` table that career-agent-api serves.
+
+It runs in two ways:
+
+- **[Run it yourself (selfhost)](#run-it-yourself-selfhost)**: the crawler of your own CareerAgent, from your own IP, for
+  the boards you pick. No AI, no VPN, no accounts.
+- **[Production pipeline (maintainer)](#production-pipeline-maintainer)**: the hosted careeragent.fyi pipeline (VPN
+  lanes, AI enrichment, closure safety nets).
+
+Licence: [AGPL-3.0](LICENSE). Adding or fixing a provider is the main way to help: see [CONTRIBUTING.md](CONTRIBUTING.md).
+Security reports: [SECURITY.md](SECURITY.md).
 
 ---
 
-## 🌟 Key Features
+## Run it yourself (selfhost)
+
+You normally do not start this image by hand: the `career-agent` repository's `docker compose up` runs it next to the API,
+web app, Postgres and Redis. What it does there (`selfhost_runner.py`, image `ghcr.io/koteshrv/career-agent-seeder:selfhost`):
+
+1. Waits until the API has created the schema (`selfhost_state.schema_ready = true`). The API owns every table.
+2. Loads the board catalog into `selfhost_catalog`: the bundled `providers.json` + `providers-enumerated.json`, then a newer
+   `providers.json` from `CATALOG_URL` once a day. Offline, or a bad download, keeps what is stored. Every board carries
+   the presets it belongs to (`config/presets.json`: India GCCs, Product & startups, FAANG-scale, IT services, BFSI,
+   Remote-first, Government & PSUs, ...) in `extra->'presets'`; you pick boards or presets in the web app.
+3. Every 10 s takes a queued crawl request (the web app's "Crawl now") or starts a scheduled run (every 12 h by default;
+   Settings sets 0/3/6/12/24).
+4. Crawls the selected boards: 3 at a time, at most one request per second per host, identified as
+   `CareerAgent-selfhost/<version>`. Public endpoints only: no logins, no CAPTCHA solving, no stealth browser. A job
+   description page is fetched only for a new job whose listing has none (platform detail rule, then plain HTTP), at most
+   300 per board per run; the rest follow on later runs.
+5. Stores jobs with rules-only metadata (`extractor/rules_extract.py`; no AI call at all) and expires the jobs a board that
+   answered in full no longer lists (a failed, truncated or empty listing expires nothing; a job listed again reopens).
+   Each run is a row in `selfhost_crawl_runs` with counts and per-board errors.
+
+The image has no browser (483 MB instead of 3 GB). The 324 boards that list their jobs only inside a real browser are
+marked `needs_browser` in the catalog and skipped with that note in the run's errors.
+
+| env | default | |
+| :--- | :--- | :--- |
+| `DATABASE_URL` | (required) | the API's Postgres |
+| `CRAWL_CONCURRENCY` | `3` | boards crawled at once |
+| `CRAWL_DOMAIN_DELAY` | `1.0` | seconds between two requests to one host (`config/host_limits.json` can only slow a host down) |
+| `CRAWL_MAX_FETCH` | `300` | description pages per board per run |
+| `CRAWL_BOARD_TIMEOUT` | `600` | seconds for one board's listing |
+| `CATALOG_URL` | raw GitHub URL of this repo's `providers.json` | empty = never download a catalog |
+
+Run it outside compose (any Postgres where the API has run its self-host migrations):
+
+```bash
+docker build --target selfhost -t ghcr.io/koteshrv/career-agent-seeder:selfhost .   # DOCKER_BUILDKIT=0 works too
+docker run --rm -e DATABASE_URL=postgresql://... ghcr.io/koteshrv/career-agent-seeder:selfhost
+# or from a checkout: python3 selfhost_runner.py   (CRAWLER_MODE=selfhost python3 runner.py is the same)
+```
+
+Offline test bench: `tests/fixtures/board_server.py` serves a Greenhouse and a Lever board; with
+`CAREERAGENT_FIXTURE_ORIGIN=http://<host>:<port>` the provider layer reads those two APIs from it instead of the internet
+(`tests/test_selfhost.py`, and the `career-agent` smoke test).
+
+---
+
+## Production pipeline (maintainer)
+
+Autonomous, rate-limited, multi-worker job discovery and extraction engine for careeragent.fyi. Designed to run 24/7 on a
+Raspberry Pi 5 (ARM64) routed through a VPN sidecar.
+
+### 🌟 Key Features
 
 1. **Unfiltered Multi-ATS Discovery**: Two tiers of targets — 1,940 curated employer boards in `providers.json` (Lever, Greenhouse, SmartRecruiters, Workday, Jobsoid, Paylocity, Manatal, Dover, TCS, Infosys, Tech Mahindra, the Muse/Remotive/Jobicy/RemoteOK/Arbeitnow aggregators, etc.) plus 2,596 mechanically discovered public boards in `providers-enumerated.json`. `--tier curated|enumerated|all` picks which set a run uses.
 2. **3-Stage Quality-Gated Content Retriever** (`fetcher/jd_fetcher.py`):
@@ -23,9 +87,9 @@ Autonomous, rate-limited, multi-worker job discovery and extraction engine for C
 
 ---
 
-## 🚀 Quickstart (Local Python / Dev Mode)
+### 🚀 Quickstart (Local Python / Dev Mode)
 
-### 1. Install Dependencies
+#### 1. Install Dependencies
 ```bash
 # Python dependencies
 python3 -m venv venv
@@ -36,7 +100,7 @@ pip install -r requirements.txt
 cd sources && npm install && npx playwright install chromium && cd ..
 ```
 
-### 2. Run Locally
+#### 2. Run Locally
 ```bash
 # Test 5 jobs on a single company (e.g. Meesho) with 2 workers, without pushing to central API:
 python3 runner.py --company "Meesho" --max-jobs 5 --concurrency 2 --no-push
@@ -50,7 +114,7 @@ python3 runner.py --concurrency 4
 
 ---
 
-## 🐳 Deployment
+### 🐳 Deployment
 
 The production compose file, `.env` template, cron schedule and runbook live in
 **[career-agent-infra](https://github.com/koteshrv/career-agent-infra)**
@@ -66,7 +130,7 @@ between them.
 
 ---
 
-## ⚙️ Command-Line Arguments
+### ⚙️ Command-Line Arguments
 
 | Flag | Default | Description |
 | :--- | :--- | :--- |
@@ -87,7 +151,7 @@ between them.
 | `--scheduled` | `False` | Hourly mode: heavy boards (> `SEEDER_HEAVY_JOBS` jobs or > `SEEDER_HEAVY_SECONDS` s last time) run only every `SEEDER_HEAVY_EVERY_HOURS` hours. |
 | `--sync-only` | `False` | Only write queued results (new jobs, closures, re-sightings) to Postgres or the API, then exit. |
 
-### Environment
+#### Environment
 
 | Variable | Default | Used by |
 | :--- | :--- | :--- |
@@ -105,7 +169,7 @@ between them.
 | `CANARY_TELEGRAM_BOT_TOKEN` / `CANARY_TELEGRAM_CHAT_ID` / `CANARY_DISCORD_WEBHOOK` | unset | where `scripts/jd_canary.py` and `scripts/jd_report.py` send failures |
 | `DETAIL_FETCH_TIMEOUT` / `PLAYWRIGHT_GIVE_UP` / `PLAYWRIGHT_CONCURRENCY` / `SEEDER_DOMAIN_TRIP` | `config/jd_fetch.json` | override the file's timeouts and breaker thresholds |
 
-### Rule-extracted attributes (`structured_metadata.rules`)
+#### Rule-extracted attributes (`structured_metadata.rules`)
 
 Every pushed row carries `structured_metadata.rules`, computed at push time by
 `extractor/rules_extract.py` from the title, JD and location with no AI: `v`,
@@ -115,7 +179,7 @@ Every pushed row carries `structured_metadata.rules`, computed at push time by
 the AI left `yoe_min`+`yoe_max` or `tech_stack`+`required_skills` empty, the
 rules fill them; an AI value is never overwritten.
 
-## 📬 Where a push lands (and the missing promotion step)
+### 📬 Where a push lands (and the missing promotion step)
 
 Two write paths, and only one of them makes a posting searchable:
 
@@ -182,7 +246,7 @@ promoted twice and a failed batch stays `pending`. Rows that keep failing the
 `length(raw_description)` or trust predicate should be aged out to
 `status = 'rejected'` by the same task rather than sitting pending forever.
 
-## 📏 Complete boards and JD tiers
+### 📏 Complete boards and JD tiers
 
 Every listing provider reports the source's own total where its API exposes one;
 the bridge prints `{jobs, total_reported, truncated, slices}` and each company's
@@ -204,7 +268,7 @@ now rejects (`retier_open_rows`). Indian places come from `config/india_places.j
 built by `scripts/build_india_places.py` from GeoNames; `scripts/india_gate_report.py`
 shows what the gate decides on a DB.
 
-## 🌐 Enumerated boards (25k-company tier)
+### 🌐 Enumerated boards (25k-company tier)
 
 Besides the curated `providers.json` (1,940 entries), the seeder loads
 `providers-enumerated.json` — 2,596 live public ATS boards (~244k open jobs) found
@@ -222,7 +286,7 @@ Each step appends to the gitignored `.data/discovery/` (`candidates-<platform>.j
 `probed.jsonl`, `cdx_state.json`), so a rerun resumes from the harvest and probe results
 already there instead of crawling again — keep that directory to avoid a re-harvest.
 
-## 🧩 JD rules: adding or fixing a site
+### 🧩 JD rules: adding or fixing a site
 
 Everything site-specific in the JD pipeline is config, not code:
 
@@ -239,7 +303,7 @@ Each file is read once per process. Set `SEEDER_CONFIG_DIR=/some/dir` and a file
 broken site can be fixed on the Pi without a code deploy; the next run picks it up.
 `config/schema.json` describes every file; keys starting with `_` are comments.
 
-### A rule file
+#### A rule file
 
 ```json
 {
@@ -298,7 +362,7 @@ broken site can be fixed on the Pi without a code deploy; the next run picks it 
 appears, Google's batchexecute envelope, Greenhouse's board lookup by company). Plugins read every id
 and string from their rule's `params` and build text with the rule's `extract.text`.
 
-### Add or fix a site
+#### Add or fix a site
 
 1. Save a real response (the API JSON or page HTML) under `tests/fixtures/detail/`, contact data removed.
 2. Write or edit `config/jd_rules/<id>.json` (copy the closest existing rule); a new id needs no code.
@@ -317,7 +381,7 @@ and string from their rule's `params` and build text with the rule's `extract.te
 `runner.py` validates all of config/ at startup and exits on any error, so a broken file fails
 loudly instead of mis-extracting a night's postings.
 
-### Canary and alerts
+#### Canary and alerts
 
 `python -m scripts.jd_canary` checks every rule's canary job live (it must answer via that rule
 with a JD that passes the quality gate and reaches `expect_min_chars`; shorter is `DEGRADED`) plus
@@ -335,7 +399,7 @@ Cron lines (not installed):
 45 3 * * * cd /path/to/career-agent-seeder && set -a && . ./.env && set +a && python -m scripts.jd_report --since 24h >> .data/logs/jd_report.log 2>&1
 ```
 
-## 🧹 JD quality gate
+### 🧹 JD quality gate
 
 `fetcher/jd_quality.assess(text)` decides whether a stored or freshly fetched text is
 really a job description (reasons: `placeholder`, `closed_posting`, `apply_form`,
@@ -351,13 +415,13 @@ python runner.py --refetch          # re-fetch the requeued rows
 `requeue_bad_jds.py` is a dry run until `--apply`; closed postings are expired instead
 of requeued, and entity-escaped text is decoded in place without a refetch.
 
-## 🧾 Job fingerprint
+### 🧾 Job fingerprint
 
 A job's identity is `sha256(canonical_url)`, defined in `fetcher/fingerprint.py`.
 The same rule is implemented in career-agent-api and career-agent;
 `tests/fingerprint-vectors.json` is shared by all three and must stay identical.
 
-## 🧪 Tests
+### 🧪 Tests
 
 ```bash
 python -m pytest tests/ -q                                    # ~500 tests: fingerprint, closures, push
@@ -366,6 +430,8 @@ python -m pytest tests/ -q                                    # ~500 tests: fing
 node --test tests/providers/*.test.mjs tests/detail/*.test.mjs tests/*.test.mjs  # ~1,100 tests: provider + detail rules
 # Postgres write path too (empty DB with career-agent-api's schema):
 TEST_DATABASE_URL=postgresql://user:pass@localhost:5432/db python tests/test_seeder.py
+# self-host crawler, against a THROWAWAY Postgres (each test makes and drops its own schema):
+TEST_DATABASE_URL=postgresql://postgres:test@127.0.0.1:55432/postgres python -m pytest -q tests/test_selfhost.py
 ```
 
 To merge old seeder databases into one with the current fingerprint rule:
@@ -373,7 +439,7 @@ To merge old seeder databases into one with the current fingerprint rule:
 
 ---
 
-## 🔍 Inspecting the Local SQLite Database
+### 🔍 Inspecting the Local SQLite Database
 
 Jobs and structured AI metadata are persisted in SQLite at `.data/seeder.db` (or `./data/seeder.db` on host):
 
@@ -399,11 +465,11 @@ sqlite3 -header -column .data/seeder.db "SELECT id, company, title, workplace, c
 ```
 
 
-## Government sources
+### Government sources
 
 26 official Indian government, PSU and public-service-commission sources are curated providers (RBI, UPSC, NMDC, NTPC, BHEL, ONGC, GAIL, NHPC, Coal India, HPCL, SAIL, UKPSC, HPSC, NCS and others), each `sources/providers/<name>.mjs` with fixtures in `tests/fixtures/`. They run in the normal four pipeline batches. Rules: a known closing date keeps a job open until the end of that day; with none it stays open while listed, capped at 6 months from its posted date (`sources/providers/_gov-expiry.mjs`). A missing or broken robots.txt means allowed; only real Disallow rules bind (HPSC `/Portals/` is link-only, never fetched). RBI needs a headed Chrome and uses Xvfb when there is no display (installed in the Dockerfile); it returns 0 jobs if it meets a captcha. NMDC replays the site's own API request headers; NCS reads the rendered cards, so it depends on CSS class names. Research: `docs/gov-sources-research*.md`, `docs/gov-recheck/`.
 
-## Documentation
+### Documentation
 
 Full technical documentation lives in Notion: [Documentation index](https://app.notion.com/p/41a7f1944091818cb7cefc1825500324). Matching page: [06 Seeder LLD](https://app.notion.com/p/41a7f194409181d28701cab81cdb3d37).
 

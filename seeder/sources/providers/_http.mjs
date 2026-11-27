@@ -25,6 +25,18 @@ import { normalizeUrl } from '../url-key.mjs';
 
 export { BROWSER_LIKE_USER_AGENT, MACOS_BROWSER_LIKE_USER_AGENT };
 
+// Offline tests and the self-host smoke test only: CAREERAGENT_FIXTURE_ORIGIN (set by whoever starts the process, never by a
+// catalog entry) serves the public Greenhouse and Lever board APIs from a local fixture server (tests/fixtures/board_server.py):
+// https://api.lever.co/v0/postings/acme -> <origin>/api.lever.co/v0/postings/acme. Unset (always, in production) = no effect.
+const FIXTURE_HOSTS = new Set(['boards-api.greenhouse.io', 'api.lever.co']);
+
+/** @param {string} url @param {string} [origin] @returns {string | null} */
+export function fixtureUrl(url, origin = process.env.CAREERAGENT_FIXTURE_ORIGIN) {
+  if (!origin) return null;
+  const u = new URL(url);
+  return FIXTURE_HOSTS.has(u.hostname) ? `${origin.replace(/\/+$/, '')}/${u.hostname}${u.pathname}${u.search}` : null;
+}
+
 /** Per-request abort deadline; override per call with `opts.timeoutMs`. */
 const DEFAULT_TIMEOUT_MS = 10_000;
 let proxyAgent;
@@ -75,6 +87,8 @@ async function proxyFor(url) {
  * @returns {Promise<any>}
  */
 async function fetchWithTimeout(url, opts = {}, consume, allowManualRedirectResponse = false) {
+  const fixture = fixtureUrl(String(url));
+  if (fixture) return fetchInContext(fixture, opts, consume, undefined, allowManualRedirectResponse);
   const targetHost = new URL(url).hostname.replace(/^\[|\]$/g, '');
   const { dispatcher, proxyHost } = await proxyFor(url);
   if (dispatcher && isIP(targetHost) && isBlockedAddress(targetHost)) throw blockedAddressError(targetHost, targetHost);
