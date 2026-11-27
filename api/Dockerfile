@@ -38,9 +38,9 @@ RUN apk add --no-cache font-liberation
 # pdftotext reads an uploaded PDF resume's text on the server (src/saas/storage.ts pdfToText).
 RUN apk add --no-cache poppler-utils
 ENV FONT_PATH=/usr/share/fonts
-# Applied by dist/migrate.js on boot: schema.sql to an empty database,
+# Applied by dist/migrate.js on boot: schema.sql (schema.selfhost.sql with SELFHOST=1) to an empty database,
 # migrations/ to an existing one.
-COPY schema.sql ./
+COPY schema.sql schema.selfhost.sql ./
 COPY migrations ./migrations
 ARG GIT_COMMIT_HASH
 ENV GIT_COMMIT_HASH=${GIT_COMMIT_HASH}
@@ -64,3 +64,15 @@ USER node
 ENV PORT=3100
 EXPOSE 3100
 CMD ["node", "dist/latex-worker.js"]
+
+# --- Self-host (the default, last stage; hosted builds always pass --target runtime / latex): SELFHOST=1, docs/SELFHOST.md.
+# /data holds the install secret, the extension token and uploaded files. Created node-owned BEFORE the VOLUME line, so a
+# named volume mounted there starts out owned by node. The LaTeX sandbox is not part of self-host (render-latex is 503).
+FROM runtime AS selfhost
+USER root
+RUN mkdir -p /data && chown node:node /data
+VOLUME /data
+ARG SELFHOST_VERSION=0.1.0
+ENV SELFHOST=1 APP_VERSION=${SELFHOST_VERSION} SELFHOST_DATA_DIR=/data
+USER node
+HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=5 CMD wget -q -O /dev/null http://127.0.0.1:3000/health || exit 1
