@@ -1,65 +1,6 @@
-# Runtime data directory (logs, databases, uploads, secrets)
-.data/
-
-# Secrets & local config
 .env
-.env.local
-backend/config.json
-
-# Python
-__pycache__/
-*.py[cod]
-venv/
-.venv/
-env/
-
-# Node / build output
+backups/
 node_modules/
-dist/
-
-# Logs & OS cruft
+_src/
 *.log
-*.log*
 .DS_Store
-Thumbs.db
-
-# Editor / tooling
-.claude
-.playwright-mcp/
-.vscode/
-.idea/
-*.db
-*.db-wal
-*.db-shm
-.pytest_cache/
-# Added by code-review-graph
-.code-review-graph/
-
-.gemini/
-
-# API specs
-openapi.yaml
-openapi.json
-
-# Built web UI copied into the backend image; never committed
-backend/static/
-
-# stray screenshots from browser sessions
-*.png
-!web/public/**/*.png
-!frontend/**/*.png
-
-# Keys, local vector stores and SQLite files never belong in git
-*.encryption_key
-.encryption_key
-*.pem
-*.key
-*.sqlite
-*.sqlite3
-.env.*
-!.env.example
-vector_store/
-
-# Stray scratch / symlinks
-sources/node_modules
-batch-in-*.json

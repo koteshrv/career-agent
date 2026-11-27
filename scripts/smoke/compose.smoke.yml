@@ -1,0 +1,23 @@
+# Overlay used only by scripts/smoke.sh: adds the stub AI + fixture board server and points the crawler at it,
+# so the smoke run needs no internet and no real keys.
+services:
+  stubs:
+    image: node:24-alpine
+    command: ["node", "/stubs/stubs.mjs"]
+    volumes:
+      - ./scripts/smoke:/stubs:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/__hits"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  api:
+    environment:
+      TELEMETRY: "off"
+    depends_on:
+      stubs:
+        condition: service_healthy
+  crawler:
+    environment:
+      CATALOG_URL: ""
+      CAREERAGENT_FIXTURE_ORIGIN: http://stubs:8090

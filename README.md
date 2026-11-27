@@ -1,213 +1,212 @@
-<p align="center">
-  <img src="web/public/favicon.svg" alt="CareerAgent Logo" width="64" height="64" />
-</p>
+# CareerAgent, self-hosted
 
-<h1 align="center">CareerAgent</h1>
+CareerAgent finds jobs on the company career sites you choose, ranks them against your resume, and drafts tailored
+resumes and cover letters, with a browser extension that autofills applications for you to review and submit.
+This repo runs the whole thing on your own computer with one `docker compose up`: your data stays on your machine and
+the AI is your own (an API key, a local model, or the AI CLI subscription you already have).
 
-<p align="center">
-  <strong>Automate the job hunt. Keep your privacy intact.</strong>
-</p>
+- [Quickstart](#quickstart) · [First run](#first-run) · [AI options](#ai-options) · [Extension](#connect-the-extension)
+- [Crawler](#the-crawler) · [Telemetry](#telemetry) · [Update](#updating) · [Backup](#backing-up-and-restoring)
+- [Uninstall](#uninstalling) · [Troubleshooting](#troubleshooting) · [Security](#security-notes) · [FAQ](#faq)
 
-<p align="center">
-  Open-source AI-powered career agent. Runs locally on your machine. Evaluates every job against your resume, compiles tailored LaTeX CVs, and tracks your pipeline — autonomously in the background.
-</p>
+## Quickstart
 
-<p align="center">
-  <a href="https://careeragent.fyi"><strong>🌐 careeragent.fyi</strong></a>
-  <br /><br />
-  <a href="https://github.com/koteshrv/career-agent/stargazers"><img src="https://img.shields.io/github/stars/koteshrv/career-agent.svg?style=flat-square&color=orange" alt="GitHub Stars"></a>
-  <a href="https://github.com/koteshrv/career-agent/network/members"><img src="https://img.shields.io/github/forks/koteshrv/career-agent.svg?style=flat-square&color=blue" alt="GitHub Forks"></a>
-  <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square" alt="License: MIT"></a>
-  <a href="https://www.docker.com/"><img src="https://img.shields.io/badge/Docker-Ready-2496ED.svg?style=flat-square&logo=docker" alt="Docker Ready"></a>
-</p>
-
----
-
-> **⚠️ Active Development (Beta):** APIs and database schemas may change between updates. Back up your `jobs.db` before pulling major updates.
-
----
-
-## Why CareerAgent?
-
-The average software engineer spends hours each week manually sifting through bloated job boards, copy-pasting job descriptions, and tweaking resumes. CareerAgent replaces that manual grind with a local, autonomous agent:
-
-- **Direct ATS Discovery**: Connects directly to public job board endpoints for **1,645 curated companies** — India-heavy: GCCs, product companies, BFSI and IT services — across Greenhouse, Lever, Ashby, Workday, SmartRecruiters, SuccessFactors, Darwinbox and more, with zero browser overhead.
-- **Two-Tier Content Retriever**: Uses fast HTTP retrieval for static pages with automatic fallback to headless Playwright for client-side Single Page Applications (SPAs).
-- **Rubric-Guided Deep Evaluation**: Evaluates jobs against your unique resume and target roles across 5 dimensions (skills match, experience, compensation signals, remote policy, and red flags).
-- **Tailored LaTeX CVs**: Automatically aligns your skills to the role and compiles pristine, ATS-compliant PDFs locally via `pdflatex`.
-- **100% Private & Single-User**: All your personal data — resume, match scores, notes, and application pipeline — stays on your machine in a local SQLite database.
-
-**No SaaS subscriptions. No cloud lock-in. No data selling. 100% free and open-source.**
-
----
-
-## ✨ Features
-
-| Feature | Description |
-|---|---|
-| 🔍 **Zero-Token ATS Discovery** | Direct API discovery across standard ATS platforms — Greenhouse, Lever, Ashby, Workday, SmartRecruiters and more — for 1,645 curated (India-heavy) companies. Your first sync covers a small curated set; pick more under **Portals** (presets: India GCCs, Product & startups, IT services, BFSI). Client-side SPAs (like TCS iBegin) are rendered on-demand via headless Playwright. |
-| 🎯 **Agentic Deep Evaluation** | Rubric-guided LLM evaluation that analyzes job descriptions against your resume across 5 key dimensions: technical match, experience level, salary signals, culture, and red flags. Produces an objective 0–100 match score. |
-| 📄 **Native LaTeX CV Compilation** | Tailors your base resume and compiles an ATS-friendly PDF with local `pdflatex`. A `.tex` base keeps its own preamble; a `.pdf`, `.md` or `.txt` base is rewritten into a bundled one-page LaTeX template. No cloud PDF converters or third-party tracking. |
-| ✍️ **Tailored Application Answers** | Drafts customized answers to open-ended job portal questions (*"Why this role?", "Describe a relevant project"*). Keeps the final review and submission in your hands. |
-| 🌐 **Zero-Token Crowdsourced Pool** | Instead of burning your own AI tokens on thousands of raw, noisy job descriptions, the shared network (`api.careeragent.fyi`) pools pre-extracted keywords and clean metadata from other nodes so you can filter roles with **0 AI tokens**. Only public listings and anonymous scraper telemetry are exchanged — **strictly zero PII**. |
-| 🛡️ **Single-User Local Privacy** | Runs as a dedicated single-user local application. Your resume, notes, pipeline stages, and credentials are saved in your local SQLite database (`.data/jobs.db`). |
-| 🤖 **Bring Your Own AI** | Pick one provider: Google Gemini or Cerebras Cloud (API key), a local Ollama server, or a local coding CLI on your PATH (`claude`, `gemini`, `codex`, `agy`, `copilot`, `opencode`, `qwen`, `grok`, `kimi`). Everything — scoring, resume intake, generation — runs on the one you chose; nothing silently falls back to another. |
-| 🧩 **Companion Chrome Extension** | 1-click save from job boards and platforms that block server-side access (LinkedIn, Naukri, Indeed) directly into your local pipeline. |
-
----
-
-## 🚀 Getting Started
-
-### Requirements
-- **Docker** (Desktop or Engine) — or local Python 3.11+ / Node.js 18+ for manual development.
-- An AI provider of your choice (one of):
-  - An API key for Google Gemini (free tier works) or Cerebras Cloud.
-  - A local Ollama server (default `http://localhost:11434`) with a pulled model.
-  - A local AI CLI on your PATH (`claude`, `gemini`, `codex`, `agy`, ...).
-
----
-
-### Run with Docker (60 Seconds)
+Needs Docker (Docker Desktop, or Docker Engine with the compose plugin) and about 2 GB of disk.
 
 ```bash
-# 1. Download the compose file
-curl -O https://raw.githubusercontent.com/koteshrv/career-agent/main/docker-compose.yml
-
-# 2. Start CareerAgent
+git clone https://github.com/koteshrv/career-agent.git && cd career-agent
 docker compose up -d
 ```
 
-Visit **[http://localhost:8000](http://localhost:8000)** to open your dashboard — the backend
-serves the web UI and the API from one origin:
-- Sign in (default login `admin` / `admin` — change it, see below).
-- Choose your AI provider first (**Settings → Resume & AI**); the resume intake runs on it.
-- Upload your resume: `.pdf`, `.tex`, `.txt` or `.md`.
+Open <http://localhost:8080>. That is all: no `.env` is needed. The first start pulls the images and creates the
+database, which takes a minute or two.
 
-Your jobs, resume, and settings are stored locally in a SQLite database via Docker volumes.
+## First run
 
-### Login & bootstrap config
+The app opens a setup wizard (`/setup`):
 
-Login credentials (and the token secret, DB URL and log level) live in a small JSON file, not
-in the Settings UI:
+1. **AI**: pick a provider and press *Test* (see [AI options](#ai-options)). You can skip it: everything that is not
+   AI (search, filters, the pipeline, autofill from your saved answers) works without one.
+2. **Resume**: import a PDF, Word, text or LaTeX resume. It is stored in the `data` volume, encrypted.
+3. **Boards**: pick presets (India GCCs, Product & startups, IT services, BFSI, Remote-first, ...) or search the catalog
+   of more than 1,600 companies and their career sites.
+4. **First crawl**: watch it fetch the boards you picked. After that it runs on a schedule (every 12 hours by default;
+   Settings → Self-host → Schedule; 0 = manual only).
 
-- **Docker:** `./backend-config.json` next to `docker-compose.yml`, mounted at `/app/data/config.json`.
-- **Manual setup:** `backend/core/config.json`.
+## AI options
 
-Start from `backend/core/config.example.json`, set `app_username` / `app_password` (and
-optionally `auth_secret`), then restart the backend. With no file — or no credentials in it —
-the login is `admin` / `admin`, so change it before exposing the app beyond localhost.
+Set in Settings → Self-host → AI. One provider at a time; with none, AI buttons say "Add an AI key in Settings".
 
----
+| Option | What you enter | Notes |
+|---|---|---|
+| **Gemini API key** | key from <https://aistudio.google.com/apikey>, model | Google's free tier is enough for one person. |
+| **OpenAI-compatible** | base URL, key, model | OpenAI, OpenRouter, Groq, or a local model: Ollama `http://host.docker.internal:11434/v1`, LM Studio `http://host.docker.internal:1234/v1`. |
+| **Anthropic API key** | key, model | |
+| **Your AI CLI subscription** | via the bridge below | Uses Claude Code, Gemini CLI, Codex or Antigravity, already signed in on this computer. |
 
-### Browser extension
+Keys are encrypted at rest (AES-256-GCM, key in the `data` volume) and never shown again after you save them.
 
-Use the unified **CareerAgent extension** ([career-agent-extension](https://github.com/koteshrv/career-agent-extension)):
-free, no API keys. In its Settings choose **Connect to → My self-hosted CareerAgent**, enter this backend's address
-(e.g. `http://localhost:8000`) and your login. It then:
+### Use your CLI subscription: the bridge
 
-- adds a **Queue** button on LinkedIn and Naukri job pages that sends the posting to `/api/jobs/extension/batch`;
-- autofills Greenhouse, Lever, Ashby and Workday forms, with AI field mapping and answer drafts from
-  `/api/ai/autofill-map` and `/api/ai/draft-answer`, which run on the AI provider configured here and are grounded in
-  your uploaded resume and knowledge base.
-
-> **Deprecated:** the vanilla extension in `chrome-extension/` is superseded by the unified extension and kept only
-> for existing installs. It still works (Load unpacked → `chrome-extension/`) but gets no new features.
-
----
-
-### Manual Setup (Development)
+`bridge/bridge.mjs` is a small script (no dependencies, Node 18+) that runs **on your computer, outside Docker**, and
+offers an OpenAI-compatible endpoint backed by whichever AI CLIs you have installed and signed in to.
 
 ```bash
-# 1. Clone the repository
-git clone https://github.com/koteshrv/career-agent.git
-cd career-agent
-
-# 2. Backend setup
-python3 -m venv venv && source venv/bin/activate
-pip install -r requirements.txt -r requirements-dev.txt
-
-# 3. Provider layer & Playwright setup
-cd sources && npm install && npx playwright install chromium && cd ..
-
-# 4. Web UI setup
-cd web && npm install && cd ..
-
-# 5. Launch CareerAgent
-./scripts/run.sh
+node bridge/bridge.mjs
+# CareerAgent CLI bridge 0.1.0 listening on 127.0.0.1:8765, 172.17.0.1:8765
+# models: claude-cli (/home/you/.local/bin/claude)
+#   Base URL  http://host.docker.internal:8765/v1
+#   API key   cab_...
+#   Model     claude-cli
 ```
 
-**Prerequisites for manual development:** Python 3.11+, Node.js 18+, `pdflatex` (TexLive/MiKTeX for LaTeX PDF compilation).
+Then in Settings → Self-host → AI choose **OpenAI-compatible** and paste the three values it printed. Keep the bridge
+running while you use AI features (a terminal tab, `tmux`, or a user service).
 
----
+| CLI | Model name | Status | How its tools are switched off |
+|---|---|---|---|
+| Claude Code (`claude`) | `claude-cli` | tested (2.1.x) | `--tools=` (no built-in tools), `--strict-mcp-config` (no MCP), `--safe-mode`, `--permission-mode dontAsk` |
+| Antigravity (`agy`) | `agy-cli` | tested (1.5.x) | a deny-every-tool `PreToolUse` hook in the run directory, `--sandbox` |
+| Gemini CLI (`gemini`) | `gemini-cli` | **untested** | system settings excluding every built-in tool and MCP server, approval mode `default` |
+| Codex (`codex`) | `codex-cli` | **untested** | `exec --sandbox read-only`, approval `never`, web search disabled |
+| anything else | `<name>-cli` | yours | `BRIDGE_CMD_<NAME>='["cmd","arg"]'`: prompt on stdin, answer on stdout. You are responsible for its sandboxing. |
 
-## 🏗 Architecture
+The bridge needs a token on every request, listens only on loopback and the Docker bridge address, refuses browser
+requests, runs each CLI with no shell in an empty temporary directory, at most 2 at once, with a 3-minute timeout,
+and never logs prompts. Job postings are untrusted text (anyone can write one), so the prompt marks them as data and
+the CLI has no tools to misuse even if a posting tries a prompt injection. Details: [docs/BRIDGE_SECURITY.md](docs/BRIDGE_SECURITY.md).
+Options: `node bridge/bridge.mjs --help` (`BRIDGE_PORT`, `BRIDGE_TOKEN`, `BRIDGE_TIMEOUT_MS`, `--rotate-token`).
 
-```mermaid
-flowchart TD
-    subgraph ClientLayer["User Interface Layer"]
-        UI["Web UI (web/)<br/>served by the backend"]
-        Ext["Chrome Extension<br/>(LinkedIn / Naukri / Indeed)"]
-    end
+> **Subscription terms.** Use only your own installed CLI, signed in with your own account, for your own use. Do not
+> share a bridge with other people or run it as a service for others. Check your provider's terms: some subscriptions
+> do not allow automated or programmatic use, and some count it against your limits.
 
-    subgraph BackendLayer["Local Backend & Engine (Port 8000)"]
-        API["FastAPI Application"]
-        Retriever["2-Tier Content Retriever<br/>(Fast HTTP + Playwright Fallback)"]
-        Compiler["Native LaTeX Compiler<br/>(Local pdflatex)"]
-        DB[("Local SQLite Database<br/>.data/jobs.db")]
-    end
+## Connect the extension
 
-    subgraph AILayer["AI Engine (User's Choice)"]
-        LocalCLI["Local AI CLI<br/>(Claude Code / Gemini / agy)"]
-        CloudAI["Cloud & Local LLMs<br/>(Cerebras / Gemini / Ollama)"]
-    end
+Install the CareerAgent extension from the Chrome Web Store, open its Settings, choose **Local server**, and enter:
 
-    subgraph NetworkLayer["Optional Crowdsourced Network"]
-        CentralAPI["Central Community API<br/>(api.careeragent.fyi)"]
-        JobPool[("Anonymous Job Pool")]
-    end
+- URL `http://localhost:8080`
+- the token from CareerAgent Settings → Self-host → **Connect extension** (`cas_...`)
 
-    UI <--> API
-    Ext -->|Batch Ingest| API
-    API <--> DB
-    API --> Retriever
-    API --> Compiler
+Chrome asks for permission to reach `localhost:8080` at that moment. *Test connection* should turn green. Rotate the
+token there if it leaks; the extension then needs the new one.
 
-    API --> LocalCLI
-    API --> CloudAI
+## The crawler
 
-    API -.->|Opt-In Public Job Sync| CentralAPI
-    CentralAPI <--> JobPool
+The `crawler` container fetches the public job listings of the boards you selected, from your own internet connection.
+
+- **Only public endpoints**: each company's own ATS board (Greenhouse, Lever, Ashby, Workday, SmartRecruiters, ...)
+  or career page. No logins, no CAPTCHA solving, no proxies, no stealth browser tricks.
+- **Polite**: a per-site rate limit, 3 boards at a time (`CRAWL_CONCURRENCY`), an honest User-Agent
+  `CareerAgent-selfhost/<version>`, and only as often as your schedule says.
+- **No AI**: job details are extracted by rules; your AI is used only for what you ask (scores, drafts, chat).
+- Jobs that vanish from a board that was fetched successfully are marked expired.
+- The board catalog ships in the image and is refreshed once a day from GitHub (`CATALOG_URL=` empty turns that off).
+
+Run history and errors: Settings → Self-host → Crawl runs. A board that keeps failing usually changed its ATS:
+please open an issue in [career-agent-seeder](https://github.com/koteshrv/career-agent-seeder).
+
+## Telemetry
+
+On by default, anonymous, and off with one line. Nothing about your jobs, resume, AI or searches is ever sent.
+
+**The server** sends one request a week to `https://api.careeragent.fyi/v1/telemetry/selfhost`:
+
+| Field | Example | What it is |
+|---|---|---|
+| `install_id` | `3f6c...-...` | random UUID made at install, not linked to you or your machine |
+| `version` | `0.1.0` | CareerAgent version |
+| `ai_kind` | `openai_compat` | `gemini`, `openai_compat`, `anthropic` or `none` (never the key, URL or model) |
+| `boards_selected` | `42` | number of boards you crawl |
+| `jobs_active` | `3810` | number of open jobs in your database |
+| `runs_7d` | `14` | crawl runs in the last 7 days |
+
+The receiving API stores no IP address (it keeps only a salted hash for rate limiting). Turn it off:
+
+```bash
+echo TELEMETRY=off >> .env && docker compose up -d
 ```
 
----
+**The extension** has its own switch (extension Settings → *Share anonymous stats*, on by default). Its stats go to
+`api.careeragent.fyi`, never to your server, and are listed in the
+[extension README](https://github.com/koteshrv/career-agent-extension#data-sent). The self-hosted web app loads
+no analytics or third-party scripts.
 
-## ❓ Frequently Asked Questions
+## Updating
 
-**Does CareerAgent auto-apply to jobs for me?**  
-No. Mass auto-applying with generic resumes damages your candidate profile and triggers ATS spam filters. CareerAgent prepares every application with precision — tailored resume, custom cover letter, and pre-filled answers — right up to the submit button so you always remain in full control.
+```bash
+scripts/update.sh
+```
 
-**Is CareerAgent multi-tenant or single-user?**  
-CareerAgent is built strictly as a **single-user, local application**. There are no user IDs, no multi-tenant isolation layers, and no cloud accounts required. You run your own instance on your machine.
+It pulls this repo (if the compose file is unchanged), backs up, pulls the newest images and restarts. The database
+migrates itself when the api starts. Pin versions with `WEB_IMAGE`/`API_IMAGE`/`CRAWLER_IMAGE` in `.env`. Release
+notes and breaking changes: [docs/UPGRADING.md](docs/UPGRADING.md).
 
-**Where does my data live?**  
-All your personal data — resume text, target role preferences, application history, notes, and scores — lives in your local SQLite database (`.data/jobs.db`). Nothing leaves your machine except the API call to your chosen AI model for scoring and tailoring.
+## Backing up and restoring
 
-**What data is sent to the Crowdsource Network?**  
-Participation in the crowdsourced network is **completely optional and opt-in**: sharing is off on a new install and nothing is pushed until you turn on *Crowdsourced sharing* in Settings **and** add a CareerAgent cloud token. Installs created before this change keep whatever value they had stored; a missing/empty value now counts as off. If enabled:
-- ✅ **Shared**: Public job postings (title, company, URL, location, description, extracted keywords) and anonymous scraper/portal telemetry (health, latency, error status) — **strictly zero Personally Identifiable Information (PII)**.
-- ❌ **Never Shared (Zero PII)**: Your resume, personal identity, match scores, notes, target preferences, or application history. Nothing personal ever leaves your machine.
+```bash
+scripts/backup.sh                      # -> backups/careeragent-<timestamp>/ {db.dump, data.tar.gz}
+scripts/restore.sh backups/careeragent-20261127T101500Z
+```
 
-**Can I run it completely offline or air-gapped?**  
-Yes. With local Ollama models or local CLIs and LaTeX installed, CareerAgent runs 100% offline without communicating with any external cloud service.
+A backup holds the database (jobs, pipeline, drafts, settings) and the `data` volume (your resumes, the token, and the
+secret that decrypts your AI key). Keep it private. To move to a new computer: back up, copy the folder, clone this
+repo there, `docker compose up -d`, then restore.
 
----
+## Uninstalling
 
-## 🤝 Contributing
+```bash
+docker compose down          # stop; your data stays in the volumes
+docker compose down -v       # stop and DELETE all data (database, resumes, token)
+```
 
-Contributions are welcome! Feel free to open issues or submit pull requests.
+Then delete this folder, and remove the extension's local server in its Settings.
 
----
+## Troubleshooting
 
-## 📄 License
+| Symptom | Fix |
+|---|---|
+| `localhost:8080` does not open | `docker compose ps`: all services `healthy`? `docker compose logs api`. Port taken: set `CAREERAGENT_PORT=8090` in `.env`. |
+| "Misdirected request" (421) | You opened it under a host name that is not in `ALLOWED_HOSTS`. Use `localhost`, or add the name (see `.env.example`). |
+| AI test fails with the bridge | Is `node bridge/bridge.mjs` running? Base URL must be `http://host.docker.internal:8765/v1`, not `localhost`. On Linux a firewall (ufw) can block containers from reaching the host: `sudo ufw allow from 172.16.0.0/12 to any port 8765`. Start Docker before the bridge, so it finds the Docker network. |
+| Bridge: "no supported CLI found" | The CLI must be on `PATH` in the shell that starts the bridge, and signed in (run it once by hand). |
+| Bridge answers 504 | The CLI took longer than `BRIDGE_TIMEOUT_MS` (3 min). Check the CLI works by hand; raise the timeout. |
+| Crawl finds 0 jobs | Settings → Self-host → Crawl runs shows each board's error. Boards that need a browser are marked `needs_browser`. |
+| Extension: connection fails | URL `http://localhost:8080` (no trailing path), token copied whole, Chrome permission granted. |
+| Start over | `docker compose down -v && docker compose up -d` (deletes everything). |
 
-[MIT License](https://opensource.org/licenses/MIT) — free and open source forever.
+Still stuck: open an issue with `docker compose ps` and the last 50 lines of `docker compose logs` (check them for
+anything private first).
+
+## Security notes
+
+- The app has **no login by default** because it only listens on `127.0.0.1`: anyone who can use this computer can
+  use it, nobody else can reach it. Exposing it (LAN, a reverse proxy, a tunnel) is an explicit edit of
+  `docker-compose.yml` and then **requires** `SELFHOST_PASSWORD`. Do not put it on the open internet.
+- Requests with a foreign `Host` header are refused (DNS-rebinding guard); state changes need the app's own `Origin`
+  (CSRF guard) or the extension's token. Postgres, Redis and the api are not published to the host.
+- AI keys are encrypted with a secret kept in the `data` volume; backups contain both, so treat them like a password.
+- The bridge: [docs/BRIDGE_SECURITY.md](docs/BRIDGE_SECURITY.md). Reporting a vulnerability: [SECURITY.md](SECURITY.md).
+
+## FAQ
+
+**Does it apply to jobs for me?** No, and it never will. The extension fills in forms with your saved answers and
+AI-drafted text for you to read; you review and press Submit yourself. No auto-apply, no mass applications.
+
+**Is it free?** Yes, MIT/AGPL open source. You pay only for the AI you choose (or nothing, with a free Gemini key, a
+local model, or a subscription you already have). The hosted version at careeragent.fyi is a separate, paid service.
+
+**What leaves my computer?** The crawler's requests to the boards you picked, your AI provider's API calls (with the
+job and resume text they need), the daily catalog refresh (`CATALOG_URL`), and the weekly anonymous ping above.
+
+**Can several people share one install?** It is built for one person. Each person should run their own.
+
+**Which repos make this up?** See [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+**Where did the old Python app go?** The previous FastAPI + SQLite version lives on the `legacy-python` branch. It is
+no longer maintained.
+
+## License
+
+This repo (compose file, scripts, docs, the CLI bridge) is MIT, see [LICENSE](LICENSE). The api, web and crawler
+images are AGPL-3.0, the extension is MIT; each repo has its own license file.

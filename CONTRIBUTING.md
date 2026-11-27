@@ -1,49 +1,27 @@
-# Contributing to CareerAgent
+# Contributing
 
-First off, thank you for considering contributing to CareerAgent! It's people like you that make open source such a fantastic community.
+This repo is the front door: the compose file, scripts, docs and the CLI bridge. The app itself lives in:
 
-## Where to Start
+| Repo | What | Stack | License |
+|---|---|---|---|
+| [career-agent-api](https://github.com/koteshrv/career-agent-api) | API, auth, AI layer, self-host routes and DB schema | Node, Fastify, Postgres | AGPL-3.0 |
+| [career-agent-web](https://github.com/koteshrv/career-agent-web) | the web app (`VITE_APP_MODE=selfhosted` for this build) | React, Vite | AGPL-3.0 |
+| [career-agent-seeder](https://github.com/koteshrv/career-agent-seeder) | the crawler, board catalog (`providers.json`) and provider layer | Python, Node | AGPL-3.0 |
+| [career-agent-extension](https://github.com/koteshrv/career-agent-extension) | Chrome extension: autofill, local-server and BYOK modes | TypeScript, WXT | MIT |
 
-- **Bug Reports:** If you find a bug, please open an issue and include as much detail as possible (steps to reproduce, environment, and error logs).
-- **Feature Requests:** Have a great idea for a new feature? Open an issue tagged as `enhancement` and describe what you'd like to see!
-- **Pull Requests:** If you want to contribute code, we recommend opening an issue first to discuss the changes you plan to make. 
+Open issues and PRs where the code is; if unsure, open it here. A board that stopped working, or a company to add,
+goes to career-agent-seeder.
 
-## Development Setup
+## Working on this repo
 
-The project is split into a **FastAPI backend** and the **vendored Vite + React web UI** in `web/`.
-
-### Running the Backend
-1. `cd` into the project root.
-2. Create a virtual environment: `python -m venv venv`
-3. Activate it: `source venv/bin/activate`
-4. Install dependencies: `pip install -r requirements.txt -r requirements-dev.txt`
-5. Start the server: `python -m uvicorn backend.main:app --reload`
-
-### Running the Backend Tests
-The backend has a `pytest` suite covering core scraper/AI/CRUD logic, and the scrape layer in
-`sources/` has `node --test` suites (`tests/providers/`, `tests/detail/`, `tests/universal/`).
-Both run in CI and must pass before a Docker image is published.
 ```bash
-pytest
-node --test tests/providers/*.test.mjs tests/detail/*.test.mjs tests/universal/*.test.mjs tests/page-text.test.mjs
+node --test bridge/*.test.mjs        # bridge tests, fake CLIs only (Node 18+)
+scripts/smoke.sh                     # whole stack, built from ../sh-api ../sh-web ../sh-seeder (see the env vars at its top)
+SMOKE_IMAGES=pull scripts/smoke.sh   # same against the published :selfhost images
 ```
 
-### Running the Web UI
-1. `cd web`
-2. Install dependencies: `npm install`
-3. Start the dev server: `VITE_APP_MODE=selfhosted npm run dev` (selfhosted mode proxies `/api` to the backend on :8000)
-
-`web/` is vendored from [career-agent-web](https://github.com/koteshrv/career-agent-web); UI changes
-belong upstream there, or the next sync overwrites them.
-
-Alternatively, you can just run `./scripts/run.sh` from the root directory to spin up both!
-
-## Pull Request Process
-1. Fork the repo and create your branch from `main`.
-2. Make sure your code lints and builds successfully, and `pytest` passes locally — CI runs
-   the same test suite and blocks the Docker image build on failure.
-3. If you've changed any APIs, please update the relevant documentation.
-4. Issue that pull request!
-
-## Code of Conduct
-Please be respectful and constructive when interacting with the community. Harassment or abusive behavior will not be tolerated.
+- The bridge stays zero-dependency and Node 18 compatible. A new CLI needs its tool-disabling flags verified against
+  the real CLI (`--help` and a prompt that asks it to write a file), recorded in docs/BRIDGE_SECURITY.md, and a test.
+- Keep README, docs/ and `.env.example` in step with any change to compose, env vars or scripts, in the same PR.
+- Never commit `.env`, backups, tokens or anything from a real install.
+- By contributing you agree your contribution is licensed under the license of the repo you contribute to.

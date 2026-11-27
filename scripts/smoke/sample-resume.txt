@@ -1,0 +1,19 @@
+Asha Example
+Backend Engineer · Bengaluru, India · asha@example.invalid
+
+SUMMARY
+Backend engineer with 5 years building Go and TypeScript services on PostgreSQL.
+
+EXPERIENCE
+Fixture Corp, Senior Backend Engineer, 2022 to present
+- Built a job ingestion pipeline handling 2M postings a day in Go and PostgreSQL.
+- Cut p95 API latency from 480 ms to 120 ms with query plans and Redis caching.
+
+Example Labs, Software Engineer, 2020 to 2022
+- Shipped REST APIs in TypeScript (Fastify) and ran them on Docker.
+
+SKILLS
+Go, TypeScript, Node.js, PostgreSQL, Redis, Docker, REST, SQL
+
+EDUCATION
+B.Tech, Computer Science, Example Institute of Technology, 2020

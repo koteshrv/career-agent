@@ -1,19 +1,103 @@
-version: '3.8'
+# CareerAgent self-host. `docker compose up -d`, then open http://localhost:8080
+# Settings come from .env next to this file (copy .env.example; every value is optional).
+name: careeragent
+
+x-restart: &restart
+  restart: unless-stopped
 
 services:
-  backend:
-    image: ghcr.io/koteshrv/career-agent-backend:main
+  web:
+    <<: *restart
+    image: ${WEB_IMAGE:-ghcr.io/koteshrv/career-agent-web:selfhost}
     ports:
-      - "8000:8000"
-    volumes:
-      # Mount a single data directory for all databases and encryption keys
-      - ./data:/app/data
-      # Bootstrap config (login credentials, DB path) — copy backend/core/config.example.json to
-      # ./backend-config.json and edit it before exposing this app past localhost. Everything
-      # else (Gemini/Telegram/OpenAI keys, healthcheck URL, crowdsourcing token) lives in the
-      # Settings UI instead, not here.
-      - ./backend-config.json:/app/data/config.json
-    environment:
-      - PYTHONUNBUFFERED=1
-    restart: unless-stopped
+      # Loopback only: the app is reachable from this computer and nothing else.
+      # To use it from other devices on your LAN, change this to "8080:8080" AND set SELFHOST_PASSWORD in .env
+      # (plus your LAN host name in ALLOWED_HOSTS). Never expose it to the internet: see SECURITY.md.
+      - "127.0.0.1:${CAREERAGENT_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
+  api:
+    <<: *restart
+    image: ${API_IMAGE:-ghcr.io/koteshrv/career-agent-api:selfhost}
+    # Not published to the host: only web (and the crawler, through the database) talk to it.
+    environment:
+      SELFHOST: "1"
+      DATABASE_URL: postgres://careeragent:${POSTGRES_PASSWORD:-careeragent}@postgres:5432/careeragent
+      REDIS_URL: redis://redis:6379
+      SELFHOST_PASSWORD: ${SELFHOST_PASSWORD:-}
+      SELFHOST_TOKEN: ${SELFHOST_TOKEN:-}
+      SELFHOST_SECRET: ${SELFHOST_SECRET:-}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,localhost:${CAREERAGENT_PORT:-8080},127.0.0.1:${CAREERAGENT_PORT:-8080}}
+      EXTENSION_ID: ${EXTENSION_ID:-plkniphjimejobodnkckdjndalimcicp}
+      TELEMETRY: ${TELEMETRY:-on}
+    volumes:
+      - data:/data
+    extra_hosts:
+      # Lets the api reach the CLI bridge (bridge/bridge.mjs) running on this computer.
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  crawler:
+    <<: *restart
+    image: ${CRAWLER_IMAGE:-ghcr.io/koteshrv/career-agent-seeder:selfhost}
+    # Crawls the job boards you pick, from your own IP, politely. No ports, no VPN.
+    environment:
+      SELFHOST: "1"
+      CRAWLER_MODE: selfhost
+      DATABASE_URL: postgres://careeragent:${POSTGRES_PASSWORD:-careeragent}@postgres:5432/careeragent
+      CRAWL_CONCURRENCY: ${CRAWL_CONCURRENCY:-3}
+      # Newer board catalog, fetched once a day. Set CATALOG_URL= (empty) in .env to use only the bundled one.
+      CATALOG_URL: ${CATALOG_URL-https://raw.githubusercontent.com/koteshrv/career-agent-seeder/main/providers.json}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+
+  postgres:
+    <<: *restart
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: careeragent
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-careeragent}
+      POSTGRES_DB: careeragent
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U careeragent -d careeragent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    <<: *restart
+    image: redis:7-alpine
+    # Rate limits only: nothing in it needs to survive a restart.
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  data:
+  pgdata:
