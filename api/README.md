@@ -42,10 +42,10 @@ The index itself is public and anonymous — nobody signs up to search it or rep
 
 ## Run it yourself
 
-The whole CareerAgent stack (web app, this API, a crawler, Postgres) runs on your own machine with one `docker compose up`, with no account and no billing: start from the front-door repo, **https://github.com/koteshrv/career-agent**. This repo's part is the `selfhost` image (the Dockerfile's default, last stage):
+The whole CareerAgent stack (web app, this API, a crawler, Postgres) runs on your own machine with one `docker compose up`, with no account and no billing: start from the front-door repo, **https://github.com/koteshrv/career-agent**. This repo's part is the `selfhost` image:
 
 ```bash
-docker build -t ghcr.io/koteshrv/career-agent-api:selfhost .
+docker build --target selfhost -t ghcr.io/koteshrv/career-agent-api:selfhost .
 ```
 
 It runs with `SELFHOST=1`: one local user with every feature, nothing billed, your own AI provider, a Host-header guard, and a generated secret and extension token under the `/data` volume. Env vars, auth model, routes, telemetry (one anonymous weekly heartbeat, `TELEMETRY=off` stops it) and backups: [docs/SELFHOST.md](docs/SELFHOST.md).

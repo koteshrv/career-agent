@@ -53,6 +53,19 @@ EXPOSE 3000
 # on to the server, which then gets killed mid-request on `docker stop`.
 CMD ["node", "dist/index.js"]
 
+# --- Self-host (`docker build --target selfhost`): SELFHOST=1, docs/SELFHOST.md. It comes before `latex` on purpose: the
+# legacy builder (no buildx) builds every stage before the target, and TeX Live is 1.6 GB the self-host image never uses.
+# /data holds the install secret, the extension token and uploaded files. Created node-owned BEFORE the VOLUME line, so a
+# named volume mounted there starts out owned by node. The LaTeX sandbox is not part of self-host (render-latex is 503).
+FROM runtime AS selfhost
+USER root
+RUN mkdir -p /data && chown node:node /data
+VOLUME /data
+ARG SELFHOST_VERSION=0.1.0
+ENV SELFHOST=1 APP_VERSION=${SELFHOST_VERSION} SELFHOST_DATA_DIR=/data
+USER node
+HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=5 CMD wget -q -O /dev/null http://127.0.0.1:3000/health || exit 1
+
 # --- LaTeX sandbox (`docker build --target latex`): compiles users' own .tex resumes (src/latex-worker.ts). ---
 # Its own container, so pdflatex never runs where the API's secrets are: see the `latex` service in docker-compose.yml.
 # TeX Live from Alpine with the collections common resume templates need (Jake's resume: titlesec, enumitem,
@@ -64,15 +77,3 @@ USER node
 ENV PORT=3100
 EXPOSE 3100
 CMD ["node", "dist/latex-worker.js"]
-
-# --- Self-host (the default, last stage; hosted builds always pass --target runtime / latex): SELFHOST=1, docs/SELFHOST.md.
-# /data holds the install secret, the extension token and uploaded files. Created node-owned BEFORE the VOLUME line, so a
-# named volume mounted there starts out owned by node. The LaTeX sandbox is not part of self-host (render-latex is 503).
-FROM runtime AS selfhost
-USER root
-RUN mkdir -p /data && chown node:node /data
-VOLUME /data
-ARG SELFHOST_VERSION=0.1.0
-ENV SELFHOST=1 APP_VERSION=${SELFHOST_VERSION} SELFHOST_DATA_DIR=/data
-USER node
-HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=5 CMD wget -q -O /dev/null http://127.0.0.1:3000/health || exit 1

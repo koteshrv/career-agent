@@ -6,8 +6,8 @@ Code: `src/selfhost/` (env, guards, auth, state, routes, telemetry), the AI laye
 
 ## Image
 
-`docker build -t ghcr.io/koteshrv/career-agent-api:selfhost .` (the `selfhost` stage is the Dockerfile's last, so it is
-the default; hosted builds pass `--target runtime` / `--target latex`). It sets `SELFHOST=1`, runs as `node`, keeps
+`docker build --target selfhost -t ghcr.io/koteshrv/career-agent-api:selfhost .` (always name the target: the last
+stage is the hosted LaTeX worker; `selfhost` sits before it so even the legacy builder skips TeX Live). It sets `SELFHOST=1`, runs as `node`, keeps
 its secrets and uploads in the `/data` volume (created node-owned before `VOLUME`), has a `/health` healthcheck and
 Typst for resume PDFs. The LaTeX sandbox is not included (`POST /v1/resume/render-latex` answers 503).
 

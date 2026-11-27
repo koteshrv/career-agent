@@ -53,7 +53,7 @@ Push to `main` -> CI (`ci.yml`: typecheck + tests) -> `docker-publish.yml` on `w
 - Plan ids: `free` / `plus` / `pro`; legacy `basic` from old web builds is read as `pro` (billing.ts, admin.ts, credits.ts).
 - Rate limiting is skipped when Redis is down (`/health` then says `degraded`); locally nothing sets `TRUSTED_IP_HEADER`, so no limits.
 - `api` has no published port in compose by design; the proxy is the only way in.
-- The Dockerfile's last (default) stage is `selfhost`: hosted builds must pass `--target runtime` / `--target latex`.
+- Dockerfile stages: `build`, `runtime` (hosted api), `selfhost` (SELFHOST=1 image), `latex` (last). Always pass `--target`; `selfhost` stays before `latex` so the legacy builder does not build TeX Live for it.
 
 ## Keeping docs current
 
