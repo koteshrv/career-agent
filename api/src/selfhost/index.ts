@@ -31,8 +31,8 @@ export const selfhostOriginOk = (request: FastifyRequest) =>
 export function installSelfhost(app: FastifyInstance): void {
   setAiConfigHooks(aiConfigHooks); // src/ai reads and writes its config in selfhost_state
   app.addHook('onRequest', async (request, reply) => {
-    // /health is exempt: it holds nothing private, and the web's nginx probes it as http://api:3000/health.
-    if (!hostAllowed(request.headers.host, selfhost!.allowedHosts) && request.url !== '/health') {
+    // Every route, /health too: a proxy in front must forward the browser's Host (nginx: proxy_set_header Host $http_host).
+    if (!hostAllowed(request.headers.host, selfhost!.allowedHosts)) {
       return reply.status(421).send({ error: 'This host name is not allowed. Add it to ALLOWED_HOSTS.', code: 'misdirected' });
     }
     if (blockedInSelfhost(request.method, request.url)) return reply.status(404).send({ error: 'Not found', code: 'not_found' });

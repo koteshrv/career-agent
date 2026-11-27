@@ -21,7 +21,7 @@ Typst for resume PDFs. The LaTeX sandbox is not included (`POST /v1/resume/rende
 | `SELFHOST_SECRET` | `/data/secret` | >= 32 chars. Seals the stored AI key (AES-256-GCM) and derives `IP_SALT`, `JWT_SECRET`, `FILE_ENC_KEY` (each only when unset) |
 | `SELFHOST_TOKEN` | `/data/token` | `cas_...`; the extension/script bearer token. Set here, it cannot be rotated from the UI (409 `token_from_env`) |
 | `SELFHOST_PASSWORD` | unset | when set, `POST /v1/selfhost/login` needs it. Required when `ALLOWED_HOSTS` names a non-loopback host (boot refuses otherwise) |
-| `ALLOWED_HOSTS` | `localhost,127.0.0.1` | Host header names served (any port); anything else gets 421 (DNS-rebinding guard). `/health` is exempt |
+| `ALLOWED_HOSTS` | `localhost,127.0.0.1` | Host header names served (any port); anything else gets 421 (DNS-rebinding guard), `/health` included: a proxy must forward the browser's Host |
 | `EXTENSION_ID` | `plkniphjimejobodnkckdjndalimcicp` | the only `chrome-extension://` Origin accepted |
 | `TELEMETRY` | `on` | `off` stops the weekly heartbeat |
 | `TRUSTED_IP_HEADER` | unset | set `x-real-ip` behind the web's nginx so failed logins are counted per browser, not per proxy |

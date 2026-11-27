@@ -60,11 +60,10 @@ describe('boot', () => {
 
 describe('guards', () => {
   it('421 for a Host outside ALLOWED_HOSTS (DNS rebinding), on every route', async () => {
-    for (const url of ['/v1/jobs/default', '/v1/selfhost/status', '/v1/session']) {
+    for (const url of ['/health', '/v1/jobs/default', '/v1/selfhost/status', '/v1/session']) {
       expect((await call('GET', url, { host: 'evil.example:8080', cookie })).statusCode).toBe(421);
     }
     expect((await call('GET', '/health', { host: '127.0.0.1:3000' })).statusCode).not.toBe(421);
-    expect((await call('GET', '/health', { host: 'api:3000' })).statusCode).not.toBe(421); // nginx's probe
   });
 
   it('404 for sign-up, OAuth, the reader token, billing, admin, referral and account delete', async () => {
