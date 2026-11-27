@@ -26,6 +26,7 @@ import { ApiError, saas, type TailorWarning } from '../lib/saas/client';
 import { fetcher, type JobDetailResponse } from '../lib/api';
 import { DraftControls, type DraftUi } from '../components/DraftControls';
 import { optionsBody, readRemembered, writeRemembered } from '../lib/draftOptions';
+import { TemplatePicker } from '../components/TemplateGallery';
 import { parseResumeDraft, personalDetails, profileResume, resumeText, TEMPLATES, type ResumeTemplate, type TailoredResume, type TailorEdit } from '../lib/tailoredResume';
 import { BASE_ACCEPT, baseName, baseReady, isTexBase, structureBase, supportsBases, typeLabel, uploadBase } from '../lib/resumeBases';
 import { ResumeEditor, ResumePreview, TailorChanges, AtsCheckPanel } from '../components/ResumeEditor';
@@ -633,12 +634,7 @@ export function Drafts() {
               </div>
               {resume && (
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
-                  <label className="flex items-center gap-2">
-                    <span className="text-muted-foreground">Template</span>
-                    <Select aria-label="Template" value={look.template} onChange={(e) => setLook({ template: e.target.value as ResumeTemplate })} className="h-8 w-auto py-0">
-                      {TEMPLATES.map((t) => <option key={t.value} value={t.value} title={t.hint}>{t.label}</option>)}
-                    </Select>
-                  </label>
+                  <TemplatePicker value={look.template} onChange={(t) => { setLook({ template: t }); setView('preview'); }} />
                   {details.length > 0 && (
                     <details className="relative">
                       <summary className="cursor-pointer text-muted-foreground">Personal details ({look.details.filter((k) => details.some((d) => d.key === k)).length} shown)</summary>

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { personalDetails, profileResume, resumeText } from '../src/lib/tailoredResume.ts';
+import { personalDetails, profileResume, resumeText, TEMPLATES, templateInfo } from '../src/lib/tailoredResume.ts';
 import { docxText, xmlText } from '../src/lib/docxText.ts';
 import { DEFAULT_PROFILE } from '../src/types/profile.ts';
 
@@ -50,4 +50,17 @@ test('docxText reads the body of a .docx', async () => {
   const docx = await zip('word/document.xml', '<w:document><w:body><w:p><w:r><w:t>Asha Rao</w:t></w:r></w:p><w:p><w:r><w:t>Backend engineer</w:t></w:r></w:p></w:body></w:document>');
   assert.equal(await docxText(docx), 'Asha Rao\nBackend engineer');
   await assert.rejects(docxText(new TextEncoder().encode('not a zip at all, just some text that is long enough').buffer), /not a Word/);
+});
+
+test('templates: 12 unique ids, only sidebar flagged as less ATS-friendly', () => {
+  assert.equal(new Set(TEMPLATES.map((t) => t.value)).size, 12);
+  for (const id of ['awesome', 'moderncv', 'sidebar', 'elegant']) assert.ok(TEMPLATES.some((t) => t.value === id), id);
+  assert.deepEqual(TEMPLATES.filter((t) => !t.ats).map((t) => t.value), ['sidebar']);
+  assert.ok(TEMPLATES.every((t) => t.label && t.hint));
+});
+
+test('templateInfo finds a template and falls back to Classic for an unknown id', () => {
+  assert.equal(templateInfo('moderncv').label, 'ModernCV');
+  assert.equal(templateInfo('gone').value, 'classic');
+  assert.equal(templateInfo(undefined).value, 'classic');
 });
