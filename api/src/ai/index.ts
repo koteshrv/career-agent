@@ -1,4 +1,3 @@
-import { SaasError } from '../saas/session';
 import { modelCaps, requestBody, type CallInfo, type ModelFeature } from '../saas/gemini-pool';
 
 /**
@@ -33,7 +32,11 @@ export type ConfiguredProvider = AiProvider & { kind: AiKind; model: string };
 /** How the stored config is read and written. api-core injects selfhost_state + AES-GCM; the default is env + memory. */
 export interface AiConfigHooks { loadConfig(): Promise<AiConfig | null>; saveConfig(cfg: AiConfig): Promise<void> }
 
-export class AiNotConfigured extends SaasError {
+/** statusCode + a snake_case code: the error handler of src/saas/index.ts answers it as is (no import of the app here). */
+export class AiHttpError extends Error {
+  constructor(public statusCode: number, public code: string, message: string) { super(message); }
+}
+export class AiNotConfigured extends AiHttpError {
   constructor() { super(503, 'ai_not_configured', 'Add an AI key in Settings to use this.'); }
 }
 export type AiFailCode = 'key_rejected' | 'model_not_found' | 'rate_limited' | 'upstream' | 'network' | 'timeout' | 'bad_request' | 'refused' | 'empty';
@@ -75,7 +78,7 @@ export async function getProviderFromState(): Promise<ConfiguredProvider> {
   return cached.provider;
 }
 
-const bad = (msg: string) => new SaasError(400, 'invalid_input', msg);
+const bad = (msg: string) => new AiHttpError(400, 'invalid_input', msg);
 
 /** Validates and stores the AI config (400 invalid_input on a bad one). An omitted api_key keeps the stored key. */
 export async function saveAiConfig(input: AiConfigInput): Promise<void> {
@@ -212,16 +215,17 @@ const JSON_RULE = 'Reply with one valid JSON value only: no prose, no code fence
 
 /**
  * Shared by every provider: the concurrency slot, then the call; with `json`, a reply that is not JSON even after
- * repair is asked for once more (not when it was cut off at the token limit: ai.ts keeps the complete rows of that).
+ * repair is asked for once more.
  */
 function provider(kind: AiKind, model: string, call: (req: AiRequest) => Promise<Raw>): ConfiguredProvider {
   return {
     kind, model,
     complete: (req) => limited(async () => {
       let r = await call(req);
-      if (!req.json) return { text: r.text, usage: r.usage };
+      // A reply cut off at the token limit goes back as is: ai.ts keeps its complete rows, and repair would keep only one.
+      if (!req.json || r.truncated) return { text: r.text, usage: r.usage };
       let fixed = repairJson(r.text);
-      if (fixed === null && !r.truncated) {
+      if (fixed === null) {
         r = await call({ ...req, messages: [...req.messages, { role: 'assistant', content: r.text }, { role: 'user', content: `That was not valid JSON. ${JSON_RULE}` }] });
         fixed = repairJson(r.text);
       }
