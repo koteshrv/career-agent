@@ -40,7 +40,7 @@ export function NextSteps({ job, ready }: { job?: Job; ready: boolean }) {
       sessionStorage.setItem('careeragent_draft_context', JSON.stringify({ jobId: job.id, company: job.company, title: job.title, description: '' }));
     } catch {}
     hide('tailor');
-    navigate('/drafts?kind=resume');
+    navigate(`/drafts?kind=resume&job=${encodeURIComponent(job.id)}`);
   };
   const cost = weights.tailor;
   const row = 'flex items-center gap-2 border-b border-border bg-muted/40 px-4 py-2.5 text-sm';

@@ -37,7 +37,7 @@ export function Documents() {
     try {
       sessionStorage.setItem('careeragent_draft_context', JSON.stringify({ jobId: d.jobId, company: d.company, title: d.title, description: '' }));
     } catch { /* the company and title in the address still find it */ }
-    navigate(`/drafts?kind=${d.kind}&company=${encodeURIComponent(d.company)}&title=${encodeURIComponent(d.title)}`);
+    navigate(`/drafts?kind=${d.kind}${d.jobId ? `&job=${encodeURIComponent(d.jobId)}` : ''}&company=${encodeURIComponent(d.company)}&title=${encodeURIComponent(d.title)}`);
   };
 
   const download = async (d: SavedDraft | LinkedinNote) => {

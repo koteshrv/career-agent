@@ -647,8 +647,12 @@ export function Drafts() {
               </div>
               {!busy && (
                 <div className="flex shrink-0 items-center gap-1.5">
-                  {canChat && (
-                    <Button size="sm" onClick={() => openChat(!chatOpen)} aria-expanded={chatOpen} className={cn('max-lg:hidden', chatOpen && 'bg-muted')}>
+                  <Button size="sm" variant="ghost" onClick={() => { setFormOpen(true); setChatOpen(false); }} title="Change the job details or options and tailor again">
+                    <Pencil />
+                    <span className="max-md:hidden">Edit job</span>
+                  </Button>
+                  {canChat && !chatOpen && (
+                    <Button size="sm" onClick={() => openChat(true)} aria-expanded={false} className="max-lg:hidden">
                       <Sparkles />
                       Ask AI to edit
                     </Button>
@@ -667,7 +671,6 @@ export function Drafts() {
                   )}
                   <MoreActions
                     items={[
-                      { label: 'Edit the job or tailor again', icon: <Pencil />, onSelect: () => { setFormOpen(true); setChatOpen(false); } },
                       ...(!missing.render ? [{ label: 'Download LaTeX (.tex)', icon: <FileCode />, onSelect: downloadTex }] : []),
                       ...(documents.data && !missing.render ? [{ label: keeping ? 'Saving to your account' : 'Save the PDF to my account', icon: <CloudUpload />, onSelect: keepInAccount, disabled: keeping || rendering }] : []),
                       ...(plainText ? [{ label: copied ? 'Copied' : 'Copy as text', icon: copied ? <Check /> : <Copy />, onSelect: copy }] : []),

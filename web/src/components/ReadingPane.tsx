@@ -273,7 +273,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate, chosen
     try {
       sessionStorage.setItem('careeragent_draft_context', JSON.stringify({ jobId: current.id, company: current.company, title: current.title, description: description.slice(0, 12_000) }));
     } catch {}
-    navigate(`/drafts?kind=${kind}`);
+    navigate(`/drafts?kind=${kind}&job=${encodeURIComponent(current.id)}`);
   };
 
   return (

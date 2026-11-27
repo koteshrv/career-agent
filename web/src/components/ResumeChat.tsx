@@ -43,6 +43,8 @@ export function ResumeChat({ open, onClose, chat, draft, profile, onChange, onRe
   useEffect(() => { if (open && !wasOpen.current) input.current?.focus({ preventScroll: true }); wasOpen.current = open; }, [open]);
   useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight }); }, [chat.turns.length, working, error, stage]);
 
+  // A last message from the user with no answer: the page was left mid-reply, or the call failed.
+  const unanswered = !working && chat.turns.at(-1)?.role === 'user';
   const ended = chat.ended ?? (chat.turnsLeft <= 0 ? 'This draft has used its AI edits. Tailor again for a fresh draft.' : null);
   const ask = async (turns: DraftChat['turns']) => {
     const base = { ...chat, turns };
@@ -138,9 +140,9 @@ export function ResumeChat({ open, onClose, chat, draft, profile, onChange, onRe
             </div>
           ))}
           {working && <Thinking stage={stage} />}
-          {error && !working && (
+          {(error || unanswered) && !working && (
             <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
-              <span className="min-w-0 flex-1">{error}</span>
+              <span className="min-w-0 flex-1">{error ?? 'This message got no reply (the page was left or the AI timed out). Send it again?'}</span>
               <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => void ask(chat.turns)}><RotateCcw className="size-3.5" />Retry</Button>
             </div>
           )}
