@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { EXTENSION_INSTALL_URL } from '../lib/extensionBridge';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { Search, Check, X, Gift, Upload, Play } from 'lucide-react';
@@ -352,21 +352,33 @@ function Band({ id, tag, title, intro, panel, titleClassName, children }: { id: 
 }
 
 const VIDEO_ID = 'blxmloTgNaQ';
-/** The product video: a thumbnail until clicked, so the landing page loads no YouTube player (about 1 MB of scripts) for visitors who never press play. */
+/**
+ * The product video: a thumbnail until it scrolls half into view, then the player starts muted (browsers allow autoplay
+ * only without sound; YouTube's own button unmutes). Visitors who never reach it load no YouTube player (about 1 MB of
+ * scripts); with reduced motion it waits for a click, which plays with sound.
+ */
 function ProductVideo() {
-  const [play, setPlay] = useState(false);
+  const [play, setPlay] = useState<false | 'muted' | 'sound'>(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || play || typeof IntersectionObserver === 'undefined' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) setPlay('muted'); }, { threshold: 0.5 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [play]);
   return (
-    <div className="relative mx-auto aspect-video w-full max-w-[880px] overflow-hidden rounded-xl border border-border bg-muted shadow-sm">
+    <div ref={box} className="relative mx-auto aspect-video w-full max-w-[880px] overflow-hidden rounded-xl border border-border bg-muted shadow-sm">
       {play ? (
         <iframe
           className="absolute inset-0 size-full"
-          src={`https://www.youtube-nocookie.com/embed/${VIDEO_ID}?autoplay=1&rel=0&modestbranding=1`}
+          src={`https://www.youtube-nocookie.com/embed/${VIDEO_ID}?autoplay=1&rel=0&modestbranding=1&playsinline=1${play === 'muted' ? '&mute=1' : ''}`}
           title="CareerAgent in 70 seconds"
           allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
           allowFullScreen
         />
       ) : (
-        <button type="button" onClick={() => setPlay(true)} className="group absolute inset-0 size-full" aria-label="Play the CareerAgent video (70 seconds)">
+        <button type="button" onClick={() => setPlay('sound')} className="group absolute inset-0 size-full" aria-label="Play the CareerAgent video (70 seconds)">
           <img src={`https://i.ytimg.com/vi/${VIDEO_ID}/maxresdefault.jpg`} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
           <span className="absolute bottom-3 right-3 inline-flex items-center gap-2 rounded-full bg-foreground/90 py-2 pl-3 pr-4 text-sm font-medium text-background shadow-lg transition-transform group-hover:scale-105 group-focus-visible:ring-2 group-focus-visible:ring-ring sm:bottom-5 sm:right-5 sm:text-base">
             <Play className="size-4 fill-current sm:size-5" aria-hidden="true" />
