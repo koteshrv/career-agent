@@ -109,4 +109,6 @@ export interface Session {
   entitlements: Feature[];
   /** Set by a self-hosted server: one local user, no plan, no credits. */
   selfhost?: boolean;
+  /** A self-hosted server: no credit limits. `usage` is then informational and no credits or usage UI is shown. */
+  unlimited?: boolean;
 }

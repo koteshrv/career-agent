@@ -97,7 +97,7 @@ function selfhostSession(): Session {
   const s = load();
   if (!s.account?.selfhost) {
     const free = freeSession('local@selfhost.invalid', 'Local user');
-    s.account = { ...free, selfhost: true, subscription: { ...free.subscription, plan: 'pro', status: 'active' }, usage: freshUsage('pro', nextUtcMonth()) };
+    s.account = { ...free, selfhost: true, unlimited: true, subscription: { ...free.subscription, plan: 'pro', status: 'active' }, usage: freshUsage('pro', nextUtcMonth()) };
   }
   s.signedIn = true;
   save(s);

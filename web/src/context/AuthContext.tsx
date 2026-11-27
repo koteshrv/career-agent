@@ -159,6 +159,6 @@ export function useAuth(): AuthState {
 export function useEntitlement(feature: Feature) {
   const { session, loading } = useAuth();
   const allowed = !!session?.entitlements.includes(feature);
-  const creditsLeft = session ? allowanceLeft(session.usage, feature) : 0;
+  const creditsLeft = session ? (session.unlimited || SELFHOST ? Infinity : allowanceLeft(session.usage, feature)) : 0;
   return { allowed, signedIn: !!session, loading, creditsLeft };
 }

@@ -3,6 +3,7 @@ import { Button } from './ui/button';
 import type { Job } from '../lib/api';
 import { BATCH, startRun, useEvaluationRun } from '../lib/evaluationRun';
 import { getEvaluations } from '../lib/evaluations';
+import { BETA_FREE } from '../lib/beta';
 import { useCreditWeights } from '../lib/saas/hooks';
 import { SampleResumeWarning } from './SampleResumeWarning';
 
@@ -23,10 +24,10 @@ export function BulkEvaluateBar({ picked, page, onPick, onClear }: { picked: Job
       <button type="button" className="whitespace-nowrap text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" onClick={() => onPick(page)}>Select all</button>
       <button type="button" className="whitespace-nowrap text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" onClick={onClear}>Clear</button>
       <Button size="sm" variant="secondary" className="ml-auto shrink-0" loading={busy} disabled={!todo.length || busy}
-        title={`Reads ${todo.length} postings against your profile for ${cost} credits`}
+        title={`Reads ${todo.length} postings against your profile${BETA_FREE ? '' : ` for ${cost} credits`}`}
         onClick={() => void startRun(new URLSearchParams(), todo.length, todo, () => true).then(onClear)}>
         <Sparkles className="size-3.5" aria-hidden="true" />Evaluate
-        <span className="text-xs text-muted-foreground">· {cost} credits</span>
+        {!BETA_FREE && <span className="text-xs text-muted-foreground">· {cost} credits</span>}
       </Button>
     </div>
     <SampleResumeWarning className="px-3 pb-2" />
