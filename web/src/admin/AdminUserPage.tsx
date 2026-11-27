@@ -129,7 +129,7 @@ function Detail({ d, reload, onDeleted }: { d: AdminUserDetail; reload: () => vo
             void act('pass', () => adminGrantPass(user.id, plan, Number(days)), `Granted ${days} days of ${plan}`);
           }}>
             <h2 className="font-semibold">Grant or extend a pass</h2>
-            <Field label="Plan"><Select value={plan} onChange={(e) => setPlan(e.target.value as 'basic' | 'pro')}><option value="pro">Pro</option><option value="basic">Pro (149 pass)</option></Select></Field>
+            <Field label="Plan"><Select value={plan} onChange={(e) => setPlan(e.target.value as 'basic' | 'pro')}><option value="pro">Pro (₹149 pass, 200 credits)</option></Select></Field>
             <Field label="Days"><Input type="number" min="1" max="3650" step="1" required value={days} onChange={(e) => setDays(e.target.value)} /></Field>
             <Button type="submit" size="sm" variant="primary" loading={busy === 'pass'}>Grant pass</Button>
           </form>

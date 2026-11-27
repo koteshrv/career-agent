@@ -18,9 +18,9 @@ AI is only used when you ask for it. A request that fails is not counted.
 
 ## Credits and plans
 
-Free accounts get 10 AI credits a month to try the AI features. Paid 30-day passes add more credits:
-- **Plus:** 200 AI credits a month.
-- **Pro:** 400 AI credits a month, plus instant Telegram alerts for new job matches.
+Free accounts get 10 AI credits a month to try the AI features. The Pro pass (₹149, 30 days) adds **200 AI credits**, plus instant Telegram alerts for new job matches and background matching.
+
+A Plus pass or an earlier Pro pass bought before this keeps the credits it came with until it ends.
 
 ## Fair use
 

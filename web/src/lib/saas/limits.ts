@@ -86,7 +86,7 @@ export const RESUME_LIMITS = { free: 10, plus: 10, basic: 10, pro: 10 } as const
 /** Generated documents kept, by plan, each for DOCUMENT_DAYS. Plus and Pro (stored as 'basic') keep Free's. */
 export const DOCUMENT_LIMITS = { free: 5, plus: 5, basic: 5, pro: 30 } as const;
 /** AI credits a month, by plan, when the API does not say (GET /v1/billing/plans `credits`). */
-export const PLAN_CREDITS = { free: 10, plus: 200, basic: 400, pro: 400 } as const;
+export const PLAN_CREDITS = { free: 10, plus: 200, basic: 200, pro: 200 } as const; // plus/basic: passes bought earlier (the API sends their own pool)
 export const DOCUMENT_DAYS = 90;
 /**
  * Results one search can show, by who is asking (career-agent-api src/quota.ts resultCaps). The server enforces it
@@ -129,7 +129,7 @@ export function resetPhrase(iso: unknown, now = new Date()): string {
   return d.toDateString() === now.toDateString() ? `at ${time}` : `on ${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} at ${time}`;
 }
 
-const upgradeHint = (_plan: Plan) => ' Get Pro for 400 AI credits a month.';
+const upgradeHint = (_plan: Plan) => ` Get Pro for ${PLAN_CREDITS.pro} AI credits a month.`;
 
 export function limitInfo(status: number, body: LimitBody, plan: Plan = 'free', now = new Date()): LimitInfo | null {
   if (plan === 'beta' && ((status === 402 && (body.code === 'out_of_credits' || body.code === 'allowance_exhausted')) || (status === 429 && body.code === 'ai_limit'))) {

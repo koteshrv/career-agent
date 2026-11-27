@@ -305,7 +305,7 @@ const FORMS = [
 const FAQ: { q: string; a: React.ReactNode }[] = [
   {
     q: 'Is it free?',
-    a: <>Searching jobs, the tracker and a few AI credits are free. For the whole workflow with AI there are Plus and Pro 30-day passes: one-time payments, not subscriptions, so nothing renews by itself. See <Link to="/pricing" className={a}>pricing</Link>.</>,
+    a: <>Searching jobs, the tracker and a few AI credits are free. For the whole workflow with AI there is the Pro pass, ₹149 for 30 days: a one-time payment, not a subscription, so nothing renews by itself. See <Link to="/pricing" className={a}>pricing</Link>.</>,
   },
   {
     q: 'Where do the jobs come from?',
@@ -317,7 +317,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'How does the match score work?',
-    a: <>Each job gets a deterministic estimate from your skills, target roles and experience. Signed-in members get jobs scored against their profile in the background: the best 1,000 skill and title matches on Free, the best 5,000 on Plus, every job in your location on Pro. For deep inspection, an AI review reads the entire job description against your resume. See our <Link to="/methodology" className={a}>methodology</Link>.</>,
+    a: <>Each job gets a deterministic estimate from your skills, target roles and experience. Signed-in members get jobs scored against their profile in the background: the best 1,000 skill and title matches on Free, every job in your location on Pro. For deep inspection, an AI review reads the entire job description against your resume. See our <Link to="/methodology" className={a}>methodology</Link>.</>,
   },
   {
     q: 'Does it apply to jobs for me?',

@@ -150,7 +150,6 @@ export function RankingIllustration() {
 
       <figcaption className="mt-4 grid gap-1.5 text-sm text-muted-foreground">
         <p><span className="font-medium text-foreground">Free:</span> your best 1,000 matches, ranked.</p>
-        <p><span className="font-medium text-foreground">Plus:</span> your best 5,000 matches, ranked.</p>
         <p><span className="font-medium text-foreground">Pro:</span> every job in your location, ranked. No cap.</p>
       </figcaption>
     </figure>

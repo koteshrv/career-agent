@@ -274,11 +274,7 @@ export const mockClient: SaasClient = {
 
   getPricing: () => delay<Pricing>({
     currency: 'INR', validity_days: 30,
-    tiers: [
-      { id: 'plus', name: 'Plus', list: 199, price: 149, credits: 200, instant_alerts: false, offer: { active: true } },
-      { id: 'pro', name: 'Pro', list: 299, price: 249, credits: 400, instant_alerts: true, offer: { active: true } },
-    ],
-    list: 299, price: 249, early: { active: true, limit: 200, taken: 37, left: 163 }, credits: 400,
+    price: 149, credits: PLAN_CREDITS.pro, instant_alerts: true,
     per_action: [
       { key: 'score', label: 'Match score', description: 'How well one job fits your profile.', credits: CREDIT_WEIGHTS.evaluate },
       { key: 'tailor', label: 'Tailored resume', description: 'Your resume rewritten for one job, with AI chat edits on that draft included.', credits: CREDIT_WEIGHTS.tailor },
@@ -287,13 +283,9 @@ export const mockClient: SaasClient = {
     ],
   }, 100),
 
-  // Plans on sale: pro, plus and legacy basic in INR; prices are the whole amount.
+  // On sale: Pro only, in INR; the price is the whole amount.
   listPlans: () => delay({
-    plans: [
-      { plan: 'pro' as const, amount: 249, currency: 'INR' as const, interval: 'month' as const },
-      { plan: 'plus' as const, amount: 149, currency: 'INR' as const, interval: 'month' as const },
-      { plan: 'basic' as const, amount: 249, currency: 'INR' as const, interval: 'month' as const },
-    ],
+    plans: [{ plan: 'pro' as const, amount: 149, currency: 'INR' as const, interval: 'month' as const }],
     credits: { ...PLAN_CREDITS },
     weights: CREDIT_WEIGHTS,
     free_credits: PLAN_CREDITS.free,
@@ -660,7 +652,7 @@ export const mockClient: SaasClient = {
 function mockCheckout({ plan = 'pro', interval, currency, mode }: Parameters<SaasClient['createCheckout']>[0], change: boolean): Promise<CheckoutOrder> {
   const s = load();
   if (!s.signedIn || !s.account) return Promise.reject(new ApiError(401, 'Sign in first.'));
-  const amount = plan === 'plus' ? 149 : 249;
+  const amount = 149;
   const price = priceFor(planById(plan), currency, interval) ?? { amount, currency, interval };
   if (!price) return Promise.reject(new ApiError(400, 'That plan is not available.'));
   const sub = s.account.subscription;

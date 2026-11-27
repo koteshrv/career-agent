@@ -56,29 +56,13 @@ export interface Subscription {
 /** What one call of each kind spends, in credits (GET /v1/billing/plans and the session's `weights`). */
 export type CreditWeights = Record<'evaluate' | 'evaluate_bulk' | 'draft' | 'tailor' | 'resume_import' | 'answer', number>;
 
-export interface PricingTierOffer {
-  active: boolean;
-}
-
-export interface PricingTier {
-  id: 'plus' | 'pro';
-  name: string;
-  list: number;
-  price: number;
-  credits: number;
-  instant_alerts: boolean;
-  offer: PricingTierOffer;
-}
-
-/** GET /v1/pricing (public): the price decided by the server, tiers or legacy single Pro pass, and the credit cost table. */
+/** GET /v1/pricing (public): the one paid plan's price and credits as the server decides them, and the credit cost table. */
 export interface Pricing {
   currency: 'INR';
   validity_days: number;
-  tiers?: PricingTier[];
-  list?: number;
-  price?: number;
-  early?: { active: boolean; limit: number; taken: number; left: number };
-  credits?: number;
+  price: number;
+  credits: number;
+  instant_alerts?: boolean;
   per_action: { key: string; label: string; description: string; credits: number }[];
 }
 

@@ -1,4 +1,4 @@
-export const DEFAULT_DESCRIPTION = 'One application for everything: find jobs straight from company career sites, tailor your resume, apply, autofill forms and track every application. ' + 'Free to start; Plus and Pro add AI match scores, tailored resumes and drafts.';
+export const DEFAULT_DESCRIPTION = 'One application for everything: find jobs straight from company career sites, tailor your resume, apply, autofill forms and track every application. ' + 'Free to start; Pro adds AI match scores, tailored resumes and drafts.';
 /** Title and description per route: SEOUpdater sets them in the SPA, src/ssr/legal.tsx in the static legal pages. */
 export const routeConfig: Record<string, { title: string; description?: string }> = {
   '/': { title: 'CareerAgent: one application for everything in your job search', description: DEFAULT_DESCRIPTION },
@@ -11,11 +11,11 @@ export const routeConfig: Record<string, { title: string; description?: string }
   '/status': { title: 'Status | CareerAgent', description: 'Live status of CareerAgent: website, API, job feed freshness, search, AI features and sign-in, with 24-hour uptime and incident notes.' },
   '/about': { title: 'About | CareerAgent', description: 'Who builds CareerAgent, how the job index is made, and how your data is handled.' },
   '/methodology': { title: 'Ranking methodology | CareerAgent', description: 'How CareerAgent filters, ranks, and evaluates jobs against your profile and resume.' },
-  '/pricing': { title: 'Pricing | CareerAgent', description: 'Free to browse and track. Plus and Pro are 30-day passes that add AI match scores, tailored resumes and drafts; Pro adds instant alerts. One-time payment, no auto-renew.' },
+  '/pricing': { title: 'Pricing | CareerAgent', description: 'Free to browse and track. Pro is a ₹149 30-day pass with 200 AI credits for match scores, tailored resumes and drafts, plus instant alerts. One-time payment, no auto-renew.' },
   '/privacy': { title: 'Privacy | CareerAgent', description: 'What the hosted CareerAgent stores, who processes it and where, how long it is kept, and your rights under India’s DPDP Act.' },
   '/terms': { title: 'Terms of service | CareerAgent', description: 'The agreement between you and CareerAgent, in plain words.' },
-  '/refund': { title: 'Cancellation and refunds | CareerAgent', description: 'Plus and Pro are one-time passes with no auto-renew. Payments are non-refundable, except when you are charged in error.' },
-  '/shipping': { title: 'Shipping and delivery | CareerAgent', description: 'CareerAgent Plus and Pro are delivered digitally to your account. Nothing physical is shipped.' },
+  '/refund': { title: 'Cancellation and refunds | CareerAgent', description: 'The Pro pass is a one-time payment with no auto-renew. Payments are non-refundable, except when you are charged in error.' },
+  '/shipping': { title: 'Shipping and delivery | CareerAgent', description: 'The CareerAgent Pro pass is delivered digitally to your account. Nothing physical is shipped.' },
   '/contact': { title: 'Contact | CareerAgent', description: 'Support, bug reports, privacy requests and the grievance officer.' },
   '/extension': { title: 'Install the extension | CareerAgent', description: 'Install the CareerAgent browser extension from the Chrome Web Store.' },
   '/report': { title: 'Report a problem | CareerAgent' },

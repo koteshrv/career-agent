@@ -5,7 +5,7 @@
 ## Web application
 - URL: https://careeragent.fyi
 - Job pages: https://careeragent.fyi/jobs/{id} (shared links: https://jobs.careeragent.fyi/j/{id})
-- Plans: Free (search, ranking, pipeline, extension autofill, a few AI credits), Plus and Pro (more monthly AI credits; Pro adds instant job-match alerts). Paid plans are one-time passes with no auto-renew: https://careeragent.fyi/pricing
+- Plans: Free (search, ranking, pipeline, extension autofill, a few AI credits), Pro (a ₹149 30-day pass with 200 AI credits and instant job-match alerts). Pro is a one-time pass with no auto-renew: https://careeragent.fyi/pricing
 - Help: https://careeragent.fyi/help
 - Blog: https://careeragent.fyi/blog
 - Browser extension: autofills job application forms; it never signs in or submits for the user (https://careeragent.fyi/help/browser-extension)

@@ -62,7 +62,7 @@ test('402 allowance_exhausted names the allowance and its reset; only Free gets 
   assert.equal(free?.upgrade, true);
   assert.match(free!.message, /^You have used this month’s 3 drafts\. They reset on /);
   assert.ok(free!.message.includes(resetDay(body.resetsAt)));
-  assert.match(free!.message, /Get Pro for 400 AI credits a month/);
+  assert.match(free!.message, /Get Pro for 200 AI credits a month/);
   const pro = limitInfo(402, { ...body, feature: 'evaluate', limit: 600 }, 'pro');
   assert.equal(pro?.upgrade, false);
   assert.match(pro!.message, /this billing month’s 600 job match evaluations/);
@@ -75,7 +75,7 @@ test('402 out_of_credits says what was needed and what is left; only Free gets t
   const free = limitInfo(402, body, 'free');
   assert.equal(free?.upgrade, true);
   assert.match(free!.message, /^This needs 2 AI credits and you have 0\.5 left\. Credits reset on /);
-  assert.match(free!.message, /Get Pro for 400 AI credits a month\.$/);
+  assert.match(free!.message, /Get Pro for 200 AI credits a month\.$/);
   assert.doesNotMatch(limitInfo(402, body, 'basic')!.message, /Get Pro|Upgrade/);
   const pro = limitInfo(402, { ...body, needed: 1 }, 'pro');
   assert.equal(pro?.upgrade, false);
