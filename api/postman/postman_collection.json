@@ -552,12 +552,450 @@
         "description": "One AI chat turn on a tailored draft (session or extension bearer). Free: the tailor (3 credits) covers 50 turns per draft_token. Returns {reply, resume|tex, edits, changes, rejected, warnings, turns_left}. 403 draft_token_invalid (other user/job, expired, forged), 429 chat_limit, plus the usual ai_limit / ai_paused / upstream errors."
       },
       "response": []
+    },
+    {
+      "name": "Self-host (SELFHOST=1, docs/SELFHOST.md)",
+      "item": [
+        {
+          "name": "Login (sets ca_session; web origin only)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{selfhost_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{selfhost_url}}/v1/selfhost/login",
+              "host": [
+                "{{selfhost_url}}"
+              ],
+              "path": [
+                "v1",
+                "selfhost",
+                "login"
+              ]
+            },
+            "description": "Browser only: needs Origin = the page's own origin. 401 invalid_password.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"<SELFHOST_PASSWORD, if set>\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Session (Pro, selfhost, unlimited)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{selfhost_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{selfhost_url}}/v1/session",
+              "host": [
+                "{{selfhost_url}}"
+              ],
+              "path": [
+                "v1",
+                "session"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{selfhost_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{selfhost_url}}/v1/selfhost/status",
+              "host": [
+                "{{selfhost_url}}"
+              ],
+              "path": [
+                "v1",
+                "selfhost",
+                "status"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Get AI provider",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{selfhost_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{selfhost_url}}/v1/selfhost/ai",
+              "host": [
+                "{{selfhost_url}}"
+              ],
+              "path": [
+                "v1",
+                "selfhost",
+                "ai"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Set AI provider",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{selfhost_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{selfhost_url}}/v1/selfhost/ai",
+              "host": [
+                "{{selfhost_url}}"
+              ],
+              "path": [
+                "v1",
+                "selfhost",
+                "ai"
+              ]
+            },
+            "description": "api_key omitted keeps the stored key; '' clears it. Never returned.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kind\": \"openai_compat\",\n  \"base_url\": \"http://host.docker.internal:8765/v1\",\n  \"model\": \"claude-cli\",\n  \"api_key\": \"<bridge token>\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Test AI provider",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{selfhost_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{selfhost_url}}/v1/selfhost/ai/test",
+              "host": [
+                "{{selfhost_url}}"
+              ],
+              "path": [
+                "v1",
+                "selfhost",
+                "ai",
+                "test"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Get token (cookie only)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{selfhost_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{selfhost_url}}/v1/selfhost/token",
+              "host": [
+                "{{selfhost_url}}"
+              ],
+              "path": [
+                "v1",
+                "selfhost",
+                "token"
+              ]
+            },
+            "description": "403 cookie_only with a bearer token."
+          }
+        },
+        {
+          "name": "Rotate token (cookie only)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{selfhost_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{selfhost_url}}/v1/selfhost/token/rotate",
+              "host": [
+                "{{selfhost_url}}"
+              ],
+              "path": [
+                "v1",
+                "selfhost",
+                "token",
+                "rotate"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "List boards",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{selfhost_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{selfhost_url}}/v1/selfhost/boards?q=&country=IN&selected=&limit=50",
+              "host": [
+                "{{selfhost_url}}"
+              ],
+              "path": [
+                "v1",
+                "selfhost",
+                "boards"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Board presets",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{selfhost_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{selfhost_url}}/v1/selfhost/boards/presets",
+              "host": [
+                "{{selfhost_url}}"
+              ],
+              "path": [
+                "v1",
+                "selfhost",
+                "boards",
+                "presets"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Select boards",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{selfhost_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{selfhost_url}}/v1/selfhost/boards",
+              "host": [
+                "{{selfhost_url}}"
+              ],
+              "path": [
+                "v1",
+                "selfhost",
+                "boards"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"preset\": \"india-gccs\",\n  \"select\": [\n    \"acme\"\n  ],\n  \"unselect\": [\n    \"beta\"\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "Queue a crawl",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{selfhost_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{selfhost_url}}/v1/selfhost/crawl",
+              "host": [
+                "{{selfhost_url}}"
+              ],
+              "path": [
+                "v1",
+                "selfhost",
+                "crawl"
+              ]
+            },
+            "description": "202 {request_id}; no board_ids = every selected board.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"board_ids\": [\n    \"acme\"\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "Crawl runs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{selfhost_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{selfhost_url}}/v1/selfhost/crawl/runs",
+              "host": [
+                "{{selfhost_url}}"
+              ],
+              "path": [
+                "v1",
+                "selfhost",
+                "crawl",
+                "runs"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Set schedule",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{selfhost_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{selfhost_url}}/v1/selfhost/schedule",
+              "host": [
+                "{{selfhost_url}}"
+              ],
+              "path": [
+                "v1",
+                "selfhost",
+                "schedule"
+              ]
+            },
+            "description": "0, 3, 6, 12 or 24 (0 = manual only).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"every_hours\": 12\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Self-host heartbeat (hosted receiver)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"install_id\": \"4f0c2b8e-1d2a-4c3b-9e8f-0a1b2c3d4e5f\",\n  \"version\": \"0.1.0\",\n  \"ai_kind\": \"gemini\",\n  \"boards_selected\": 12,\n  \"jobs_active\": 3400,\n  \"runs_7d\": 14\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/v1/telemetry/selfhost",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "v1",
+            "telemetry",
+            "selfhost"
+          ]
+        },
+        "description": "Weekly from self-host installs. Exactly these six fields; 204. 10 an hour per client address. Not mounted with SELFHOST=1."
+      }
     }
   ],
   "variable": [
     {
       "key": "base_url",
       "value": "https://api.careeragent.fyi",
+      "type": "string"
+    },
+    {
+      "key": "selfhost_url",
+      "value": "http://localhost:8080",
+      "type": "string"
+    },
+    {
+      "key": "selfhost_token",
+      "value": "cas_...",
       "type": "string"
     }
   ]

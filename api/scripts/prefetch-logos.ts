@@ -676,7 +676,7 @@ export async function cleanupChunkSharedDomains(
 }
 
 /**
- * Idempotently seed bundled web logos from ~/career-agent-web.
+ * Idempotently seed bundled web logos from the web repo checked out next to this one (../career-agent-web).
  */
 export async function seedBundledLogos(opts: {
   write: boolean;
@@ -691,12 +691,8 @@ export async function seedBundledLogos(opts: {
     opts.logosDirPath ||
     path.resolve(process.cwd(), '../career-agent-web/public/logos');
 
-  const resolvedJsonPath = fs.existsSync(jsonPath)
-    ? jsonPath
-    : '~/career-agent-web/src/data/logos.json';
-  const resolvedDirPath = fs.existsSync(dirPath)
-    ? dirPath
-    : '~/career-agent-web/public/logos';
+  const resolvedJsonPath = jsonPath;
+  const resolvedDirPath = dirPath;
 
   if (!fs.existsSync(resolvedJsonPath)) {
     throw new Error(`logos.json not found at ${resolvedJsonPath}`);

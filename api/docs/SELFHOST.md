@@ -1,0 +1,85 @@
+# Self-host mode (`SELFHOST=1`)
+
+The same API, run by one person on their own machine (compose lives in the front-door repo,
+https://github.com/koteshrv/career-agent). Everything below is behind `SELFHOST=1`; the hosted API is unchanged.
+Code: `src/selfhost/` (env, guards, auth, state, routes, telemetry), the AI layer `src/ai/`.
+
+## Image
+
+`docker build -t ghcr.io/koteshrv/career-agent-api:selfhost .` (the `selfhost` stage is the Dockerfile's last, so it is
+the default; hosted builds pass `--target runtime` / `--target latex`). It sets `SELFHOST=1`, runs as `node`, keeps
+its secrets and uploads in the `/data` volume (created node-owned before `VOLUME`), has a `/health` healthcheck and
+Typst for resume PDFs. The LaTeX sandbox is not included (`POST /v1/resume/render-latex` answers 503).
+
+## Environment
+
+| var | default | meaning |
+|---|---|---|
+| `SELFHOST` | `1` in the image | turns everything here on |
+| `DATABASE_URL`, `REDIS_URL` | required | Postgres 16 with pgvector; Redis for rate limits |
+| `SELFHOST_DATA_DIR` | `/data` | where `secret` and `token` are generated once (0600) and files are stored (`storage/`) |
+| `SELFHOST_SECRET` | `/data/secret` | >= 32 chars. Seals the stored AI key (AES-256-GCM) and derives `IP_SALT`, `JWT_SECRET`, `FILE_ENC_KEY` (each only when unset) |
+| `SELFHOST_TOKEN` | `/data/token` | `cas_...`; the extension/script bearer token. Set here, it cannot be rotated from the UI (409 `token_from_env`) |
+| `SELFHOST_PASSWORD` | unset | when set, `POST /v1/selfhost/login` needs it. Required when `ALLOWED_HOSTS` names a non-loopback host (boot refuses otherwise) |
+| `ALLOWED_HOSTS` | `localhost,127.0.0.1` | Host header names served (any port); anything else gets 421 (DNS-rebinding guard). `/health` is exempt |
+| `EXTENSION_ID` | `plkniphjimejobodnkckdjndalimcicp` | the only `chrome-extension://` Origin accepted |
+| `TELEMETRY` | `on` | `off` stops the weekly heartbeat |
+| `TRUSTED_IP_HEADER` | unset | set `x-real-ip` behind the web's nginx so failed logins are counted per browser, not per proxy |
+| `MEILI_URL` | unset | optional; without it free-text search uses Postgres full text (`search_tsv`); sector search needs Meilisearch |
+
+## Auth
+
+- One user, `00000000-0000-4000-8000-000000000001` / `local@selfhost.invalid`, created at boot. Pro, active, every
+  entitlement, `selfhost: true`, `unlimited: true` in the session (`GET /v1/session` and `GET /v1/auth/session`).
+  Credits are never reserved (`meter`, `reserve`), caps (`capBlock`, `blockedByCaps`, `aiPaused`) and search quotas
+  (`principalFor`) are skipped. The index routes need no reader JWT.
+- Browser: `POST /v1/selfhost/login` (`{password?}`) sets the `ca_session` cookie (HttpOnly, SameSite=Strict, not Secure:
+  plain http on localhost). 401 `invalid_password`; 20 failures per client in 10 minutes give 429.
+- Extension and scripts: `Authorization: Bearer cas_...` on every route that takes a signed-in user (constant-time
+  compare; wrong tokens count as failures too).
+- Every POST/PUT/PATCH/DELETE, on any route: with the cookie the `Origin` must be the page's own (same host:port as
+  `Host`); with a bearer token no `Origin` or `chrome-extension://<EXTENSION_ID>`. Else 403 `csrf`.
+- Not mounted (404): `/v1/auth/*` except `GET /v1/auth/session`, billing, pricing, referrals, admin, cron, email,
+  digest, Telegram, web push, node tokens, `DELETE /v1/account`, `/v1/telemetry/selfhost` (`blockedInSelfhost`).
+
+## Routes (`/v1/selfhost/*`, all need the cookie or the token)
+
+| route | body / answer |
+|---|---|
+| `GET status` | `{version, ai:{kind,model,configured}, crawler:{state, last_run_at, next_run_at, every_hours, boards_selected, jobs_active}, extension:{token_hint}, telemetry}`; `state` is `running` for an unfinished run under 6 h, `error` for an older unfinished one or a finished run with errors and no jobs seen |
+| `GET ai` / `PUT ai` | `{kind, base_url, model, has_key}`; PUT `{kind, base_url?, model?, api_key?}` (validated by `src/ai` `saveAiConfig`; omitted key kept, `''` clears) |
+| `POST ai/test` | `{ok, ms, error?}` |
+| `GET token` / `POST token/rotate` | `{token}`; cookie only (a bearer gets 403 `cookie_only`) |
+| `GET boards` | `?q&country&provider&domain&selected&limit(<=200)&cursor` -> `{rows, selected, total, next_cursor}`, ordered by company, id |
+| `GET boards/presets` | `[{id, label, description?, count}]` from `selfhost_state.presets` (written by the crawler), else counted from catalog `extra->'presets'` |
+| `PUT boards` | `{select?, unselect?, preset?}` (ids are catalog ids, <= 5000) -> `{selected}` |
+| `POST crawl` | `{board_ids?}` -> 202 `{request_id}` (a `selfhost_crawl_requests` row the crawler claims) |
+| `GET crawl/runs` | the last 20 runs, newest first, a running one with `finished_at: null` |
+| `PUT schedule` | `{every_hours: 0, 3, 6, 12 or 24}` (0 = manual only) |
+
+## Tables and state (migration 0093)
+
+`selfhost_catalog` and `selfhost_crawl_runs` are written by the crawler; `selfhost_boards`, `selfhost_crawl_requests`
+and `selfhost_state` by the API. `selfhost_state` keys: `install_id`, `schema_ready` (set after every boot's migrate;
+the crawler waits for it), `schedule` (`{"every_hours": N}`, default 12), `ai` (`{kind, base_url, model, key_enc}`),
+`telemetry_last_sent`, `presets` (crawler). A job's board is `jobs.structured_metadata.selfhost_board`.
+
+## Schema baseline
+
+An empty database gets `schema.selfhost.sql`: `schema.sql` with every migration replayed on pgvector, dumped
+(`scripts/selfhost-baseline.sh`; its `-- baseline-through:` line names the last migration in it, later ones run as
+usual). Re-run the script after adding a migration, before a self-host release; `test/selfhost-baseline.test.ts`
+checks it builds the same tables, columns, indexes, functions and seed rows as the replay. Migration 0094 qualifies
+the function calls in `company_key()`, so `pg_dump`/restore (empty `search_path`) work on any CareerAgent database.
+
+## Telemetry
+
+Once a week (first check 10 minutes after boot) the install POSTs to `https://api.careeragent.fyi/v1/telemetry/selfhost`
+exactly: `install_id` (a random UUID made at first boot), `version`, `ai_kind`, `boards_selected`, `jobs_active`,
+`runs_7d`. No content, no names, no URLs. `TELEMETRY=off` disables it. The hosted receiver validates the body
+(extra fields dropped), allows 10 a client address an hour, and stores one `product_events` row
+`selfhost_heartbeat` with the install id as `visitor_id`; no IP or location is kept.
+
+## Backups
+
+`pg_dump` of the database plus the `/data` volume (the secret is needed to read the stored AI key and files).

@@ -1,7 +1,7 @@
 /**
  * Template thumbnails: renders a made-up resume (a fictional person) with every template to <outDir>/<id>.png,
  * page 1, about 600 px wide. Needs typst (TYPST_BIN or PATH) and FONT_PATH for the sans looks; the API image has both:
- *   docker run --rm -v ~:~ -w $PWD --entrypoint sh <api image> \
+ *   docker run --rm -v $PWD:$PWD -w $PWD --entrypoint sh <api image> \
  *     -c 'node_modules/.bin/tsx scripts/template-thumbs.ts /tmp/thumbs'
  * The sample goes through the same data.json + static source path as POST /v1/resume/render.
  */

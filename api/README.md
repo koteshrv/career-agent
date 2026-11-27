@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/koteshrv/career-agent-api/actions/workflows/ci.yml/badge.svg)](https://github.com/koteshrv/career-agent-api/actions/workflows/ci.yml)
 [![API Status](https://img.shields.io/website?url=https%3A%2F%2Fapi.careeragent.fyi%2Fhealth&label=api&up_message=online&down_message=offline)](https://api.careeragent.fyi)
-[![License: MIT](https://img.shields.io/github/license/koteshrv/career-agent-api)](LICENSE)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
 The public job registry behind the open-source [CareerAgent](https://github.com/koteshrv/career-agent) tools: a searchable index of job postings, plus the endpoints the community uses to report and curate it (jobs are loaded by the seeder straight into Postgres). Built with Node.js, Fastify, PostgreSQL, and Redis.
@@ -10,6 +10,7 @@ The public job registry behind the open-source [CareerAgent](https://github.com/
 ## Contents
 
 - [Overview](#overview)
+- [Run it yourself](#run-it-yourself)
 - [Quick Start](#quick-start)
 - [API Documentation](#api-documentation)
 - [Production Deployment](#production-deployment-docker)
@@ -38,6 +39,16 @@ The index itself is public and anonymous — nobody signs up to search it or rep
 | `POST /v1/digest/unsubscribe?token=` | The signed token in the digest's `List-Unsubscribe` header (RFC 8058 one-click). No session. |
 | `POST /v1/telegram/webhook/:secret` | `TELEGRAM_WEBHOOK_SECRET`, both as the last path segment and in Telegram's `X-Telegram-Bot-Api-Secret-Token` header. Otherwise `404`. |
 | `GET /v1/config` | None (public, `Cache-Control: public, max-age=300`). |
+
+## Run it yourself
+
+The whole CareerAgent stack (web app, this API, a crawler, Postgres) runs on your own machine with one `docker compose up`, with no account and no billing: start from the front-door repo, **https://github.com/koteshrv/career-agent**. This repo's part is the `selfhost` image (the Dockerfile's default, last stage):
+
+```bash
+docker build -t ghcr.io/koteshrv/career-agent-api:selfhost .
+```
+
+It runs with `SELFHOST=1`: one local user with every feature, nothing billed, your own AI provider, a Host-header guard, and a generated secret and extension token under the `/data` volume. Env vars, auth model, routes, telemetry (one anonymous weekly heartbeat, `TELEMETRY=off` stops it) and backups: [docs/SELFHOST.md](docs/SELFHOST.md).
 
 ## Quick Start
 
@@ -397,4 +408,4 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for the PR 
 
 ## License
 
-[MIT](LICENSE)
+[AGPL-3.0](LICENSE). If you run a modified version as a network service, offer its source to its users.

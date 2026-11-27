@@ -4,7 +4,7 @@
 -- already at the normalised key; with no image anywhere, the freshest not_found marker is kept.
 --
 -- Run after deploying the code that uses companyKey() for lookups (otherwise nothing reads the merged keys), outside
--- peak hours, as:  psql -v ON_ERROR_STOP=1 -f scratch/merge-logo-keys.sql
+-- peak hours, as:  psql -v ON_ERROR_STOP=1 -f scripts/merge-logo-keys.sql
 -- It is one transaction: inspect the two SELECTs below, then COMMIT (the script ends in ROLLBACK so a first run is a
 -- dry run; change the last line to COMMIT to apply).
 

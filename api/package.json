@@ -2,7 +2,7 @@
   "name": "career-agent-api",
   "version": "1.0.0",
   "private": true,
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
     "url": "https://github.com/koteshrv/career-agent-api.git"

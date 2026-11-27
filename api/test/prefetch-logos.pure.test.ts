@@ -2,6 +2,8 @@ import { hasSharp } from '../src/logoImage';
 import { realPng } from './pngFixture';
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+// The web repo checked out next to this one (WEB_DIR overrides); the test skips without it.
+const WEB = process.env.WEB_DIR || require('node:path').resolve(__dirname, '../../career-agent-web');
 import {
   classifyFailureWithoutCandidates,
   cleanCompanyName,
@@ -315,11 +317,11 @@ describe('Guard against wrong guesses in resolveCompanyLogo', () => {
 
 describe('seedBundledLogos', () => {
   // Needs the sibling web repo checked out; skipped on CI.
-  it.skipIf(!existsSync('~/career-agent-web/src/data/logos.json'))('reads and validates bundled web logos without errors in dry-run mode', async () => {
+  it.skipIf(!existsSync(WEB + '/src/data/logos.json'))('reads and validates bundled web logos without errors in dry-run mode', async () => {
     const res = await seedBundledLogos({
       write: false,
-      logosJsonPath: '~/career-agent-web/src/data/logos.json',
-      logosDirPath: '~/career-agent-web/public/logos',
+      logosJsonPath: WEB + '/src/data/logos.json',
+      logosDirPath: WEB + '/public/logos',
     });
 
     expect(res.total).toBeGreaterThanOrEqual(280);
