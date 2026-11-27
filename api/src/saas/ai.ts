@@ -19,6 +19,7 @@ import { atsMatch, evidencePrompt, gapSummary, parseEvidence } from './evidence'
 import { getBaseResume, resumeSourceText } from './storage';
 import { namesOf, redactPii, restorePii } from './pii-redact';
 import { AiUnavailable, generateOnPool, type CallInfo, type Chain, type ModelFeature } from './gemini-pool';
+import { AiCallFailed, AiNotConfigured, runModel } from '../ai';
 import { blockedByCaps, costUsd, limitsFor, monthByFeature, monthTokens, nextUtcDay, nextUtcMonth } from './caps';
 
 /**
@@ -46,16 +47,30 @@ export interface ModelClient {
   generateJson(prompt: string, maxOutputTokens: number, chain?: Chain, feature?: ModelFeature, names?: string[]): Promise<ModelResult>;
 }
 
-/** Model calls go through the key/model slot pool of src/saas/gemini-pool.ts; `chain` 'answer' is the Gemma chain. */
+/**
+ * THE model seam. Hosted: the key/model slot pool of src/saas/gemini-pool.ts; `chain` 'answer' is the Gemma chain.
+ * SELFHOST=1: the user's own provider (src/ai), one model for every chain; its errors become the pool's, so meter()
+ * and the routes answer the same way (a provider's 429 is AiUnavailable, 503).
+ */
 export function geminiClient(fetchImpl: typeof fetch = (...a) => globalThis.fetch(...a), log?: FastifyBaseLogger): ModelClient {
   // Every outbound prompt is redacted here, and placeholders are restored in the reply, so no call site can forget.
   return {
     generateJson: async (prompt, maxOutputTokens, chain = 'default', feature, names) => {
       const { text: safe, map } = redactPii(prompt, { names });
-      const r = await generateOnPool(safe, maxOutputTokens, chain, fetchImpl, log, feature);
+      const r = process.env.SELFHOST === '1'
+        ? await runModel(feature, safe, maxOutputTokens).catch((err) => { throw selfhostError(err, safe.length); })
+        : await generateOnPool(safe, maxOutputTokens, chain, fetchImpl, log, feature);
       return { ...r, text: restorePii(r.text, map, { json: true }) };
     },
   };
+}
+
+/** A src/ai failure with the pool's `info` (for ai_requests); a rate limit is AiUnavailable like the pool's. */
+function selfhostError(err: unknown, inputChars: number) {
+  if (!(err instanceof AiCallFailed)) return err;
+  const out = err.code === 'rate_limited' ? new AiUnavailable(err.message) : err;
+  (out as AiUnavailable).info = { code: err.code, attempts: err.attempts, trail: err.code, inputChars, outputChars: 0, thoughtTokens: 0 };
+  return out;
 }
 
 /** maxOutputTokens per feature: a runaway answer is cut off, not billed at length. */
@@ -579,10 +594,11 @@ export function outOfCredits(reply: FastifyReply, account: Account, neededQ: num
   return fail(reply, 402, 'out_of_credits', error, { needed: neededQ / 4, left: leftQ / 4, resetsAt: account.resetsAt });
 }
 
+type AiFailure = 'upstream' | 'unavailable' | 'not_configured';
 export type Metered<T> =
   | { ok: true; parsed: T; creditsLeft: number }
   | { ok: false; code: 'out_of_credits'; neededQ: number; leftQ: number }
-  | { ok: false; code: 'upstream' | 'unavailable' };
+  | { ok: false; code: AiFailure };
 
 /**
  * Reserve `credits` units at the feature's weight, call the model, parse. Refunds everything on failure and
@@ -625,7 +641,7 @@ export async function meter<T>(
     await logRequest({ id, userId: g.userId, feature, credits: 0, status, result, creditsQ: 0, latencyMs: Date.now() - t0, errorCode, info });
     emit({ name: 'ai_fail', userId: g.userId, props: { feature, status, code: errorCode } });
     log?.warn({ feature, status, errorCode, attempts: info?.attempts ?? result?.attempts, ms: Date.now() - t0, err: (err as Error).message }, 'ai request failed');
-    return { ok: false, code: err instanceof AiUnavailable ? 'unavailable' : 'upstream' };
+    return { ok: false, code: err instanceof AiNotConfigured ? 'not_configured' : err instanceof AiUnavailable ? 'unavailable' : 'upstream' };
   }
 }
 
@@ -687,9 +703,15 @@ async function metered<T>(reply: FastifyReply, g: { userId: string; account: Acc
   const r = await out;
   if (r.ok) return r;
   if (r.code === 'out_of_credits') outOfCredits(reply, g.account, r.neededQ, r.leftQ);
-  else if (r.code === 'unavailable') fail(reply, 503, 'ai_unavailable', 'The AI service has used its capacity for now. No credits were used; try again later.');
-  else fail(reply, 502, 'upstream', 'The AI service could not answer right now. No credits were used; try again in a minute.');
+  else aiFail(reply, r.code);
   return null;
+}
+
+/** The reply for a model call that failed (not for lack of credits). */
+function aiFail(reply: FastifyReply, code: AiFailure) {
+  if (code === 'not_configured') fail(reply, 503, 'ai_not_configured', 'Add an AI key in Settings to use this.');
+  else if (code === 'unavailable') fail(reply, 503, 'ai_unavailable', 'The AI service has used its capacity for now. No credits were used; try again later.');
+  else fail(reply, 502, 'upstream', 'The AI service could not answer right now. No credits were used; try again in a minute.');
 }
 
 const tooBig = (profile: unknown) => JSON.stringify(profile ?? {}).length > MAX_PROFILE_CHARS;
@@ -1488,8 +1510,7 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
           const cap = { status: 0, body: {} as object };
           const fake = { code(c: number) { cap.status = c; return fake; }, send(b: object) { cap.body = b; return fake; } } as unknown as FastifyReply;
           if (r.code === 'out_of_credits') outOfCredits(fake, g.account, r.neededQ, r.leftQ);
-          else if (r.code === 'unavailable') fail(fake, 503, 'ai_unavailable', 'The AI service has used its capacity for now. No credits were used; try again later.');
-          else fail(fake, 502, 'upstream', 'The AI service could not answer right now. No credits were used; try again in a minute.');
+          else aiFail(fake, r.code);
           emit({ stage: 'error', status: cap.status, body: cap.body });
         }
       } catch (err) {
@@ -1502,8 +1523,7 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
     const r = await run();
     if (!r.ok) {
       if (r.code === 'out_of_credits') outOfCredits(reply, g.account, r.neededQ, r.leftQ);
-      else if (r.code === 'unavailable') fail(reply, 503, 'ai_unavailable', 'The AI service has used its capacity for now. No credits were used; try again later.');
-      else fail(reply, 502, 'upstream', 'The AI service could not answer right now. No credits were used; try again in a minute.');
+      else aiFail(reply, r.code);
       return reply;
     }
     return r.result;
