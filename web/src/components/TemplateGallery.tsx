@@ -21,7 +21,7 @@ function Thumb({ id, className }: { id: ResumeTemplate; className?: string }) {
           ))}
         </div>
       ) : (
-        <img src={`/resume-templates/${id}.png`} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} className="size-full object-cover object-top" />
+        <img src={`/resume-templates/${id}.webp`} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} className="size-full object-cover object-top" />
       )}
     </div>
   );
