@@ -707,7 +707,7 @@ BEGIN
   END IF;
   SELECT p.core_title, p.job_category, p.seniority, p.yoe_min, p.yoe_max, p.skills, p.cities
     INTO NEW.core_title, NEW.job_category, NEW.seniority, NEW.yoe_min, NEW.yoe_max, NEW.skills, NEW.cities
-    FROM jobs_promoted_cols(NEW.structured_metadata) p;
+    FROM public.jobs_promoted_cols(NEW.structured_metadata) p;
   RETURN NEW;
 END $$;
 
@@ -1037,11 +1037,11 @@ $$;
 
 -- Only a name ending in ')' can carry a tag: the other nine in ten skip the regexes.
 CREATE OR REPLACE FUNCTION company_base(c text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
-  SELECT CASE WHEN right(btrim(c), 1) = ')' THEN company_base_tagged(c) ELSE btrim(c) END
+  SELECT CASE WHEN right(btrim(c), 1) = ')' THEN public.company_base_tagged(c) ELSE btrim(c) END
 $$;
 
 CREATE OR REPLACE FUNCTION company_key(c text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
-  SELECT lower(company_base(c))
+  SELECT lower(public.company_base(c))
 $$;
 
 CREATE INDEX IF NOT EXISTS idx_jobs_active_company_key ON jobs (company_key(company), posted_at DESC NULLS LAST, created_at DESC)
@@ -1198,3 +1198,45 @@ CREATE TABLE IF NOT EXISTS company_tier (
     industry TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_company_tier_industry ON company_tier (industry) WHERE industry IS NOT NULL;
+
+-- 0093_selfhost: self-host mode tables (see migrations/0093_selfhost.sql)
+CREATE TABLE IF NOT EXISTS selfhost_catalog (
+    id TEXT PRIMARY KEY,
+    company TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    domain TEXT,
+    country TEXT,
+    url TEXT NOT NULL,
+    api TEXT,
+    extra JSONB NOT NULL DEFAULT '{}',
+    source TEXT NOT NULL DEFAULT 'bundled',
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS selfhost_boards (
+    catalog_id TEXT PRIMARY KEY,
+    selected BOOLEAN NOT NULL DEFAULT TRUE,
+    custom BOOLEAN NOT NULL DEFAULT FALSE,
+    added_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS selfhost_crawl_requests (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    board_ids TEXT[],
+    requested_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+    claimed_at TIMESTAMP WITH TIME ZONE
+);
+CREATE INDEX IF NOT EXISTS idx_selfhost_crawl_requests_open ON selfhost_crawl_requests (requested_at) WHERE claimed_at IS NULL;
+CREATE TABLE IF NOT EXISTS selfhost_crawl_runs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    started_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+    finished_at TIMESTAMP WITH TIME ZONE,
+    boards INTEGER NOT NULL DEFAULT 0,
+    jobs_seen INTEGER NOT NULL DEFAULT 0,
+    jobs_new INTEGER NOT NULL DEFAULT 0,
+    jobs_expired INTEGER NOT NULL DEFAULT 0,
+    errors JSONB NOT NULL DEFAULT '[]'
+);
+CREATE INDEX IF NOT EXISTS idx_selfhost_crawl_runs_started ON selfhost_crawl_runs (started_at DESC);
+CREATE TABLE IF NOT EXISTS selfhost_state (
+    key TEXT PRIMARY KEY,
+    value JSONB NOT NULL
+);

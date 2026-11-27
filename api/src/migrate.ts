@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Client } from 'pg';
 import { config } from './config';
+import { SELFHOST } from './selfhost/env';
 
 const ROOT = path.join(__dirname, '..');
 const MIGRATIONS_DIR = path.join(ROOT, 'migrations');
@@ -16,14 +17,19 @@ const LAST_MANUAL_MIGRATION = '0008_cleaned_description.sql';
  * every boot (see index.ts), so deploying a new image can never leave the
  * code ahead of the schema.
  *
- * - Empty database: applies schema.sql, which already contains every migration.
+ * - Empty database: applies schema.sql, which already contains every migration. A self-host install (SELFHOST=1)
+ *   applies schema.selfhost.sql instead: schema.sql with every migration replayed, dumped by
+ *   scripts/selfhost-baseline.sh; its `-- baseline-through:` line names the last migration it holds, and the
+ *   ones after it run as usual.
  * - Otherwise: applies each migrations/*.sql not yet recorded in
  *   schema_migrations, in name order, one transaction per file.
  *
  * Uses its own connection rather than the pool: a migration may legitimately
  * run longer than the pool's 10-second statement_timeout.
  */
-export async function migrate(databaseUrl: string = config.databaseUrl): Promise<string[]> {
+export async function migrate(
+  databaseUrl: string = config.databaseUrl, schemaFile = SELFHOST ? 'schema.selfhost.sql' : 'schema.sql'
+): Promise<string[]> {
   const client = new Client({ connectionString: databaseUrl, connectionTimeoutMillis: 8000 });
   await client.connect();
   try {
@@ -49,8 +55,10 @@ export async function migrate(databaseUrl: string = config.databaseUrl): Promise
       let baseline: string[];
       await client.query('BEGIN');
       if (jobsColumns.length === 0) {
-        await client.query(readFileSync(path.join(ROOT, 'schema.sql'), 'utf-8'));
-        baseline = files;
+        const sql = readFileSync(path.join(ROOT, schemaFile), 'utf-8');
+        await client.query(sql);
+        const through = /^-- baseline-through: (\S+)$/m.exec(sql)?.[1];
+        baseline = through ? files.filter((f) => f <= through) : files;
       } else if (jobsColumns.includes('cleaned_description')) {
         baseline = files.filter((f) => f <= LAST_MANUAL_MIGRATION);
       } else {
