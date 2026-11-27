@@ -1,5 +1,8 @@
 import dotenv from 'dotenv';
+import { applySelfhostEnv } from './selfhost/env';
 dotenv.config({ quiet: true });
+// SELFHOST=1: fills IP_SALT, JWT_SECRET, FILE_ENC_KEY, ... from the install's own secret (src/selfhost/env.ts).
+applySelfhostEnv();
 
 const isProduction = process.env.NODE_ENV === 'production';
 

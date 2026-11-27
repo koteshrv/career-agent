@@ -20,6 +20,7 @@ import { getBaseResume, resumeSourceText } from './storage';
 import { namesOf, redactPii, restorePii } from './pii-redact';
 import { AiUnavailable, generateOnPool, type CallInfo, type Chain, type ModelFeature } from './gemini-pool';
 import { blockedByCaps, costUsd, limitsFor, monthByFeature, monthTokens, nextUtcDay, nextUtcMonth } from './caps';
+import { SELFHOST } from '../selfhost/env';
 
 /**
  * /v1/ai/* (contract section 6). Every route: session, entitlement (403
@@ -601,7 +602,7 @@ export async function meter<T>(
 ): Promise<Metered<T>> {
   const id = randomUUID();
   const kind = kindOverride ?? KIND_OF[feature];
-  const q = quarters(kind, credits);
+  const q = SELFHOST ? 0 : quarters(kind, credits); // self-host: nothing is deducted
   const r = q > 0 ? await reserve(g.userId, q, g.account) : null;
   if (q > 0 && !r) emit({ name: 'out_of_credits', userId: g.userId, props: { feature } });
   if (q > 0 && !r) return { ok: false, code: 'out_of_credits', neededQ: q, leftQ: await leftQuarters(g.userId, g.account) };

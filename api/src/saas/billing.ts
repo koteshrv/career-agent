@@ -1,6 +1,7 @@
 import { emit } from '../events';
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { pool } from '../db';
+import { SELFHOST } from '../selfhost/env';
 import { checkRateLimit } from '../redis';
 import { secretEquals } from '../app';
 import { config } from '../config';
@@ -17,6 +18,8 @@ const NO_SUBSCRIPTION: Subscription = {
   plan: 'free', status: 'none', interval: null, currency: null,
   currentPeriodEnd: null, cancelAtPeriodEnd: false, provider: null, pastDue: false, once: false, nextPlan: null,
 };
+// Self-host (SELFHOST=1): the one local user has Pro, nothing to pay or renew.
+const SELFHOST_SUBSCRIPTION: Subscription = { ...NO_SUBSCRIPTION, plan: 'pro', status: 'active' };
 const PAST_DUE_GRACE_MS = 3 * 86_400_000;
 // A checkout expires at Razorpay after 30 minutes (expire_by); it is handed out
 // again only in its first 20, so a reused one still leaves time to pay.
@@ -89,6 +92,7 @@ async function currentRow(userId: string): Promise<SubscriptionRow | null> {
  * period end either way.
  */
 export async function getSubscription(userId: string): Promise<Subscription> {
+  if (SELFHOST) return SELFHOST_SUBSCRIPTION;
   const row = await currentRow(userId);
   if (!row) return NO_SUBSCRIPTION;
   const end = row.current_period_end?.getTime() ?? 0;

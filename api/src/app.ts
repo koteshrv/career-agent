@@ -45,6 +45,9 @@ import {
 import { verifyNodeToken } from './saas/nodeTokens';
 import { jobPostingLd, sitemapIndex, urlset, SITEMAP_SHARD } from './seo';
 import { isValidSectorId } from './sector';
+import { SELFHOST } from './selfhost/env';
+import { installSelfhost } from './selfhost';
+import { telemetryReceiverRoutes } from './selfhost/telemetry';
 
 export function getTrustedClientIp(request: { headers: Record<string, string | string[] | undefined> }): string | undefined {
   if (!config.trustedIpHeader) return undefined;
@@ -189,6 +192,8 @@ const app = Fastify({
   bodyLimit: 10 * 1024 * 1024,
   genReqId: () => crypto.randomUUID(),
 });
+// Self-host (SELFHOST=1): Host guard (421) and the routes that do not exist there (404), before anything else runs.
+if (SELFHOST) installSelfhost(app);
 
 const SITE_CORS = {
   origin: (origin: string | undefined, cb: (err: Error | null, allow: boolean) => void) => {
@@ -220,6 +225,7 @@ export function secretEquals(given: unknown, expected: string): boolean {
 export const isLoadtestKey = (request: FastifyRequest) => secretEquals(request.headers['x-api-key'], config.loadtestApiKey);
 
 app.decorate('authenticate', async (request: FastifyRequest, reply: any) => {
+  if (SELFHOST) return; // self-host: the index is the user's own, no reader token (Host guard in src/selfhost)
   // Trusted nodes (the seeder, cron jobs) have no browser to solve a Turnstile
   // challenge with, so they send the shared NODE_API_KEY instead of a JWT.
   if (secretEquals(request.headers['x-api-key'], config.nodeApiKey) || isLoadtestKey(request)) return;
@@ -1036,7 +1042,9 @@ async function searchJobRowsUncached(search: JobSearch): Promise<SearchResult> {
   const hasText = qTerms.length + softTerms.length > 0;
   // jobs_in holds India; other countries are served by the frozen full index (jobs), then Postgres full-text if it fails.
   let outsideIndia = hasText && countries.length > 0 && !countries.includes('IN');
-  if (hasText || hasSector) {
+  // Self-host without MEILI_URL: words go to Postgres full-text (search_tsv), the fallback the world index uses below.
+  if (SELFHOST && hasText && !hasSector && !isMeiliEnabled()) outsideIndia = true;
+  else if (hasText || hasSector) {
     if (!isMeiliEnabled()) {
       throw new MeiliSearchError('Search is temporarily unavailable. Please try again in a few moments.', 'search_unavailable', 503);
     }
@@ -2237,6 +2245,8 @@ app.post('/v1/telemetry/autofill', { config: { budget: BUDGETS.autofill } }, asy
   return reply.send({ success: true });
 });
 
+// The hosted API receives self-host installs' weekly heartbeat (src/selfhost/telemetry.ts).
+if (!SELFHOST) app.register(telemetryReceiverRoutes);
 app.register(saasPlugin);
 app.register(statsRoutes);
 app.register(seoEntityRoutes);

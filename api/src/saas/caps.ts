@@ -1,5 +1,6 @@
 import type { FastifyBaseLogger, FastifyReply } from 'fastify';
 import { pool } from '../db';
+import { SELFHOST } from '../selfhost/env';
 import { notifyAdmins } from '../notify';
 import { incrementCounter, redis } from '../redis';
 import { secondsToUtcMidnight } from '../quota';
@@ -77,6 +78,7 @@ export async function spendToday(): Promise<number> {
  * Alerts the admins once per UTC day per level. Fails open: a database error here is not a reason to pause AI.
  */
 export async function aiPaused(paidManual: boolean, log: FastifyBaseLogger): Promise<boolean> {
+  if (SELFHOST) return false; // the user's own provider and budget
   const budget = num('AI_DAILY_BUDGET_USD', 10);
   const spent = await spendToday().catch(() => 0);
   const level = spent >= 2 * budget ? 'hard' : spent >= budget ? 'soft' : null;
@@ -119,6 +121,7 @@ export type CapBlock = { status: 429 | 503; body: Record<string, unknown>; retry
 export async function capBlock(
   userId: string, plan: PlanId, feature: CapFeature, log: FastifyBaseLogger
 ): Promise<CapBlock | null> {
+  if (SELFHOST) return null; // no per-minute / monthly caps on a self-host install
   if (await aiPaused(plan !== 'free', log)) {
     return { status: 503, body: { error: 'AI features are paused for today. Please try again tomorrow.', code: 'ai_paused' } };
   }
@@ -145,6 +148,7 @@ export async function capBlock(
 export async function blockedByCaps(
   reply: FastifyReply, userId: string, plan: PlanId, feature: CapFeature
 ): Promise<boolean> {
+  if (SELFHOST) return false;
   const block = await capBlock(userId, plan, feature, reply.log);
   if (!block) return false;
   if (block.retryAfter) reply.header('Retry-After', String(block.retryAfter));

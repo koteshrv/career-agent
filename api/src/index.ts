@@ -5,6 +5,8 @@ import { config } from "./config";
 import { migrate } from "./migrate";
 import { startKeepWarm } from "./warm";
 import { startRetention } from './retention';
+import { SELFHOST } from './selfhost/env';
+import { bootSelfhost } from './selfhost';
 
 /**
  * Process entry point: brings the database schema up to date, then boots the
@@ -28,6 +30,8 @@ async function main() {
     }, 60_000);
     retry.unref();
   }
+  // Self-host: local user, install id, schema_ready for the crawler (after migrate, before serving).
+  if (SELFHOST) await bootSelfhost(app.log);
   await app.listen({ port: config.port, host: '0.0.0.0' });
   startKeepWarm(app.log, bootWarm);
   startRankScheduler(app.log);

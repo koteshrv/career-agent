@@ -1,6 +1,7 @@
 import type { FastifyBaseLogger, FastifyRequest } from 'fastify';
 import { config } from './config';
 import { DB } from './db';
+import { SELFHOST } from './selfhost/env';
 import { incrementCounter, redis } from './redis';
 import { getTrustedClientIp, ipKey, isPrivateIp, secretEquals } from './app';
 import { readCookie, sha256, SESSION_COOKIE } from './saas/session';
@@ -75,6 +76,7 @@ export function secondsToUtcMidnight(now = new Date()): number {
  * cookie, and a Set-Cookie must never ride on this publicly cacheable response.
  */
 export async function principalFor(request: FastifyRequest): Promise<Principal | null> {
+  if (SELFHOST) return null; // one local user: nothing to count
   if (secretEquals(request.headers['x-api-key'], config.nodeApiKey) || secretEquals(request.headers['x-api-key'], config.loadtestApiKey)) return null;
   // A self-hosted install's node token counts against its owner's quota, so minting tokens can't unlock bulk copying.
   const nodeToken = request.headers['x-node-token'];

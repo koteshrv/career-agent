@@ -38,6 +38,8 @@ import { telegramRoutes } from './telegram';
 import { resumeRoutes } from './resume';
 import { eventRoutes } from './events';
 import { adminApiMetricsRoutes } from './adminApiMetrics';
+import { SELFHOST } from '../selfhost/env';
+import { selfhostRoutes } from '../selfhost';
 
 const DEFAULT_CODES: Record<number, string> = {
   400: 'invalid_input', 401: 'unauthenticated', 403: 'csrf', 404: 'not_found',
@@ -83,7 +85,8 @@ export async function saasPlugin(app: FastifyInstance) {
     // accepts it then ignores the cookie: there is nothing to forge. The extension's origin is chrome-extension://.
     // The dashboard's admin proxy (ADMIN_PROXY_TOKEN, private socket, no cookie) is server-to-server too.
     const origin = request.headers.origin;
-    if (request.url.startsWith('/v1/admin/') && proxyAdmin(request)) { /* no browser involved */ } else if (extensionBearer(request) === undefined && (!origin || !config.allowedOrigins.includes(origin))) {
+    // Self-host: the root hook in src/selfhost already applied its Origin rule to every write.
+    if (SELFHOST) { /* checked */ } else if (request.url.startsWith('/v1/admin/') && proxyAdmin(request)) { /* no browser involved */ } else if (extensionBearer(request) === undefined && (!origin || !config.allowedOrigins.includes(origin))) {
       throw new SaasError(403, 'csrf', 'This request was blocked for your security. Please reload the page and try again.');
     }
     const type = (request.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
@@ -163,4 +166,5 @@ export async function saasPlugin(app: FastifyInstance) {
   await app.register(syncRoutes);
   await app.register(accountRoutes);
   await app.register(autofillReportRoutes);
+  if (SELFHOST) await app.register(selfhostRoutes);
 }

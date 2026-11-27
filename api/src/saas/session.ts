@@ -6,6 +6,8 @@ import { emit } from '../events';
 import { hashClientIp, getTrustedClientIp, isValidUuid, secretEquals } from '../app';
 import { getSubscription } from './billing';
 import { accountFor, entitlementsFor, getUsage, type CreditKind } from './credits';
+import { SELFHOST } from '../selfhost/env';
+import { selfhostBearerUser } from '../selfhost/auth';
 
 // Shapes the web client reads (career-agent-web src/lib/saas/types.ts).
 // Two paid plans: plus and pro (legacy basic is read as pro).
@@ -51,7 +53,8 @@ export interface Usage {
   creditsUsed: number;
   resetsAt: string | null;
 }
-export interface Session { user: User; subscription: Subscription; usage: Usage; entitlements: Feature[] }
+/** selfhost: true on a self-host install (SELFHOST=1): one local user, every feature, nothing billed. */
+export interface Session { user: User; subscription: Subscription; usage: Usage; entitlements: Feature[]; selfhost?: true }
 
 /**
  * An error the SaaS error handler (src/saas/index.ts) turns into
@@ -157,6 +160,9 @@ export function clearSessionCookie(request: FastifyRequest, reply: FastifyReply)
 export async function requireUser(request: FastifyRequest): Promise<{ id: string; email: string }> {
   const cached = resolved.get(request);
   if (cached) return cached;
+  // Self-host: the install token (Bearer cas_...) works on every route that takes a signed-in user.
+  const local = SELFHOST ? await selfhostBearerUser(request) : undefined;
+  if (local) { resolved.set(request, local); return local; }
   const token = readCookie(request, SESSION_COOKIE);
   if (!token) throw new SaasError(401, 'unauthenticated', 'Please sign in.');
   const id = sha256(token);
@@ -272,5 +278,6 @@ export async function getSessionPayload(userId: string): Promise<Session> {
     subscription,
     usage,
     entitlements: entitlementsFor(account.plan, account.included),
+    ...(SELFHOST ? { selfhost: true as const } : {}),
   };
 }

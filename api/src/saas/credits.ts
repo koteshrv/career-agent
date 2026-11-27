@@ -1,4 +1,5 @@
 import { pool } from '../db';
+import { SELFHOST } from '../selfhost/env';
 import { getSubscription } from './billing';
 import type { Feature, PlanId, Usage } from './session';
 
@@ -97,12 +98,15 @@ export interface Account {
   included: number;
 }
 
+export const SELFHOST_CREDITS = 1_000_000;
+
 export async function accountFor(userId: string): Promise<Account> {
   const sub = await getSubscription(userId);
   const plan = sub.plan; // billing already applies the status rules of section 7
   // Free: the calendar month (UTC), resetting on the 1st.
   const { start, end } = creditPeriod(plan !== 'free' && sub.currentPeriodEnd ? new Date(sub.currentPeriodEnd) : null);
-  return { plan, included: planCredits(plan), periodStart: start, resetsAt: end.toISOString() };
+  // Self-host: the user's own AI provider pays, so the pool is effectively unlimited (and meter() reserves nothing).
+  return { plan, included: SELFHOST ? SELFHOST_CREDITS : planCredits(plan), periodStart: start, resetsAt: end.toISOString() };
 }
 
 /** Quarter-credits used this period. */
@@ -152,6 +156,7 @@ export interface Reservation { monthlyQ: number; bonus: { id: string; q: number 
  * for the transaction, so concurrent reserves of one account queue and never overspend.
  */
 export async function reserve(userId: string, q: number, a: Account): Promise<Reservation | null> {
+  if (SELFHOST) return { monthlyQ: 0, bonus: [] }; // nothing is deducted on a self-host install
   if (q <= 0) return null;
   const client = await pool.connect();
   try {
