@@ -241,6 +241,11 @@ describe('revealsSystem', () => {
 });
 
 describe('chat model order', () => {
+  it('gives a chat turn a 50 s deadline and other calls 85 s', async () => {
+    const { deadlineMs } = await import('../src/saas/gemini-pool');
+    expect(deadlineMs('chat')).toBe(50_000);
+    expect(deadlineMs('tailor')).toBe(85_000);
+  });
   it('runs chat on Gemma only unless GEMINI_MODELS_CHAT is set', async () => {
     const { geminiModels } = await import('../src/saas/gemini-pool');
     const prev = { m: process.env.GEMINI_MODELS, c: process.env.GEMINI_MODELS_CHAT, a: process.env.GEMINI_MODELS_ANSWER };

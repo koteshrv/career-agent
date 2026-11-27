@@ -55,7 +55,10 @@ const MIN_ATTEMPT_MS = 5_000;
 const envNum = (name: string, dflt: number) => Number(process.env[name]) || dflt;
 export const attemptTimeoutMs = (feature?: ModelFeature) =>
   (feature && Number(process.env[`GEMINI_TIMEOUT_MS_${feature.toUpperCase()}`])) || (feature && FEATURE_TIMEOUT_MS[feature]) || envNum('GEMINI_TIMEOUT_MS', 75_000);
-export const deadlineMs = () => envNum('GEMINI_DEADLINE_MS', 85_000);
+/** A chat turn gives up sooner than other calls (the user is watching and can send again): 50 s, else 85 s. */
+const FEATURE_DEADLINE_MS: Partial<Record<ModelFeature, number>> = { chat: 50_000 };
+export const deadlineMs = (feature?: ModelFeature) =>
+  (feature && Number(process.env[`GEMINI_DEADLINE_MS_${feature.toUpperCase()}`])) || (feature && FEATURE_DEADLINE_MS[feature]) || envNum('GEMINI_DEADLINE_MS', 85_000);
 
 /**
  * Per-model circuit breaker, in memory per process. GEMINI_BREAKER_FAILS (3) consecutive timeouts / 5xx / empty replies
@@ -235,7 +238,7 @@ export async function generateOnPool(
 ): Promise<GeminiResult> {
   if (!geminiKeys(chain).length) throw new Error('GEMINI_API_KEY is not set');
   const started = Date.now();
-  const deadline = started + deadlineMs();
+  const deadline = started + deadlineMs(feature);
   try {
     return await poolRound(prompt, maxOutputTokens, chain, fetchImpl, log, feature, started, deadline);
   } catch (err: any) {
