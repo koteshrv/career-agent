@@ -20,7 +20,7 @@ SEEDER_DIR=${SEEDER_DIR:-$ROOT/../sh-seeder}
 API_DOCKERFILE=${API_DOCKERFILE:-Dockerfile}
 WEB_DOCKERFILE=${WEB_DOCKERFILE:-Dockerfile}
 SEEDER_DOCKERFILE=${SEEDER_DOCKERFILE:-Dockerfile}
-API_TARGET=${API_TARGET:-}
+API_TARGET=${API_TARGET:-runtime}         # the api Dockerfile's last stage is the LaTeX worker
 WEB_TARGET=${WEB_TARGET:-}
 SEEDER_TARGET=${SEEDER_TARGET:-selfhost}
 
@@ -28,7 +28,7 @@ compose() { docker compose -p "$PROJECT" -f docker-compose.yml -f scripts/smoke/
 
 build() { # name dir dockerfile target [build-args...]
   local name=$1 dir=$2 file=$3 target=$4; shift 4
-  [[ -f "$dir/$file" ]] || { echo "smoke: $dir/$file not found (set ${name^^}_DIR / ${name^^}_DOCKERFILE)" >&2; exit 2; }
+  [[ -f "$dir/$file" ]] || { echo "smoke: $dir/$file not found (set API_DIR, WEB_DIR, SEEDER_DIR or the *_DOCKERFILE vars)" >&2; exit 2; }
   echo "smoke: building $name from $dir/$file${target:+ (target $target)}"
   docker build -q -t "careeragent-$name:smoke" -f "$dir/$file" ${target:+--target "$target"} "$@" "$dir" >/dev/null
 }
