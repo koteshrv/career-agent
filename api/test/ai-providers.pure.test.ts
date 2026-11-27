@@ -157,7 +157,7 @@ describe('gemini', () => {
 });
 
 describe('anthropic', () => {
-  const ant = () => providerFor({ kind: 'anthropic', base_url: base, model: 'claude-opus-5-5', api_key: 'sk-ant-secret' });
+  const ant = () => providerFor({ kind: 'anthropic', base_url: base, model: 'claude-sonnet-5-5', api_key: 'sk-ant-secret' });
   const msg = (text: string, stop = 'end_turn') => ({ content: [{ type: 'thinking', thinking: '' }, { type: 'text', text }], stop_reason: stop, usage: { input_tokens: 7, output_tokens: 2 } });
   it('posts the Messages API with version and key headers, JSON rule in system, thinking headroom', async () => {
     handler = (_s, _n, res) => json(res, msg('{"ok":1}'));
@@ -166,7 +166,7 @@ describe('anthropic', () => {
     expect(s.url).toBe('/v1/messages');
     expect(s.headers['x-api-key']).toBe('sk-ant-secret');
     expect(s.headers['anthropic-version']).toBe('2023-06-01');
-    expect(s.body).toMatchObject({ model: 'claude-opus-5-5', max_tokens: 4196, output_config: { effort: 'low' } });
+    expect(s.body).toMatchObject({ model: 'claude-sonnet-5-5', max_tokens: 4196, output_config: { effort: 'low' } });
     expect(s.body.system).toMatch(/JSON/);
   });
   it('drops effort for a model that rejects it; a refusal is a typed failure', async () => {
@@ -206,6 +206,11 @@ describe('config, none, test', () => {
 
     handler = (_s, _n, res) => json(res, {}, 401);
     expect(await testProvider()).toMatchObject({ ok: false, error: expect.stringMatching(/rejected the API key/) });
+  });
+
+  it('anthropic defaults to claude-sonnet-5-5', async () => {
+    await saveAiConfig({ kind: 'anthropic', api_key: 'k' });
+    expect(await getProviderFromState()).toMatchObject({ kind: 'anthropic', model: 'claude-sonnet-5-5' });
   });
 
   it('the env default hook: AI_KIND / AI_BASE_URL / AI_MODEL / AI_API_KEY', async () => {
@@ -259,10 +264,32 @@ describe('the seam (geminiClient in src/saas/ai.ts)', () => {
     const { AiUnavailable } = await import('../src/saas/gemini-pool');
     const c = await client(vi.fn() as any);
     const g = { userId: 'u', account: {} as any };
-    expect(await meter(g, 'resume_chat', 0, () => c.generateJson('p', 10), (t) => t)).toEqual({ ok: false, code: 'not_configured' });
+    expect(await meter(g, 'resume_chat', 0, () => c.generateJson('p', 10), (t) => t)).toMatchObject({ ok: false, code: 'not_configured' });
 
     setAiConfigHooks({ loadConfig: async () => ({ kind: 'openai_compat', base_url: `${base}/v1`, model: 'local' }), saveConfig: async () => {} });
     handler = (_s, _n, res) => json(res, {}, 429);
     expect(await c.generateJson('p', 10).catch((e) => e)).toBeInstanceOf(AiUnavailable);
+  });
+
+  it("SELFHOST=1: a failed call carries the provider's own reason (no key, no prompt); hosted keeps its wording", async () => {
+    const { meter } = await import('../src/saas/ai');
+    const g = { userId: 'u', account: {} as any };
+    process.env.SELFHOST = '1';
+    setAiConfigHooks({ loadConfig: async () => ({ kind: 'openai_compat', base_url: `${base}/v1`, model: 'local', api_key: 'sk-secret-1234' }), saveConfig: async () => {} });
+    const c = await client(vi.fn() as any);
+    handler = (_s, _n, res) => json(res, { error: 'bad key sk-secret-1234' }, 401);
+    const r: any = await meter(g, 'resume_chat', 0, () => c.generateJson('my secret prompt', 10), (t) => t);
+    expect(r).toMatchObject({ ok: false, code: 'upstream', reason: expect.stringMatching(/rejected the API key/) });
+    expect(r.reason).not.toMatch(/sk-secret|secret prompt|No credits/);
+
+    handler = (_s, _n, res) => json(res, {}, 429);
+    expect(await meter(g, 'resume_chat', 0, () => c.generateJson('p', 10), (t) => t)).toMatchObject({ code: 'unavailable', reason: expect.stringMatching(/limiting requests/) });
+
+    handler = (_s, _n, res) => json(res, chat('{}'));
+    expect(await meter(g, 'resume_chat', 0, () => c.generateJson('p', 10), () => { throw new SyntaxError('x'); })).toMatchObject({ reason: 'The AI call failed. Try again.' });
+
+    delete process.env.SELFHOST; // hosted: no reason, so the routes keep the "No credits were used" wording
+    const hosted: any = await meter(g, 'resume_chat', 0, async () => { throw new Error('boom'); }, (t) => t);
+    expect(hosted).toEqual({ ok: false, code: 'upstream' });
   });
 });

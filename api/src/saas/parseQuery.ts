@@ -6,7 +6,7 @@ import { COMPANY_TIERS, EMPLOYMENT_TYPES, INDUSTRIES, JOB_CATEGORIES, KNOWN_SKIL
 import { clientIp, peekUser, SaasError } from './session';
 import { loadFeatures } from './features';
 import { data, parseJson, type ModelClient } from './ai';
-import { AiNotConfigured } from '../ai';
+import { AiCallFailed, AiNotConfigured } from '../ai';
 
 /**
  * POST /v1/ai/parse-query: a plain-language search ("remote react jobs in pune paying 20 lpa") to the same filter params the Jobs
@@ -88,6 +88,7 @@ export function registerParseQuery(app: FastifyInstance, model: ModelClient) {
       parsed = sanitizeParsed(parseJson(r.text));
     } catch (err) {
       if (err instanceof AiNotConfigured) throw err; // self-host with no AI: 503 ai_not_configured
+      if (process.env.SELFHOST === '1' && err instanceof AiCallFailed) throw new SaasError(502, 'upstream', err.message); // the provider's own reason
       throw new SaasError(502, 'upstream', 'Could not read that search right now. Use the filters instead.');
     }
     const out = { ...parsed, source: 'ai' as const };

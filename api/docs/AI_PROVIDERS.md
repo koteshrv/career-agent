@@ -16,6 +16,10 @@ Errors: `AiNotConfigured` (kind `none`) becomes `503 {code: 'ai_not_configured'}
 code and `aiFail()`; parse-query rethrows it); a provider 429 after retries becomes the pool's `AiUnavailable` (503
 `ai_unavailable`); any other `AiCallFailed` is 502 `upstream`. The failure `code` (`key_rejected`, `model_not_found`,
 `rate_limited`, `upstream`, `network`, `timeout`, `bad_request`, `refused`, `empty`) lands in `ai_requests.error_code`.
+In SELFHOST the reply's `error` is the provider's own plain-language reason (`meter()` returns it as `reason`,
+`selfhostReason()` in `ai.ts`): the fixed `AiCallFailed` sentence (at most the model name and the provider's host, never
+the key, the prompt or the provider's error body), a fixed sentence for an unreadable answer, or "The AI call failed.
+Try again." Status and `code` stay as above. Hosted (`SELFHOST` unset) keeps its "No credits were used" wording.
 Credits: the seam reserves nothing; `meter()` and caps belong to the SELFHOST auth layer (unlimited account, caps skipped).
 
 Embeddings are off in self-host (`embedLogged` returns null) unless `EMBED_PROVIDER=ollama` (see `src/saas/embed.ts`);
@@ -29,6 +33,10 @@ matching then ranks without stage-1 vectors.
 | `openai_compat` | `{base_url}/chat/completions` (base_url ends in `/v1`) | `Authorization: Bearer` (optional) | `response_format: json_object`, dropped for good after a 400 (LM Studio); `max_completion_tokens` after a 400 naming it (newer OpenAI models); `<think>` blocks stripped |
 | `anthropic` | `{base_url or api.anthropic.com}/v1/messages`, `anthropic-version: 2023-06-01` | `x-api-key` | rule in `system` (no prefill); `max_tokens` = cap + 4096 thinking headroom, `output_config.effort: 'low'`, dropped after a 400 naming it |
 | `none` | - | - | every call throws `AiNotConfigured` |
+
+Default models: `gemini-flash-latest` for `gemini`; `claude-sonnet-5-5` for `anthropic` (balanced cost and quality;
+the setup UI offers `claude-haiku-5-5` for cheaper bulk scoring); `openai_compat` has none (the user names one).
+The per-attempt timeout is 120 s for every feature, chat included (hosted chat stops after 50 s): local models are slow.
 
 `openai_compat` covers Ollama (`http://host.docker.internal:11434/v1`), LM Studio, OpenRouter, Groq, OpenAI and the
 CLI bridge (`http://host.docker.internal:8765/v1`, key = bridge token).

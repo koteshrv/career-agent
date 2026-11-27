@@ -46,7 +46,7 @@ export class AiCallFailed extends Error {
 }
 
 export const DEFAULT_MODEL: Record<AiKind, string> = {
-  gemini: 'gemini-flash-latest', openai_compat: '', anthropic: 'claude-opus-5-5', none: '',
+  gemini: 'gemini-flash-latest', openai_compat: '', anthropic: 'claude-sonnet-5-5', none: '',
 };
 
 // ---------------------------------------------------------------- config
