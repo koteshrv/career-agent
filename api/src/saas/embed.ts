@@ -237,6 +237,9 @@ async function logEmbed(model: string, tokens: number, status: string, latencyMs
 
 /** embedTexts, logged; null when the call failed (logged too) or the global budget is spent. */
 async function embedLogged(texts: string[], log: FastifyBaseLogger, kind: 'document' | 'query' = 'document'): Promise<number[][] | null> {
+  // Self-host: the user's AI provider may have no embeddings, so they are off unless EMBED_PROVIDER=ollama; matching
+  // then ranks without stage-1 vectors.
+  if (process.env.SELFHOST === '1' && !useOllama()) return null;
   if (!useOllama() && !embedBudgetExempt() && (await aiPaused(false, log))) return null;
   try {
     const t0 = Date.now();

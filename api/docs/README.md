@@ -2,6 +2,7 @@
 
 - [MEILISEARCH.md](MEILISEARCH.md) Meilisearch free-text search engine, sync cron, nightly reconcile, and rebuild instructions.
 - [RANKING.md](RANKING.md) stored Rank all: depth by plan, floor/cap, cursor, rebuild triggers, timings.
+- [AI_PROVIDERS.md](AI_PROVIDERS.md) self-host AI layer (`src/ai`): providers, the SELFHOST seam in `geminiClient`, config hooks, how to add a provider.
 - [LOGOS.md](LOGOS.md) company logo waterfall (override, Wikidata, site assets, Google), low_res rule, webp normalisation.
 - [SELFHOST.md](SELFHOST.md) self-host mode (`SELFHOST=1`): image, env, auth, `/v1/selfhost/*` routes, schema baseline, telemetry.
 - [CLOUDFLARE_RATE_LIMIT.md](CLOUDFLARE_RATE_LIMIT.md) edge rate-limit rule.
