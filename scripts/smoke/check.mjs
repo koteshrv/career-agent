@@ -1,6 +1,7 @@
 // The smoke assertions, run by scripts/smoke.sh against a running stack: node scripts/smoke/check.mjs http://localhost:18080
 // Zero dependencies (Node 18+). Each step prints one line; the first failure exits 1.
 import fs from 'node:fs';
+import http from 'node:http';
 
 const BASE = (process.argv[2] || 'http://localhost:18080').replace(/\/$/, '');
 const CRAWL_TIMEOUT_MS = Number(process.env.SMOKE_CRAWL_TIMEOUT_MS || 240_000);
@@ -35,8 +36,11 @@ let r = await call('/', { auth: 'none' });
 expect(r.status === 200 && /<html/i.test(r.text), 'web: GET / is the app (200, html)', r.status);
 r = await call('/health', { auth: 'none' });
 expect(r.status === 200, 'api: GET /health through the web proxy', r.text);
-r = await call('/health', { auth: 'none', headers: { host: 'evil.example' } });
-expect(r.status === 421 || r.status === 400 || r.status === 403, `api: foreign Host header refused (${r.status})`, r.text);
+// fetch() drops a custom Host header, so this one goes through node:http.
+const hostStatus = await new Promise((resolve, reject) => {
+  http.get(`${BASE}/v1/selfhost/status`, { headers: { host: 'evil.example' } }, (res) => { res.resume(); resolve(res.statusCode); }).on('error', reject);
+});
+expect(hostStatus === 421 || hostStatus === 400 || hostStatus === 403, `api: foreign Host header refused (${hostStatus})`);
 
 // 2. login (no SELFHOST_PASSWORD) -> session cookie; CSRF guard
 r = await call('/v1/selfhost/login', { method: 'POST', body: {}, auth: 'none', headers: { origin: BASE } });
@@ -75,8 +79,13 @@ expect(r.status === 200 && r.json?.ok === true, 'ai: POST /v1/selfhost/ai/test o
 // 6. boards: manual schedule (so selecting a preset starts no big crawl), presets, select one, find a Greenhouse board
 r = await call('/v1/selfhost/schedule', { method: 'PUT', body: { every_hours: 0 } });
 expect(r.status === 200 || r.status === 204, 'schedule: PUT /v1/selfhost/schedule manual only', r.text);
-r = await call('/v1/selfhost/boards/presets');
-const presets = firstArray(r.json);
+// The crawler loads the catalog only after the api reports schema_ready: poll for it.
+let presets = [];
+for (const t0 = Date.now(); Date.now() - t0 < 60_000; await sleep(2000)) {
+  r = await call('/v1/selfhost/boards/presets');
+  presets = firstArray(r.json);
+  if (r.status === 200 && presets.length > 0) break;
+}
 expect(r.status === 200 && presets.length > 0, `boards: ${presets.length} presets`, r.text);
 const preset = presets.find((p) => p.id === 'product-startups') || presets[0];
 r = await call('/v1/selfhost/boards', { method: 'PUT', body: { preset: preset.id } });

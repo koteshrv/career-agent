@@ -129,8 +129,9 @@ echo TELEMETRY=off >> .env && docker compose up -d
 
 **The extension** has its own switch (extension Settings → *Share anonymous stats*, on by default). Its stats go to
 `api.careeragent.fyi`, never to your server, and are listed in the
-[extension README](https://github.com/koteshrv/career-agent-extension#data-sent). The self-hosted web app loads
-no analytics or third-party scripts.
+[extension README](https://github.com/koteshrv/career-agent-extension#data-sent). The extension's autofill field
+reports (*Help improve autofill*) are **not** sent in Local server or own-key mode: they need a hosted account.
+The self-hosted web app loads no analytics or third-party scripts.
 
 ## Updating
 

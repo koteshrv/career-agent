@@ -16,7 +16,8 @@ goes to career-agent-seeder.
 
 ```bash
 node --test bridge/*.test.mjs        # bridge tests, fake CLIs only (Node 18+)
-scripts/smoke.sh                     # whole stack, built from ../sh-api ../sh-web ../sh-seeder (see the env vars at its top)
+scripts/smoke.sh                     # whole stack built from ../sh-api ../sh-web ../sh-seeder: api and crawler --target selfhost,
+                                     # web -f Dockerfile.selfhost (env vars at the top of the script)
 SMOKE_IMAGES=pull scripts/smoke.sh   # same against the published :selfhost images
 ```
 

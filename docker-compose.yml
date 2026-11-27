@@ -8,6 +8,7 @@ x-restart: &restart
 services:
   web:
     <<: *restart
+    # Building it yourself: `docker build -f Dockerfile.selfhost` in career-agent-web.
     image: ${WEB_IMAGE:-ghcr.io/koteshrv/career-agent-web:selfhost}
     ports:
       # Loopback only: the app is reachable from this computer and nothing else.
@@ -26,6 +27,7 @@ services:
 
   api:
     <<: *restart
+    # Building it yourself: `docker build --target selfhost` (the Dockerfile's last stage is the LaTeX worker).
     image: ${API_IMAGE:-ghcr.io/koteshrv/career-agent-api:selfhost}
     # Not published to the host: only web (and the crawler, through the database) talk to it.
     environment:
@@ -57,6 +59,7 @@ services:
 
   crawler:
     <<: *restart
+    # Building it yourself: `docker build --target selfhost` in career-agent-seeder.
     image: ${CRAWLER_IMAGE:-ghcr.io/koteshrv/career-agent-seeder:selfhost}
     # Crawls the job boards you pick, from your own IP, politely. No ports, no VPN.
     environment:

@@ -18,9 +18,9 @@ API_DIR=${API_DIR:-$ROOT/../sh-api}
 WEB_DIR=${WEB_DIR:-$ROOT/../sh-web}
 SEEDER_DIR=${SEEDER_DIR:-$ROOT/../sh-seeder}
 API_DOCKERFILE=${API_DOCKERFILE:-Dockerfile}
-WEB_DOCKERFILE=${WEB_DOCKERFILE:-Dockerfile}
+WEB_DOCKERFILE=${WEB_DOCKERFILE:-Dockerfile.selfhost}
 SEEDER_DOCKERFILE=${SEEDER_DOCKERFILE:-Dockerfile}
-API_TARGET=${API_TARGET:-runtime}         # the api Dockerfile's last stage is the LaTeX worker
+API_TARGET=${API_TARGET:-selfhost}        # without buildx the api Dockerfile's default is its last stage, the LaTeX worker
 WEB_TARGET=${WEB_TARGET:-}
 SEEDER_TARGET=${SEEDER_TARGET:-selfhost}
 
