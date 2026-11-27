@@ -202,15 +202,28 @@ export async function freshConnection(now = Date.now()): Promise<Connection> {
   return refreshing;
 }
 
-/** The signed-in account's primary PDF resume as the autofill attaches it, or null (not signed in, none uploaded, offline). */
-export async function hostedResume(): Promise<StoredResume | null> {
+export type AccountResume = { id: string; filename: string; content_type: string; size: number; is_primary: boolean };
+
+/** The signed-in account's PDF resumes (what autofill can attach), or [] (not signed in, none, offline). */
+export async function accountResumes(): Promise<AccountResume[]> {
+  try {
+    const c = await freshConnection();
+    if (!isConnected(c)) return [];
+    const list = await send(`${HOSTED_API}/v1/resumes`, authInit(c));
+    if (!list.ok) return [];
+    return (((await list.json()) as { resumes?: AccountResume[] }).resumes ?? []).filter((r) => /pdf/i.test(r.content_type));
+  } catch {
+    return [];
+  }
+}
+
+/** An account PDF resume as the autofill attaches it: the chosen id, else the primary, else the first; null when none. */
+export async function hostedResume(id?: string | null): Promise<StoredResume | null> {
   try {
     const c = await freshConnection();
     if (!isConnected(c)) return null;
-    const list = await send(`${HOSTED_API}/v1/resumes`, authInit(c));
-    if (!list.ok) return null;
-    const rows = ((await list.json()) as { resumes?: Array<{ id: string; filename: string; content_type: string; size: number; is_primary: boolean }> }).resumes ?? [];
-    const pick = rows.find((r) => r.is_primary && /pdf/i.test(r.content_type)) ?? rows.find((r) => /pdf/i.test(r.content_type));
+    const rows = await accountResumes();
+    const pick = rows.find((r) => r.id === id) ?? rows.find((r) => r.is_primary) ?? rows[0];
     if (!pick || pick.size > 5 * 1024 * 1024) return null;
     const tok = await send(`${HOSTED_API}/v1/resumes/${pick.id}/file-token`, authInit(c, { method: 'POST', body: '{}' }));
     if (!tok.ok) return null;

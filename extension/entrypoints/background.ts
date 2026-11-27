@@ -11,6 +11,7 @@ import {
   saveLabelKeys,
   findSavedAnswer,
   getResume,
+  getAccountResumeId,
   addApplication,
   migrateLegacyData,
 } from '../src/lib/storage';
@@ -32,7 +33,7 @@ async function runAutofillOnActiveTab(): Promise<AutofillResult & { tracked?: bo
   if (!isConnected(await freshConnection())) throw new BridgeError('NOT_CONNECTED', 'Sign in to CareerAgent to use autofill. Open Settings and choose Sign in.');
   const [profile, answers, stored, settings, labelKeys, ai] = await Promise.all([getProfile(), getAnswers(), getResume(), getSettings(), getLabelKeys(), aiStatus().catch(() => null)]);
   // The resume saved in the extension, else the primary PDF of the signed-in account (so there is nothing to set up twice).
-  const resume = stored ?? (await hostedResume());
+  const resume = stored ?? (await hostedResume(await getAccountResumeId()));
   const frame = await formFrame(tab.id);
   const res = await requestTab<AutofillResult>(tab.id, { type: 'AUTOFILL_APPLICATION', profile, answers, resume, labelKeys, draftAI: !!ai?.ai }, frame);
   if (!res) throw new BridgeError('PROVIDER_ERROR', 'This page did not respond. Reload it and try again.');

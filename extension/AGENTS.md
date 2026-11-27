@@ -3,7 +3,7 @@
 CareerAgent browser extension (WXT, Chrome MV3, React side panel): reads the job on the open tab, scores the fit, autofills application forms, saves jobs, tracks applications. Talks to `https://api.careeragent.fyi` (hard-coded `API_HOST` in `wxt.config.ts`; on main there is no self-host mode, only `hosted`/`none` in `src/types/index.ts`). Extension id is pinned by the `key` in `wxt.config.ts`: `plkniphjimejobodnkckdjndalimcicp`.
 
 ## Layout
-- `entrypoints/background.ts` service worker (API calls, shortcut, dashboard bridge); `content.ts` the autofill script (static on the four ATS hosts, injected on demand elsewhere); `sidepanel/` React UI (Fit card, Save, Autofill).
+- `entrypoints/background.ts` service worker (API calls, shortcut, dashboard bridge); `content.ts` the autofill script (static on the four ATS hosts, injected on demand elsewhere); `sidepanel/` React UI (Fit card, Save, Autofill, the Resume picker `src/components/ResumePicker.tsx`).
 - `src/lib/` bridge (dashboard messages, origin checked), `backend.ts` (token, AI routes), `ai-client.ts`, `jobscan.ts` (one job from every frame), `jobboards.ts` (LinkedIn/Naukri job reader), `autofill/`, `extractors/`, `telemetry.ts`, `storage.ts`.
 - `tests/` node:test suites + HTML fixtures. `store/LISTING.md` Chrome Web Store text, permission justifications, screenshots. `scripts/verify.mjs` checks an installed build against `SHA256SUMS`.
 
@@ -29,6 +29,7 @@ CI (`.github/workflows/ci.yml`) runs tsc, test, build on every PR/push to main.
 Manual only: Actions > Release > Run workflow with a bump (or push a `v*` tag). It tests, runs `npm version` (commits "release: vX", tags, pushes main), builds the zip + `SHA256SUMS`, makes a GitHub release, and submits to the Web Store only if `CHROME_*` secrets are set. Store listing text/screenshots/privacy answers are edited in the dashboard, not by the API. Latest tag: v1.3.0.
 
 ## Gotchas
+- Upload resume: an extension PDF flagged `forUploads` wins; with none flagged, autofill downloads the account resume in `careeragent_account_resume` (null: the primary). `save_resume` with a name already stored replaces that copy.
 - Reload the extension at chrome://extensions after each build.
 - Web Store zip: build it with `npm run zip:store` (STORE_BUILD=1 drops `key`; the store item has its own key and rejects a mismatch: "key field value in the manifest doesn't match the current item"). Unpacked/dev builds keep the pinned `key` (id `plkniph…`), so point the web app at it with localStorage `careeragent_extension_id`; the store build's id is `flinemhgajjplodcfjnplecffnilcnoi`.
 - Dev builds have their own id unless the `key` is kept; dev also allows `http://localhost/*` bridge messages.

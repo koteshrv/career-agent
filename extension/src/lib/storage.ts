@@ -46,6 +46,8 @@ const KEYS = {
   answers: 'careeragent_answers',
   resume: 'careeragent_resume',
   resumes: 'careeragent_resumes',
+  /** The account resume (API id) autofill attaches when no extension PDF is chosen; null means the account's primary. */
+  accountResume: 'careeragent_account_resume',
   connection: 'careeragent_connection',
   /** Retired: 1.1 stored a pasted AI key here; migrate() deletes it. */
   byok: 'careeragent_byok',
@@ -422,6 +424,24 @@ export async function setUploadResume(id: string): Promise<ResumeMeta[]> {
   return writeResumes(list);
 }
 
+/** Attach an account resume instead: no extension PDF is flagged, and autofill downloads this one (null: the primary). */
+export async function chooseAccountResume(id: string | null): Promise<void> {
+  const list = await listResumes();
+  for (const r of list) r.forUploads = false;
+  await writeResumes(list);
+  await setStorageItem(KEYS.accountResume, id);
+}
+
+/** Attach this extension PDF. */
+export async function chooseExtensionResume(id: string): Promise<void> {
+  await setUploadResume(id);
+  await setStorageItem(KEYS.accountResume, null);
+}
+
+export async function getAccountResumeId(): Promise<string | null> {
+  return await getStorageItem<string | null>(KEYS.accountResume, null);
+}
+
 /** The PDF autofill attaches. */
 export async function getResume(): Promise<StoredResume | null> {
   return await getStorageItem<StoredResume | null>(KEYS.resume, null);
@@ -435,7 +455,10 @@ export async function saveResume(resume: StoredResume | null): Promise<void> {
     else await setStorageItem(KEYS.resume, null);
     return;
   }
-  await addResume({ ...resume, kind: 'pdf', forUploads: true });
+  // The same draft sent again replaces its earlier copy instead of piling up.
+  const same = (await listResumes()).find((r) => r.name === resume.name && (r.kind ?? 'pdf') === 'pdf');
+  await addResume({ ...resume, id: resume.id ?? same?.id, kind: 'pdf', forUploads: true });
+  await setStorageItem(KEYS.accountResume, null);
 }
 // ==========================================
 // Theme Storage

@@ -5,6 +5,7 @@ import { JobDetails, TrackedApplication, ApplicationStatus, CompanySignal, FillR
 import { Mark } from './Logo';
 import { CompanyLogo } from './CompanyLogo';
 import { FitCard } from './FitCard';
+import { ResumePicker } from './ResumePicker';
 import { Button, Chip, Empty, IconButton } from './ui';
 import { STATUS_LABELS } from '../lib/status';
 
@@ -178,6 +179,7 @@ export const JobView: React.FC<JobViewProps> = ({ job, loading, onRescan, onRemo
       )}
 
       <section className="sticky bottom-0 z-10 -mx-3.5 -mb-3.5 mt-auto space-y-2 border-t border-border bg-background px-3.5 pb-3.5 pt-3">
+        {signedInAs && !naukri && <ResumePicker />}
         <div className={`ca-dock ${autofill.busy ? 'ca-dock-busy' : ''}`}>
           <Button variant="primary" full onClick={naukri ? () => setNaukriNoteFor(job.url) : !signedInAs ? () => chrome.tabs.create({ url: HOSTED_CONNECT_URL }) : onAutofill} disabled={autofill.busy} className="ca-go h-11 text-[14px]">
             {autofill.busy ? <Mark size={22} busy /> : <Zap />}
