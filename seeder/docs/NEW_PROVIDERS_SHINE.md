@@ -69,7 +69,7 @@ This document records the compliance, robots.txt, Terms of Service, anti-bot beh
   - Structured fields include `title`, `hiringOrganization.name`, `jobLocation` (Place / PostalAddress with `addressLocality`, `addressRegion`, `addressCountry`), `datePosted`, `validThrough`, `employmentType`, and full text `description`.
 
 ### 2.4 Implementation Architecture (`shine`)
-* **Provider File**: [`sources/providers/shine.mjs`](file://~/career-agent-seeder/sources/providers/shine.mjs)
+* **Provider File**: [`sources/providers/shine.mjs`](../sources/providers/shine.mjs)
 * **Sitemap Index Discovery**:
   - Fetches `https://www.shine.com/index-all-sitemap.xml`.
   - Filters for `all_jd_(\d+)?_sitemap.xml` and sorts descending by numeric index (`all_jd_20` is processed first, followed by `all_jd_19`, etc.), ensuring newly added postings are reached first.
@@ -81,10 +81,10 @@ This document records the compliance, robots.txt, Terms of Service, anti-bot beh
   - Enforces per-run budget: default 300 jobs (configurable via `max_jobs` on entry or `ctx.maxJobs` in test/probe mode).
   - Enforces minimum 3,000 ms (3 seconds) delay between individual job page fetches (`MIN_CRAWL_DELAY_MS`).
 * **Test Suite & Fixtures**:
-  - Test file: [`tests/providers/shine.test.mjs`](file://~/career-agent-seeder/tests/providers/shine.test.mjs) (6 automated tests, covering detection, robots filtering, sitemap index ranking, job sitemap parsing, JSON-LD extraction, crawl delay, and error resiliency).
-  - Fixtures: [`tests/fixtures/shine/`](file://~/career-agent-seeder/tests/fixtures/shine/) (`sitemap-index.xml`, `job-sitemap.xml`, `job-detail.html`).
+  - Test file: [`tests/providers/shine.test.mjs`](../tests/providers/shine.test.mjs) (6 automated tests, covering detection, robots filtering, sitemap index ranking, job sitemap parsing, JSON-LD extraction, crawl delay, and error resiliency).
+  - Fixtures: [`tests/fixtures/shine/`](../tests/fixtures/shine/) (`sitemap-index.xml`, `job-sitemap.xml`, `job-detail.html`).
 * **Board Entry**:
-  - File: [`additions-new-shine.json`](file://~/career-agent-seeder/additions-new-shine.json)
+  - File: `additions-new-shine.json` (merged into providers.json; removed)
 
 ---
 

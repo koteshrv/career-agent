@@ -22,8 +22,8 @@ Open = application window still open today (2026-11-18) with a closing date seen
 
 ## Samples saved (BUILD sources only)
 
-- ~/career-agent-seeder/docs/gov-recheck/keralapsc-sample.html
-- ~/career-agent-seeder/docs/gov-recheck/uppsc-sample.html
+- docs/gov-recheck/keralapsc-sample.html
+- docs/gov-recheck/uppsc-sample.html
 
 ## Notes
 

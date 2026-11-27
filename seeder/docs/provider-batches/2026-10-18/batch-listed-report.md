@@ -4,7 +4,7 @@ Universe: 165 companies, built from the Nifty IT, Nifty India Digital and Nifty 
 
 Status counts: already covered 66, needs module 35, no board 30, added now 25, blocked 8, out of scope 1
 
-New entries: `batch-listed-entries.json` (25). Each was checked with one live `node sources/bridge.mjs` run. India counts match "India" or an Indian city name in the location, never a bare "IN". Dedup was re-run against providers.json and every `~/.worktrees/*/batch-*-entries.json` just before this file was written.
+New entries: `batch-listed-entries.json` (25). Each was checked with one live `node sources/bridge.mjs` run. India counts match "India" or an Indian city name in the location, never a bare "IN". Dedup was re-run against providers.json and every parallel batch's `batch-*-entries.json` just before this file was written.
 
 ## 1. Universe
 

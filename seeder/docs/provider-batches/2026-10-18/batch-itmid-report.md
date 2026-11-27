@@ -4,7 +4,7 @@ Candidates tried: **319**. Added **46** (entries in `batch-itmid-entries.json`; 
 
 Added boards returned 5,987 jobs in total, 5,255 of them India by location text ("India" or an Indian city/state; bare "IN" not counted).
 
-Method: ATS read from each company's own careers page (headless Chromium request log + links), one `node sources/bridge.mjs` run per entry, sequential with 2 s gaps, no stealth/proxies. Global boards India-scoped where the provider supports it (Workday locationCountry facet, Oracle locationId, Phenom selectedFields.country, Eightfold location, SuccessFactors sfLocation, Jibe ?country=India). Zwayam company_id values were read from each tenant's own main.js. Deduped by normalized name against providers.json and every ~/.worktrees/*/batch-*-entries.json.
+Method: ATS read from each company's own careers page (headless Chromium request log + links), one `node sources/bridge.mjs` run per entry, sequential with 2 s gaps, no stealth/proxies. Global boards India-scoped where the provider supports it (Workday locationCountry facet, Oracle locationId, Phenom selectedFields.country, Eightfold location, SuccessFactors sfLocation, Jibe ?country=India). Zwayam company_id values were read from each tenant's own main.js. Deduped by normalized name against providers.json and every the parallel batches' `batch-*-entries.json`.
 
 ATS mix of added: oraclecloud 7, darwinbox 5, successfactors 5, zwayam 4, greenhouse 3, jibeapply 3, workday 2, jazzhr 2, phenom 2, turbohire 1, sensehq 1, keka 1, zohorecruit 1, eightfold 1, jobvite 1, pyjamahr 1, adp-workforcenow 1, radancy 1, smartrecruiters 1, trakstar 1, bamboohr 1, icims 1
 

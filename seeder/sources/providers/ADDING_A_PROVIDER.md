@@ -1,5 +1,9 @@
 # Adding a Provider
 
+> In this repository: start with [CONTRIBUTING.md](../../CONTRIBUTING.md). This guide came from the upstream
+> career-ops project; `scan.mjs` / `portals.yml` here are `sources/bridge.mjs` / `providers.json`, and the checklist
+> items about `test-all.mjs`, `SUPPORTED_JOB_BOARDS.md` and `portals.example.yml` are replaced by CONTRIBUTING.md's.
+
 This guide outlines the module contract, mandatory guards, and architecture requirements
 for adding new ATS/company provider adapters to `sources/providers/`.
 
@@ -21,7 +25,7 @@ in section 4.
 ## Before the code: is the source eligible?
 
 A working provider is not enough — the source it reads has to clear the
-[Source Indexing Policy](../CONTRIBUTING.md#source-indexing-policy) first, and
+[Source Indexing Policy](../../CONTRIBUTING.md#source-indexing-policy) first, and
 that gate is decided on the source's data, not on how the client is written.
 
 **A single-company ATS adapter** (a new Greenhouse/Workday/Ashby-class
@@ -434,7 +438,7 @@ provider whose tuning needs differ from the shared default
 ## 5. Pre-PR checklist
 
 - [ ] **Board / aggregator / talent network only:** the source clears the
-      [Source Indexing Policy](../CONTRIBUTING.md#source-indexing-policy) —
+      [Source Indexing Policy](../../CONTRIBUTING.md#source-indexing-policy) —
       real employer-attributed listings, free for the candidate, one source
       per provider (not a meta-aggregator of other boards); operator-run or
       borderline → a [source proposal](../.github/ISSUE_TEMPLATE/source-proposal.yml)

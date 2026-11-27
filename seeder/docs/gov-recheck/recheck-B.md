@@ -43,7 +43,7 @@ Method: robots.txt per RFC 9309 (curl first, Playwright when curl could not read
   - Row 2: Engineer Trainees-2027, GATE 2027, Advt CC/03/2026. Window 02-09-2026 to 30-04-2027.
   - Row 7: Engineer Trainees-2026, GATE 2026, Advt CC/04/2025. Window 03-11-2026 to 18-11-2026 (closes today).
 - closing dates: yes (listing). Direct notice link: yes (PDF). Apply link: login portal.
-- sample: `~/career-agent-seeder/docs/gov-recheck/powergrid-sample.html` (browser-rendered DOM, outerHTML).
+- sample: `docs/gov-recheck/powergrid-sample.html` (browser-rendered DOM, outerHTML).
 - verdict: BUILD. Notes: detail page needed for PDF; apply goes to a login portal (out of scope).
 
 ### MPSC (mpsc.gov.in)
@@ -69,7 +69,7 @@ Method: robots.txt per RFC 9309 (curl first, Playwright when curl could not read
 - listing: Advertisements page (`Public/Pages/View_Content.aspx?id=MeNG...`) reached by clicking the homepage link in the browser. Deep links redirect to the homepage (curl and browser) with a server-side error redirect (`StartPage.aspx?aspxerrorpath=`). Listing: 11 advertisements, latest 28 Jul 2026. "View Pdf" buttons are `javascript:__doPostBack(...)`, so no direct PDF URLs. Session/ViewState needed.
 - closing dates: none in listing.
 - open notices seen: 0 confirmed open (latest advertisement 28 Jul 2026, no closing dates shown).
-- sample: `~/career-agent-seeder/docs/gov-recheck/ossc-sample.html` was NOT saved (see notes below).
+- sample: `docs/gov-recheck/ossc-sample.html` was NOT saved (see notes below).
 - verdict: SKIP. Postback-only notice access, deep links refused, and terms restrict database use. Revisit only if a non-postback notice URL is found.
 
 ### OPSC (opsc.gov.in)

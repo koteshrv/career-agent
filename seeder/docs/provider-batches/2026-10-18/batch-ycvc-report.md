@@ -26,7 +26,7 @@ These boards aggregate many companies. `Job.url` is the portfolio company's own 
 | Antler (portfolio), `careers.antler.co` | getro 7715 | 800 (the default 40-page cap) | about 10% (76 jobs) | global; included for Antler India |
 | TrueFoundry (Peak XV/Surge portfolio, found via the boards) | greenhouse `truefoundry` | 23 own jobs | 13 | n/a |
 
-Naming follows the existing pattern `"<Fund> (portfolio)"` with `domain: startup`. Every entry was deduped by normalized name against `providers.json` and every `~/.worktrees/*/batch-*-entries.json` and sibling `providers.json`, and also by URL and by consider board id. None collided.
+Naming follows the existing pattern `"<Fund> (portfolio)"` with `domain: startup`. Every entry was deduped by normalized name against `providers.json` and every parallel batch's `batch-*-entries.json` and sibling `providers.json`, and also by URL and by consider board id. None collided.
 
 ### Already in providers.json
 
