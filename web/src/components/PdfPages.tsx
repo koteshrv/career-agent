@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
+import { ensureReadableStreamAsyncIterator } from '../lib/pdfjsCompat';
 
 type Doc = { numPages: number; getPage: (n: number) => Promise<any> };
 /** A loaded PDF and the pdf.js task that owns it: destroying the task frees the document and its worker data. */
@@ -22,6 +23,7 @@ export function PdfPages({ url, title }: { url: string; title: string }) {
   useEffect(() => {
     let live = true;
     (async () => {
+      ensureReadableStreamAsyncIterator();
       const [pdfjs, worker] = await Promise.all([import('pdfjs-dist/legacy/build/pdf.mjs'), import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')]);
       pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
       const task = pdfjs.getDocument({ url });
