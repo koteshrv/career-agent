@@ -47,6 +47,40 @@ const objects = (v: unknown, max: number): any[] => (Array.isArray(v) ? v.filter
 
 const LIMITS = { entries: 20, bullets: 15, sections: 10, items: 25, skills: 80 };
 
+const MARK = /^\s*(?:[*•·–—▪●◦‣]\s*|-\s+|\d{1,2}[.)]\s+)/;
+const CONNECTOR = /^(?:and|or|to|for|of|in|on|with|by|from|the|a|an|into|across|using|via|while|which|that|as|at)\b/;
+// A role inside a job ("Platform team (Aug 2024 – Present)"): its own line even between bullets.
+const SUBHEAD = /(?:\b(?:19|20)\d{2}\b|\b(?:present|current)\b)[^()]*\)?\s*$/i;
+
+/**
+ * Bullets as a PDF's text gave them: one per printed line, so a wrapped bullet arrives as several ("...reducing de-",
+ * "ployment time from 8+ min..."). Joined back: when the lines carry bullet marks, an unmarked line continues the one
+ * before (unless it reads like a dated sub-role); without marks, only a line opening on a joining word or after a
+ * hyphenated break does. Marks are dropped. ponytail: heuristic, a bullet that really starts with "and ..." after one
+ * with no full stop is joined.
+ */
+export function joinWrapped(lines: unknown[]): string[] {
+  const clean = lines.filter((l): l is string => typeof l === 'string').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const marked = clean.filter((l) => MARK.test(l)).length >= 2;
+  const out: string[] = [];
+  let seenMark = false;
+  for (const line of clean) {
+    const isMark = MARK.test(line);
+    const prev = out.at(-1);
+    const hyphen = prev !== undefined && /[A-Za-z]-$/.test(prev) && /^[a-z]/.test(line);
+    const cont = prev !== undefined && !isMark && (
+      hyphen ||
+      (marked ? seenMark && !SUBHEAD.test(line) : CONNECTOR.test(line) && !/[.!?]$/.test(prev))
+    );
+    seenMark ||= isMark;
+    const text = line.replace(MARK, '');
+    if (!cont) { out.push(text); continue; }
+    // "de-" + "ployment" is one word; "end-" + "to-end" keeps its hyphen.
+    out[out.length - 1] = !hyphen ? `${prev} ${text}` : /^[a-z]+-/.test(text) ? prev + text : prev!.slice(0, -1) + text;
+  }
+  return out;
+}
+
 /** Every field present, trimmed and capped: the one shape the templates and the web rely on. */
 export function normalizeResume(r: any): Resume {
   return {
@@ -57,12 +91,12 @@ export function normalizeResume(r: any): Resume {
     skills: strList(r?.skills, LIMITS.skills, 80),
     experience: objects(r?.experience, LIMITS.entries).map((e) => ({
       company: str(e.company, 200), title: str(e.title, 200), location: str(e.location, 120),
-      start: str(e.start, 40), end: str(e.end, 40), bullets: strList(e.bullets, LIMITS.bullets, 500),
+      start: str(e.start, 40), end: str(e.end, 40), bullets: strList(joinWrapped(Array.isArray(e.bullets) ? e.bullets : []), LIMITS.bullets, 700),
     })).filter((e) => e.company || e.title),
     education: objects(r?.education, 8).map((e) => ({
       institution: str(e.institution, 200), degree: str(e.degree, 200), field: str(e.field, 200), year: str(e.year, 20),
     })).filter((e) => e.institution),
-    sections: objects(r?.sections, LIMITS.sections).map((x) => ({ title: str(x.title, 80), items: strList(x.items, LIMITS.items, 500) }))
+    sections: objects(r?.sections, LIMITS.sections).map((x) => ({ title: str(x.title, 80), items: strList(joinWrapped(Array.isArray(x.items) ? x.items : []), LIMITS.items, 700) }))
       .filter((x) => x.title && x.items.length),
     details: strList(r?.details, 8, 120),
     template: TEMPLATES.includes(r?.template) ? r.template : 'classic',
@@ -70,8 +104,7 @@ export function normalizeResume(r: any): Resume {
   };
 }
 
-const bulletsOf = (text: unknown) =>
-  typeof text === 'string' ? text.split('\n').map((l) => l.replace(/^\s*(?:[-*•·]|\d+[.)])\s*/, '').trim()).filter(Boolean) : [];
+const bulletsOf = (text: unknown) => (typeof text === 'string' ? joinWrapped(text.split('\n')) : []);
 const text = (v: unknown) => (typeof v === 'string' ? v : '');
 
 /** A profile (the web's CandidateProfile) as a resume, nothing left out: what tailoring starts from without a `base`. */
@@ -218,7 +251,7 @@ export const resumeSchema = {
       type: 'array', maxItems: LIMITS.entries,
       items: {
         type: 'object',
-        properties: { company: sch(200), title: sch(200), location: sch(120), start: sch(40), end: sch(40), bullets: list(LIMITS.bullets, 500) },
+        properties: { company: sch(200), title: sch(200), location: sch(120), start: sch(40), end: sch(40), bullets: list(LIMITS.bullets, 700) },
       },
     },
     education: {
@@ -227,7 +260,7 @@ export const resumeSchema = {
     },
     sections: {
       type: 'array', maxItems: LIMITS.sections,
-      items: { type: 'object', properties: { title: sch(80), items: list(LIMITS.items, 500) } },
+      items: { type: 'object', properties: { title: sch(80), items: list(LIMITS.items, 700) } },
     },
     details: list(8, 120),
     template: { type: 'string', enum: [...TEMPLATES] },
