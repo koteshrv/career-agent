@@ -10,7 +10,8 @@ import { accountFor, entitlementsFor, getUsage, KIND_OF, leftQuarters, quarters,
 import { getProfile, saveImportedProfile } from './profile';
 import { isEmptyResume, normalizeResume, outlineOf, resumeFromProfile, resumeSchema, resumeText, withPlan } from './resume';
 import { applyLatex, latexOutline, latexProblem, latexToText, MAX_TEX } from './latex';
-import { applyPlan, describeEdit, factCheck, promptOutline, type Outline } from './tailor';
+import { applyPlan, describeEdit, factCheck, promptOutline, userFacts, type Outline } from './tailor';
+import { CHAT_TURNS, draftJobKey, signDraftToken, verifyDraftToken } from './draftToken';
 import { cleanOptions, optionProps, optionsPrompt, profileSkillNames, type DraftOptions } from './draftOptions';
 import { grantFirstTailorBonus } from './features';
 import { registerParseQuery } from './parseQuery';
@@ -60,7 +61,7 @@ export function geminiClient(fetchImpl: typeof fetch = (...a) => globalThis.fetc
 /** maxOutputTokens per feature: a runaway answer is cut off, not billed at length. */
 export const MAX_OUTPUT = {
   scorePerJob: 450, draft: 1200, resumeImport: 8000, autofillPerField: 40, autofillMax: 4000, draftAnswer: 400, answerForm: 2500,
-  tailor: 2200, evidence: 1800,
+  tailor: 2200, evidence: 1800, resumeChat: 1500,
 } as const;
 
 // ---------------------------------------------------------------- output validation
@@ -517,7 +518,7 @@ const fail = (reply: FastifyReply, status: number, code: string, error: string, 
   reply.code(status).send({ error, code, ...extra });
 
 /** 'background_match': the cron's scoring calls, which use their own daily allowance instead of the monthly ones. */
-type LoggedFeature = Feature | 'background_match' | 'autofill_map' | 'draft_answer';
+type LoggedFeature = Feature | 'background_match' | 'autofill_map' | 'draft_answer' | 'resume_chat';
 
 async function logRequest(row: {
   id: string; userId: string; feature: LoggedFeature; credits: number; status: string; result?: ModelResult;
@@ -898,6 +899,30 @@ Make the resume read as written for this job, using only what it already says. A
 ${q.outline.skills.length ? '- skills: the resume\'s skills, the ones the job asks for first. Also list skills the bullets already name (a bullet mentions Kafka) when the job wants them, up to 8; never one the resume does not show.\n' : ''}- verbs and length: start every rewritten bullet with a strong past-tense action verb (built, led, designed, reduced, automated), not "responsible for" or "involved in", and keep each bullet under 35 words. The summary is under 80 words.
 - summary: rewrite it in 2-4 sentences for this role: lead with the job's role wording (not a seniority the resume does not claim), reorder and condense the resume's strongest facts, no new tool, number, employer or years of experience.
 Return JSON only: {"summary":"","skills":[""],"order":{"<group id>":["<bullet id>"]},"rewrite":{"<bullet id>":""},"notes":["at most 3 short notes"]}.`;
+
+/**
+ * One chat turn on a tailored draft (POST /v1/ai/resume-chat): the same outline and plan as tailoring, plus `remove` and
+ * `add`, and a short `reply`. Only what the user asks for changes; the code checks every new fact against the resume,
+ * the profile and the user's own messages.
+ */
+export const chatPrompt = (q: { job: object; outline: Outline; messages: { role: string; content: string }[] }) => `You edit a candidate's tailored resume on their request, in a chat. You answer with a short reply and a plan of edits, not a resume: code checks the plan against the resume, applies what holds and keeps everything you leave out.
+${DATA_NOTE}
+Resume (bullets by id; ids under "locked" may move or be removed but not be reworded):
+${data(promptOutline(q.outline))}
+Job it was tailored for:
+${data(q.job)}
+Chat so far (the last message is the request to act on):
+${data(q.messages)}
+Rules:
+- Make only the changes the user asked for in the last message. Leave every other part out of the plan. If it is a question, or nothing needs to change, answer it in "reply" and send no edits.
+- Never invent a fact. Every number, tool, employer, title or other named thing in new text must already be in the resume or be something the user stated in their own messages. What the assistant said earlier is not a fact. If the user asks for something the resume and their messages do not support, say so in "reply" and ask them for the facts.
+- rewrite: new wording for a bullet, by id. Keep its numbers and named things. To change a number or drop a named thing, remove the bullet and add the corrected one.
+- remove: bullet ids to drop, only those the user asked to drop. A group keeps at least one bullet.
+- add: new bullets for a group, from facts the user stated, starting with a past-tense action verb, under 35 words. New bullets get the ids "<group id>.n1", "<group id>.n2", ..., which "order" may name to place them.
+- order: a group's bullet ids in the new order, only when the user asks to move bullets.
+${q.outline.skills.length ? '- skills: the whole skills list as it should read, only when the user asks to change it (it may drop skills or add one the resume or the user names).\n' : ''}- summary: the new summary, only when the user asks for it to change. Under 80 words.
+- reply: one to three short plain sentences saying what you changed, or why not. No markdown.
+Return JSON only: {"reply":"","summary":"","skills":[""],"order":{"<group id>":["<bullet id>"]},"rewrite":{"<bullet id>":""},"remove":["<bullet id>"],"add":{"<group id>":[""]}}, leaving out every key you do not use except "reply".`;
 
 /** Every string and number in a value, one per line: the profile's facts without its JSON keys. */
 const leafText = (v: unknown): string =>
@@ -1433,6 +1458,9 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
           notes: (Array.isArray(notes) ? notes : []).map(cleanReason).filter(Boolean).slice(0, 3),
           creditsLeft: r.creditsLeft,
           ...(bonus ? { bonus_granted: true } : {}),
+          // Free AI chat on this draft (POST /v1/ai/resume-chat), bound to this user and job.
+          draft_token: signDraftToken(g.userId, draftJobKey(isValidUuid(body.job_id) ? body.job_id : undefined, body.job?.description)),
+          chat_turns: CHAT_TURNS,
         },
       };
     };
@@ -1465,6 +1493,112 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
       return reply;
     }
     return r.result;
+  });
+
+  // One chat turn on a tailored draft: the client sends the draft as it now stands (JSON or LaTeX), the job and the chat;
+  // one model call returns a reply and an edit plan, checked like tailoring with the user's own messages as facts.
+  // Unbilled (the tailor's 3 credits cover it), logged as resume_chat, under the per-minute and monthly caps, and
+  // CHAT_TURNS turns per draft token (Redis `rchat:<r>`; Redis down: the turn is allowed). Nothing is stored.
+  app.post('/v1/ai/resume-chat', {
+    bodyLimit: 512 * 1024,
+    attachValidation: true,
+    schema: {
+      body: {
+        type: 'object',
+        required: ['draft_token', 'messages'],
+        properties: {
+          draft_token: { type: 'string', minLength: 1, maxLength: 512 },
+          job_id: { type: 'string', maxLength: 64 },
+          job: {
+            type: 'object',
+            properties: {
+              title: { type: 'string', maxLength: 300 },
+              company: { type: 'string', maxLength: 200 },
+              description: { type: 'string', maxLength: 8000 },
+            },
+          },
+          resume: resumeSchema,
+          tex: { type: 'string', maxLength: MAX_TEX },
+          profile: profileSchema,
+          messages: {
+            type: 'array', minItems: 1, maxItems: 20,
+            items: {
+              type: 'object',
+              required: ['role', 'content'],
+              properties: { role: { type: 'string', enum: ['user', 'assistant'] }, content: { type: 'string', minLength: 1, maxLength: 2000 } },
+            },
+          },
+        },
+      },
+    },
+  }, async (request, reply) => {
+    const g = await gate(request, reply, 'ai_tailor');
+    if (!g) return reply;
+    const body = request.body as {
+      draft_token: string; job_id?: string; job?: { title?: string; company?: string; description?: string };
+      resume?: object; tex?: string; profile?: object; messages: { role: 'user' | 'assistant'; content: string }[];
+    };
+    if (tooBig(body.profile)) return fail(reply, 400, 'invalid_input', 'The profile is too large.');
+    if (body.messages.at(-1)!.role !== 'user' || !body.messages.at(-1)!.content.trim()) return fail(reply, 400, 'invalid_input', 'The last message must be yours.');
+    const jobId = isValidUuid(body.job_id) ? body.job_id : undefined;
+    if (!jobId && !body.job?.description?.trim()) return fail(reply, 400, 'invalid_input', 'Send the job id or the job description.');
+    const token = verifyDraftToken(body.draft_token, g.userId, draftJobKey(jobId, body.job?.description));
+    if (!token) return fail(reply, 403, 'draft_token_invalid', 'AI edits for this draft have expired or do not match it. Tailor the resume again for a fresh draft.');
+
+    const tex = body.tex?.trim() ? body.tex : null;
+    if (tex) {
+      const problem = latexProblem(tex);
+      if (problem) return fail(reply, 400, 'invalid_latex', problem);
+    }
+    if (!tex && !body.resume) return fail(reply, 400, 'invalid_input', 'Send the draft to edit.');
+    const base = tex ? null : normalizeResume(body.resume);
+    const parsedTex = tex ? latexOutline(tex) : null;
+    const outline = parsedTex ? parsedTex.outline : outlineOf(base!);
+    if ((base && isEmptyResume(base)) || (!outline.groups.length && !outline.summary && !outline.skills.length)) {
+      return fail(reply, 400, 'invalid_input', 'This draft has nothing the AI can edit.');
+    }
+
+    let job: Job | undefined;
+    if (body.job?.description?.trim()) job = { id: jobId ?? 'job', title: body.job.title, company: body.job.company, description: body.job.description };
+    else {
+      [job] = await resolveJobs([{ id: jobId! }]);
+      if (!job) return fail(reply, 404, 'not_found', 'That job could not be found.');
+    }
+    if (await blockedByCaps(reply, g.userId, g.account.plan, 'resume_chat')) return reply;
+
+    const turnKey = `rchat:${token.r}`;
+    const used = await redis.multi().incr(turnKey).expireat(turnKey, token.exp).exec()
+      .then((res) => Number(res?.[0]?.[1] ?? 0)).catch(() => 0); // Redis down: allow, like the other limiters
+    if (used > CHAT_TURNS) {
+      return fail(reply, 429, 'chat_limit', `This draft has used its ${CHAT_TURNS} AI edits. Tailor again for a fresh draft.`);
+    }
+
+    const profile = body.profile ?? null;
+    const facts = userFacts(body.messages);
+    const source = `${tex ? latexToText(tex) : resumeText(base!)}\n${leafText(profile)}`;
+    const description = (job.description ?? '').slice(0, TAILOR_JD_CHARS);
+    const jd = `${job.title ?? ''}\n${description}`;
+    const prompt = chatPrompt({ job: { title: job.title, company: job.company, description }, outline, messages: body.messages });
+    const r = await metered(reply, g, meter(g, 'resume_chat', 0,
+      () => model.generateJson(prompt, MAX_OUTPUT.resumeChat, 'default', 'tailor', namesOf(base, profile)), (text) => {
+        const plan = parseJson(text);
+        if (!plan || typeof plan !== 'object' || Array.isArray(plan)) throw new BadOutput('no plan');
+        return { applied: applyPlan(outline, plan, { source, jd }, { chat: true, userFacts: facts }), said: cleanReason(plan.reply) };
+      }, undefined, reply.log));
+    if (!r) {
+      await redis.decr(turnKey).catch(() => {}); // a failed call does not use a turn
+      return reply;
+    }
+    const { applied, said } = r.parsed;
+    return {
+      reply: said || (applied.edits.length ? 'Done.' : 'No change was made.'),
+      ...(parsedTex ? { tex: applyLatex(tex!, parsedTex, applied) } : { resume: withPlan(base!, applied) }),
+      edits: applied.edits,
+      changes: applied.edits.map(describeEdit).slice(0, 30),
+      rejected: applied.rejected,
+      warnings: factCheck(applied.edits, { source: `${source}\n${facts}`, jd }),
+      turns_left: Math.max(0, CHAT_TURNS - used),
+    };
   });
 
   // Requirement-to-evidence table, ATS keyword match and skill-gap summary for one job against one resume. One model

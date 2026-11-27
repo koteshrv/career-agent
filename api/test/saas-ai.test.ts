@@ -181,7 +181,7 @@ describe('/v1/ai metering', () => {
     expect((await post('/v1/ai/evaluate', u.cookie, { jobs: [{ id: 'a', title: 'T', company: 'C', description: 'D' }], profile })).json())
       .toMatchObject({ code: 'out_of_credits', needed: 0.5, left: 0.25 });
     expect((await post('/v1/ai/tailor', u.cookie, { job: { title: 'T', company: 'C', description: 'Build' }, profile })).json())
-      .toMatchObject({ code: 'out_of_credits', needed: 1, left: 0.25 });
+      .toMatchObject({ code: 'out_of_credits', needed: 3, left: 0.25 });
     expect(modelCalls).toBe(0);
   });
 
@@ -259,7 +259,7 @@ describe('monthly credits', () => {
   // Scores every job it could have been asked about; the parser keeps only the ones in the batch.
   const scoreAll = async () =>
     JSON.stringify({ results: jobs(20).map(({ id }) => ({ id, score: 70, verdict: 'PASS', reason: 'fit', matches: [], gaps: [] })) });
-  const WEIGHTS = { evaluate: 0.5, evaluate_bulk: 2, draft: 0.5, tailor: 1, resume_import: 0.5, answer: 0.25 };
+  const WEIGHTS = { evaluate: 0.5, evaluate_bulk: 2, draft: 0.5, tailor: 3, resume_import: 0.5, answer: 0.25 };
 
   it('Free: 10 credits a calendar month, with the weights', async () => {
     const u = await signIn('free');

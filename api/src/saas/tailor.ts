@@ -16,18 +16,33 @@
  *    base skill stays.
  *  - summary: replaces the base summary under the same rules as a rewrite, except that it may leave things out and may
  *    use the posting title's role wording (Payments Engineer) unless that word is a skill or a seniority.
+ *
+ * Chat (POST /v1/ai/resume-chat, `{ chat: true, userFacts }`): the same checks, with what the user typed in the chat
+ * counted as their own facts, plus three operations tailoring never has:
+ *  - remove: ["<unit id>"] drops bullets (a group always keeps at least one);
+ *  - add: {"<group id>": ["new bullet"]} appends bullets (ids <group>.n1, .n2, ... which `order` may name), held to the
+ *    summary's rules without the role-word allowance: every number and named thing must be the user's own;
+ *  - skills: the list as it should read, so a skill may be dropped (a list with no usable skill is ignored).
  */
 
 export interface Unit { id: string; text: string; fixed?: boolean }
 export interface Group { id: string; label: string; units: Unit[] }
 export interface Outline { summary: string; summaryFixed?: boolean; skills: string[]; groups: Group[] }
-export interface Edit { kind: 'summary' | 'skills' | 'order' | 'rewrite'; where: string; before: string; after: string }
+export interface Edit { kind: 'summary' | 'skills' | 'order' | 'rewrite' | 'add' | 'remove'; where: string; before: string; after: string }
+/** Chat mode: `userFacts` is what the user typed in the chat (never the assistant's turns), counted as their own facts. */
+export interface ChatOptions { chat: true; userFacts: string }
+/** What the user typed in the chat: their facts for the grounding check. The assistant's turns are never facts. */
+export const userFacts = (messages: { role: string; content: string }[]) =>
+  messages.filter((m) => m.role === 'user').map((m) => m.content).join('\n');
 export interface Applied { summary: string; skills: string[]; groups: Group[]; edits: Edit[]; rejected: string[] }
 
 import skillsData from './skills.json';
 
 const MAX_SUMMARY = 600;
 const MAX_SURFACED_SKILLS = 8;
+const MAX_ADDED = 5;
+const MAX_BULLET = 500;
+const MAX_GROUP = 15; // a role's bullets in src/saas/resume.ts normalizeResume (LIMITS.bullets): more would be cut on the next turn
 
 // A few connecting words the posting and a rewrite share without that being a claim.
 const STOP = new Set(('a an and are as at be been by for from has have in into is it its of on or our over that the their '
@@ -126,7 +141,7 @@ function evidenced(t: string, c: Checks): boolean {
  * Why `after` may not replace `before`, or null when it may. `strict`: every named thing and number of `before` stays;
  * not strict (the summary): things may be left out, and the posting title's role wording may be used.
  */
-export function rewriteProblem(before: string, after: string, ctx: Checks, strict = true): string | null {
+export function rewriteProblem(before: string, after: string, ctx: Checks, strict = true, roleWords = !strict): string | null {
   if (!after) return 'empty';
   const nb = numbersIn(before);
   const na = numbersIn(after);
@@ -137,7 +152,7 @@ export function rewriteProblem(before: string, after: string, ctx: Checks, stric
     const lost = keyTerms(before).find((t) => !known(afterVocab, t));
     if (lost) return `drops "${lost}"`;
   }
-  const roleWord = (t: string) => !strict && !!ctx.title?.has(t) && !SENIORITY.has(t) && !SKILL_WORDS.has(t) && !ctx.vocab.has(t);
+  const roleWord = (t: string) => roleWords && !!ctx.title?.has(t) && !SENIORITY.has(t) && !SKILL_WORDS.has(t) && !ctx.vocab.has(t);
   const invented = keyTerms(after).find((t) => !evidenced(t, ctx) && !roleWord(t));
   if (invented) return `adds "${invented}", which your resume does not mention`;
   const afterTokens = new Set(fold(after).match(TOKEN) ?? []);
@@ -188,8 +203,10 @@ export function factCheck(edits: Edit[], ctx: { source: string; jd: string }): F
  * Checks the model's plan against the outline and applies what passes. `source` is everything the candidate's
  * resume and profile say; `jd` is the posting. The outline is not modified.
  */
-export function applyPlan(outline: Outline, plan: unknown, ctx: { source: string; jd: string }): Applied {
+export function applyPlan(outline: Outline, plan: unknown, ctx: { source: string; jd: string }, opts?: ChatOptions): Applied {
   const p = asRecord(plan);
+  const chat = !!opts?.chat;
+  if (chat) ctx = { ...ctx, source: `${ctx.source}\n${opts!.userFacts}` };
   const checks = checksFor(ctx);
   const edits: Edit[] = [];
   const rejected: string[] = [];
@@ -211,7 +228,8 @@ export function applyPlan(outline: Outline, plan: unknown, ctx: { source: string
   let skills = outline.skills;
   if (Array.isArray(p.skills) && outline.skills.length) {
     const byKey = new Map(outline.skills.map((s) => [phrase(s), s]));
-    const sourcePhrase = phrase(ctx.source);
+    // Chat reads a sentence's last word too ("add Kubernetes."); tailoring keeps its stricter phrase (ponytail: same quirk there, a skill ending a bullet is not surfaced).
+    const sourcePhrase = chat ? ` ${checks.text} ` : phrase(ctx.source);
     const picked: string[] = [];
     let surfaced = 0;
     for (const raw of p.skills) {
@@ -224,8 +242,9 @@ export function applyPlan(outline: Outline, plan: unknown, ctx: { source: string
         surfaced++;
       } else rejected.push(`Skill not added: ${s} (your resume does not mention it).`);
     }
-    const next = [...new Set([...picked, ...outline.skills])];
-    if (next.join('|') !== skills.join('|')) {
+    // Chat: the list as it should read; one with no usable skill ("skills": [""]) changes nothing.
+    const next = [...new Set(chat ? picked : [...picked, ...outline.skills])];
+    if (next.length && next.join('|') !== skills.join('|')) {
       edits.push({ kind: 'skills', where: 'Skills', before: skills.join(', '), after: next.join(', ') });
       skills = next;
     }
@@ -234,8 +253,35 @@ export function applyPlan(outline: Outline, plan: unknown, ctx: { source: string
   // Bullets: rewrites first (by unit id), then each group's order.
   const rewrite = asRecord(p.rewrite);
   const order = asRecord(p.order);
+  const add = chat ? asRecord(p.add) : {};
+  const remove = new Set(chat && Array.isArray(p.remove) ? p.remove.filter((x): x is string => typeof x === 'string') : []);
+  let added = 0;
   const groups = outline.groups.map((g) => {
-    const units = g.units.map((u) => {
+    // Chat: new bullets (checked first, so a group whose bullets are all replaced is not left empty).
+    const fresh: Unit[] = [];
+    for (const raw of Array.isArray(add[g.id]) ? add[g.id] as unknown[] : []) {
+      const text = clean(raw, MAX_BULLET + 1);
+      if (!text) continue;
+      const why = added >= MAX_ADDED ? `is over the ${MAX_ADDED} new bullets one message may add`
+        : text.length > MAX_BULLET ? 'is too long'
+        : g.units.length + fresh.length >= MAX_GROUP ? `would put more than ${MAX_GROUP} bullets in this part`
+        : g.units.every((u) => u.fixed) ? 'cannot copy the formatting of this part'
+        : rewriteProblem('', text, checks, false, false);
+      if (why) { rejected.push(`${g.label}: did not add "${text.slice(0, 80)}${text.length > 80 ? '…' : ''}": the new bullet ${why}.`); continue; }
+      added++;
+      fresh.push({ id: `${g.id}.n${fresh.length + 1}`, text });
+      edits.push({ kind: 'add', where: g.label, before: '', after: text });
+    }
+    let kept = g.units;
+    if (g.units.some((u) => remove.has(u.id))) {
+      const left = g.units.filter((u) => !remove.has(u.id));
+      if (!left.length && !fresh.length) rejected.push(`${g.label}: bullets kept: a part keeps at least one bullet.`);
+      else {
+        for (const u of g.units) if (remove.has(u.id)) edits.push({ kind: 'remove', where: g.label, before: u.text, after: '' });
+        kept = left;
+      }
+    }
+    const units = [...kept.map((u) => {
       const text = clean(rewrite[u.id], 1000);
       if (!text || text === u.text) return u;
       const tooLong = text.length > u.text.length * 1.5 + 40;
@@ -248,7 +294,7 @@ export function applyPlan(outline: Outline, plan: unknown, ctx: { source: string
       }
       edits.push({ kind: 'rewrite', where: g.label, before: u.text, after: text });
       return { ...u, text };
-    });
+    }), ...fresh];
     const wanted = Array.isArray(order[g.id]) ? (order[g.id] as unknown[]).filter((x): x is string => typeof x === 'string') : [];
     const byId = new Map(units.map((u) => [u.id, u]));
     const first = [...new Set(wanted)].filter((id) => byId.has(id));
@@ -265,8 +311,15 @@ export function applyPlan(outline: Outline, plan: unknown, ctx: { source: string
 /** One line per edit, for the response's `changes` (and an older web that shows strings). */
 export function describeEdit(e: Edit): string {
   if (e.kind === 'summary') return 'Rewrote the summary for this job.';
-  if (e.kind === 'skills') return `Skills reordered, most relevant first: ${e.after.split(', ').slice(0, 5).join(', ')}.`;
+  if (e.kind === 'skills') {
+    const after = new Set(e.after.split(', '));
+    const dropped = e.before.split(', ').filter((s) => s && !after.has(s));
+    if (dropped.length) return `Skills updated, removed: ${dropped.slice(0, 5).join(', ')}.`;
+    return `Skills reordered, most relevant first: ${e.after.split(', ').slice(0, 5).join(', ')}.`;
+  }
   if (e.kind === 'order') return `${e.where}: most relevant bullets moved up.`;
+  if (e.kind === 'add') return `${e.where}: added "${e.after.slice(0, 60)}${e.after.length > 60 ? '…' : ''}".`;
+  if (e.kind === 'remove') return `${e.where}: removed "${e.before.slice(0, 60)}${e.before.length > 60 ? '…' : ''}".`;
   return `${e.where}: reworded "${e.before.slice(0, 60)}${e.before.length > 60 ? '…' : ''}".`;
 }
 

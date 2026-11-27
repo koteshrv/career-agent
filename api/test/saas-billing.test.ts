@@ -182,7 +182,7 @@ describe('billing', () => {
     expect(plans).toEqual({
       plans: [plus, pro],
       credits: { free: 10, plus: 200, pro: 400 },
-      weights: { evaluate: 0.5, evaluate_bulk: 2, draft: 0.5, tailor: 1, resume_import: 0.5, answer: 0.25 },
+      weights: { evaluate: 0.5, evaluate_bulk: 2, draft: 0.5, tailor: 3, resume_import: 0.5, answer: 0.25 },
       free_credits: 10, // Free's credits again, for older web builds
     });
   });
@@ -792,7 +792,7 @@ describe('two-tier pricing, checkout amounts, upgrade and receipts', () => {
       ],
     });
     expect(p.per_action.find((a: any) => a.key === 'answer').credits).toBe(0.25);
-    expect(p.per_action.find((a: any) => a.key === 'tailor').credits).toBe(1);
+    expect(p.per_action.find((a: any) => a.key === 'tailor').credits).toBe(3);
 
     // When offer is deactivated, list price applies
     process.env.OFFER_ACTIVE = 'false';

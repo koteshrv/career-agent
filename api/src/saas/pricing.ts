@@ -57,7 +57,7 @@ const ACTIONS: { kind: CreditKind; key: string; label: string; description: stri
   { kind: 'evaluate', key: 'score', label: 'Match score', description: 'How well one job fits your profile, with a short summary.' },
   { kind: 'evaluate_bulk', key: 'score_bulk', label: 'Match scores, in bulk', description: 'Scores for 2 to 20 jobs in one request, a flat cost.' },
   { kind: 'draft', key: 'draft', label: 'Cover letter, cold email or referral request', description: 'A draft written from your profile for one job.' },
-  { kind: 'tailor', key: 'tailor', label: 'Tailored resume', description: 'Your resume rewritten for one job, as a PDF.' },
+  { kind: 'tailor', key: 'tailor', label: 'Tailored resume', description: 'Your resume rewritten for one job, as a PDF, with free AI chat edits on that draft.' },
   { kind: 'resume_import', key: 'resume_import', label: 'Profile from resume', description: 'Fills your profile from an uploaded resume.' },
   { kind: 'answer', key: 'answer', label: 'Extension answer', description: 'An answer to an application question in the extension.' },
 ];

@@ -230,21 +230,41 @@ function rewriteContent(original: string, text: string): string {
     const at = phrase ? out.indexOf(phrase) : -1;
     if (at >= 0) out = `${out.slice(0, at)}\\${m[1]}{${phrase}}${out.slice(at + phrase.length)}`;
   }
-  return out;
+  return original.match(/^\s*/)![0] + out; // keep "\item Text" from becoming the undefined command "\itemText"
 }
 
-/** The document with the applied plan: rewritten contents and reordered bullets spliced in; nothing else changes. */
+/**
+ * The document with the applied plan: rewritten contents and reordered bullets spliced in; nothing else changes.
+ * Chat may remove bullets (the group's last slots go, with the whitespace before them) and add them (written like the
+ * group's last plain bullet, after its last slot, with the same separator).
+ */
 export function applyLatex(tex: string, parsed: LatexOutline, applied: { summary: string; groups: Outline['groups'] }): string {
   const edits: Array<{ start: number; end: number; text: string }> = [];
   const original = new Map(parsed.outline.groups.flatMap((g) => g.units.map((u) => [u.id, u.text] as const)));
   for (const g of applied.groups) {
-    const slots = parsed.outline.groups.find((x) => x.id === g.id)?.units.map((u) => parsed.spans.get(u.id)!) ?? [];
-    g.units.forEach((u, i) => {
-      const from = parsed.spans.get(u.id)!;
+    const base = parsed.outline.groups.find((x) => x.id === g.id);
+    const slots = base?.units.map((u) => parsed.spans.get(u.id)!) ?? [];
+    if (!slots.length) continue;
+    const plain = base!.units.filter((u) => !u.fixed).at(-1);
+    const model = plain && parsed.spans.get(plain.id);
+    const render = (u: Outline['groups'][number]['units'][number]) => {
+      const from = parsed.spans.get(u.id) ?? model!;
       const content = u.text === original.get(u.id) ? tex.slice(from.cStart, from.cEnd) : rewriteContent(tex.slice(from.cStart, from.cEnd), u.text);
-      const text = tex.slice(from.start, from.cStart) + content + tex.slice(from.cEnd, from.end);
+      return tex.slice(from.start, from.cStart) + content + tex.slice(from.cEnd, from.end);
+    };
+    const units = g.units.filter((u) => parsed.spans.has(u.id) || model);
+    units.slice(0, slots.length).forEach((u, i) => {
+      const text = render(u);
       if (text !== tex.slice(slots[i].start, slots[i].end)) edits.push({ start: slots[i].start, end: slots[i].end, text });
     });
+    for (let i = Math.max(units.length, 1); i < slots.length; i++) edits.push({ start: slots[i - 1].end, end: slots[i].end, text: '' });
+    if (units.length > slots.length) {
+      const last = slots[slots.length - 1];
+      const lineStart = tex.lastIndexOf('\n', slots[0].start - 1) + 1;
+      const indent = /^[ \t]*$/.test(tex.slice(lineStart, slots[0].start)) ? tex.slice(lineStart, slots[0].start) : '';
+      const sep = slots.length > 1 ? tex.slice(slots[slots.length - 2].end, slots[slots.length - 1].start) : `\n${indent}`;
+      edits.push({ start: last.end, end: last.end, text: units.slice(slots.length).map((u) => sep + render(u)).join('') });
+    }
   }
   const s = parsed.summary;
   if (s && applied.summary !== parsed.outline.summary) edits.push({ start: s.start, end: s.end, text: rewriteContent(tex.slice(s.start, s.end), applied.summary) });

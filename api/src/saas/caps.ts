@@ -20,7 +20,7 @@ import type { PlanId } from './session';
  * (~$9 at paid rates) cannot pause matching and the other AI features.
  * Env is read at call time, like src/saas/ai.ts.
  */
-export type CapFeature = 'score' | 'draft' | 'tailor' | 'resume_import' | 'autofill_map';
+export type CapFeature = 'score' | 'draft' | 'tailor' | 'resume_import' | 'autofill_map' | 'resume_chat';
 
 const num = (name: string, fallback: number) => {
   const n = Number(process.env[name]);

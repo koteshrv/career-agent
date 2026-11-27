@@ -7,12 +7,12 @@ import type { Feature, PlanId, Usage } from './session';
  * src/saas/caps.ts are extra safety under it). Free: AI_CREDITS_FREE (10) per calendar month (UTC).
  * Pro: AI_CREDITS_PRO (400; the old name AI_CREDITS_BASIC is still read) per billing month. Each kind of call spends its weight (AI_CREDIT_WEIGHTS, JSON merged over
  * the defaults): a single-job evaluation 0.5, a bulk evaluation (2..20 jobs in one call) 2 flat per call, a cover letter or cold
- * email 0.5, a tailored resume 1, a resume import 0.5, an extension answer (draft-answer, or an autofill-map call that
+ * email 0.5, a tailored resume 3 (its AI chat turns, POST /v1/ai/resume-chat, are then free), a resume import 0.5, an extension answer (draft-answer, or an autofill-map call that
  * reaches the model) 0.25. Usage is stored in quarter-credits, so
  * weights are multiples of 0.25. Env is read at call time.
  */
 export type CreditKind = 'evaluate' | 'evaluate_bulk' | 'draft' | 'tailor' | 'resume_import' | 'answer';
-const WEIGHT_DEFAULTS: Record<CreditKind, number> = { evaluate: 0.5, evaluate_bulk: 2, draft: 0.5, tailor: 1, resume_import: 0.5, answer: 0.25 };
+const WEIGHT_DEFAULTS: Record<CreditKind, number> = { evaluate: 0.5, evaluate_bulk: 2, draft: 0.5, tailor: 3, resume_import: 0.5, answer: 0.25 };
 
 /** The weights, in credits. An override that is not a multiple of 0.25 (or not >= 0) keeps the default. */
 export function creditWeights(): Record<CreditKind, number> {
@@ -42,7 +42,7 @@ export function planCredits(plan: PlanId | 'basic'): number {
   return raw && Number.isInteger(n) && n >= 0 ? n : fallback;
 }
 
-/** ai_requests.feature (and entitlement) -> what it spends. background_match spends nothing. */
+/** ai_requests.feature (and entitlement) -> what it spends. background_match and resume_chat spend nothing. */
 export const KIND_OF: Record<string, CreditKind> = {
   ai_evaluate: 'evaluate', ai_drafts: 'draft', ai_tailor: 'tailor', ai_resume_import: 'resume_import',
   draft_answer: 'answer', autofill_map: 'answer',

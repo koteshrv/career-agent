@@ -70,7 +70,7 @@ describe('email code sign-in', () => {
     expect(res.json()).toMatchObject({
       user: { email, name: null, avatarUrl: null, emailVerified: true, signInMethod: 'email' },
       subscription: { plan: 'free', status: 'none', interval: null, currency: null, provider: null },
-      usage: { credits: { used: 0, limit: 10 }, weights: { evaluate: 0.5, evaluate_bulk: 2, tailor: 1, answer: 0.25 }, creditsIncluded: 10, creditsUsed: 0 },
+      usage: { credits: { used: 0, limit: 10 }, weights: { evaluate: 0.5, evaluate_bulk: 2, tailor: 3, answer: 0.25 }, creditsIncluded: 10, creditsUsed: 0 },
       entitlements: ['ai_evaluate', 'ai_drafts', 'ai_resume_import', 'ai_tailor'],
     });
 

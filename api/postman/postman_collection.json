@@ -519,6 +519,39 @@
         "description": "First-party analytics; always 204. See openapi.yaml."
       },
       "response": []
+    },
+    {
+      "name": "AI Resume Chat (edit a tailored draft)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cookie",
+            "value": "ca_session={{session}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"draft_token\": \"<draft_token from POST /v1/ai/tailor>\",\n  \"job_id\": \"<CareerAgent job id>\",\n  \"resume\": {\n    \"name\": \"Sample Person\",\n    \"summary\": \"Backend engineer.\",\n    \"skills\": [\n      \"TypeScript\"\n    ],\n    \"experience\": [\n      {\n        \"company\": \"Example Co\",\n        \"title\": \"Engineer\",\n        \"bullets\": [\n          \"Built billing APIs in TypeScript.\",\n          \"Mentored two interns.\"\n        ]\n      }\n    ]\n  },\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"Drop the mentoring bullet.\"\n    }\n  ]\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/v1/ai/resume-chat",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "v1",
+            "ai",
+            "resume-chat"
+          ]
+        },
+        "description": "One AI chat turn on a tailored draft (session or extension bearer). Free: the tailor (3 credits) covers 50 turns per draft_token. Returns {reply, resume|tex, edits, changes, rejected, warnings, turns_left}. 403 draft_token_invalid (other user/job, expired, forged), 429 chat_limit, plus the usual ai_limit / ai_paused / upstream errors."
+      },
+      "response": []
     }
   ],
   "variable": [
