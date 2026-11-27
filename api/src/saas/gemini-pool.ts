@@ -15,9 +15,9 @@ import { redis } from '../redis';
  *   GEMINI_API_KEYS_ANSWER / GEMINI_API_KEY_ANSWER   keys for the answer chain; unset: the default keys.
  *   GEMINI_MODELS_ANSWER   the answer chain (draft-answer, autofill-map); unset: DEFAULT_ANSWER_MODELS. The default
  *                     chain follows it as the fallback.
- *   GEMINI_MODELS_<FEATURE>   optional per-feature chain (EVALUATE, DRAFT, TAILOR, IMPORT, AUTOFILL, ANSWER) to A/B one
+ *   GEMINI_MODELS_<FEATURE>   optional per-feature chain (EVALUATE, DRAFT, TAILOR, IMPORT, AUTOFILL, ANSWER, CHAT) to A/B one
  *                     feature; unset: the feature's chain above (EVALUATE/DRAFT/TAILOR/IMPORT: GEMINI_MODELS;
- *                     AUTOFILL/ANSWER: GEMINI_MODELS_ANSWER). Slots of different chains share Redis exhaustion by key+model.
+ *                     AUTOFILL/ANSWER: GEMINI_MODELS_ANSWER; CHAT: GEMINI_MODELS with Gemma models moved last). Slots of different chains share Redis exhaustion by key+model.
  *
  * Picking: the first model in the chain with a live slot, round-robin across that model's keys. On a 429 the slot
  * cools down for Retry-After (header or the body's RetryInfo, default 20 s); a per-day quota ("PerDay" in the body)
@@ -34,7 +34,7 @@ const DEFAULT_COOLDOWN_S = 20;
 
 export type Chain = 'default' | 'answer';
 /** A feature name for a per-feature override (GEMINI_MODELS_<FEATURE>); it still belongs to one of the two chains. */
-export type ModelFeature = 'evaluate' | 'draft' | 'tailor' | 'import' | 'autofill' | 'answer';
+export type ModelFeature = 'evaluate' | 'draft' | 'tailor' | 'import' | 'autofill' | 'answer' | 'chat';
 /** attempts / trail (e.g. 'gemma-4-26b-a4b-it:timeout,gemini-3.5-flash-lite:ok') / sizes only: the log row never holds content. */
 export interface CallInfo { attempts: number; trail: string; inputChars: number; outputChars: number; thoughtTokens: number }
 export interface GeminiResult extends CallInfo { text: string; model: string; tokensIn: number; tokensOut: number; keyIndex: number }
@@ -50,7 +50,7 @@ export class UpstreamFailed extends Error { info?: Partial<CallInfo> & { code: s
  * GEMINI_DEADLINE_MS (85 s, under Cloudflare's 100 s cut); each attempt gets min(its timeout, time left), and under
  * MIN_ATTEMPT_MS left no new attempt starts.
  */
-const FEATURE_TIMEOUT_MS: Record<ModelFeature, number> = { evaluate: 25_000, draft: 25_000, answer: 25_000, autofill: 25_000, tailor: 45_000, import: 45_000 };
+const FEATURE_TIMEOUT_MS: Record<ModelFeature, number> = { evaluate: 25_000, draft: 25_000, answer: 25_000, autofill: 25_000, tailor: 45_000, import: 45_000, chat: 25_000 };
 const MIN_ATTEMPT_MS = 5_000;
 const envNum = (name: string, dflt: number) => Number(process.env[name]) || dflt;
 export const attemptTimeoutMs = (feature?: ModelFeature) =>
@@ -100,11 +100,14 @@ export const geminiKeys = (chain: Chain = 'default') => {
   const base = first(list('GEMINI_API_KEYS'), list('GEMINI_API_KEY'));
   return [...new Set(chain === 'answer' ? first(list('GEMINI_API_KEYS_ANSWER'), list('GEMINI_API_KEY_ANSWER'), base) : base)];
 };
-export const geminiModels = (chain: Chain = 'default', feature?: ModelFeature) =>
-  first(
-    feature ? list(`GEMINI_MODELS_${feature.toUpperCase()}`) : [],
-    chain === 'answer' ? first(list('GEMINI_MODELS_ANSWER'), DEFAULT_ANSWER_MODELS) : first(list('GEMINI_MODELS'), DEFAULT_MODELS)
-  );
+export const geminiModels = (chain: Chain = 'default', feature?: ModelFeature) => {
+  const own = feature ? list(`GEMINI_MODELS_${feature.toUpperCase()}`) : [];
+  if (own.length) return own;
+  const base = chain === 'answer' ? first(list('GEMINI_MODELS_ANSWER'), DEFAULT_ANSWER_MODELS) : first(list('GEMINI_MODELS'), DEFAULT_MODELS);
+  // Resume chat is a person waiting on each turn: the default chain with Gemma last. Gemma is free but often times
+  // out or answers 5xx under load (a chat turn took 49 s through four Gemma failures), Flash-Lite answers in seconds.
+  return feature === 'chat' ? [...base.filter((m) => !/^gemma/.test(m)), ...base.filter((m) => /^gemma/.test(m))] : base;
+};
 
 /**
  * What a model family accepts on generateContent (probed on the live API, Nov 2026). Gemma 4: systemInstruction works

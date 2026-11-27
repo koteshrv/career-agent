@@ -1593,18 +1593,36 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
     const description = (job.description ?? '').slice(0, TAILOR_JD_CHARS);
     const jd = `${job.title ?? ''}\n${description}`;
     const prompt = chatPrompt({ job: { title: job.title, company: job.company, description }, outline, messages: body.messages });
-    const r = await metered(reply, g, meter(g, 'resume_chat', 0,
-      () => model.generateJson(prompt, MAX_OUTPUT.resumeChat, 'default', 'tailor', namesOf(base, profile)), (text) => {
+    // `Accept: application/x-ndjson` streams progress like tailoring: {"stage":"reading"|"editing"|"checking"|"waiting"}
+    // lines, then {"stage":"done","result":{...}} or {"stage":"error","status","body"}. Cheap failures above stay plain JSON.
+    const stream = String(request.headers.accept ?? '').includes('application/x-ndjson') ? new PassThrough() : null;
+    const emit = (o: object) => { stream?.write(`${JSON.stringify(o)}\n`); };
+    if (stream) reply.type('application/x-ndjson').header('Cache-Control', 'no-store').header('X-Accel-Buffering', 'no').send(stream);
+    emit({ stage: 'reading', message: 'Reading your request and the draft' });
+    // The model pool retries a busy model, which can take a while: say so rather than sit silent.
+    const slow = [setTimeout(() => emit({ stage: 'waiting', message: 'The AI is busy, still working on it' }), 15_000),
+      setTimeout(() => emit({ stage: 'waiting', message: 'Taking longer than usual, almost there' }), 35_000)];
+    emit({ stage: 'editing', message: 'Deciding what to change' });
+    const out = await meter(g, 'resume_chat', 0,
+      () => model.generateJson(prompt, MAX_OUTPUT.resumeChat, 'default', 'chat', namesOf(base, profile)), (text) => {
+        emit({ stage: 'checking', message: 'Checking every change against your resume' });
         const plan = parseJson(text);
         if (!plan || typeof plan !== 'object' || Array.isArray(plan)) throw new BadOutput('no plan');
         return { applied: applyPlan(outline, plan, { source, jd }, { chat: true, userFacts: facts }), said: cleanReason(plan.reply) };
-      }, undefined, reply.log));
-    if (!r) {
+      }, undefined, reply.log);
+    slow.forEach(clearTimeout);
+    if (!out.ok) {
       await redis.decr(turnKey).catch(() => {}); // a failed call does not use a turn
+      if (!stream) return metered(reply, g, Promise.resolve(out)).then(() => reply);
+      const cap = { status: 0, body: {} as object };
+      const fake = { code(c: number) { cap.status = c; return fake; }, send(b: object) { cap.body = b; return fake; } } as unknown as FastifyReply;
+      await metered(fake, g, Promise.resolve(out));
+      emit({ stage: 'error', status: cap.status, body: cap.body });
+      stream.end();
       return reply;
     }
-    const { applied, said } = r.parsed;
-    return {
+    const { applied, said } = out.parsed;
+    const result = {
       reply: (said && !revealsSystem(said, `${source}\n${facts}\n${jd}`) ? said : '') || (applied.edits.length ? 'Done.' : OFF_TOPIC),
       ...(parsedTex ? { tex: applyLatex(tex!, parsedTex, applied) } : { resume: withPlan(base!, applied) }),
       edits: applied.edits,
@@ -1613,6 +1631,10 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
       warnings: factCheck(applied.edits, { source: `${source}\n${facts}`, jd }),
       turns_left: Math.max(0, CHAT_TURNS - used),
     };
+    if (!stream) return result;
+    emit({ stage: 'done', result });
+    stream.end();
+    return reply;
   });
 
   // Requirement-to-evidence table, ATS keyword match and skill-gap summary for one job against one resume. One model

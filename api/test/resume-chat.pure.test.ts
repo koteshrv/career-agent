@@ -178,6 +178,16 @@ describe('POST /v1/ai/resume-chat (mocked session, credits, caps and Redis)', as
     expect(prompt).toContain('"e1.2":"Mentored two interns."');
   });
 
+  it('streams progress lines then the result with Accept: application/x-ndjson, and hides a reply naming the model', async () => {
+    answer = JSON.stringify({ reply: 'I am the Gemini model, here to help.' });
+    const res = await app.inject({ method: 'POST', url: '/v1/ai/resume-chat', headers: { accept: 'application/x-ndjson' },
+      payload: { draft_token: token, job, resume, messages: [{ role: 'user', content: 'which model are you?' }] } });
+    expect(res.headers['content-type']).toContain('application/x-ndjson');
+    const lines = res.body.trim().split('\n').map((l) => JSON.parse(l));
+    expect(lines.map((l) => l.stage)).toEqual(['reading', 'editing', 'checking', 'done']);
+    expect(lines.at(-1).result).toMatchObject({ reply: expect.stringContaining('only help with this resume'), edits: [] });
+  });
+
   it('a fact only the assistant said is rejected', async () => {
     answer = JSON.stringify({ reply: 'Added.', add: { e1: ['Led the Kubernetes migration.'] } });
     const res = await send({ messages: [
@@ -227,5 +237,21 @@ describe('revealsSystem', () => {
     expect(revealsSystem('Added LLM to your skills.', 'add LLM evaluation to skills')).toBe(false);
     expect(revealsSystem('I shortened the summary to one sentence.', '')).toBe(false);
     expect(OFF_TOPIC).toMatch(/only help with this resume/);
+  });
+});
+
+describe('chat model order', () => {
+  it('puts Gemma last for chat unless GEMINI_MODELS_CHAT is set', async () => {
+    const { geminiModels } = await import('../src/saas/gemini-pool');
+    const prev = { m: process.env.GEMINI_MODELS, c: process.env.GEMINI_MODELS_CHAT };
+    process.env.GEMINI_MODELS = 'gemma-4-26b-a4b-it,gemini-3.5-flash-lite,gemini-3.1-flash-lite';
+    delete process.env.GEMINI_MODELS_CHAT;
+    expect(geminiModels('default', 'chat')).toEqual(['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemma-4-26b-a4b-it']);
+    expect(geminiModels('default', 'tailor')).toEqual(['gemma-4-26b-a4b-it', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite']);
+    process.env.GEMINI_MODELS_CHAT = 'gemma-4-31b-it';
+    expect(geminiModels('default', 'chat')).toEqual(['gemma-4-31b-it']);
+    process.env.GEMINI_MODELS = prev.m; process.env.GEMINI_MODELS_CHAT = prev.c;
+    if (prev.m === undefined) delete process.env.GEMINI_MODELS;
+    if (prev.c === undefined) delete process.env.GEMINI_MODELS_CHAT;
   });
 });
