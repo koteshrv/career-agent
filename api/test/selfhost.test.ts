@@ -87,12 +87,12 @@ describe('guards', () => {
     expect((await call('POST', '/v1/selfhost/login', { origin: 'http://evil.example' })).statusCode).toBe(403);
     const res = await call('POST', '/v1/selfhost/login');
     expect(String(res.headers['set-cookie'])).toMatch(/ca_session=.+HttpOnly; SameSite=Strict$/);
-    selfhost!.password = 'hunter2-long-pass';
+    selfhost!.password = 'hunter2-long-pass'; // gitleaks:allow (test value)
     try {
       expect((await call('POST', '/v1/selfhost/login', { body: { password: 'wrong' } })).statusCode).toBe(401);
-      expect((await call('POST', '/v1/selfhost/login', { body: { password: 'hunter2-long-pass' } })).statusCode).toBe(200);
+      expect((await call('POST', '/v1/selfhost/login', { body: { password: 'hunter2-long-pass' } })).statusCode).toBe(200); // gitleaks:allow (test value)
       for (let i = 0; i < 20; i++) await call('POST', '/v1/selfhost/login', { body: { password: 'x' } });
-      expect((await call('POST', '/v1/selfhost/login', { body: { password: 'hunter2-long-pass' } })).statusCode).toBe(429);
+      expect((await call('POST', '/v1/selfhost/login', { body: { password: 'hunter2-long-pass' } })).statusCode).toBe(429); // gitleaks:allow (test value)
     } finally {
       selfhost!.password = '';
       await clearFailures();
