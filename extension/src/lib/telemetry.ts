@@ -1,6 +1,7 @@
 /**
- * Anonymous stats, opt-in through Settings → "Share anonymous stats" (off by default). The other calls to the CareerAgent
- * API are the signed-in AI calls (src/lib/backend.ts).
+ * Anonymous stats: on by default, switched off in Settings → "Share anonymous data". They go to the hosted CareerAgent
+ * API in every mode (cloud, local, BYOK), never to the user's own server or provider: routeFor('stats') in
+ * src/lib/mode.ts is the rule, HOSTED_API is its answer. The other API calls are AI and account calls (src/lib/backend.ts).
  * What each one sends is listed in the README under "Data sent". Background worker only.
  */
 import { getSettings } from './storage';

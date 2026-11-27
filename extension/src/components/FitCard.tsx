@@ -12,7 +12,7 @@ const seen = new Map<string, PageScore>();
 const keyOf = (p: { url: string; title: string; company: string }) => `${p.url}|${p.title}|${p.company}`;
 
 /** Your fit with this job: a score the account already holds shows free; otherwise the user may spend 0.5 credit to score it. */
-export const FitCard: React.FC<{ job: JobDetails }> = ({ job }) => {
+export const FitCard: React.FC<{ job: JobDetails; /** Cloud: scoring costs account credits. Own server: it does not. */ credits?: boolean }> = ({ job, credits = true }) => {
   const [score, setScore] = React.useState<PageScore | null>(null);
   const [canScore, setCanScore] = React.useState(false);
   const [note, setNote] = React.useState<string | null>(null);
@@ -81,7 +81,7 @@ export const FitCard: React.FC<{ job: JobDetails }> = ({ job }) => {
         <button type="button" onClick={run} className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-md bg-primary px-3.5 text-[13px] font-medium text-primary-foreground transition-opacity hover:opacity-90">
           <Sparkles className="size-4" />Evaluate with AI
         </button>
-        <span className="text-[11px] text-muted-foreground">0.5 AI credits</span>
+        <span className="text-[11px] text-muted-foreground">{credits ? '0.5 AI credits' : 'Uses your server\'s AI'}</span>
       </div>
       {err && <p role="alert" className="mt-2 text-[11px] text-destructive">{err}</p>}
     </section>

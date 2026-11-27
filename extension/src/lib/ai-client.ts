@@ -1,9 +1,10 @@
 /**
  * AI for the autofill and the inline helper. Safe to import from content scripts: every call is a message to the
- * background worker, which sends it to the CareerAgent API with the user's sign-in (src/lib/backend.ts).
+ * background worker, which sends it where the active mode says (src/lib/mode.ts, src/lib/backend.ts): the CareerAgent
+ * API, the user's local server, or the user's own AI provider.
  *
  * Errors reject with a BridgeError whose message is ready to show: AI_LIMIT, AI_PAUSED, AI_UNAVAILABLE (404,
- * AI hidden), NOT_CONNECTED, UNAUTHENTICATED, UNREACHABLE, PROVIDER_ERROR.
+ * AI hidden), NOT_CONNECTED, UNAUTHENTICATED, UNREACHABLE, PROVIDER_ERROR, NOT_SUPPORTED (this mode has no such feature).
  */
 import { request } from './messages';
 
@@ -76,8 +77,8 @@ export function scorePage(page: PageToScore, check: boolean): Promise<PageScore>
   );
 }
 
-/** Where AI requests go: the account's API, or nowhere. */
-export type AiMode = 'none' | 'hosted';
+/** Where AI requests go: the CareerAgent account ('hosted'; 'none' when signed out), the user's server ('local') or their own provider ('byok'). */
+export type AiMode = 'none' | 'hosted' | 'local' | 'byok';
 
 /** Whether AI buttons should show: signed in and the API has not answered 404 for an AI route. */
 export function aiStatus(): Promise<{ connected: boolean; ai: boolean; mode: AiMode }> {

@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { JobDetails, TrackedApplication, ExtensionView, ExtensionSettings, ApplicationStatus, CandidateProfile, StoredResume, CompanySignal, AutofillResult, FillReport, Connection } from '../../src/types';
-import { getSettings, getProfile, getApplications, getResume, addApplication, updateApplicationStatus, deleteApplication, saveApplications, getTheme, getConnection, DEFAULT_SETTINGS, DEFAULT_PROFILE } from '../../src/lib/storage';
+import { getSettings, getProfile, getApplications, getResume, addApplication, updateApplicationStatus, deleteApplication, saveApplications, getTheme, getConnection, getModeConfig, DEFAULT_SETTINGS, DEFAULT_PROFILE } from '../../src/lib/storage';
 import { request, requestTab, formFrame, BridgeError } from '../../src/lib/messages';
 import { scanJob } from '../../src/lib/jobscan';
 import { dueFollowUps } from '../../src/lib/followups';
-import { isConnected, aiUnavailable } from '../../src/lib/backend';
+import { viewOf, DEFAULT_MODE_CONFIG, type ModeConfig } from '../../src/lib/mode';
 import { Button } from '../../src/components/ui';
 import { Header } from '../../src/components/Header';
 import { BottomTabs } from '../../src/components/BottomTabs';
@@ -24,6 +24,7 @@ export const App: React.FC = () => {
   const [view, setView] = useState<ExtensionView>('job');
   const [settings, setSettings] = useState<ExtensionSettings>(DEFAULT_SETTINGS);
   const [connection, setConnection] = useState<Connection>({ mode: 'none' });
+  const [modeConfig, setModeConfig] = useState<ModeConfig>(DEFAULT_MODE_CONFIG);
   const [profile, setProfile] = useState<CandidateProfile>(DEFAULT_PROFILE);
   const [resume, setResume] = useState<StoredResume | null>(null);
   const [apps, setApps] = useState<TrackedApplication[]>([]);
@@ -49,8 +50,9 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     (async () => {
-      const [s, p, a, r, c] = await Promise.all([getSettings(), getProfile(), getApplications(), getResume(), getConnection()]);
+      const [s, p, a, r, c, m] = await Promise.all([getSettings(), getProfile(), getApplications(), getResume(), getConnection(), getModeConfig()]);
       setSettings(s);
+      setModeConfig(m);
       setConnection(c);
       setProfile(p);
       setApps(a);
@@ -59,6 +61,8 @@ export const App: React.FC = () => {
     const onChange = (changes: Record<string, unknown>, area: string) => {
       if (area === 'local' && 'careeragent_applications' in changes) refreshApps();
       if (area === 'local' && 'careeragent_connection' in changes) getConnection().then(setConnection);
+      if (area === 'local' && 'careeragent_mode' in changes) getModeConfig().then(setModeConfig);
+      if (area === 'local' && 'careeragent_profile' in changes) getProfile().then(setProfile);
     };
     chrome.storage.onChanged.addListener(onChange);
     return () => chrome.storage.onChanged.removeListener(onChange);
@@ -165,10 +169,11 @@ export const App: React.FC = () => {
   };
 
   const dueCount = dueFollowUps(apps).length;
+  const modeView = viewOf(modeConfig, connection);
 
   return (
     <div className="flex h-screen w-full flex-col bg-background text-foreground">
-      <Header connection={connection} onOpenSettings={() => setView('settings')} />
+      <Header view={modeView} onOpenSettings={() => setView('settings')} />
       <main className="flex-1 overflow-y-auto overscroll-contain p-3.5">
         {view === 'job' && (
           <JobView
@@ -183,13 +188,12 @@ export const App: React.FC = () => {
             autofill={autofill}
             skills={skills}
             signal={signal}
-            aiReady={isConnected(connection) && !aiUnavailable(connection)}
-            signedInAs={isConnected(connection) ? connection.email || 'your account' : null}
+            view={modeView}
             onOpenSettings={() => setView('settings')}
           />
         )}
         {view === 'pipeline' && <PipelineView apps={apps} profile={profile} onStatusChange={setStatus} onFollowedUp={followedUp} onDelete={remove} />}
-        {view === 'settings' && <SettingsView settings={settings} connection={connection} onSettingsSaved={setSettings} onConnectionChanged={setConnection} />}
+        {view === 'settings' && <SettingsView settings={settings} connection={connection} modeConfig={modeConfig} onModeChanged={setModeConfig} onSettingsSaved={setSettings} onConnectionChanged={setConnection} />}
       </main>
       <BottomTabs view={view} onChange={setView} pipelineCount={dueCount} />
     </div>

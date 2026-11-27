@@ -8,6 +8,7 @@ import { FitCard } from './FitCard';
 import { ResumePicker } from './ResumePicker';
 import { Button, Chip, Empty, IconButton } from './ui';
 import { STATUS_LABELS } from '../lib/status';
+import type { ModeView } from '../lib/mode';
 
 interface JobViewProps {
   job: JobDetails | null;
@@ -21,10 +22,8 @@ interface JobViewProps {
   autofill: { busy: boolean; message: string | null; tone: 'success' | 'error' | 'idle'; report?: FillReport; aiRequests?: number };
   skills: { matched: string[]; missing: string[] } | null;
   signal: CompanySignal | null;
-  /** Signed in to CareerAgent and AI is available (no 404). */
-  aiReady: boolean;
-  /** The signed-in account (email), or null. */
-  signedInAs?: string | null;
+  /** What the active mode (CareerAgent account, own server, own AI key) shows and hides. */
+  view: ModeView;
   onOpenSettings: () => void;
 }
 
@@ -43,11 +42,14 @@ const useStep = (busy: boolean) => {
 
 const hostOf = (u: string) => { try { return new URL(u).hostname; } catch { return ''; } };
 
-export const JobView: React.FC<JobViewProps> = ({ job, loading, onRescan, onRemove, tracked, onSave, onStatusChange, onAutofill, autofill, skills, signal, aiReady, signedInAs, onOpenSettings }) => {
+export const JobView: React.FC<JobViewProps> = ({ job, loading, onRescan, onRemove, tracked, onSave, onStatusChange, onAutofill, autofill, skills, signal, view, onOpenSettings }) => {
   const [saving, setSaving] = React.useState(false);
   // The Naukri notice shows once the button is pressed, for that job only.
   const [naukriNoteFor, setNaukriNoteFor] = React.useState('');
-  const hasKey = aiReady;
+  const hasKey = view.ai;
+  const signedInAs = view.who;
+  // Cloud autofill needs the account (its resume and answers come from there); your own server or key never does.
+  const needsSignIn = view.autofillNeedsAccount && !view.configured;
   const step = useStep(autofill.busy);
 
   if (loading) {
@@ -136,7 +138,8 @@ export const JobView: React.FC<JobViewProps> = ({ job, loading, onRescan, onRemo
         )}
       </section>
 
-      <FitCard job={job} />
+      {(view.mode === 'cloud' || view.score) && <FitCard job={job} credits={view.mode === 'cloud'} />}
+      {view.mode === 'byok' && <p className="px-0.5 text-[11px] text-muted-foreground">Fit scores need the CareerAgent job index, so they are off with your own AI key.</p>}
 
       {autofill.busy && (
         <ol aria-label="Autofill progress" className="ca-steps space-y-2.5 rounded-lg border border-border bg-card p-3.5">
@@ -151,10 +154,10 @@ export const JobView: React.FC<JobViewProps> = ({ job, loading, onRescan, onRemo
       {autofill.message && (
         <div role="status" className={`ca-result rounded-lg border px-3 py-2.5 text-xs ${autofill.tone === 'success' ? 'border-transparent bg-[#dff5e8] text-foreground dark:bg-[#163526]' : 'border-destructive/30 bg-destructive/10 text-destructive'}`}>
           <p>{autofill.message}</p>
-          {autofill.aiRequests !== undefined && (
+          {autofill.aiRequests !== undefined && (view.mode !== 'cloud' ? autofill.aiRequests > 0 : true) && (
             <p className="mt-1.5 flex justify-between border-t border-border/50 pt-1.5 text-[11px] text-muted-foreground">
               <span>AI used this run</span>
-              <b className="font-medium text-foreground">{autofill.aiRequests ? `${autofill.aiRequests} request${autofill.aiRequests > 1 ? 's' : ''} · ${autofill.aiRequests * 0.25} credits` : 'none · 0 credits'}</b>
+              <b className="font-medium text-foreground">{view.mode !== 'cloud' ? `${autofill.aiRequests} request${autofill.aiRequests > 1 ? 's' : ''} to ${view.mode === 'local' ? 'your server' : 'your provider'}` : autofill.aiRequests ? `${autofill.aiRequests} request${autofill.aiRequests > 1 ? 's' : ''} · ${autofill.aiRequests * 0.25} credits` : 'none · 0 credits'}</b>
             </p>
           )}
           <p className="mt-1.5 rounded-md bg-[#fff7e6] px-2 py-1.5 text-[11px] leading-snug text-[#92400e]">AI can make mistakes. Check every answer, including consent and declaration questions, before you submit.</p>
@@ -179,16 +182,16 @@ export const JobView: React.FC<JobViewProps> = ({ job, loading, onRescan, onRemo
       )}
 
       <section className="sticky bottom-0 z-10 -mx-3.5 -mb-3.5 mt-auto space-y-2 border-t border-border bg-background px-3.5 pb-3.5 pt-3">
-        {signedInAs && !naukri && <ResumePicker />}
+        {(view.configured || view.mode !== 'cloud') && !naukri && <ResumePicker />}
         <div className={`ca-dock ${autofill.busy ? 'ca-dock-busy' : ''}`}>
-          <Button variant="primary" full onClick={naukri ? () => setNaukriNoteFor(job.url) : !signedInAs ? () => chrome.tabs.create({ url: HOSTED_CONNECT_URL }) : onAutofill} disabled={autofill.busy} className="ca-go h-11 text-[14px]">
+          <Button variant="primary" full onClick={naukri ? () => setNaukriNoteFor(job.url) : needsSignIn ? () => chrome.tabs.create({ url: HOSTED_CONNECT_URL }) : onAutofill} disabled={autofill.busy} className="ca-go h-11 text-[14px]">
             {autofill.busy ? <Mark size={22} busy /> : <Zap />}
-            {autofill.busy ? <span key={step} className="ca-step">{STEPS[step]}<span className="ca-dots" /></span> : !signedInAs ? 'Sign in to autofill' : autofill.message ? 'Autofill again' : 'Autofill this application'}
+            {autofill.busy ? <span key={step} className="ca-step">{STEPS[step]}<span className="ca-dots" /></span> : needsSignIn ? 'Sign in to autofill' : autofill.message ? 'Autofill again' : 'Autofill this application'}
           </Button>
           <div aria-hidden="true" className="ca-bar" />
         </div>
         {naukri && naukriNoteFor === job.url && <p role="status" className="px-0.5 text-[11px] text-muted-foreground">Autofill isn't available on Naukri: it asks its questions in its own chat, which we can't fill. Use Save to pipeline instead.</p>}
-        {!(naukri && naukriNoteFor === job.url) && !autofill.busy && !autofill.message && <p className="px-0.5 text-[11px] text-muted-foreground">{signedInAs ? 'Uses up to 0.5 AI credits. Nothing is sent until you press Autofill.' : 'Autofill needs a free CareerAgent account: it fills your resume and answers from there.'}</p>}
+        {!(naukri && naukriNoteFor === job.url) && !autofill.busy && !autofill.message && <p className="px-0.5 text-[11px] text-muted-foreground">{view.mode === 'cloud' ? (signedInAs ? 'Uses up to 0.5 AI credits. Nothing is sent until you press Autofill.' : 'Autofill needs a free CareerAgent account: it fills your resume and answers from there.') : view.ai ? `Nothing is sent until you press Autofill. AI answers use ${view.mode === 'local' ? 'your server' : 'your own key'}.` : 'Autofill fills from your details in Settings. Add an AI key or server token there for answer drafts.'}</p>}
         {tracked ? (
           <label className="flex h-9 items-center justify-between rounded-lg border border-border bg-card px-3.5 text-[13px]">
             <span className="text-muted-foreground">In your pipeline</span>
@@ -231,7 +234,7 @@ export const JobView: React.FC<JobViewProps> = ({ job, loading, onRescan, onRemo
               <>Signed in as {signedInAs}. CareerAgent AI is not available right now.</>
             ) : (
               <button type="button" onClick={onOpenSettings} className="font-medium text-primary hover:underline cursor-pointer">
-                Sign in to CareerAgent to draft answers.
+                {view.mode === 'cloud' ? 'Sign in to CareerAgent to draft answers.' : view.mode === 'local' ? 'Add your server token to draft answers.' : 'Add your AI key to draft answers.'}
               </button>
             )}
           </span>

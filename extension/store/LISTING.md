@@ -37,11 +37,14 @@ the disclosures below against what the extension actually does.
     • Jobs are marked Applied when you autofill or when a supported site confirms your submission. The toolbar badge tells you when a follow-up is due.
     • Your pipeline and profile stay in sync with the careeragent.fyi dashboard in the same browser.
 
+    YOUR OWN SERVER OR AI KEY
+    • Settings → top lets you use a CareerAgent server you run yourself, or your own AI key (Gemini, Anthropic or any OpenAI-compatible provider) with no CareerAgent server at all. No account needed in those modes.
+
     AI CREDITS
     • Settings shows this month's AI credits and what they were spent on. A free careeragent.fyi account is required, and free accounts get credits every month.
 
     PRIVACY
-    Your profile, resumes, saved answers and pipeline are stored in your browser. Your profile values are never sent for AI matching, only the form's question labels and options. Anonymous data sharing is on by default after a first-run notice and has one switch in Settings.
+    Your profile, resumes, saved answers and pipeline are stored in your browser. Your profile values are never sent for AI matching, only the form's question labels and options. With your own AI key, form labels, questions and a profile summary go to the provider you chose. Anonymous data sharing is on by default after a first-run notice, in every mode, and has one switch in Settings.
 
 **Screenshots** (1280×800, 24-bit PNG, no alpha), in this order. Each is a capture of the side panel (images generated 2026-11-08) running in a real
 browser on a real public job posting (Gruve, Junior Network Engineer, via its Greenhouse application form), with a sample profile (Alex Rivera, alex.rivera@example.com) and a stand-in AI backend (the fit score and drafted answer are canned, no production API or real account is used), with
@@ -89,6 +92,7 @@ YouTube link, so upload the MP4 to YouTube (public or unlisted) and paste that U
 | `scripting` | Injects the extension's own packaged autofill script (content-scripts/content.js) into the tab granted by activeTab, on that click only. No code is fetched or built at runtime. |
 | Host `*://*.greenhouse.io/*`, `*://*.lever.co/*`, `*://*.ashbyhq.com/*`, `*://*.myworkdayjobs.com/*` | The autofill content script runs on these applicant tracking systems' job pages (and in Greenhouse forms embedded as iframes on company career sites) to show the Autofill panel, fill the form, add the draft-answer button beside open questions, and mark the job Applied once the site confirms the submission. |
 | Host `https://api.careeragent.fyi/*` | The CareerAgent API, called only with the user's sign-in: AI matching of form questions to profile fields and AI answer drafts; and, only if the user turns on anonymous stats, the stats calls. |
+| Optional hosts `http://localhost/*`, `http://127.0.0.1/*`, `https://*/*` | Requested only when the user picks, in Settings, the "My own server" or "My own AI key" mode, for exactly the server or AI provider address they entered (a CareerAgent server they run, Ollama, or Gemini, Anthropic, OpenAI and similar). Nothing is requested in the default mode. The install-time grant of every site already covers these origins; they are declared so browsers that treat host access as optional ask for them at that moment. Extension pages may call only the hosts in the content security policy: the API host, localhost, and nine named AI providers. |
 
 **Dashboard host permission field** (one box for all hosts, ≤1,000 chars; the older text there mentioned a LinkedIn/Naukri Save button, which no longer exists):
 
@@ -115,8 +119,12 @@ What leaves the device, read from the code (`src/lib/backend.ts`, `src/lib/telem
 | Signed in, autofill meets open questions | `POST /v1/ai/answer-form`: the question text and options, job title, company and up to 1,500 characters of the description, with the token. Answers are drafted on the server from the account's profile. |
 | Signed in, side panel on a job page | `POST /v1/ai/score-page`: URL, title, company and location to look up a stored score; the description text too when the user clicks Evaluate with AI. The result is stored on the account. |
 | Signed in, user clicks Save on a job | the posting (URL, title, company, description) to the account's queue. |
+| "My own server" mode | the same `/v1` calls as above go to the user's own server (default `http://localhost:8080`) with a `cas_` token instead of to api.careeragent.fyi; nothing is sent to CareerAgent except the anonymous stats. |
+| "My own AI key" mode | field labels, question text, job title, company, a JD excerpt and a digest of the profile (no email, phone, address or demographics) go straight to the AI provider the user chose, with their key. Nothing is sent to CareerAgent except the anonymous stats. |
 | Anonymous stats turned on (on by default after a first-run notice), user saves a job or an ATS confirms an application | `POST /v1/telemetry/funnel`: the posting URL and SAVED or APPLIED. No token, no profile. |
 | Anonymous stats turned on, user opens a job in the side panel | `GET /v1/intelligence/company/<slug>`: the company name as a URL slug. |
+
+Anonymous stats are on by default in every mode and always go to api.careeragent.fyi, never to the user's own server or provider.
 
 Not sent to CareerAgent's servers by the extension: the profile values, resumes, saved answers and pipeline. The sign-in token arrives from the signed-in careeragent.fyi page; the extension
 makes no login request. The profile and pipeline are shared with the
@@ -127,7 +135,7 @@ form the user is on, which the user then submits to that employer.
 
 - **Personally identifiable information**: name, email, phone, location and links in the profile, handled by the extension to fill forms and shared with the user's careeragent.fyi dashboard. (Not sent to the API by the extension; ticked because the extension handles it and passes it to CareerAgent's own site.)
 - **Health information**: only if the user enters an EEO disability answer, stored on the device and filled into forms. Never sent for AI matching. Tick it to stay on the safe side, or leave it if the privacy policy says the profile never leaves the browser.
-- **Authentication information**: the CareerAgent `cae_` sign-in token, stored on the device and sent as the bearer token to api.careeragent.fyi.
+- **Authentication information**: the CareerAgent `cae_` sign-in token, stored on the device and sent as the bearer token to api.careeragent.fyi; in the optional modes, the user's own server token (`cas_`) or AI provider key, stored on the device and sent only to that server or provider.
 - **Web history**: with anonymous stats on, the URL of a job posting the user saved or applied to.
 - **User activity**: with anonymous stats on, the saved/applied event for that posting.
 - **Website content**: form field labels and options, question text, and job title, company and the posting text (up to 12,000 characters) of the page open in the side panel.
@@ -143,4 +151,4 @@ Personal communications, Location (no GPS or IP-derived location).
 
 **Privacy policy URL:** https://careeragent.fyi/privacy
 
-It must describe the same data: the AI calls above, the opt-in stats, that the profile and resumes stay in the browser.
+It must describe the same data: the AI calls above in each mode (including that own-key mode sends form labels, questions and a profile digest to the chosen provider), the default-on stats, that the profile and resumes stay in the browser.

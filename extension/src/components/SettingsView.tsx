@@ -6,17 +6,22 @@ import { PRIVACY_URL } from '../lib/api';
 import { HOSTED_CONNECT_URL, isConnected, disconnect, aiUsage, type AiUsage } from '../lib/backend';
 import { CAREERAGENT_WEB_URL } from '../lib/api';
 import { Button, Toggle } from './ui';
+import { ModeSettings } from './ModeSettings';
+import { ProfileEditor } from './ProfileEditor';
+import type { ModeConfig } from '../lib/mode';
 
 interface SettingsViewProps {
   settings: ExtensionSettings;
   connection: Connection;
+  modeConfig: ModeConfig;
+  onModeChanged: (c: ModeConfig) => void;
   onSettingsSaved: (settings: ExtensionSettings) => void;
   onConnectionChanged: (c: Connection) => void;
 }
 
 type Feedback = { tone: 'success' | 'error'; message: string } | null;
 
-export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection, onSettingsSaved, onConnectionChanged }) => {
+export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection, modeConfig, onModeChanged, onSettingsSaved, onConnectionChanged }) => {
   const [feedback, setFeedback] = useState<Feedback>(null);
   const signOut = async () => {
     await disconnect();
@@ -31,7 +36,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection
     setFeedback({ tone: 'success', message });
   };
 
-  const hostedConnected = isConnected(connection);
+  const cloud = modeConfig.mode === 'cloud';
+  const hostedConnected = cloud && isConnected(connection);
   const [usage, setUsage] = useState<AiUsage | null>(null);
   useEffect(() => {
     if (hostedConnected) aiUsage().then(setUsage);
@@ -53,6 +59,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection
         </div>
       )}
 
+      <ModeSettings config={modeConfig} connection={connection} onChange={onModeChanged} />
+
+      {cloud && (
       <section className="space-y-2 rounded-lg border border-border bg-card p-3.5" aria-labelledby="account">
         <h3 id="account" className="text-xs font-medium text-foreground">CareerAgent account</h3>
         <p className="text-[11px] text-muted-foreground">
@@ -74,6 +83,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection
           )}
         </div>
       </section>
+      )}
+
+      {!cloud && <ProfileEditor />}
 
       {usage && (
         <section className="space-y-2 rounded-lg border border-border bg-card p-3.5" aria-labelledby="ai-usage">
@@ -124,7 +136,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection
           )}
           <Toggle
             label="Share anonymous data with CareerAgent"
-            hint="On by default. Sends the URL of a posting when you save it or a submit is confirmed, the company name when you open a job, and, when signed in, which required questions autofill missed (question text, field kind, the profile key the AI picked, the site address without ids or query). Never what you typed, your profile, resume, answers or email. Turn it off and you won't receive the crowdsourced insights built from this data (community response times and more) as they arrive."
+            hint="On by default, in every mode, and always sent to CareerAgent (never to your own server or AI provider). Sends the URL of a posting when you save it or a submit is confirmed, the company name when you open a job, and, when signed in to CareerAgent, which required questions autofill missed (question text, field kind, the profile key the AI picked, the site address without ids or query). Never what you typed, your profile, resume, answers or email. Turn it off and you won't receive the crowdsourced insights built from this data (community response times and more) as they arrive."
             checked={settings.shareAnonymousStats}
             onChange={(v) => {
               if (!v && !window.confirm("Turn off anonymous data sharing?\n\nYou won't receive the crowdsourced insights built from it (community response times and more) as they arrive.")) return;

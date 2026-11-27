@@ -14,6 +14,7 @@ import {
   getAccountResumeId,
   addApplication,
   migrateLegacyData,
+  getModeConfig,
 } from '../src/lib/storage';
 import { HOSTED_CONNECT_URL, isConnected, freshConnection, autofillMap, answerForm, scorePage, aiStatus, queueJob, queueState, hostedResume, sendFieldReports } from '../src/lib/backend';
 import { listen, request as _request, requestTab, formFrame, BridgeError } from '../src/lib/messages';
@@ -29,8 +30,10 @@ void _request;
 async function runAutofillOnActiveTab(): Promise<AutofillResult & { tracked?: boolean }> {
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   if (!tab?.id) throw new BridgeError('BAD_PAYLOAD', 'No active tab');
-  // Autofill is for signed-in users: the resume, saved answers and AI all come from the account.
-  if (!isConnected(await freshConnection())) throw new BridgeError('NOT_CONNECTED', 'Sign in to CareerAgent to use autofill. Open Settings and choose Sign in.');
+  // CareerAgent mode is for signed-in users: the resume, saved answers and AI all come from the account. With your own
+  // server or key the details are in this browser, so autofill needs no sign-in (AI drafts need the server token or key).
+  const mode = await getModeConfig();
+  if (mode.mode === 'cloud' && !isConnected(await freshConnection())) throw new BridgeError('NOT_CONNECTED', 'Sign in to CareerAgent to use autofill. Open Settings and choose Sign in.');
   const [profile, answers, stored, settings, labelKeys, ai] = await Promise.all([getProfile(), getAnswers(), getResume(), getSettings(), getLabelKeys(), aiStatus().catch(() => null)]);
   // The resume saved in the extension, else the primary PDF of the signed-in account (so there is nothing to set up twice).
   const resume = stored ?? (await hostedResume(await getAccountResumeId()));

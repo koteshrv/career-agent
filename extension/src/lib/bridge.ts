@@ -1,6 +1,6 @@
 /**
  * External bridge: messages from careeragent.fyi via chrome.runtime.sendMessage(extensionId, ...)
- * (externally_connectable). Background worker only. Never returns settings or the backend login.
+ * (externally_connectable). Background worker only. Never returns settings, the backend login, the local server token or a provider key.
  */
 import {
   getProfile,
@@ -18,6 +18,7 @@ import {
   setUploadResume,
   exportAll,
   importAll,
+  getModeConfig,
   type ExportBundle,
 } from './storage';
 import { sanitizeProfile, sanitizeApplication, str } from './sanitize';
@@ -100,6 +101,8 @@ export async function handleExternal(msg: ExternalRequest): Promise<unknown> {
         version: typeof chrome !== 'undefined' && chrome.runtime?.getManifest ? chrome.runtime.getManifest().version : 'dev',
         // The dashboard re-mints with set_hosted_token when expiresAt is null (none, expired) or close.
         hosted: await hostedTokenState(),
+        // cloud | local | byok. A name only: no URL, token or key.
+        mode: (await getModeConfig()).mode,
       };
     // The signed-in dashboard's POST /v1/auth/extension-token result; the extension's only hosted credential.
     case 'set_hosted_token':

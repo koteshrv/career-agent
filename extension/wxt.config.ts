@@ -1,8 +1,8 @@
 import { defineConfig } from 'wxt';
 import pkg from './package.json';
 
-// The CareerAgent API: AI when signed in, and opt-in anonymous stats.
-const API_HOST = 'https://api.careeragent.fyi';
+import { API_HOST, connectSrc } from './src/lib/hosts';
+
 const DESCRIPTION = 'Fill any job application in one click. AI drafts the tricky answers. Save and track every job you apply to.';
 
 // See https://wxt.dev/api/config.html
@@ -72,14 +72,19 @@ export default defineConfig({
           },
         }
       : {}),
-    // Extension pages and the worker talk to the API host only. Dev adds WXT's HMR origin.
+    // Optional access, asked for when the user picks a mode in Settings (src/lib/mode.ts requestOrigins): their own
+    // CareerAgent server, or their AI provider. Chrome already holds https://*/* and http://*/* above, so today the
+    // prompt is a no-op there; it is what Firefox, and a future tighter host_permissions list, needs.
+    optional_host_permissions: ['http://localhost/*', 'http://127.0.0.1/*', 'https://*/*'],
+    // Extension pages and the worker may connect to the CareerAgent API, the AI providers BYOK mode supports
+    // (src/lib/hosts.ts) and localhost (own server, CLI bridge, Ollama). Nothing else. Dev adds WXT's HMR origin.
     content_security_policy: {
       extension_pages: [
         `script-src 'self'${mode === 'development' ? ' http://localhost:3000' : ''}`,
         "object-src 'none'",
         "base-uri 'none'",
         "form-action 'none'",
-        `connect-src 'self' ${API_HOST}${mode === 'development' ? ' ws://localhost:3000' : ''}`,
+        `connect-src ${connectSrc().join(' ')}${mode === 'development' ? ' ws://localhost:3000' : ''}`,
       ].join('; '),
     },
     browser_specific_settings: {

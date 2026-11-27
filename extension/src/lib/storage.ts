@@ -10,6 +10,7 @@ import {
 } from '../types';
 import { normalizeQuestion, bankKeyFor } from './answers';
 import { canonicalKey, isBankKey } from './autofill/canonical';
+import { sanitizeModeConfig, type ModeConfig } from './mode';
 export { normalizeQuestion, findSavedAnswer } from './answers';
 
 export const DEFAULT_PROFILE: CandidateProfile = {
@@ -49,6 +50,8 @@ const KEYS = {
   /** The account resume (API id) autofill attaches when no extension PDF is chosen; null means the account's primary. */
   accountResume: 'careeragent_account_resume',
   connection: 'careeragent_connection',
+  /** Active mode (cloud | local | byok) and its server URL/token or provider key. Like the connection: never exported, never bridged. */
+  mode: 'careeragent_mode',
   /** Retired: 1.1 stored a pasted AI key here; migrate() deletes it. */
   byok: 'careeragent_byok',
   labelKeys: 'careeragent_label_keys',
@@ -133,6 +136,15 @@ export async function getConnection(): Promise<Connection> {
 
 export async function saveConnection(c: Connection): Promise<void> {
   await setStorageItem(KEYS.connection, c);
+}
+
+/** Mode, local server token and provider key (src/lib/mode.ts). Its own storage key, so exports and the dashboard bridge never carry it. */
+export async function getModeConfig(): Promise<ModeConfig> {
+  return sanitizeModeConfig(await getStorageItem<unknown>(KEYS.mode, null));
+}
+
+export async function saveModeConfig(c: ModeConfig): Promise<void> {
+  await setStorageItem(KEYS.mode, sanitizeModeConfig(c));
 }
 
 export interface ExportBundle {
