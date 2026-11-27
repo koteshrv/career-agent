@@ -25,7 +25,7 @@ export function BoardPicker({ onChange, listHeight = 'max-h-96' }: { onChange?: 
   const [busy, setBusy] = useState(false);
   const seq = useRef(0);
   const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
+  useEffect(() => { onChangeRef.current = onChange; });
 
   const load = useCallback(async (query: string, only: boolean, from?: string) => {
     const mine = ++seq.current;

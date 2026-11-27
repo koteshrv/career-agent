@@ -27,15 +27,13 @@ function CopyButton({ text, label }: { text: string; label: string }) {
 function Schedule() {
   const toast = useToast();
   const { data: status } = useSelfhostStatus(false);
-  const [hours, setHours] = useState<number>(12);
-  useEffect(() => {
-    const fromServer = status?.crawler.every_hours;
-    let saved: number | null = null;
-    try { const v = localStorage.getItem(SCHEDULE_HINT); saved = v === null ? null : Number(v); } catch { /* storage blocked */ }
-    setHours(fromServer ?? saved ?? 12);
-  }, [status?.crawler.every_hours]);
+  // What the person just picked, until the server's own value (or the remembered one) takes over again.
+  const [picked, setHours] = useState<number | null>(null);
+  let saved: number | null = null;
+  try { const v = localStorage.getItem(SCHEDULE_HINT); saved = v === null ? null : Number(v); } catch { /* storage blocked */ }
+  const hours = picked ?? status?.crawler.every_hours ?? saved ?? 12;
   const change = async (h: ScheduleHours) => {
-    const before = hours;
+    const before = picked;
     setHours(h);
     try {
       await selfhost().putSchedule(h);

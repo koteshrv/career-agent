@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { mutate } from 'swr';
 import { Check, ExternalLink, X } from 'lucide-react';
 import { Button } from '../ui/button';
@@ -13,24 +13,16 @@ import { useAiConfig } from './useSelfhost';
 export function AiForm({ onSaved }: { onSaved?: (configured: boolean) => void }) {
   const { data: cfg, mutate: reload } = useAiConfig();
   const toast = useToast();
-  const [id, setId] = useState<PresetId>('none');
-  const [baseUrl, setBaseUrl] = useState('');
-  const [model, setModel] = useState('');
+  const [edit, setEdit] = useState<{ id: PresetId; baseUrl: string; model: string } | null>(null);
   const [apiKey, setApiKey] = useState('');
   const [busy, setBusy] = useState<'save' | 'test' | null>(null);
   const [result, setResult] = useState<AiTestResult | null>(null);
-  const [shown, setShown] = useState(false);
 
-  // Fill the form once from what the server holds.
-  useEffect(() => {
-    if (!cfg || shown) return;
-    const pid = presetFor(cfg);
-    const p = presetById(pid);
-    setId(pid);
-    setBaseUrl(cfg.base_url ?? p.baseUrl);
-    setModel(cfg.model ?? p.model);
-    setShown(true);
-  }, [cfg, shown]);
+  // Until the user edits, the form shows what the server holds.
+  const held = cfg ? { id: presetFor(cfg), baseUrl: cfg.base_url ?? presetById(presetFor(cfg)).baseUrl, model: cfg.model ?? presetById(presetFor(cfg)).model } : { id: 'none' as PresetId, baseUrl: '', model: '' };
+  const { id, baseUrl, model } = edit ?? held;
+  const setBaseUrl = (v: string) => setEdit({ id, baseUrl: v, model });
+  const setModel = (v: string) => setEdit({ id, baseUrl, model: v });
 
   const preset = presetById(id);
   const hasKey = Boolean(cfg?.has_key) && presetFor(cfg ?? { kind: 'none' }) === id;
@@ -39,9 +31,7 @@ export function AiForm({ onSaved }: { onSaved?: (configured: boolean) => void })
 
   const choose = (next: PresetId) => {
     const p = presetById(next);
-    setId(next);
-    setBaseUrl(p.baseUrl);
-    setModel(p.model);
+    setEdit({ id: next, baseUrl: p.baseUrl, model: p.model });
     setApiKey('');
     setResult(null);
   };

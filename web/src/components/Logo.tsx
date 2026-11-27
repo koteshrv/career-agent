@@ -1,4 +1,5 @@
 import { cn } from '../lib/utils';
+import { SELFHOST } from '../lib/mode';
 import { ORBIT, GALAXY, YANTRA, BUBBLE, DOOR1, DOOR2, DOOR3, type Shape } from './markShapes';
 
 /**
@@ -55,7 +56,7 @@ export const Mark = MARKS[LOGO];
 export function Wordmark({ className }: { className?: string }) {
   return (
     <span className={cn('font-medium text-muted-foreground', className)}>
-      career<span className="font-semibold text-foreground">agent</span><span className="text-muted-foreground">.fyi</span>
+      career<span className="font-semibold text-foreground">agent</span>{!SELFHOST && <span className="text-muted-foreground">.fyi</span>}
     </span>
   );
 }

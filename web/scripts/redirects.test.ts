@@ -12,7 +12,9 @@ const PRERENDERED = new Set(['jobs', 'companies', 'skills', 'insights', 'pricing
 
 test('every App.tsx route is served by a _redirects rule or a static page', () => {
   const missing = new Set<string>();
-  for (const [, path] of app.matchAll(/<Route path="\/([^"]+)"/g)) {
+  // Routes behind `SELFHOST &&` exist only in the self-hosted build, which has no _redirects (nginx serves the shell).
+  const hosted = app.split('\n').filter((l) => !l.includes('SELFHOST &&')).join('\n');
+  for (const [, path] of hosted.matchAll(/<Route path="\/([^"]+)"/g)) {
     const [first] = path.split('/');
     if (STATIC.has(first) || (PRERENDERED.has(first) && first === path)) continue;
     if (!new RegExp(`^/${first}(/\\S*)? `, 'm').test(rules)) missing.add(first);

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { mutate } from 'swr';
 import { Play } from 'lucide-react';
 import { Button } from '../ui/button';
@@ -21,6 +21,12 @@ export function CrawlControl({ needBoards = false, label = 'Run a crawl now' }: 
   const running = status?.crawler.state === 'running';
   const { data: runs, mutate: reloadRuns } = useCrawlRuns(running);
   const [starting, setStarting] = useState(false);
+  // The run list was last read while the crawl was still running: read it once more when it ends so the finished row shows.
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    if (wasRunning.current && !running) void mutate('selfhost:runs');
+    wasRunning.current = running;
+  }, [running]);
   const latest = runs?.[0];
   const live = running ? (latest && !latest.finished_at ? latest : undefined) : undefined;
 
