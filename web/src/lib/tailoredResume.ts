@@ -9,7 +9,7 @@ export type ResumeTemplate =
   | 'classic' | 'modern' | 'compact' | 'india' | 'jake' | 'harvard' | 'executive' | 'minimal'
   | 'awesome' | 'moderncv' | 'sidebar' | 'elegant';
 export interface TemplateInfo { value: ResumeTemplate; label: string; hint: string; /** Single column, standard headings: parsed cleanly by applicant tracking systems. */ ats: boolean }
-/** The looks POST /v1/resume/render typesets, all real text. Thumbnails: public/resume-templates/<value>.png. */
+/** The looks POST /v1/resume/render typesets, all real text. Thumbnails: public/resume-templates/<value>.webp. */
 export const TEMPLATES: TemplateInfo[] = [
   { value: 'classic', label: 'Classic', hint: 'Serif, centred header, generous spacing.', ats: true },
   { value: 'modern', label: 'Modern', hint: 'Sans, left-aligned header, ruled headings.', ats: true },
