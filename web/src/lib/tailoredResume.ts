@@ -5,18 +5,27 @@ export interface ResumeEntry { company: string; title: string; location: string;
 export interface ResumeEducation { institution: string; degree: string; field: string; year: string }
 /** Any other section (projects, certifications, achievements): kept whole by tailoring. */
 export interface ResumeSection { title: string; items: string[] }
-export type ResumeTemplate = 'classic' | 'modern' | 'compact' | 'india' | 'jake' | 'harvard' | 'executive' | 'minimal';
-/** The four looks POST /v1/resume/render typesets: all single column, standard headings, real text. */
-export const TEMPLATES: Array<{ value: ResumeTemplate; label: string; hint: string }> = [
-  { value: 'classic', label: 'Classic', hint: 'Serif, centred header, generous spacing.' },
-  { value: 'modern', label: 'Modern', hint: 'Sans, left-aligned header, ruled headings.' },
-  { value: 'compact', label: 'Compact', hint: 'Tighter type and spacing, to fit one page.' },
-  { value: 'jake', label: 'Jake', hint: 'The most-used engineering resume layout: dense, ruled headings, dates on the right.' },
-  { value: 'harvard', label: 'Harvard', hint: 'Plain serif, centred header, the format university career offices recommend.' },
-  { value: 'executive', label: 'Executive', hint: 'Large left-aligned name, roomy spacing, for senior roles.' },
-  { value: 'minimal', label: 'Minimal', hint: 'Sans, no rules, a lot of white space.' },
-  { value: 'india', label: 'India', hint: 'Profile Summary, Key Skills, education before projects, optional personal details.' },
+export type ResumeTemplate =
+  | 'classic' | 'modern' | 'compact' | 'india' | 'jake' | 'harvard' | 'executive' | 'minimal'
+  | 'awesome' | 'moderncv' | 'sidebar' | 'elegant';
+export interface TemplateInfo { value: ResumeTemplate; label: string; hint: string; /** Single column, standard headings: parsed cleanly by applicant tracking systems. */ ats: boolean }
+/** The looks POST /v1/resume/render typesets, all real text. Thumbnails: public/resume-templates/<value>.webp. */
+export const TEMPLATES: TemplateInfo[] = [
+  { value: 'classic', label: 'Classic', hint: 'Serif, centred header, generous spacing.', ats: true },
+  { value: 'modern', label: 'Modern', hint: 'Sans, left-aligned header, ruled headings.', ats: true },
+  { value: 'compact', label: 'Compact', hint: 'Tighter type and spacing, to fit one page.', ats: true },
+  { value: 'jake', label: 'Jake', hint: 'The most-used engineering resume layout: dense, ruled headings, dates on the right.', ats: true },
+  { value: 'harvard', label: 'Harvard', hint: 'Plain serif, centred header, the format university career offices recommend.', ats: true },
+  { value: 'executive', label: 'Executive', hint: 'Large left-aligned name, roomy spacing, for senior roles.', ats: true },
+  { value: 'minimal', label: 'Minimal', hint: 'Sans, no rules, a lot of white space.', ats: true },
+  { value: 'india', label: 'India', hint: 'Profile Summary, Key Skills, education before projects, optional personal details.', ats: true },
+  { value: 'awesome', label: 'Awesome', hint: 'Sans, coloured name and headings, title and company on one line.', ats: true },
+  { value: 'moderncv', label: 'ModernCV', hint: 'Dates in a left column, thin coloured rules, serif body.', ats: true },
+  { value: 'elegant', label: 'Elegant', hint: 'Serif, small-caps headings, a thin accent rule, roomy.', ats: true },
+  { value: 'sidebar', label: 'Sidebar', hint: 'Two columns: contact, skills and education in a tinted side panel.', ats: false },
 ];
+/** The entry for a template id; an unknown or missing id (older saved look, newer API) falls back to Classic. */
+export const templateInfo = (id: unknown): TemplateInfo => TEMPLATES.find((t) => t.value === id) ?? TEMPLATES[0];
 /** One edit tailoring made (POST /v1/ai/tailor `edits`). */
 export interface TailorEdit { kind: 'summary' | 'skills' | 'order' | 'rewrite' | 'add' | 'remove'; where: string; before: string; after: string }
 export interface TailoredResume {

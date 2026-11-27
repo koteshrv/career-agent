@@ -4,7 +4,9 @@ import { X } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { IconButton } from './icon-button';
 
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+// Roving-tabindex items (tabindex=-1, e.g. a radio group's unselected options) are skipped, as Tab skips them.
+const FOCUSABLE = ['a[href]', 'button:not([disabled])', 'input:not([disabled])', 'select:not([disabled])', 'textarea:not([disabled])', '[tabindex]']
+  .map((s) => `${s}:not([tabindex="-1"])`).join(', ');
 
 interface DialogProps {
   open: boolean;
@@ -31,7 +33,8 @@ export function Dialog({ open, onClose, title, description, size = 'md', dismiss
     if (!open) return;
     const previouslyFocused = document.activeElement as HTMLElement | null;
     const panel = panelRef.current;
-    const first = panel?.querySelector<HTMLElement>(FOCUSABLE);
+    // A child marked data-autofocus (the current choice) gets focus first, else the first control.
+    const first = panel?.querySelector<HTMLElement>('[data-autofocus]') ?? panel?.querySelector<HTMLElement>(FOCUSABLE);
     (first ?? panel)?.focus();
     const { overflow } = document.body.style;
     document.body.style.overflow = 'hidden';
