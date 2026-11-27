@@ -239,6 +239,20 @@ export function ResumeImportDialog({ startOpen = false }: { startOpen?: boolean 
             )}
             <input type="file" accept=".pdf,.docx,.txt,.md,.markdown" onChange={handleFile} disabled={busy} className="sr-only" />
           </label>
+          {!busy && (
+            <div className="mt-4 border-t border-border pt-4 text-sm">
+              <p className="text-foreground">No resume yet? Your LinkedIn profile works as one.</p>
+              <ol className="mt-1.5 list-decimal space-y-0.5 pl-5 text-muted-foreground">
+                <li>
+                  Open{' '}
+                  <a href="https://www.linkedin.com/in/me/" target="_blank" rel="noopener noreferrer" className="text-foreground underline underline-offset-2">your LinkedIn profile</a>
+                  {' '}on a computer.
+                </li>
+                <li>Choose Resources (or More), then Save to PDF.</li>
+                <li>Choose that PDF here. You can edit anything it gets wrong before you apply.</li>
+              </ol>
+            </div>
+          )}
           {error && (
             <p role="alert" className="mt-3 rounded-sm border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
               {error}{' '}
