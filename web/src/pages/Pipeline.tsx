@@ -37,6 +37,7 @@ import {
 import { REPLY_TYPES, replyLabel, latestReply, sortRepliesNewestFirst, replyChipTone } from '../lib/replies';
 import { STATUS_ORDER, STATUS_CONFIG, type TrackedApplication, type ApplicationStatus, type ReplyType, type ReplyEntry } from '../types/tracker';
 import { cn, safeHttpUrl } from '../lib/utils';
+import { HOSTED } from '../lib/mode';
 
 type Tab = 'board' | 'followups' | 'stats';
 
@@ -297,7 +298,7 @@ export function Pipeline({ tab }: { tab: Tab }) {
         }
         tabs={tabs}
       />
-      {import.meta.env.VITE_APP_MODE !== 'selfhosted' && <ExtensionCounter />}
+      {HOSTED && <ExtensionCounter />}
 
       {tab === 'board' && (
         <Board

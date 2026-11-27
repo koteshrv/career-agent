@@ -7,6 +7,8 @@ import { flushAccount, loadAccount, onSyncError } from '../lib/profileStorage';
 import { clearHostedToken, EXTENSION_STATE_EVENT, getHostedState, needsRenewal, sendHostedToken } from '../lib/extensionBridge';
 import type { Allowance, Feature, PlanId, Session } from '../lib/saas/types';
 import { allowanceLeft } from '../lib/saas/limits';
+import { SELFHOST } from '../lib/mode';
+import { isAuthError, selfhost } from '../lib/selfhost';
 
 interface AuthState {
   session: Session | null;
@@ -15,6 +17,9 @@ interface AuthState {
   refresh: () => Promise<void>;
   setSession: (s: Session | null) => void;
   signOut: () => Promise<void>;
+  /** Self-hosted with a SELFHOST_PASSWORD: the local login needs it before the session can load. */
+  locked: boolean;
+  unlock: (password: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -73,8 +78,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const [locked, setLocked] = useState(false);
+
   const refresh = useCallback(async () => {
-    try { setSession(await saas().getSession()); } catch { setSession(null); } finally { setLoading(false); }
+    try {
+      // Self-hosted: one local user. The login cookie comes first, then the ordinary session read.
+      if (SELFHOST) await selfhost().login();
+      setLocked(false);
+      setSession(await saas().getSession());
+    } catch (e) { if (SELFHOST && isAuthError(e)) setLocked(true); setSession(null); } finally { setLoading(false); }
+  }, []);
+  const unlock = useCallback(async (password: string) => {
+    await selfhost().login(password);
+    setLocked(false);
+    setSession(await saas().getSession());
   }, []);
   const signOut = useCallback(async () => {
     void clearHostedToken();
@@ -92,7 +109,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (loading) return;
     void loadAccount(userId ?? null, email).then(() => { if (userId) void pullServerProfile(); });
-    if (!userId || !email) return;
+    if (!userId || !email || SELFHOST) return;
     void renewExtensionToken(email);
     const onVisible = () => { if (document.visibilityState === 'visible') void renewExtensionToken(email); };
     document.addEventListener('visibilitychange', onVisible);
@@ -104,7 +121,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // An owner pass link (/r/<code>) opened before signing in, where sign-in landed somewhere else (OAuth, email): redeem once,
   // say what happened, drop the key whatever the answer. The /r/ page itself redeems for the visitor it shows.
   useEffect(() => {
-    const code = userId ? pendingRefLink() : null;
+    const code = userId && !SELFHOST ? pendingRefLink() : null;
     if (!code || linkTried || /^\/(r|invite)\//.test(window.location.pathname)) return;
     linkTried = true;
     redeemOnce(code).then(
@@ -128,7 +145,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(CREDITS_EVENT, onCredits);
   }, []);
 
-  const value = useMemo(() => ({ session, loading, refresh, setSession, signOut }), [session, loading, refresh, signOut]);
+  const value = useMemo(() => ({ session, loading, refresh, setSession, signOut, locked, unlock }), [session, loading, refresh, signOut, locked, unlock]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

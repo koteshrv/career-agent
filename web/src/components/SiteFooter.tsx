@@ -1,5 +1,9 @@
 import { Link, useLocation } from 'react-router-dom';
 import { Wordmark } from './Logo';
+import { HOSTED, SELFHOST } from '../lib/mode';
+
+/** The self-host front door: compose file, docs, licence and privacy notes live there. */
+export const FRONT_DOOR = 'https://github.com/koteshrv/career-agent';
 
 const item = 'inline-flex items-center hover:text-foreground transition-colors max-lg:min-h-11';
 const LEGAL = [
@@ -10,7 +14,19 @@ const LEGAL = [
 
 /** The site's links, in one order, for both footers. */
 function FooterLinks() {
-  const hosted = import.meta.env.VITE_APP_MODE !== 'selfhosted';
+  const hosted = HOSTED;
+  // A local install has no marketing, billing or legal pages: its footer points at the project.
+  if (SELFHOST) {
+    return (
+      <>
+        <Wordmark />
+        <a href={FRONT_DOOR} target="_blank" rel="noopener noreferrer" className={item}>Source</a>
+        <a href={`${FRONT_DOOR}/blob/main/LICENSE`} target="_blank" rel="noopener noreferrer" className={item}>AGPL-3.0</a>
+        <a href={`${FRONT_DOOR}/blob/main/PRIVACY.md`} target="_blank" rel="noopener noreferrer" className={item}>Privacy</a>
+        <a href={`${FRONT_DOOR}/issues`} target="_blank" rel="noopener noreferrer" className={item}>Issues</a>
+      </>
+    );
+  }
   return (
     <>
       <Wordmark />

@@ -173,6 +173,10 @@ export function limitInfo(status: number, body: LimitBody, plan: Plan = 'free', 
   if (status === 503 && body.code === 'ai_paused') {
     return { kind: 'ai_paused', upgrade: false, message: 'AI features are paused for a few minutes while we catch up. Everything else works; try again shortly.' };
   }
+  // Self-hosted server with no AI provider set: not a limit, a setup step. Everything outside AI keeps working.
+  if (status === 503 && body.code === 'ai_not_configured') {
+    return { kind: 'ai_paused', upgrade: false, message: 'No AI provider is set. Add one in Settings → Self-host; tailoring, scoring and chat need it, everything else works.' };
+  }
   return null;
 }
 

@@ -34,7 +34,7 @@ pruneCache()
 // The mock account API loads only in VITE_SAAS_MOCK=1 builds. The env check is
 // inline (not SAAS_MOCK) so the bundler sees a constant and drops the mock chunk.
 const ready = import.meta.env.VITE_SAAS_MOCK === '1'
-  ? import('./lib/saas/mock').then((m) => setSaasClient(m.mockClient))
+  ? Promise.all([import('./lib/saas/mock'), import('./lib/saas/mockSelfhost'), import('./lib/selfhost')]).then(([m, h, sh]) => { setSaasClient(m.mockClient); sh.setSelfhostClient(h.mockSelfhost) })
   : Promise.resolve()
 
 // Web push (public/sw.js) for the hosted app, in production and dev; a self-hosted build has no push and skips it.

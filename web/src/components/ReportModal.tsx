@@ -6,6 +6,7 @@ import { Dialog } from './ui/dialog';
 import { Button } from './ui/button';
 import { Field, Textarea } from './ui/field';
 import { cn } from '../lib/utils';
+import { HOSTED } from '../lib/mode';
 
 interface ReportModalProps {
   jobId: string;
@@ -108,7 +109,7 @@ export function ReportModal({ jobId, jobTitle, isOpen, onClose, onReportSuccess 
           <Field label="Anything else" hint={`Optional · ${details.length}/512`}>
             <Textarea rows={2} value={details} onChange={(e) => setDetails(e.target.value.slice(0, 512))} placeholder="The link returns 404, the form asks for a fee…" />
           </Field>
-          {import.meta.env.VITE_APP_MODE !== 'selfhosted' && (
+          {HOSTED && (
             <p className="text-sm text-muted-foreground">
               Something else?{' '}
               <Link to={`/report?kind=job&job=${encodeURIComponent(jobId)}&from=${encodeURIComponent(window.location.href)}`} onClick={onClose} className="underline underline-offset-4">Send us a note</Link>

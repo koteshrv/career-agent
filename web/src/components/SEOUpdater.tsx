@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { canonicalUrl } from '../lib/canonical';
 import { contentMeta } from '../lib/content';
 import { DEFAULT_DESCRIPTION, routeConfig } from '../lib/routeMeta';
+import { SELFHOST } from '../lib/mode';
 
 /** The public site. Canonicals point here whichever host served the page (preview deploys, self-hosted copies). */
 const SITE_URL = String(import.meta.env.VITE_SITE_URL || 'https://careeragent.fyi');
@@ -17,12 +18,15 @@ export function SEOUpdater() {
   const { pathname, search } = useLocation();
 
   useEffect(() => {
-    const route = routeConfig[pathname] ?? contentMeta(pathname);
+    const route = routeConfig[pathname] ?? (import.meta.env.VITE_APP_MODE === 'selfhosted' ? undefined : contentMeta(pathname));
     document.title = route?.title || 'CareerAgent — Real-Time Verified Jobs';
     const description = route?.description || DEFAULT_DESCRIPTION;
     for (const sel of ['meta[name="description"]', 'meta[property="og:description"]', 'meta[name="twitter:description"]']) {
       document.head.querySelector(sel)?.setAttribute('content', description);
     }
+
+    // A self-hosted copy is private: never canonical to the public site, never indexed.
+    if (SELFHOST) return;
 
     // index.html carries no canonical or og:url: a static one there is what every route's HTML would declare.
     const url = canonicalUrl(SITE_URL, pathname, search, JOBS_URL);

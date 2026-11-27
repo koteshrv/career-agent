@@ -1,4 +1,5 @@
 import { BETA_FREE } from '../../lib/beta';
+import { SELFHOST } from '../../lib/mode';
 import { useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
@@ -67,10 +68,10 @@ export function AccountMenu() {
       <Popover open={open} onClose={close} anchorRef={triggerRef} className="w-64">
         <div className="px-3 py-2.5">
           <div className="flex items-center justify-between gap-2">
-            <p className="truncate text-sm font-semibold text-foreground">{user.name || user.email}</p>
+            <p className="truncate text-sm font-semibold text-foreground">{SELFHOST ? user.name || 'This machine' : user.name || user.email}</p>
             {!BETA_FREE && <PlanBadge plan={subscription.plan} />}
           </div>
-          {user.name && <p className="truncate text-sm text-muted-foreground">{user.email}</p>}
+          {!SELFHOST && user.name && <p className="truncate text-sm text-muted-foreground">{user.email}</p>}
           {!BETA_FREE && left && <p className="mt-1 text-xs text-muted-foreground tabular-nums">{left}</p>}
         </div>
         <div className="my-1 h-px bg-border" aria-hidden="true" />
@@ -79,21 +80,25 @@ export function AccountMenu() {
           <Link to="/following" onClick={close} className={item}>Following</Link>
           <Link to="/documents" onClick={close} className={item}>My documents</Link>
           <Link to="/settings" onClick={close} className={item}>Settings</Link>
-          <Link to="/account" onClick={close} className={item}>Account</Link>
+          {!SELFHOST && <Link to="/account" onClick={close} className={item}>Account</Link>}
           {!BETA_FREE && <Link to="/account/billing" onClick={close} className={item}>Billing</Link>}
           {!isPro && <Link to="/pricing" onClick={close} className={`${item} font-medium text-primary-text`}>Upgrade to Pro</Link>}
-          <div className="my-1 h-px bg-border" aria-hidden="true" />
-          <button
-            type="button"
-            className={item}
-            onClick={async () => {
-              close();
-              await signOut();
-              if (pathname.startsWith('/account')) navigate('/jobs');
-            }}
-          >
-            Sign out
-          </button>
+          {!SELFHOST && (
+            <>
+              <div className="my-1 h-px bg-border" aria-hidden="true" />
+              <button
+                type="button"
+                className={item}
+                onClick={async () => {
+                  close();
+                  await signOut();
+                  if (pathname.startsWith('/account')) navigate('/jobs');
+                }}
+              >
+                Sign out
+              </button>
+            </>
+          )}
         </nav>
       </Popover>
     </div>

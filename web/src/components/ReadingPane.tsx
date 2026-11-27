@@ -20,7 +20,7 @@ import { useToast } from './ui/toast';
 import { Link } from 'react-router-dom';
 import { formatFullDate, formatListDate, formatSalary, cn } from '../lib/utils';
 /** Where shared job links point (the host that serves crawler job pages). */
-const JOBS_HOST = String(import.meta.env.VITE_JOBS_HOST || 'https://jobs.careeragent.fyi').replace(/\/+$/, '');
+const JOBS_HOST = String(SELFHOST ? window.location.origin : import.meta.env.VITE_JOBS_HOST || 'https://jobs.careeragent.fyi').replace(/\/+$/, '');
 import { jobMeta, useDocumentMeta } from '../lib/docMeta';
 import { allowJobPostingLd, applyTarget, freshness, hiddenReason, jobChips, locationSummary, requirementsLine, salaryLpa, sourceCredit } from '../lib/jobFacts';
 import { useReportedJobs } from '../lib/useReportedJobs';
@@ -50,6 +50,7 @@ import { SimilarJobs } from './SimilarJobs';
 import { useAuth } from '../context/AuthContext';
 import { useExtensionStatus } from '../lib/useExtensionStatus';
 import { isApplyExtensionNudgeSnoozed, shouldShowApplyExtensionNudge, snoozeApplyExtensionNudge } from '../lib/extensionInstall';
+import { HOSTED, SELFHOST } from '../lib/mode';
 
 interface ReadingPaneProps {
   job: Job;
@@ -297,7 +298,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate, chosen
             <IconButton label={copied ? 'Link copied' : 'Copy link to this job'} size="sm" onClick={handleCopyLink}>
               {copied ? <Check className="text-success" /> : <Copy />}
             </IconButton>
-            {import.meta.env.VITE_APP_MODE !== 'selfhosted' && (
+            {HOSTED && (
               <IconButton label="Report a problem with the site" size="sm" onClick={() => navigate(`/report?from=${encodeURIComponent(window.location.href)}`)}>
                 <Bug />
               </IconButton>

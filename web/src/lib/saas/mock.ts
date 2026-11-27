@@ -6,6 +6,7 @@ import { profileResume } from '../tailoredResume';
 import { DEFAULT_PROFILE } from '../../types/profile';
 import type { TrackedApplication } from '../../types/tracker';
 import type { SavedDraft } from '../drafts';
+import { SELFHOST } from '../mode';
 
 /**
  * In-browser stand-in for the account API, installed only when VITE_SAAS_MOCK=1.
@@ -90,6 +91,17 @@ function freeSession(email: string, name: string | null): Session {
     usage: freshUsage('free', nextUtcMonth()),
     entitlements: [...planById('pro').entitlements],
   };
+}
+
+function selfhostSession(): Session {
+  const s = load();
+  if (!s.account?.selfhost) {
+    const free = freeSession('local@selfhost.invalid', 'Local user');
+    s.account = { ...free, selfhost: true, subscription: { ...free.subscription, plan: 'pro', status: 'active' }, usage: freshUsage('pro', nextUtcMonth()) };
+  }
+  s.signedIn = true;
+  save(s);
+  return s.account;
 }
 
 function signIn(email: string, name: string | null): Session {
@@ -231,6 +243,8 @@ export const mockClient: SaasClient = {
   deleteSearchAlert: (id) => { alerts = alerts.filter((a) => a.id !== id); return delay(undefined); },
   markSearchAlertSeen: (id) => { const a = alerts.find((x) => x.id === id); if (a) Object.assign(a, { new_count: 0, new_count_capped: false, last_seen_at: new Date().toISOString() }); return delay(undefined); },
   getSession: () => {
+    // Self-hosted: the local user is always signed in, on a plan with no limits.
+    if (SELFHOST) return delay(selfhostSession(), 100);
     const s = load();
     return delay(s.signedIn ? s.account : null, 150);
   },

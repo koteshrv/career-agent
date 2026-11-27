@@ -1,6 +1,8 @@
 import type { SearchInfo } from './searchNotice.ts';
 import { getVisitorId } from './visitor.ts';
-const defaultApiUrl = import.meta.env.DEV ? '' : (import.meta.env.VITE_API_BASE_URL || 'https://api.careeragent.fyi');
+import { SELFHOST } from './mode.ts';
+// Self-hosted: the page and the API share one origin (nginx proxies /v1), so the base is relative.
+const defaultApiUrl = SELFHOST || import.meta.env.DEV ? '' : (import.meta.env.VITE_API_BASE_URL || 'https://api.careeragent.fyi');
 // The localStorage override points the app at another API; dev builds only, so a planted value can't redirect production.
 export const API_BASE_URL = import.meta.env.DEV && typeof window !== 'undefined'
   ? (localStorage.getItem('careeragent_api_url') || defaultApiUrl)
@@ -68,6 +70,8 @@ export function sessionJwt(): Promise<string> {
 
 /** fetch() against the job index with the bot-check JWT; a rejected JWT (expired) is dropped and re-minted once. */
 export async function indexFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  // Self-hosted: no bot check and no index JWT; the login cookie rides along.
+  if (SELFHOST) return fetch(url, { ...init, credentials: 'include' });
   for (let attempt = 0; ; attempt++) {
     const jwt = await sessionJwt();
     const visitorId = getVisitorId();

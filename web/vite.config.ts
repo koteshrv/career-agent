@@ -1,7 +1,41 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import { loadEnv, type ProxyOptions } from 'vite'
+import { loadEnv, type Plugin, type ProxyOptions } from 'vite'
+import { readdirSync, readFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+// VITE_APP_MODE=selfhosted: the build that runs on someone's own machine (Dockerfile.selfhost). Nothing of the hosted site leaks into it:
+// no third-party origins in the head, no crawler files, no service worker, no Pages headers.
+const SELFHOST_DROP = ['sw.js', '_headers', '_redirects', 'llms.txt', 'robots.txt', 'sitemap-static.xml', 'social-preview-v3.png', '404.html', '.well-known']
+const selfhostBuild = (): Plugin => ({
+  name: 'selfhost-build',
+  apply: 'build',
+  transformIndexHtml: {
+    order: 'post',
+    handler: (html) => html
+      .replace(/<link rel="(?:preconnect|dns-prefetch)"[^>]*>\s*/g, '')
+      .replace(/<meta (?:property="og:|name="twitter:)[^>]*>\s*/g, '')
+      .replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>\s*/g, '')
+      .replace(/<noscript>[\s\S]*?<\/noscript>/g, '<noscript>CareerAgent needs JavaScript.</noscript>')
+      .replace(/<meta name="robots" content="[^"]*"/, '<meta name="robots" content="noindex, nofollow"')
+      .replace(/<title>[^<]*<\/title>/, '<title>CareerAgent</title>')
+      .replace(/<meta name="description" content="[^"]*"/, '<meta name="description" content="Your self-hosted CareerAgent"'),
+  },
+  closeBundle() {
+    const dist = join(process.cwd(), 'dist')
+    for (const f of SELFHOST_DROP) rmSync(join(dist, f), { recursive: true, force: true })
+    // Hosted-only pages are folded out of the router by the build constant, but their chunks are still written. Drop every chunk nothing references any more.
+    const dir = join(dist, 'assets')
+    const files = readdirSync(dir).filter((f) => f.endsWith('.js'))
+    const text = new Map(files.map((f) => [f, readFileSync(join(dir, f), 'utf8')]))
+    const seen = new Set<string>()
+    const visit = (src: string) => { for (const f of files) if (!seen.has(f) && src.includes(f)) { seen.add(f); visit(text.get(f)!) } }
+    visit(readFileSync(join(dist, 'index.html'), 'utf8'))
+    for (const f of files) if (!seen.has(f)) rmSync(join(dir, f))
+  },
+})
 
 // Dev only: the production API accepts requests from https://careeragent.fyi (CSRF origin check), so the proxy presents that origin and
 // sign-in works on http://localhost like on the site. Job search needs a browser that passed Turnstile, which localhost cannot; set
@@ -27,6 +61,7 @@ export default defineConfig(({ mode }) => {
   plugins: [
     react(),
     tailwindcss(),
+    ...(env.VITE_APP_MODE === 'selfhosted' ? [selfhostBuild()] : []),
     // Optional head tags from build env, production builds only; unset means nothing is rendered.
     // VITE_CF_ANALYTICS_TOKEN: Cloudflare Web Analytics beacon (cookie-free). VITE_GSC_TOKEN: Google Search Console meta verification.
     {
@@ -42,9 +77,11 @@ export default defineConfig(({ mode }) => {
       },
     },
   ],
+  resolve: { alias: env.VITE_APP_MODE === 'selfhosted' ? [{ find: '@marsidev/react-turnstile', replacement: fileURLToPath(new URL('./src/lib/turnstileStub.ts', import.meta.url)) }] : [] },
   build: {
     // Vite 8 splits every icon into its own file (~90 chunks, ~80 requests to open Jobs). Icons go in one chunk.
-    rolldownOptions: { output: { advancedChunks: { groups: [
+    // Self-hosted: the owner's contact details (config/legal) are only reached from hosted-only code, so let the bundler drop them with it.
+    rolldownOptions: { ...(env.VITE_APP_MODE === 'selfhosted' ? { treeshake: { moduleSideEffects: [{ test: /src[\\/]config[\\/]legal/, sideEffects: false }] } } : {}), output: { advancedChunks: { groups: [
       { name: 'icons', test: /node_modules[\\/]lucide-react/ },
     ] } } },
   },

@@ -41,6 +41,12 @@ test('ai_paused is a plain notice; anything else is not a limit', () => {
   assert.equal(resetPhrase('not a date'), '');
 });
 
+test('a self-hosted server with no AI provider points at Settings, with no upgrade', () => {
+  const none = limitInfo(503, { code: 'ai_not_configured' });
+  assert.equal(none?.upgrade, false);
+  assert.match(none!.message, /Settings → Self-host/);
+});
+
 test('a failed AI answer shows the server message and when it resets', () => {
   const now = new Date('2026-10-18T10:00:00');
   assert.equal(aiFailureText(401, {}, 'Sign in to use AI features.'), 'Sign in to use AI.');

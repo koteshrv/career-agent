@@ -1,11 +1,12 @@
 {
   "name": "temp-app",
   "private": true,
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "version": "0.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "build:selfhost": "tsc -b && VITE_APP_MODE=selfhosted vite build",
     "build:admin": "tsc -b && vite build --config vite.admin.config.ts && mv dist-admin/admin.html dist-admin/index.html",
     "build": "tsc -b && vite build && node scripts/build-content.mjs",
     "lint": "oxlint",

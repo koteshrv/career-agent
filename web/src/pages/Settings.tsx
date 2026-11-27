@@ -17,10 +17,57 @@ import { pushServerProfile } from '../lib/serverProfile';
 import { BETA_FREE } from '../lib/beta';
 import { useAuth } from '../context/AuthContext';
 import { hasInstantAlerts, hasDigest } from '../lib/saas/plans';
+import { SELFHOST } from '../lib/mode';
+import { SelfhostSettings } from '../components/selfhost/SelfhostSettings';
 
-export function Settings() {
+/** Theme and palette. Shared by the hosted and the self-hosted Settings. */
+function AppearanceSection() {
   const { theme, setTheme } = useTheme();
   const [palette, setPaletteState] = useState<PaletteId>(getPalette);
+  return (
+    <Section id="appearance" title="Appearance">
+      <div className="flex flex-col gap-4">
+      <SegmentedControl
+        ariaLabel="Theme"
+        value={theme}
+        onChange={(v) => setTheme(v)}
+        options={[
+          { value: 'system', label: <span className="inline-flex items-center gap-1.5"><Monitor className="size-4" />System</span> },
+          { value: 'light', label: <span className="inline-flex items-center gap-1.5"><Sun className="size-4" />Light</span> },
+          { value: 'dark', label: <span className="inline-flex items-center gap-1.5"><Moon className="size-4" />Dark</span> },
+        ]}
+      />
+      <div role="radiogroup" aria-label="Palette" className="flex flex-wrap gap-2">
+        {PALETTES.map((p) => {
+          const selected = p.id === palette;
+          return (
+            <button
+              key={p.id}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              onClick={() => { setPalette(p.id); setPaletteState(p.id); }}
+              className={cn(
+                'inline-flex h-9 items-center gap-2 rounded-xs border px-3 text-sm font-medium transition-colors cursor-pointer',
+                selected ? 'border-foreground bg-muted text-foreground' : 'border-border-strong bg-card text-muted-foreground hover:text-foreground'
+              )}
+            >
+              <span aria-hidden="true" className="flex -space-x-1">
+                {p.swatch.map((c) => (
+                  <span key={c} className="size-3.5 rounded-full border border-border-strong" style={{ backgroundColor: c }} />
+                ))}
+              </span>
+              {p.label}
+            </button>
+          );
+        })}
+      </div>
+      </div>
+    </Section>
+  );
+}
+
+function HostedSettings() {
   const toast = useToast();
   // undefined while checking, null when the extension does not answer.
   const [ext, setExt] = useState<HostedState | null | undefined>(undefined);
@@ -101,45 +148,7 @@ export function Settings() {
         </div>
       </Section>
 
-      <Section id="appearance" title="Appearance">
-        <div className="flex flex-col gap-4">
-        <SegmentedControl
-          ariaLabel="Theme"
-          value={theme}
-          onChange={(v) => setTheme(v)}
-          options={[
-            { value: 'system', label: <span className="inline-flex items-center gap-1.5"><Monitor className="size-4" />System</span> },
-            { value: 'light', label: <span className="inline-flex items-center gap-1.5"><Sun className="size-4" />Light</span> },
-            { value: 'dark', label: <span className="inline-flex items-center gap-1.5"><Moon className="size-4" />Dark</span> },
-          ]}
-        />
-        <div role="radiogroup" aria-label="Palette" className="flex flex-wrap gap-2">
-          {PALETTES.map((p) => {
-            const selected = p.id === palette;
-            return (
-              <button
-                key={p.id}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                onClick={() => { setPalette(p.id); setPaletteState(p.id); }}
-                className={cn(
-                  'inline-flex h-9 items-center gap-2 rounded-xs border px-3 text-sm font-medium transition-colors cursor-pointer',
-                  selected ? 'border-foreground bg-muted text-foreground' : 'border-border-strong bg-card text-muted-foreground hover:text-foreground'
-                )}
-              >
-                <span aria-hidden="true" className="flex -space-x-1">
-                  {p.swatch.map((c) => (
-                    <span key={c} className="size-3.5 rounded-full border border-border-strong" style={{ backgroundColor: c }} />
-                  ))}
-                </span>
-                {p.label}
-              </button>
-            );
-          })}
-        </div>
-        </div>
-      </Section>
+      <AppearanceSection />
 
       <NotificationsSection />
 
@@ -163,7 +172,7 @@ export function Settings() {
 function NotificationsSection() {
   const { session } = useAuth();
   // Self-hosted builds have no alerts.
-  if (import.meta.env.VITE_APP_MODE === 'selfhosted' || !session) return null;
+  if (SELFHOST || !session) return null;
   // Instant alerts gate on the instant_alerts entitlement (Pro only).
   const hasAlerts = hasInstantAlerts(session);
   const isPlus = session.subscription?.plan === 'plus';
@@ -335,3 +344,18 @@ function TelegramRow({ hasAlerts, isPlus }: { hasAlerts: boolean; isPlus: boolea
     </div>
   );
 }
+
+/** Self-hosted: the local server's own settings (AI, boards, crawling, extension token), then appearance. No account, plan or billing. */
+function SelfhostSettingsPage() {
+  useEffect(() => { if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView(); }, []);
+  return (
+    <Page>
+      <PageHeader title="Settings" description="Your CareerAgent runs on this machine. These settings stay here too." />
+      <SelfhostSettings />
+      <AppearanceSection />
+      <Section id="data" title="Your data" description="Your profile, pipeline, drafts and resumes live in the database on this machine. They are not sent to CareerAgent. AI requests go only to the provider you chose above. The one thing that leaves is the weekly anonymous note described under Telemetry, which you can switch off." />
+    </Page>
+  );
+}
+
+export const Settings = SELFHOST ? SelfhostSettingsPage : HostedSettings;

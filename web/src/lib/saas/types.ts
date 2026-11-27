@@ -107,4 +107,6 @@ export interface Session {
   subscription: Subscription;
   usage: Usage;
   entitlements: Feature[];
+  /** Set by a self-hosted server: one local user, no plan, no credits. */
+  selfhost?: boolean;
 }

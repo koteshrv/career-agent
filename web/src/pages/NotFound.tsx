@@ -4,8 +4,9 @@ import { Search } from 'lucide-react';
 import { Page } from '../components/ui/page';
 import { Button } from '../components/ui/button';
 import { useNoIndex } from '../lib/docMeta';
+import { SELFHOST } from '../lib/mode';
 
-const LINKS: [string, string, string][] = [
+const ALL_LINKS: [string, string, string][] = [
   ['/jobs', 'Browse jobs', 'Fresh roles from company career sites'],
   ['/companies', 'Companies', 'Who is hiring, and for what'],
   ['/skills', 'Skills', 'Jobs by skill and city'],
@@ -13,6 +14,7 @@ const LINKS: [string, string, string][] = [
   ['/pricing', 'Pricing', 'What is free and what the pass adds'],
   ['/status', 'Status', 'Is the service up'],
 ];
+const LINKS = SELFHOST ? ALL_LINKS.filter(([to]) => to !== '/pricing' && to !== '/status') : ALL_LINKS;
 
 /** Unknown URL. SEOUpdater already marks it noindex; public/404.html gives crawlers the real 404 status where Pages allows. */
 export function NotFound() {

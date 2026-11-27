@@ -4,7 +4,8 @@ import { shown, parseArticle, sortArticles, articleTitle, SECTIONS, type Article
 const load = (section: Section, files: Record<string, string>) =>
   sortArticles(section, shown(Object.entries(files).map(([path, raw]) => parseArticle(path.replace(/^.*\/|\.md$/g, ''), raw)), BETA_FREE));
 
-export const ARTICLES: Record<Section, Article[]> = {
+// The self-hosted build has no help or blog, so it bundles none of the articles.
+export const ARTICLES: Record<Section, Article[]> = import.meta.env.VITE_APP_MODE === 'selfhosted' ? { help: [], blog: [] } : {
   help: load('help', import.meta.glob<string>('/content/help/*.md', { query: '?raw', import: 'default', eager: true })),
   blog: load('blog', import.meta.glob<string>('/content/blog/*.md', { query: '?raw', import: 'default', eager: true })),
 };

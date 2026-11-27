@@ -5,6 +5,7 @@ import { useStoredApplications } from '../lib/useStoredApplications';
 import { groupFollowUps } from '../lib/followups';
 import { useAuth } from '../context/AuthContext';
 import { cn } from '../lib/utils';
+import { SELFHOST } from '../lib/mode';
 
 const TABS = [
   { to: '/jobs', label: 'Jobs', icon: Briefcase },
@@ -40,7 +41,7 @@ export function BottomTabs() {
     document.addEventListener('scroll', onScroll, true);
     return () => document.removeEventListener('scroll', onScroll, true);
   }, []);
-  const tabs = session ? TABS : SIGNED_OUT_TABS;
+  const tabs = session || SELFHOST ? TABS : SIGNED_OUT_TABS;
   return (
     <nav aria-label="Primary" className={cn('lg:hidden fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] transition-transform duration-200 motion-reduce:transition-none', hidden && 'translate-y-full')}>
       <ul className={cn('grid', 'grid-cols-3')}>

@@ -3,6 +3,8 @@
  * Returns true if navigator.doNotTrack === '1' (or msDoNotTrack === '1' or window.doNotTrack === '1').
  */
 export function isDoNotTrack(): boolean {
+  // A self-hosted install sends no analytics, no error reports and no visitor id: it behaves as Do Not Track. (`?.`: node tests have no import.meta.env.)
+  if (import.meta.env?.VITE_APP_MODE === 'selfhosted') return true;
   if (typeof navigator !== 'undefined') {
     if (navigator.doNotTrack === '1' || (navigator as unknown as { msDoNotTrack?: string }).msDoNotTrack === '1') {
       return true;

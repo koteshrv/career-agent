@@ -27,7 +27,7 @@ const recentErrorMessages = new Map<string, number>();
 function getApiBaseUrl(): string {
   try {
     if (typeof import.meta !== 'undefined' && import.meta.env) {
-      const defaultUrl = import.meta.env.DEV ? '' : (import.meta.env.VITE_API_BASE_URL || 'https://api.careeragent.fyi');
+      const defaultUrl = import.meta.env.DEV || import.meta.env.VITE_APP_MODE === 'selfhosted' ? '' : (import.meta.env.VITE_API_BASE_URL || 'https://api.careeragent.fyi');
       return import.meta.env.DEV && typeof window !== 'undefined'
         ? (localStorage.getItem('careeragent_api_url') || defaultUrl)
         : defaultUrl;

@@ -8,6 +8,8 @@ import { canInstallExtension } from '../lib/extensionInstall';
 import { groupFollowUps } from '../lib/followups';
 import { cn } from '../lib/utils';
 import { useAuth } from '../context/AuthContext';
+import { HOSTED, SELFHOST } from '../lib/mode';
+import { StatusChip } from './selfhost/StatusChip';
 
 // Jobs / For you are tabs in the list panel (Home.tsx); Profile, Settings and My documents (Drafts) live in the avatar menu.
 export const NAV = [
@@ -36,7 +38,7 @@ export function Header() {
         <div className="flex items-center gap-4 xl:gap-10">
           <Link to={session ? '/jobs' : '/'} className="flex items-center gap-1.5" aria-label="CareerAgent home">
             <Logo />
-            <span className="hidden sm:inline rounded-full border border-border px-1.5 text-[10px] leading-4 text-muted-foreground">Beta</span>
+            {HOSTED && <span className="hidden sm:inline rounded-full border border-border px-1.5 text-[10px] leading-4 text-muted-foreground">Beta</span>}
           </Link>
           <nav aria-label="Primary" className="hidden lg:flex items-center gap-1">
             {(session || loading ? [NAV[0], NAV[1], PUBLIC_NAV[1]] : PUBLIC_NAV).map((item) => (
@@ -66,7 +68,7 @@ export function Header() {
         <div className="flex shrink-0 items-center gap-2 xl:justify-self-end">
           {/* Blog and Help live in the footer. */}
           {/* Only an invitation to install: once the extension is connected, Settings shows its state. */}
-          {extension === false && canInstallExtension(navigator.userAgent) && (
+          {HOSTED && extension === false && canInstallExtension(navigator.userAgent) && (
             <>
             <div className="mx-2 hidden sm:block h-4 w-px bg-border" aria-hidden="true" />
             <a
@@ -86,6 +88,7 @@ export function Header() {
             </a>
             </>
           )}
+          {SELFHOST && <StatusChip />}
           <AccountMenu />
         </div>
       </div>

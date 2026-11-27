@@ -8,6 +8,7 @@ import type { TailoredResume, TailorEdit } from '../tailoredResume';
 import type { TrackedApplication } from '../../types/tracker';
 import type { SavedDraft } from '../drafts';
 import type { AlertState } from '../alerts';
+import { SELFHOST } from '../mode';
 import type { SearchDefaults } from '../jobQuery';
 import { candidateParams, type Estimate, type ForYouFilters } from '../matchEstimate';
 import type { RankAllProgress, RankAllStatus } from '../rankAll';
@@ -379,7 +380,7 @@ async function send(path: string, init: RequestInit = {}): Promise<Response> {
   return res;
 }
 
-async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await send(path, init);
   if (res.status === 204) return undefined as T;
   return (await res.json().catch(() => ({}))) as T;
@@ -407,7 +408,7 @@ const enc = encodeURIComponent;
 
 const http: SaasClient = {
   // The newer API answers 200 {user: null} when signed out; the older one 401.
-  getSession: () => call<Session & { user?: unknown }>('/v1/auth/session').then((s) => (s && s.user == null ? null : s)).catch((e) => (e instanceof ApiError && e.status === 401 ? null : Promise.reject(e))),
+  getSession: () => call<Session & { user?: unknown }>(SELFHOST ? '/v1/session' : '/v1/auth/session').then((s) => (s && s.user == null ? null : s)).catch((e) => (e instanceof ApiError && e.status === 401 ? null : Promise.reject(e))),
   // The API allows more sign-in emails per network when the bot-check JWT comes along.
   signInWithEmail: (email) => {
     let jwt: string | null = null;
