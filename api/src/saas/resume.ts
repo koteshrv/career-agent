@@ -7,20 +7,20 @@ import { checkRateLimit } from '../redis';
 import { requireUserOrExtension, SaasError } from './session';
 import { compileLatex, escapeLatex, LatexError, latexProblem, MAX_TEX, RenderUnavailable } from './latex';
 import type { Applied, Outline } from './tailor';
+import { TEMPLATES, type Template, typstSource } from './resume-typst';
 
 export { RenderUnavailable } from './latex';
 
 /**
  * Structured resumes on the server: the shape POST /v1/ai/tailor edits and returns (and the web edits), its outline
  * for the edit plan (src/saas/tailor.ts), and the renderers: POST /v1/resume/render typesets it with Typst in one of
- * four ATS-friendly templates (or returns it as a .tex), POST /v1/resume/render-latex compiles a user's own LaTeX.
+ * the templates in resume-typst.ts (or returns it as a .tex), POST /v1/resume/render-latex compiles a user's own LaTeX.
  *
  * Typst reads the resume as data (`json("data.json")`) into a fixed template, so user text is shown as text and is
  * never parsed as Typst markup. The binary comes from the API image (Dockerfile); TYPST_BIN overrides the path.
  */
 
-export const TEMPLATES = ['classic', 'modern', 'compact', 'india', 'jake', 'harvard', 'executive', 'minimal'] as const;
-export type Template = (typeof TEMPLATES)[number];
+export { TEMPLATES, type Template } from './resume-typst';
 export interface ResumeEntry { company: string; title: string; location: string; start: string; end: string; bullets: string[] }
 export interface ResumeEducation { institution: string; degree: string; field: string; year: string }
 /** Any other section of the base resume (projects, certifications, achievements): kept whole, bullets editable. */
@@ -138,86 +138,6 @@ export function withPlan(base: Resume, applied: Applied): Resume {
 
 // ---------------------------------------------------------------- Typst
 
-/**
- * Static: no user text is ever written into it. Everything variable comes from data.json. One source, four looks;
- * every one is a single column with standard headings, real text and the contact line as text (ATS-friendly).
- */
-export const TEMPLATE = String.raw`#let d = json("data.json")
-#let sans = ("Liberation Sans", "DejaVu Sans", "Libertinus Serif")
-#let S = (
-  classic: (font: "Libertinus Serif", size: 10.5pt, margin: (x: 1.8cm, y: 1.5cm), name: 17pt, align: center, rule: false, upper: true, gap: 0.9em),
-  modern: (font: sans, size: 10pt, margin: (x: 2cm, y: 1.6cm), name: 20pt, align: left, rule: true, upper: false, gap: 0.8em),
-  compact: (font: "Libertinus Serif", size: 9.5pt, margin: (x: 1.3cm, y: 1.1cm), name: 15pt, align: center, rule: true, upper: true, gap: 0.45em),
-  india: (font: sans, size: 10pt, margin: (x: 1.7cm, y: 1.4cm), name: 17pt, align: center, rule: true, upper: true, gap: 0.75em),
-  jake: (font: "Libertinus Serif", size: 10.5pt, margin: (x: 1.5cm, y: 1.2cm), name: 22pt, align: center, rule: true, upper: true, gap: 0.6em),
-  harvard: (font: "Libertinus Serif", size: 11pt, margin: (x: 2.2cm, y: 1.8cm), name: 16pt, align: center, rule: true, upper: false, gap: 0.9em),
-  executive: (font: sans, size: 10.5pt, margin: (x: 2cm, y: 1.8cm), name: 24pt, align: left, rule: true, upper: true, gap: 1em),
-  minimal: (font: sans, size: 10pt, margin: (x: 2.3cm, y: 2cm), name: 18pt, align: left, rule: false, upper: false, gap: 0.85em),
-).at(d.template)
-#let H = if d.template == "india" {
-  (summary: "Profile Summary", skills: "Key Skills", experience: "Work Experience", education: "Education", details: "Personal Details")
-} else {
-  (summary: "Summary", skills: "Skills", experience: "Experience", education: "Education", details: "Personal Details")
-}
-#let line-of(..parts) = parts.pos().filter(p => p != "").join(", ")
-#set document(title: if d.name == "" { "Resume" } else { d.name }, author: d.name)
-#set page(paper: d.paper, margin: S.margin)
-#set text(font: S.font, size: S.size, lang: "en", hyphenate: false)
-#set par(leading: 0.55em, spacing: if d.template == "compact" { 0.55em } else { 0.75em })
-#set list(indent: 0.4em, body-indent: 0.5em, spacing: if d.template == "compact" { 0.3em } else { 0.45em })
-#show heading: it => block(above: if d.template == "compact" { 0.8em } else { 1.15em }, below: 0.55em, {
-  let title = text(size: S.size + 1pt, weight: "bold", if S.upper { upper(it.body) } else { it.body })
-  if S.rule { stack(spacing: 0.3em, title, line(length: 100%, stroke: 0.5pt)) } else { title }
-})
-
-#align(S.align, {
-  if d.name != "" { text(size: S.name, weight: "bold", d.name); linebreak() }
-  if d.headline != "" { d.headline; linebreak() }
-  if d.contact.len() > 0 { d.contact.join("  |  ") }
-})
-
-#let part = (
-  summary: { if d.summary != "" { heading(H.summary); par(d.summary) } },
-  skills: { if d.skills.len() > 0 { heading(H.skills); par(d.skills.join(", ")) } },
-  experience: {
-    if d.experience.len() > 0 {
-      heading(H.experience)
-      for e in d.experience {
-        block(below: S.gap, {
-          text(weight: "bold", line-of(e.title, e.company))
-          h(1fr)
-          (e.start, e.end).filter(x => x != "").join(" – ")
-          if e.location != "" { linebreak(); emph(e.location) }
-          if e.bullets.len() > 0 { list(..e.bullets) }
-        })
-      }
-    }
-  },
-  education: {
-    if d.education.len() > 0 {
-      heading(H.education)
-      for e in d.education {
-        block(below: S.gap, {
-          text(weight: "bold", e.institution)
-          h(1fr)
-          e.year
-          let detail = line-of(e.degree, e.field)
-          if detail != none and detail != "" { linebreak(); detail }
-        })
-      }
-    }
-  },
-  sections: { for x in d.sections { heading(x.title); list(..x.items) } },
-  details: { if d.details.len() > 0 { heading(H.details); list(..d.details) } },
-)
-#let order = if d.template == "india" {
-  ("summary", "skills", "experience", "education", "sections", "details")
-} else {
-  ("summary", "skills", "experience", "sections", "education", "details")
-}
-#for k in order { part.at(k) }
-`;
-
 const RENDER_TIMEOUT_MS = 20_000;
 const MAX_CONCURRENT = Number(process.env.RENDER_CONCURRENCY) || 2;
 let active = 0;
@@ -226,9 +146,9 @@ let active = 0;
 export async function renderResume(resume: Resume): Promise<Buffer> {
   const dir = await mkdtemp(join(tmpdir(), 'resume-'));
   try {
-    await writeFile(join(dir, 'resume.typ'), TEMPLATE);
+    await writeFile(join(dir, 'resume.typ'), typstSource(resume.template));
     await writeFile(join(dir, 'data.json'), JSON.stringify(resume));
-    // System fonts are ignored (the same output everywhere); FONT_PATH adds a sans for the modern and India looks.
+    // System fonts are ignored (the same output everywhere); FONT_PATH adds Liberation Sans for the sans looks.
     const fonts = process.env.FONT_PATH ? ['--font-path', process.env.FONT_PATH] : [];
     await new Promise<void>((resolve, reject) =>
       execFile(
