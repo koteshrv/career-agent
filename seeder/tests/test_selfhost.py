@@ -75,6 +75,7 @@ def test_catalog_rejects_command_running_entries():
 def test_offline_catalog_refresh_keeps_bundled(monkeypatch):
     written = []
     monkeypatch.setattr(sh, "write_catalog", lambda conn, rows: written.append(rows[0]["source"]) or len(rows))
+    monkeypatch.setattr(sh, "write_presets", lambda conn, presets: None)
     monkeypatch.setenv("CATALOG_URL", "http://127.0.0.1:9/providers.json")  # nothing listens on port 9
     out = sh.refresh_catalog(None, sh.load_presets())
     assert written == ["bundled"] and "remote" not in out and out["bundled"] > 4000
@@ -130,6 +131,36 @@ def test_rules_rows_match_jobs_columns():
     assert params[1]["workplace_type"] == "remote"
 
 
+def test_page_user_agent(monkeypatch):
+    from fetcher.jd_fetcher import BROWSER_USER_AGENT, page_user_agent
+    monkeypatch.delenv("CAREERAGENT_USER_AGENT", raising=False)
+    monkeypatch.delenv("CRAWL_BROWSER_UA", raising=False)
+    assert page_user_agent() == BROWSER_USER_AGENT, "hosted pipeline unchanged"
+    monkeypatch.setenv("CAREERAGENT_USER_AGENT", sh.USER_AGENT)
+    assert page_user_agent() == sh.USER_AGENT and sh.identifying()
+    monkeypatch.setenv("CRAWL_BROWSER_UA", "1")
+    assert page_user_agent() == BROWSER_USER_AGENT and not sh.identifying()
+
+
+@needs_node
+def test_blocked_board_gets_a_clear_note(monkeypatch):
+    import board_server
+    server, origin = board_server.serve()
+    monkeypatch.setenv("CAREERAGENT_FIXTURE_ORIGIN", origin)
+    monkeypatch.setenv("CAREERAGENT_USER_AGENT", sh.USER_AGENT)
+    board = {"id": "b", "company": "B", "needs_browser": False,
+             "entry": {"company": "B", "provider": "greenhouse", "api": "https://boards-api.greenhouse.io/v1/boards/blocked/jobs"}}
+    limiter = sh.runner.DomainRateLimiter(min_delay_seconds=0.0, jitter_ratio=0.0)
+    try:
+        res = asyncio.run(sh.crawl_board(None, board, limiter))
+        assert res["error"].startswith(sh.BLOCKED_NOTE + " (") and "403" in res["error"] and res["expired"] == 0
+        monkeypatch.setenv("CRAWL_BROWSER_UA", "1")
+        res = asyncio.run(sh.crawl_board(None, board, limiter))
+        assert not res["error"].startswith(sh.BLOCKED_NOTE), "opted into browser UAs: plain error"
+    finally:
+        server.shutdown()
+
+
 def test_needs_browser_board_is_skipped_with_a_note():
     res = asyncio.run(sh.crawl_board(None, {"id": "x", "company": "X", "entry": {"company": "X"}, "needs_browser": True}, None))
     assert res["error"] == sh.NEEDS_BROWSER_NOTE and res["seen"] == 0
@@ -170,6 +201,18 @@ def test_schema_ready_flag(db):
     assert sh.schema_ready(conn)
     conn.execute("DROP TABLE selfhost_state")
     assert not sh.schema_ready(conn), "no table yet = not ready, not a crash"
+
+
+@needs_db
+def test_presets_state(db):
+    _, conn = db
+    presets = [{"id": "p1", "label": "One", "description": "first", "domains": ["x"]}, {"id": "p2", "label": "Two", "domains": ["y"]}]
+    sh.write_catalog(conn, sh.catalog_rows([dict(ACME, domain="x"), dict(GLOBEX, domain="x")], "bundled", presets))
+    sh.write_presets(conn, presets)
+    assert sh.state(conn, "presets") == [{"id": "p1", "label": "One", "description": "first", "board_count": 2},
+                                         {"id": "p2", "label": "Two", "description": "", "board_count": 0}]
+    sh.write_presets(conn, presets[:1])  # rewritten, not appended
+    assert [p["id"] for p in sh.state(conn, "presets")] == ["p1"]
 
 
 @needs_db

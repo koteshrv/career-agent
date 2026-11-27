@@ -29,6 +29,15 @@ BROWSER_USER_AGENT = (
     "(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
 )
 
+
+
+def page_user_agent() -> str:
+    """The self-host crawler (CAREERAGENT_USER_AGENT) identifies itself on page fetches too, unless CRAWL_BROWSER_UA=1
+    (see sources/user-agent.mjs); the hosted pipeline keeps the browser identity."""
+    ua = os.getenv("CAREERAGENT_USER_AGENT")
+    return ua if ua and os.getenv("CRAWL_BROWSER_UA") != "1" else BROWSER_USER_AGENT
+
+
 _ROOT = Path(__file__).parent.parent
 _SOURCES = _ROOT / "sources"
 
@@ -511,7 +520,7 @@ async def fetch_jd_http(url: str, timeout: float = float(FETCH_CONFIG["http_time
     Callers match the part before ':' (failure_kind).
     """
     headers = {
-        "User-Agent": os.getenv("CAREERAGENT_USER_AGENT") or BROWSER_USER_AGENT,  # the self-host crawler identifies itself
+        "User-Agent": page_user_agent(),
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         "Accept-Language": "en-US,en;q=0.9",
     }

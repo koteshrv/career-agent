@@ -16,7 +16,8 @@ Loop:
      longer lists. One selfhost_crawl_runs row per run, updated after every board (the setup wizard shows progress).
 
 Env: DATABASE_URL (required), CRAWL_CONCURRENCY (3), CRAWL_DOMAIN_DELAY (1.0 s), CRAWL_MAX_FETCH (300 description pages
-per board per run), CRAWL_BOARD_TIMEOUT (600 s), CATALOG_URL, SELFHOST_BROWSER=1 (only in an image that has Chromium).
+per board per run), CRAWL_BOARD_TIMEOUT (600 s), CATALOG_URL, SELFHOST_BROWSER=1 (only in an image that has Chromium), CRAWL_BROWSER_UA=1 (send a browser User-Agent where
+an adapter or JD rule asks for one; off by default, the user's own responsibility).
 """
 import asyncio
 import json
@@ -49,9 +50,16 @@ CATALOG_MAX_BYTES = 30 * 1024 * 1024
 POLL_S = 10
 # Providers whose listing only works inside a real Chromium page (besides entries with "transport": "browser").
 BROWSER_PROVIDERS = {"ncs", "nmdc", "rbi", "powergrid", "successfactors-classic"}
+BLOCKED_NOTE = "blocked: site rejects non-browser clients"
+_BLOCKED = re.compile(r"\bHTTP 40[13]\b|cloudflare|captcha|access denied|forbidden", re.I)
 NEEDS_BROWSER_NOTE = "needs_browser: this board lists its jobs only in a real browser, which the self-host image does not include; skipped"
 
 log = logging.getLogger("selfhost")
+
+
+def identifying() -> bool:
+    """Every request says CareerAgent-selfhost (sources/user-agent.mjs FORCED_USER_AGENT) unless CRAWL_BROWSER_UA=1."""
+    return bool(os.environ.get("CAREERAGENT_USER_AGENT")) and os.environ.get("CRAWL_BROWSER_UA") != "1"
 
 
 def _env(name: str, default: float) -> float:
@@ -150,6 +158,21 @@ def write_catalog(conn, rows: List[Dict]) -> int:
     return len(rows)
 
 
+_PRESETS_STATE = """INSERT INTO selfhost_state (key, value) VALUES ('presets', %s::jsonb)
+ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value"""
+
+
+def write_presets(conn, presets: List[Dict]) -> List[Dict]:
+    """selfhost_state.presets = [{id, label, description, board_count}] over the whole stored catalog (what the API lists)."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT p, count(*) FROM selfhost_catalog, jsonb_array_elements_text(extra->'presets') p GROUP BY p")
+        counts = dict(cur.fetchall())
+        out = [{"id": p["id"], "label": p["label"], "description": p.get("description") or "", "board_count": counts.get(p["id"], 0)}
+               for p in presets]
+        cur.execute(_PRESETS_STATE, (json.dumps(out, ensure_ascii=False),))
+    return out
+
+
 def fetch_catalog(url: str, timeout: float = 30.0) -> List[Dict]:
     """The remote providers.json; raises on anything but a JSON list of entries."""
     body = bytearray()
@@ -176,6 +199,7 @@ def refresh_catalog(conn, presets: List[Dict], bundled: bool = True) -> Dict[str
             out["remote"] = write_catalog(conn, catalog_rows(fetch_catalog(url), "remote", presets))
         except Exception as e:
             log.warning(f"Catalog refresh from {url} failed ({type(e).__name__}: {e}); keeping the catalog already stored")
+    write_presets(conn, presets)
     log.info(f"Catalog refreshed: {out}")
     return out
 
@@ -311,9 +335,10 @@ def listing_rows(board: Dict, data: Dict) -> List[Dict]:
     return rows
 
 
-async def fill_descriptions(rows: List[Dict], limiter, max_fetch: int) -> None:
+async def fill_descriptions(rows: List[Dict], limiter, max_fetch: int) -> int:
     """Description pages for rows whose listing had no usable (or a cut) text: platform detail module, then plain HTTP
-    (no browser). A posting the page says is closed gets r["closed"]."""
+    (no browser). A posting the page says is closed gets r["closed"]. Returns how many pages refused us (blocked)."""
+    blocked = 0
     for r in [r for r in rows if not r["text"] or r["cut"]][:max_fetch]:
         url = r["url"]
         if limiter.tripped(url):
@@ -324,10 +349,12 @@ async def fill_descriptions(rows: List[Dict], limiter, max_fetch: int) -> None:
             text, status = await fetch_jd_two_tier(url, allow_playwright=False, company=r["company"], title=r["title"],
                                                    ats_provider=r["provider"], info=info)
         limiter.record_result(url, status)
+        blocked += status.startswith("blocked")
         if status == "expired":
             r["closed"] = True
         elif status == "active" and text:
             r.update(text=text, quality="ok", cut=False, date_posted=r["date_posted"] or info.get("date_posted"))
+    return blocked
 
 
 def job_rows(board_id: str, rows: List[Dict]) -> List[Dict]:
@@ -354,7 +381,7 @@ async def crawl_board(conn, board: Dict, limiter, has_browser: bool = False) -> 
     await limiter.wait(entry.get("api") or entry.get("careers_url") or entry.get("url") or "")
     data, error = await list_board(entry, _env("CRAWL_BOARD_TIMEOUT", 600))
     if error:
-        res["error"] = error
+        res["error"] = f"{BLOCKED_NOTE} ({error})" if identifying() and _BLOCKED.search(error) else error
         return res
     rows = listing_rows(board, data)
     fps = [r["fingerprint"] for r in rows]
@@ -364,7 +391,9 @@ async def crawl_board(conn, board: Dict, limiter, has_browser: bool = False) -> 
         cur.execute("SELECT job_fingerprint FROM jobs WHERE status = 'active' AND structured_metadata->>'selfhost_board' = %s", (board["id"],))
         active = {r[0] for r in cur}
     # Pages are fetched only for jobs we hold no description for: a stored one is kept (pg's COALESCE), so a re-crawl is one listing call.
-    await fill_descriptions([r for r in rows if not stored.get(r["fingerprint"])], limiter, int(_env("CRAWL_MAX_FETCH", 300)))
+    blocked = await fill_descriptions([r for r in rows if not stored.get(r["fingerprint"])], limiter, int(_env("CRAWL_MAX_FETCH", 300)))
+    if blocked and identifying():
+        res["error"] = f"{BLOCKED_NOTE} ({blocked} description pages)"
     live = [r for r in rows if not r.get("closed")]
     upserts = job_rows(board["id"], live)
     for i in range(0, len(upserts), 500):

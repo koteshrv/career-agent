@@ -15,6 +15,13 @@
 export const DEFAULT_USER_AGENT = process.env.CAREERAGENT_USER_AGENT
   || 'Mozilla/5.0 (compatible; career-agent/1.0; +https://github.com/koteshrv/job-scraper)';
 
+// Self-host mode (CAREERAGENT_USER_AGENT set): EVERY request identifies the crawler, including the providers and JD
+// rules that ask for a browser identity below; providers/_http.mjs also overrides any user-agent header a caller sets.
+// CRAWL_BROWSER_UA=1 gives those callers their browser identity back (the user's own responsibility). Unset in the
+// hosted pipeline: null, nothing changes.
+export const FORCED_USER_AGENT = process.env.CAREERAGENT_USER_AGENT && process.env.CRAWL_BROWSER_UA !== '1'
+  ? process.env.CAREERAGENT_USER_AGENT : null;
+
 /**
  * Browser-like User-Agent for callers that must clear WAF/CDN bot management
  * blocking the plain career-agent UA outright (seen live: Glints' firewall,
@@ -22,7 +29,7 @@ export const DEFAULT_USER_AGENT = process.env.CAREERAGENT_USER_AGENT
  * around such a block bumps one constant instead of drifting Chrome versions
  * independently per file.
  */
-export const BROWSER_LIKE_USER_AGENT =
+export const BROWSER_LIKE_USER_AGENT = FORCED_USER_AGENT ||
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36';
 
 /**
@@ -30,5 +37,5 @@ export const BROWSER_LIKE_USER_AGENT =
  * browser signature. Kept next to the other shared identities so another
  * provider does not grow a private copy when it encounters the same rule.
  */
-export const MACOS_BROWSER_LIKE_USER_AGENT =
+export const MACOS_BROWSER_LIKE_USER_AGENT = FORCED_USER_AGENT ||
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36';

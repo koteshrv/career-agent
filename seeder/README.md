@@ -29,13 +29,16 @@ web app, Postgres and Redis. What it does there (`selfhost_runner.py`, image `gh
    Remote-first, Government & PSUs, ...) in `extra->'presets'`; you pick boards or presets in the web app.
 3. Every 10 s takes a queued crawl request (the web app's "Crawl now") or starts a scheduled run (every 12 h by default;
    Settings sets 0/3/6/12/24).
-4. Crawls the selected boards: 3 at a time, at most one request per second per host, identified as
-   `CareerAgent-selfhost/<version>`. Public endpoints only: no logins, no CAPTCHA solving, no stealth browser. A job
+4. Crawls the selected boards: 3 at a time, at most one request per second per host. Every request, including those
+   where an adapter or JD rule would normally send a browser identity, says `CareerAgent-selfhost/<version>`; a board
+   that refuses that gets the run note `blocked: site rejects non-browser clients`. Public endpoints only: no logins, no
+   CAPTCHA solving, no stealth browser. A job
    description page is fetched only for a new job whose listing has none (platform detail rule, then plain HTTP), at most
    300 per board per run; the rest follow on later runs.
 5. Stores jobs with rules-only metadata (`extractor/rules_extract.py`; no AI call at all) and expires the jobs a board that
    answered in full no longer lists (a failed, truncated or empty listing expires nothing; a job listed again reopens).
-   Each run is a row in `selfhost_crawl_runs` with counts and per-board errors.
+   Each run is a row in `selfhost_crawl_runs` with counts and per-board errors. The presets with their board counts are
+   written to `selfhost_state.presets` (`[{id, label, description, board_count}]`) at every catalog load.
 
 The image has no browser (483 MB instead of 3 GB). The 324 boards that list their jobs only inside a real browser are
 marked `needs_browser` in the catalog and skipped with that note in the run's errors.
@@ -48,6 +51,7 @@ marked `needs_browser` in the catalog and skipped with that note in the run's er
 | `CRAWL_MAX_FETCH` | `300` | description pages per board per run |
 | `CRAWL_BOARD_TIMEOUT` | `600` | seconds for one board's listing |
 | `CATALOG_URL` | raw GitHub URL of this repo's `providers.json` | empty = never download a catalog |
+| `CRAWL_BROWSER_UA` | off | `1` = send a browser User-Agent where an adapter or JD rule asks for one (some sites refuse anything else). **At your own responsibility**: you then present yourself as a browser to those sites; check their terms. |
 
 Run it outside compose (any Postgres where the API has run its self-host migrations):
 

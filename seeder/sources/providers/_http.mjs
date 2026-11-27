@@ -5,6 +5,7 @@ import './_dns-cache.mjs'; // memoize dns.lookup process-wide (see that file)
 import { isIP } from 'node:net';
 import {
   DEFAULT_USER_AGENT,
+  FORCED_USER_AGENT,
   BROWSER_LIKE_USER_AGENT,
   MACOS_BROWSER_LIKE_USER_AGENT,
 } from '../user-agent.mjs';
@@ -127,7 +128,8 @@ async function fetchInContext(url, { timeoutMs = DEFAULT_TIMEOUT_MS, headers = {
     // 'User-Agent' sat beside the default 'user-agent', and fetch JOINED the two
     // into one comma-separated value instead of replacing it.
     const requestHeaders = new Headers(headers);
-    if (!requestHeaders.has('user-agent')) requestHeaders.set('user-agent', DEFAULT_USER_AGENT);
+    if (FORCED_USER_AGENT) requestHeaders.set('user-agent', FORCED_USER_AGENT);  // self-host: see user-agent.mjs
+    else if (!requestHeaders.has('user-agent')) requestHeaders.set('user-agent', DEFAULT_USER_AGENT);
     // accept-encoding is pinned to the codecs undici decodes correctly.
     // Left unset, Node negotiates zstd, and amazon.jobs' zstd response comes
     // back TRUNCATED AT 1024 BYTES with a 200 status — so the failure surfaces

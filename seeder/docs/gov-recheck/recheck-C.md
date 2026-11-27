@@ -22,8 +22,8 @@ Open = application window still open today (2026-11-18) with a closing date seen
 
 ## Samples saved (BUILD sources only)
 
-- docs/gov-recheck/keralapsc-sample.html
-- docs/gov-recheck/uppsc-sample.html
+- keralapsc-sample.html (removed, Nov 2026: third-party page captures are not republished; the provider fixtures in tests/fixtures/ cover parsing)
+- uppsc-sample.html (removed, Nov 2026: third-party page captures are not republished; the provider fixtures in tests/fixtures/ cover parsing)
 
 ## Notes
 

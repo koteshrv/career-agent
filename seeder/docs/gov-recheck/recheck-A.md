@@ -17,9 +17,9 @@ Robots rule applied: a robots verdict counts only if the body really is a robots
 
 ## Notes per source
 
-**DRDO RAC.** curl and the browser both return 403 for /robots.txt on rac.gov.in. www.rac.gov.in/robots.txt returns 500 to curl. The listing host is rac.gov.in, where the 403 counts as unavailable, so crawling is allowed. The site policy (Website Policies, id=22) has no automation clause. Clause 3 of its Terms restricts reproduction. The Hyperlinking Policy says linking needs no permission. Terms clause 7 asks for permission before linking, which conflicts with the Hyperlinking Policy. Sample saved: `docs/gov-recheck/rac-sample.html`.
+**DRDO RAC.** curl and the browser both return 403 for /robots.txt on rac.gov.in. www.rac.gov.in/robots.txt returns 500 to curl. The listing host is rac.gov.in, where the 403 counts as unavailable, so crawling is allowed. The site policy (Website Policies, id=22) has no automation clause. Clause 3 of its Terms restricts reproduction. The Hyperlinking Policy says linking needs no permission. Terms clause 7 asks for permission before linking, which conflicts with the Hyperlinking Policy. Sample saved: rac-sample.html (removed, Nov 2026: third-party page captures are not republished; the provider fixtures in tests/fixtures/ cover parsing).
 
-**UPSC.** The notice list is static HTML. The one open notice (No. 13-2026) is PDF-only, so closing dates would need PDF parsing. The website policy has a copyright clause (reproduce with permission, cite the source). It has no automation clause. An extra sample is saved at `docs/gov-recheck/upsc-sample.html` even though the verdict is SKIP.
+**UPSC.** The notice list is static HTML. The one open notice (No. 13-2026) is PDF-only, so closing dates would need PDF parsing. The website policy has a copyright clause (reproduce with permission, cite the source). It has no automation clause. An extra sample is saved at upsc-sample.html (removed, Nov 2026: third-party page captures are not republished; the provider fixtures in tests/fixtures/ cover parsing) even though the verdict is SKIP.
 
 **RBI.** Verdict changed to BUILD on 2026-11-18 by owner decision, after a re-check that day. The robots fetch returns 418 "Unauthorised Access", which is not a robots file, so it counts as unavailable. The disclaimer has no automation or copyright clause.
 
@@ -31,7 +31,7 @@ Today's finding (2026-11-18, system Chrome 157, Playwright 1.62.1, en-IN, Asia/K
 
 **NCS.** The terms page is https://ncs.gov.in/terms&condition. It has no automation clause. Listing data comes from a POST to https://api.ncs.gov.in/api/v1/job-posts/search?page=0&size=20. This is the site's own private API, not a documented one. Cards show "N days ago", applicant counts and salary, but no closing date. Cards are JS click targets with no href. A closing date would require a detail view per card, and the listing data has no direct notice link. The 29-post count is mostly private contract postings from ICAR-CMFRI and GRSE. Their relation to official government recruitment would need checking.
 
-**IOCL.** The site's Terms of Use (footer modal "Terms of Use", id termsContent) forbid copying, modifying or republishing site material without written permission. They do not ban automated access. The recommendation depends on storing only metadata (title, dates, URLs) and linking out, never copies of PDFs. The copy clause should be cleared before going live. Sample saved: `docs/gov-recheck/iocl-sample.html` (about 1.3 MB, because the page carries inline scripts). Note: the "Travel Reimbursement Claim" item closes 30/11/2026 but is a candidate claim form, not a recruitment notice.
+**IOCL.** The site's Terms of Use (footer modal "Terms of Use", id termsContent) forbid copying, modifying or republishing site material without written permission. They do not ban automated access. The recommendation depends on storing only metadata (title, dates, URLs) and linking out, never copies of PDFs. The copy clause should be cleared before going live. Sample saved: iocl-sample.html (removed, Nov 2026: third-party page captures are not republished; the provider fixtures in tests/fixtures/ cover parsing) (about 1.3 MB, because the page carries inline scripts). Note: the "Travel Reimbursement Claim" item closes 30/11/2026 but is a candidate claim form, not a recruitment notice.
 
 **NMDC.**
 - The public API needs a key that the brief says is embedded in the client JavaScript. I did not verify that, and I did not extract or use any key. Per the brief, do not use it.
@@ -47,5 +47,5 @@ Today's finding (2026-11-18, system Chrome 157, Playwright 1.62.1, en-IN, Asia/K
 ## Outputs
 
 - Report: `docs/gov-recheck/recheck-A.md`
-- Samples (BUILD): `docs/gov-recheck/rac-sample.html`, `docs/gov-recheck/iocl-sample.html`
-- Extra sample (SKIP, kept for reference): `docs/gov-recheck/upsc-sample.html`
+- Samples (BUILD): rac-sample.html (removed, Nov 2026: third-party page captures are not republished; the provider fixtures in tests/fixtures/ cover parsing), iocl-sample.html (removed, Nov 2026: third-party page captures are not republished; the provider fixtures in tests/fixtures/ cover parsing)
+- Extra sample (SKIP, kept for reference): upsc-sample.html (removed, Nov 2026: third-party page captures are not republished; the provider fixtures in tests/fixtures/ cover parsing)

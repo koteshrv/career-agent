@@ -38,6 +38,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         USER_AGENTS.add(self.headers.get("User-Agent") or "")
         parts = [p for p in self.path.split("?")[0].split("/") if p]
+        if parts[:4] == ["boards-api.greenhouse.io", "v1", "boards", "blocked"]:  # a WAF that refuses non-browser clients
+            return self._send(403, "<html><title>Access denied</title></html>", "text/html")
         if parts[:3] == ["boards-api.greenhouse.io", "v1", "boards"] and len(parts) == 5 and parts[4] == "jobs":
             jobs = BOARDS["greenhouse"].get(parts[3])
             if jobs is None:

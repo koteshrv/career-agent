@@ -16,7 +16,8 @@ import { parseIndianDate } from './_india-gov.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-export const DEFAULT_USER_AGENT = 'Mozilla/5.0 (compatible; career-agent/1.0; +https://github.com/koteshrv/job-scraper)';
+import { DEFAULT_USER_AGENT } from '../user-agent.mjs';  // was a copy of the same string; shared so CAREERAGENT_USER_AGENT reaches the direct https.get calls
+export { DEFAULT_USER_AGENT };
 export const MAX_PDF_SIZE_BYTES = 15 * 1024 * 1024; // 15 MB ceiling
 export const DEFAULT_PACE_MIN_MS = 3000; // 3 seconds minimum pace
 export const DEFAULT_PACE_MAX_MS = 5000; // 5 seconds maximum pace
