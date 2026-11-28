@@ -468,6 +468,28 @@ def test_live_progress_and_retry(db, monkeypatch):
 
 
 @needs_db
+@needs_node
+def test_recrawl_keeps_api_enrichment(db, monkeypatch):
+    """The API's optional enrichment merges v2 fields with schema_version 2; a re-listing must not wipe them (pg._META)."""
+    import board_server
+    _, conn = db
+    server, origin = board_server.serve()
+    monkeypatch.setenv("CAREERAGENT_FIXTURE_ORIGIN", origin)
+    try:
+        sh.write_catalog(conn, sh.catalog_rows([ACME], "bundled", []))
+        conn.execute("INSERT INTO selfhost_boards (catalog_id, selected) VALUES ('acme-robotics', true)")
+        asyncio.run(sh.crawl(conn, sh.boards_for(conn, None), limiter=CountingLimiter()))
+        conn.execute("""UPDATE jobs SET structured_metadata = structured_metadata || '{"schema_version": 2, "enriched_at": "2026-11-28T10:00:00Z",
+            "enrich_model": "stub", "job_category": "software_engineering", "tech_stack": ["Rust"]}' WHERE title = 'Senior Backend Engineer'""")
+        asyncio.run(sh.crawl(conn, sh.boards_for(conn, None), limiter=CountingLimiter()))
+    finally:
+        server.shutdown()
+    meta, category, status = q(conn, "SELECT structured_metadata, job_category, status FROM jobs WHERE title = 'Senior Backend Engineer'")[0]
+    assert (meta["enrich_model"], meta["selfhost_board"], category, status) == ("stub", "acme-robotics", "software_engineering", "active")
+    assert "rules" in meta, "the crawler's rules stay next to the enrichment"
+
+
+@needs_db
 def test_stale_runs_are_closed(db):
     _, conn = db
     conn.execute("INSERT INTO selfhost_crawl_runs (started_at) VALUES (now())")
