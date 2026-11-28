@@ -4,7 +4,8 @@
  */
 import { ApiError, call } from './saas/client';
 import type { AiKind } from './selfhostAi';
-export type { AiKind };
+import type { CrawlProgress } from './crawlProgress';
+export type { AiKind, CrawlProgress };
 
 export interface AiConfig { kind: AiKind; base_url: string | null; model: string | null; has_key: boolean }
 export interface AiInput { kind: AiKind; base_url?: string; model?: string; api_key?: string }
@@ -14,7 +15,11 @@ export type CrawlerState = 'idle' | 'running' | 'error';
 export interface SelfhostStatus {
   version: string;
   ai: { kind: AiKind; model: string | null; configured: boolean };
-  crawler: { state: CrawlerState; last_run_at: string | null; next_run_at: string | null; boards_selected: number; jobs_active: number; /** Not in the contract's status yet; read when the API sends it. */ every_hours?: number };
+  crawler: {
+    state: CrawlerState; last_run_at: string | null; next_run_at: string | null; boards_selected: number; jobs_active: number;
+    /** Not in the contract's status yet; read when the API sends it. */ every_hours?: number;
+    /** What a running crawl is doing (null when none; absent from an older API). */ progress?: CrawlProgress | null;
+  };
   extension?: { token_hint?: string };
 }
 

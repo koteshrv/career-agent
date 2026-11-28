@@ -4,7 +4,7 @@
  * Set localStorage `careeragent-selfhost-mock-password` to 1 to get 401 from login until the password is `hunter2`.
  */
 import { ApiError } from './client';
-import type { AiConfig, Board, BoardPreset, BoardQuery, BoardsPage, CrawlRun, SelfhostClient, SelfhostStatus } from '../selfhost';
+import type { AiConfig, Board, BoardPreset, BoardQuery, BoardsPage, CrawlProgress, CrawlRun, SelfhostClient, SelfhostStatus } from '../selfhost';
 
 const KEY = 'careeragent-selfhost-mock';
 const CRAWL_MS = 14_000;
@@ -36,12 +36,29 @@ function settle(s: State): State {
   if (s.crawlStart === null || Date.now() - s.crawlStart < CRAWL_MS) return s;
   const seen = s.crawlBoards * 37;
   const finished = new Date(s.crawlStart + CRAWL_MS).toISOString();
-  s.runs = [{ id: `run${s.runs.length + 1}`, started_at: new Date(s.crawlStart).toISOString(), finished_at: finished, boards: s.crawlBoards, jobs_seen: seen, jobs_new: seen, jobs_expired: 0, errors: s.crawlBoards > 3 ? ['acme.example: HTTP 429'] : [] }, ...s.runs].slice(0, 20);
+  s.runs = [{ id: `run${s.runs.length + 1}`, started_at: new Date(s.crawlStart).toISOString(), finished_at: finished, boards: s.crawlBoards, jobs_seen: seen, jobs_new: seen, jobs_expired: 0, errors: s.crawlBoards > 3 ? [{ board: 'b0', company: 'Acme', error: 'HTTP 429 Too Many Requests' }] : [] }, ...s.runs].slice(0, 20);
   s.jobs += seen;
   s.lastRun = finished;
   s.crawlStart = null;
   save(s);
   return s;
+}
+
+/** What the crawler would report CRAWL_MS into a run (selfhost_state.crawl_progress through the status route). */
+function mockProgress(s: State): CrawlProgress {
+  const t = Date.now() - s.crawlStart!;
+  const total = s.crawlBoards;
+  const done = Math.min(total, Math.floor((t / CRAWL_MS) * total));
+  const at = (ms: number) => new Date(s.crawlStart! + ms).toISOString();
+  const boards = s.selected.map((id) => CATALOG.find((b) => b.id === id)).filter((b): b is Board => !!b);
+  const cur = boards[done];
+  const phase = t < 1500 ? 'queued' as const : (t / 1000) % 3 < 2 ? 'fetching_listings' as const : 'fetching_descriptions' as const;
+  return {
+    phase, run_id: null, started_at: at(0), updated_at: new Date().toISOString(), boards_total: total, boards_done: done,
+    current: cur && phase !== 'queued' ? [{ company: cur.company, provider: cur.provider, phase, since: at(Math.floor(t / 1000) * 1000 - 1200), jobs: 37, pages_done: phase === 'fetching_descriptions' ? 4 : null, pages_total: phase === 'fetching_descriptions' ? 12 : null }] : [],
+    jobs_seen: done * 37, jobs_new: done * 30, jobs_expired: 0, errors: done > 3 ? 1 : 0,
+    events: boards.slice(0, done).slice(-10).map((b, i) => ({ at: at((i + 1) * (CRAWL_MS / Math.max(1, total))), text: `Fetched 37 jobs from ${b.company}` })),
+  };
 }
 
 const matches = (b: Board, q: BoardQuery, sel: Set<string>) =>
@@ -60,7 +77,7 @@ export const mockSelfhost: SelfhostClient = {
     const st: SelfhostStatus = {
       version: '1.0.0-mock',
       ai: { kind: s.ai.kind, model: s.ai.model, configured: s.ai.kind !== 'none' },
-      crawler: { state: running ? 'running' : 'idle', last_run_at: s.lastRun, next_run_at: s.every && s.lastRun ? new Date(Date.parse(s.lastRun) + s.every * 3600_000).toISOString() : null, boards_selected: s.selected.length, jobs_active: s.jobs },
+      crawler: { state: running ? 'running' : 'idle', progress: running ? mockProgress(s) : null, last_run_at: s.lastRun, next_run_at: s.every && s.lastRun ? new Date(Date.parse(s.lastRun) + s.every * 3600_000).toISOString() : null, boards_selected: s.selected.length, jobs_active: s.jobs },
       extension: { token_hint: `${s.token.slice(0, 6)}…${s.token.slice(-2)}` },
     };
     return delay(st, 120);
