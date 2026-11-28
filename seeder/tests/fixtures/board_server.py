@@ -23,6 +23,7 @@ from pathlib import Path
 
 BOARDS = json.loads((Path(__file__).with_name("selfhost_boards.json")).read_text(encoding="utf-8"))
 USER_AGENTS = set()  # every User-Agent seen, for tests
+FLAKY = {"left": 0}  # /boards-api.greenhouse.io/v1/boards/flaky/jobs answers 503 this many times, then acme's jobs
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -47,8 +48,11 @@ class Handler(BaseHTTPRequestHandler):
             return
         if parts[:4] == ["boards-api.greenhouse.io", "v1", "boards", "blocked"]:  # a WAF that refuses non-browser clients
             return self._send(403, "<html><title>Access denied</title></html>", "text/html")
+        if parts[:4] == ["boards-api.greenhouse.io", "v1", "boards", "flaky"] and FLAKY["left"] > 0:
+            FLAKY["left"] -= 1
+            return self._send(503, {"error": "busy"})
         if parts[:3] == ["boards-api.greenhouse.io", "v1", "boards"] and len(parts) == 5 and parts[4] == "jobs":
-            jobs = BOARDS["greenhouse"].get(parts[3])
+            jobs = BOARDS["greenhouse"].get("acme" if parts[3] == "flaky" else parts[3])
             if jobs is None:
                 return self._send(404, {"status": 404, "error": "Job not found"})
             return self._send(200, {"jobs": jobs, "meta": {"total": len(jobs)}})

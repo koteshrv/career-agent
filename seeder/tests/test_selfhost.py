@@ -425,8 +425,52 @@ def test_crawl_end_to_end_with_expiry(db, monkeypatch):
 
 
 @needs_db
+@needs_node
+def test_live_progress_and_retry(db, monkeypatch):
+    import board_server
+    _, conn = db
+    server, origin = board_server.serve()
+    monkeypatch.setenv("CAREERAGENT_FIXTURE_ORIGIN", origin)
+    monkeypatch.setenv("CRAWL_RETRY_DELAY", "0")
+    monkeypatch.setattr(sh, "HEARTBEAT_S", 0.05)
+    board_server.FLAKY["left"] = 1
+    snaps = []
+    real_write = sh.Progress.write
+
+    def recording_write(self):
+        real_write(self)
+        if self.conn is not None:
+            snaps.append(sh.state(conn, sh.PROGRESS_KEY))
+    monkeypatch.setattr(sh.Progress, "write", recording_write)
+    try:
+        sh.write_catalog(conn, sh.catalog_rows([{"company": "Flaky Co", "provider": "greenhouse",
+                                                 "api": "https://boards-api.greenhouse.io/v1/boards/flaky/jobs"},
+                                                GLOBEX, {"company": "Browser Only", "provider": "powergrid", "careers_url": "https://x.example"}],
+                                               "bundled", []))
+        conn.execute("INSERT INTO selfhost_boards (catalog_id, selected) VALUES ('flaky-co', true), ('globex', true), ('browser-only', true)")
+        r = asyncio.run(sh.crawl(conn, sh.boards_for(conn, None), limiter=CountingLimiter()))
+    finally:
+        server.shutdown()
+    assert r["seen"] == 5 and [e["board"] for e in r["errors"]] == ["browser-only"], "the 503 was retried, not an error"
+    assert sh.state(conn, sh.PROGRESS_KEY) is None, "cleared when the run ends"
+    first, last = snaps[0], snaps[-1]
+    assert first["run_id"] == r["run_id"] and first["boards_total"] == 3 and first["boards_done"] == 0
+    assert last["boards_done"] == 3 and last["jobs_seen"] == 5 and last["jobs_new"] == 5 and last["errors"] == 1
+    phases = {s["phase"] for s in snaps}
+    assert {"fetching_listings", "saving"} <= phases
+    assert any(c["company"] == "Globex" and c["provider"] == "lever" for s in snaps for c in s["current"]), "current board + provider"
+    texts = [e["text"] for e in last["events"]]
+    assert "Crawling 3 boards" in texts and "Fetched 3 jobs from Flaky Co" in texts and "Fetched 2 jobs from Globex" in texts
+    assert "Skipped Browser Only: needs a browser" in texts and any(t.startswith("Retry Flaky Co: HTTP 503") for t in texts)
+    assert len(last["events"]) <= sh.MAX_EVENTS and all(set(s) >= {"started_at", "updated_at", "phase"} for s in snaps)
+    assert all(not s["current"] or s["phase"] != "loading_catalog" for s in snaps)
+
+
+@needs_db
 def test_stale_runs_are_closed(db):
     _, conn = db
     conn.execute("INSERT INTO selfhost_crawl_runs (started_at) VALUES (now())")
+    conn.execute("""INSERT INTO selfhost_state (key, value) VALUES ('crawl_progress', '{"phase": "saving"}')""")
     assert sh.close_stale_runs(conn) == 1
+    assert sh.state(conn, sh.PROGRESS_KEY) is None, "a stopped crawler's progress goes too"
     assert q(conn, "SELECT finished_at IS NOT NULL, errors->0->>'error' FROM selfhost_crawl_runs")[0][0]

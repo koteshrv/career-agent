@@ -330,7 +330,78 @@ _RUN_STALE = """UPDATE selfhost_crawl_runs SET finished_at = now(),
 def close_stale_runs(conn) -> int:
     with conn.cursor() as cur:
         cur.execute(_RUN_STALE)
-        return cur.rowcount
+        n = cur.rowcount
+        cur.execute("DELETE FROM selfhost_state WHERE key = %s", (PROGRESS_KEY,))  # a stopped crawler's progress
+        return n
+
+
+# ---- live progress (selfhost_state.crawl_progress) -------------------------------------------------------------
+
+PROGRESS_KEY = "crawl_progress"
+HEARTBEAT_S = 2.0
+MAX_EVENTS = 10
+_STATE_UPSERT = """INSERT INTO selfhost_state (key, value) VALUES (%s, %s::jsonb)
+ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value"""
+# Listing errors worth one more try (not a timeout: that already took CRAWL_BOARD_TIMEOUT).
+_TRANSIENT = re.compile(r"HTTP (?:429|5\d\d)\b|ECONNRESET|ECONNREFUSED|EAI_AGAIN|ENOTFOUND|fetch failed|socket hang up|other side closed", re.I)
+
+
+def _iso() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+class Progress:
+    """What the run is doing right now, for the web's live block (API: GET /v1/selfhost/status crawler.progress).
+    Written at every board boundary and by a heartbeat at most every HEARTBEAT_S, deleted when the run ends; an
+    updated_at older than 60 s with no running run reads as not running. Progress(None) writes nothing (tests)."""
+
+    def __init__(self, conn, run_id=None, total: Optional[int] = None, phase: str = "fetching_listings"):
+        self.conn = conn
+        self.d = {"run_id": str(run_id) if run_id else None, "phase": phase, "started_at": _iso(), "updated_at": _iso(),
+                  "boards_total": total, "boards_done": 0, "jobs_seen": 0, "jobs_new": 0, "jobs_expired": 0, "errors": 0,
+                  "events": []}
+        self.current: Dict[str, Dict] = {}
+
+    def board(self, b: Dict, phase: str, **kw) -> None:
+        cur = self.current.setdefault(b["id"], {"board": b["id"], "company": b["company"],
+                                                "provider": b["entry"].get("provider") or "auto", "since": _iso()})
+        cur.update(phase=phase, **kw)
+        self.d["phase"] = phase
+
+    def event(self, text: str) -> None:
+        self.d["events"] = (self.d["events"] + [{"at": _iso(), "text": text[:200]}])[-MAX_EVENTS:]
+
+    def finish_board(self, b: Dict, r: Dict) -> None:
+        self.current.pop(b["id"], None)
+        d = self.d
+        d["boards_done"] += 1
+        d["jobs_seen"] += r["seen"]
+        d["jobs_new"] += r["new"]
+        d["jobs_expired"] += r["expired"]
+        d["errors"] += bool(r["error"])
+        self.write()
+
+    def snapshot(self) -> Dict:
+        cur = list(self.current.values())
+        return {**self.d, "updated_at": _iso(), "current": cur,
+                # jobs of the boards in flight count as seen as soon as their listing is in
+                "jobs_seen": self.d["jobs_seen"] + sum(c.get("jobs") or 0 for c in cur)}
+
+    def write(self) -> None:
+        if self.conn is None:
+            return
+        with self.conn.cursor() as cur:
+            cur.execute(_STATE_UPSERT, (PROGRESS_KEY, json.dumps(self.snapshot(), ensure_ascii=False)))
+
+    def clear(self) -> None:
+        if self.conn is not None:
+            with self.conn.cursor() as cur:
+                cur.execute("DELETE FROM selfhost_state WHERE key = %s", (PROGRESS_KEY,))
+
+    async def heartbeat(self) -> None:
+        while True:
+            await asyncio.sleep(HEARTBEAT_S)
+            self.write()
 
 
 # ---- one board -------------------------------------------------------------------------------------------------
@@ -384,11 +455,15 @@ def listing_rows(board: Dict, data: Dict) -> List[Dict]:
     return rows
 
 
-async def fill_descriptions(rows: List[Dict], limiter, max_fetch: int) -> int:
+async def fill_descriptions(rows: List[Dict], limiter, max_fetch: int, on_page=None) -> int:
     """Description pages for rows whose listing had no usable (or a cut) text: platform detail module, then plain HTTP
-    (no browser). A posting the page says is closed gets r["closed"]. Returns how many pages refused us (blocked)."""
+    (no browser). A posting the page says is closed gets r["closed"]. Returns how many pages refused us (blocked).
+    on_page(done, total) is called before each page."""
     blocked = 0
-    for r in [r for r in rows if not r["text"] or r["cut"]][:max_fetch]:
+    todo = [r for r in rows if not r["text"] or r["cut"]][:max_fetch]
+    for i, r in enumerate(todo):
+        if on_page:
+            on_page(i, len(todo))
         url = r["url"]
         if limiter.tripped(url):
             continue
@@ -421,18 +496,31 @@ def job_rows(board_id: str, rows: List[Dict]) -> List[Dict]:
     return out
 
 
-async def crawl_board(conn, board: Dict, limiter, has_browser: bool = False) -> Dict:
+async def crawl_board(conn, board: Dict, limiter, has_browser: bool = False, progress: Optional[Progress] = None) -> Dict:
     res = {"seen": 0, "new": 0, "expired": 0, "error": None}
+    p = progress or Progress(None)
+    name = board["company"]
     if board["needs_browser"] and not has_browser:
         res["error"] = NEEDS_BROWSER_NOTE
+        p.event(f"Skipped {name}: needs a browser")
         return res
     entry = board["entry"]
-    await limiter.wait(entry.get("api") or entry.get("careers_url") or entry.get("url") or "")
-    data, error = await list_board(entry, _env("CRAWL_BOARD_TIMEOUT", 600))
+    listing_url = entry.get("api") or entry.get("careers_url") or entry.get("url") or ""
+    for attempt in (1, 2):
+        p.board(board, "fetching_listings", attempt=attempt)
+        await limiter.wait(listing_url)
+        data, error = await list_board(entry, _env("CRAWL_BOARD_TIMEOUT", 600))
+        if not error or attempt == 2 or not _TRANSIENT.search(error):
+            break
+        p.event(f"Retry {name}: {error[:80]}")
+        await asyncio.sleep(_env("CRAWL_RETRY_DELAY", 5))
     if error:
         res["error"] = f"{BLOCKED_NOTE} ({error})" if identifying() and _BLOCKED.search(error) else error
+        p.event(f"{name} failed: {res['error'][:120]}")
         return res
     rows = listing_rows(board, data)
+    p.board(board, "fetching_listings", jobs=len(rows))
+    p.event(f"Fetched {len(rows):,} jobs from {name}")
     fps = [r["fingerprint"] for r in rows]
     with conn.cursor() as cur:
         cur.execute("SELECT job_fingerprint, raw_description IS NOT NULL FROM jobs WHERE job_fingerprint = ANY(%s)", (fps,))
@@ -440,10 +528,18 @@ async def crawl_board(conn, board: Dict, limiter, has_browser: bool = False) -> 
         cur.execute("SELECT job_fingerprint FROM jobs WHERE status = 'active' AND structured_metadata->>'selfhost_board' = %s", (board["id"],))
         active = {r[0] for r in cur}
     # Pages are fetched only for jobs we hold no description for: a stored one is kept (pg's COALESCE), so a re-crawl is one listing call.
-    blocked = await fill_descriptions([r for r in rows if not stored.get(r["fingerprint"])], limiter, int(_env("CRAWL_MAX_FETCH", 300)))
+    need = [r for r in rows if not stored.get(r["fingerprint"])]
+    max_fetch = int(_env("CRAWL_MAX_FETCH", 300))
+    pages = min(max_fetch, sum(1 for r in need if not r["text"] or r["cut"]))
+    if pages:
+        p.board(board, "fetching_descriptions", pages_done=0, pages_total=pages)
+        p.event(f"Fetching {pages:,} descriptions from {name}")
+    blocked = await fill_descriptions(need, limiter, max_fetch,
+                                      on_page=lambda i, n: p.board(board, "fetching_descriptions", pages_done=i, pages_total=n))
     if blocked and identifying():
         res["error"] = f"{BLOCKED_NOTE} ({blocked} description pages)"
     live = [r for r in rows if not r.get("closed")]
+    p.board(board, "saving", jobs=len(live))
     upserts = job_rows(board["id"], live)
     for i in range(0, len(upserts), 500):
         pg.upsert_jobs(conn, upserts[i:i + 500])
@@ -453,7 +549,10 @@ async def crawl_board(conn, board: Dict, limiter, has_browser: bool = False) -> 
     # ponytail: no partial-listing brake as in database/freshness.py; a wrongly closed job reopens when it is listed again.
     gone = active - {r["fingerprint"] for r in live}
     if live and gone and not data.get("truncated"):
+        p.board(board, "expiring")
         res["expired"] = pg.expire_jobs(conn, sorted(gone))
+    if res["new"] or res["expired"]:
+        p.event(f"{name}: {res['new']:,} new, {res['expired']:,} closed")
     return res
 
 
@@ -469,12 +568,15 @@ async def crawl(conn, boards: List[Dict], limiter=None, has_browser: Optional[bo
         run_id = cur.fetchone()[0]
     totals = {"seen": 0, "new": 0, "expired": 0}
     errors: List[Dict] = [] if boards else [{"error": "no boards selected"}]
+    progress = Progress(conn, run_id, len(boards))
+    progress.event(f"Crawling {len(boards):,} board{'' if len(boards) == 1 else 's'}")
+    progress.write()
 
     async def one(b):
         async with sem:
             t0 = time.monotonic()
             try:
-                r = await crawl_board(conn, b, limiter, has_browser)
+                r = await crawl_board(conn, b, limiter, has_browser, progress)
             except Exception as e:  # one broken board never stops the run
                 log.exception(f"{b['company']}: crawl failed")
                 r = {"seen": 0, "new": 0, "expired": 0, "error": f"{type(e).__name__}: {e}"[:300]}
@@ -482,17 +584,21 @@ async def crawl(conn, boards: List[Dict], limiter=None, has_browser: Optional[bo
                 totals[k] += r[k]
             if r["error"]:
                 errors.append({"board": b["id"], "company": b["company"], "error": r["error"]})
+            progress.finish_board(b, r)
             log.info(f"{b['company']}: {r['seen']} listed, {r['new']} new, {r['expired']} expired"
                      f"{' (' + r['error'] + ')' if r['error'] else ''} in {time.monotonic() - t0:.1f}s")
             with conn.cursor() as cur:
                 cur.execute(_RUN_PROGRESS, (totals["seen"], totals["new"], totals["expired"], json.dumps(errors), run_id))
 
+    beat = asyncio.create_task(progress.heartbeat())
     try:
         await asyncio.gather(*(one(b) for b in boards))
     finally:
+        beat.cancel()
         with conn.cursor() as cur:
             cur.execute(_RUN_PROGRESS, (totals["seen"], totals["new"], totals["expired"], json.dumps(errors), run_id))
             cur.execute(_RUN_FINISH, (run_id,))
+        progress.clear()  # the finished run row is the summary now
     log.info(f"Run {run_id}: {len(boards)} boards, {totals}, {len(errors)} errors")
     return {**totals, "run_id": str(run_id), "errors": errors}
 
@@ -530,7 +636,12 @@ def main() -> None:
                 if n:
                     log.info(f"Closed {n} run(s) left open by an earlier stop")
             if time.time() >= next_catalog:
-                refresh_catalog(conn, presets, bundled=bundled)
+                loading = Progress(conn, phase="loading_catalog")  # shown only while a crawl request waits on it
+                loading.write()
+                try:
+                    refresh_catalog(conn, presets, bundled=bundled)
+                finally:
+                    loading.clear()
                 next_catalog, bundled = time.time() + CATALOG_EVERY_S, False
             if tick(conn) is None:
                 time.sleep(POLL_S)

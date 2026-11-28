@@ -41,7 +41,11 @@ web app, Postgres and Redis. What it does there (`selfhost_runner.py`, image `gh
    300 per board per run; the rest follow on later runs.
 5. Stores jobs with rules-only metadata (`extractor/rules_extract.py`; no AI call at all) and expires the jobs a board that
    answered in full no longer lists (a failed, truncated or empty listing expires nothing; a job listed again reopens).
-   Each run is a row in `selfhost_crawl_runs` with counts and per-board errors. The presets with their board counts are
+   Each run is a row in `selfhost_crawl_runs` with counts and per-board errors. While a run is active,
+   `selfhost_state.crawl_progress` holds what it is doing (phase, boards done/total, the boards in flight with their
+   provider, jobs seen/new so far, error count, the last 10 events such as `Fetched 2,930 jobs from Acme`), rewritten at
+   every board boundary and every 2 s; it is deleted when the run ends. A listing that fails with a 429/5xx or a
+   network error is tried once more. The presets with their board counts are
    written to `selfhost_state.presets` (`[{id, label, description, board_count}]`) at every catalog load.
 
 The image has no browser (483 MB instead of 3 GB). The 324 boards that list their jobs only inside a real browser are
