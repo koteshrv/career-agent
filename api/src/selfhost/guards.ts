@@ -52,3 +52,34 @@ const BLOCKED_PREFIXES = [
   '/v1/auth', '/v1/billing', '/v1/pricing', '/v1/referrals', '/v1/ref', '/v1/admin', '/v1/cron', '/v1/email', '/v1/digest',
   '/v1/telegram', '/v1/push', '/v1/account/node-tokens', '/v1/telemetry/selfhost',
 ];
+
+/** `::ffff:1.2.3.4` -> `1.2.3.4`. */
+export const plainIp = (ip: string) => ip.trim().replace(/^::ffff:/i, '').toLowerCase();
+
+/** Loopback, or one of the Docker gateways (where a browser on this machine appears through the published port). */
+export function isLocalPeer(ip: string | undefined, gateways: string[]): boolean {
+  if (!ip) return false;
+  const a = plainIp(ip);
+  return a === '::1' || /^127\.\d+\.\d+\.\d+$/.test(a) || gateways.includes(a);
+}
+
+type Iface = { family: string | number; address: string; netmask: string; internal: boolean };
+const v4 = (s: string) => s.split('.').reduce((n, o) => (n << 8) + Number(o), 0) >>> 0;
+const v4s = (n: number) => [24, 16, 8, 0].map((b) => (n >>> b) & 255).join('.');
+/**
+ * The gateways of the networks this container is on: the default route's gateway (/proc/net/route, little-endian hex)
+ * and the first address of each attached IPv4 subnet (Docker's default gateway for a user network).
+ */
+export function dockerGateways(ifaces: Record<string, Iface[] | undefined>, routeTable = ''): string[] {
+  const out = new Set<string>();
+  for (const list of Object.values(ifaces)) for (const i of list ?? []) {
+    if (i.internal || (i.family !== 'IPv4' && i.family !== 4)) continue;
+    const net = v4(i.address) & v4(i.netmask);
+    if (v4(i.netmask) !== 0xffffffff) out.add(v4s((net + 1) >>> 0));
+  }
+  for (const line of routeTable.split('\n').slice(1)) {
+    const gw = line.trim().split(/\s+/)[2];
+    if (gw && /^[0-9A-F]{8}$/i.test(gw) && gw !== '00000000') out.add(v4s(Number.parseInt(gw.match(/../g)!.reverse().join(''), 16)));
+  }
+  return [...out];
+}

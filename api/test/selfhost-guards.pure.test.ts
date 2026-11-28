@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { derivedEnv, hostName, loadSelfhostEnv, rotateToken } from '../src/selfhost/env';
-import { blockedInSelfhost, casBearer, hostAllowed, originAllowed, safeEqual } from '../src/selfhost/guards';
+import { blockedInSelfhost, casBearer, dockerGateways, hostAllowed, isLocalPeer, originAllowed, safeEqual } from '../src/selfhost/guards';
 import { seal, unseal } from '../src/selfhost/state';
 import { heartbeatSchema } from '../src/selfhost/telemetry';
 
@@ -152,5 +152,25 @@ describe('heartbeat schema', () => {
   it('lists exactly the six documented fields', () => {
     expect(Object.keys(heartbeatSchema.properties).sort()).toEqual(['ai_kind', 'boards_selected', 'install_id', 'jobs_active', 'runs_7d', 'version']);
     expect(heartbeatSchema.additionalProperties).toBe(false);
+  });
+});
+
+describe('no-password mode: only this computer (security review M2)', () => {
+  const ifaces = {
+    lo: [{ family: 'IPv4', address: '127.0.0.1', netmask: '255.0.0.0', internal: true }],
+    eth0: [{ family: 'IPv4', address: '172.26.0.7', netmask: '255.255.0.0', internal: false },
+      { family: 'IPv6', address: 'fe80::1', netmask: 'ffff:ffff:ffff:ffff::', internal: false }],
+    eth1: [{ family: 4, address: '10.89.3.5', netmask: '255.255.255.0', internal: false }],
+  };
+  const route = 'Iface\tDestination\tGateway \tFlags\neth0\t00000000\t01001AAC\t0003\neth0\t00001AAC\t00000000\t0001\n';
+  it('derives the gateways of the attached networks and the default route', () => {
+    expect(dockerGateways(ifaces, route).sort()).toEqual(['10.89.3.1', '172.26.0.1']);
+    expect(dockerGateways({}, route)).toEqual(['172.26.0.1']);
+  });
+  it('accepts loopback and the gateways only', () => {
+    const gw = dockerGateways(ifaces, route);
+    for (const ip of ['127.0.0.1', '127.8.9.1', '::1', '::ffff:127.0.0.1', '172.26.0.1', '::ffff:172.26.0.1']) expect(isLocalPeer(ip, gw), ip).toBe(true);
+    for (const ip of ['172.26.0.5', '192.168.1.50', '10.89.3.9', '203.0.113.5', '', undefined, '127.0.0.1.evil', '1270.0.0.1'])
+      expect(isLocalPeer(ip, gw), String(ip)).toBe(false);
   });
 });

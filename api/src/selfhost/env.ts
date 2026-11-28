@@ -87,6 +87,8 @@ export function derivedEnv(s: SelfhostEnv): Record<string, string> {
     EXTENSION_ID: s.extensionId,
     // CORS for the extension's preflights; the web UI is same-origin (nginx proxies /v1).
     ALLOWED_ORIGIN: `chrome-extension://${s.extensionId}`,
+    // The web's nginx sends the browser's address as X-Real-IP; the api is reachable only through it (not published).
+    TRUSTED_IP_HEADER: 'x-real-ip',
     COOKIE_SAMESITE: 'Strict',
     // http://localhost: a Secure cookie would not be stored on a LAN address over plain http.
     COOKIE_SECURE: 'false',

@@ -20,11 +20,11 @@ Typst for resume PDFs. The LaTeX sandbox is not included (`POST /v1/resume/rende
 | `SELFHOST_DATA_DIR` | `/data` | where `secret` and `token` are generated once (0600) and files are stored (`storage/`) |
 | `SELFHOST_SECRET` | `/data/secret` | >= 32 chars. Seals the stored AI key (AES-256-GCM) and derives `IP_SALT`, `JWT_SECRET`, `FILE_ENC_KEY` (each only when unset) |
 | `SELFHOST_TOKEN` | `/data/token` | `cas_...`; the extension/script bearer token. Set here, it cannot be rotated from the UI (409 `token_from_env`) |
-| `SELFHOST_PASSWORD` | unset | when set, `POST /v1/selfhost/login` needs it. Required when `ALLOWED_HOSTS` names a non-loopback host (boot refuses otherwise) |
+| `SELFHOST_PASSWORD` | unset | when set, `POST /v1/selfhost/login` needs it. Unset, login and the Bearer token are accepted only from this computer (see Auth). Required when `ALLOWED_HOSTS` names a non-loopback host (boot refuses otherwise) |
 | `ALLOWED_HOSTS` | `localhost,127.0.0.1` | Host header names served (any port); anything else gets 421 (DNS-rebinding guard), `/health` included: a proxy must forward the browser's Host |
 | `EXTENSION_ID` | `plkniphjimejobodnkckdjndalimcicp` | the only `chrome-extension://` Origin accepted |
 | `TELEMETRY` | `on` | `off` stops the weekly heartbeat |
-| `TRUSTED_IP_HEADER` | unset | set `x-real-ip` behind the web's nginx so failed logins are counted per browser, not per proxy |
+| `TRUSTED_IP_HEADER` | `x-real-ip` | the client address the web's nginx forwards; the api is reachable only through it (no published port) |
 | `MEILI_URL` | unset | optional; without it free-text search uses Postgres full text (`search_tsv`); sector search needs Meilisearch |
 
 ## Auth
@@ -34,7 +34,14 @@ Typst for resume PDFs. The LaTeX sandbox is not included (`POST /v1/resume/rende
   Credits are never reserved (`meter`, `reserve`), caps (`capBlock`, `blockedByCaps`, `aiPaused`) and search quotas
   (`principalFor`) are skipped. The index routes need no reader JWT.
 - Browser: `POST /v1/selfhost/login` (`{password?}`) sets the `ca_session` cookie (HttpOnly, SameSite=Strict, not Secure:
-  plain http on localhost). 401 `invalid_password`; 20 failures per client in 10 minutes give 429.
+  plain http on localhost). 401 `invalid_password`; 20 failures per client (X-Real-IP) in 10 minutes give 429. The
+  counter is in the api's memory, so a Redis outage never turns it off (one api process).
+- No `SELFHOST_PASSWORD`: login and the Bearer token are accepted only from loopback or a gateway of the api's Docker
+  networks (where a browser on the host appears through the published port); any other client gets 403
+  `password_required` ("set SELFHOST_PASSWORD"). This holds even if the port is published to the LAN by mistake.
+  **Docker Desktop (macOS/Windows), rootless Docker and some VPNs** show every client as coming from the VM or proxy
+  gateway, so this check cannot tell your browser from a LAN peer there: set `SELFHOST_PASSWORD` on those hosts, and on
+  any shared or multi-user machine (every local process can reach `127.0.0.1:8080`).
 - Extension and scripts: `Authorization: Bearer cas_...` on every route that takes a signed-in user (constant-time
   compare; wrong tokens count as failures too).
 - Every POST/PUT/PATCH/DELETE, on any route: with the cookie the `Origin` must be the page's own (same host:port as

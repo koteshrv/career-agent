@@ -10,9 +10,8 @@ vi.hoisted(() => {
 
 import app from '../src/app';
 import { pool } from '../src/db';
-import { redis } from '../src/redis';
 import { bootSelfhost } from '../src/selfhost';
-import { LOCAL_USER } from '../src/selfhost/auth';
+import { LOCAL_USER, resetAuthFailures } from '../src/selfhost/auth';
 import { selfhost } from '../src/selfhost/env';
 import { sendHeartbeatIfDue } from '../src/selfhost/telemetry';
 
@@ -35,7 +34,7 @@ const call = (method: 'GET' | 'PUT' | 'POST' | 'DELETE', url: string, o: Opts = 
   });
 };
 let cookie = '';
-const clearFailures = async () => { const k = await redis.keys('ratelimit:selfhost-auth-fail:*'); if (k.length) await redis.del(...k); };
+const clearFailures = async () => resetAuthFailures();
 
 beforeAll(async () => {
   await bootSelfhost(app.log);
@@ -99,6 +98,30 @@ describe('guards', () => {
     } finally {
       selfhost!.password = '';
       await clearFailures();
+    }
+  });
+
+  it('without SELFHOST_PASSWORD only loopback / the Docker gateway may log in or use the token (M2); failures are per client (L4)', async () => {
+    const far = { [process.env.TRUSTED_IP_HEADER!]: '203.0.113.50' };
+    const login = (headers: object, body: object = {}) =>
+      app.inject({ method: 'POST', url: '/v1/selfhost/login', headers: { host: HOST, origin: PAGE, 'content-type': 'application/json', ...headers }, payload: JSON.stringify(body) });
+    const status = (headers: object) => app.inject({ method: 'GET', url: '/v1/selfhost/status', headers: { host: HOST, authorization: `Bearer ${selfhost!.token}`, ...headers } });
+    let r = await login(far);
+    expect([r.statusCode, r.json().code]).toEqual([403, 'password_required']);
+    expect(r.json().error).toMatch(/SELFHOST_PASSWORD/);
+    expect((await status(far)).statusCode).toBe(403);
+    expect((await login({ [process.env.TRUSTED_IP_HEADER!]: '127.0.0.1' })).statusCode).toBe(200);
+    selfhost!.password = 'hunter2-long-pass'; // gitleaks:allow (test value)
+    try {
+      expect((await login(far, { password: 'hunter2-long-pass' })).statusCode).toBe(200); // gitleaks:allow (test value)
+      expect((await status(far)).statusCode).toBe(200);
+      // One client's failures do not lock out another.
+      for (let i = 0; i < 20; i++) await login(far, { password: 'x' });
+      expect((await login(far, { password: 'hunter2-long-pass' })).statusCode).toBe(429); // gitleaks:allow (test value)
+      expect((await login({ [process.env.TRUSTED_IP_HEADER!]: '198.51.100.7' }, { password: 'hunter2-long-pass' })).statusCode).toBe(200); // gitleaks:allow (test value)
+    } finally {
+      selfhost!.password = '';
+      resetAuthFailures();
     }
   });
 
