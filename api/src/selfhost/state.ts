@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { pool } from '../db';
-import type { AiConfig, AiConfigHooks, AiKind } from '../ai';
+import { endpointOrigin, type AiConfig, type AiConfigHooks, type AiKind } from '../ai';
 import { derive, selfhost } from './env';
 
 /**
@@ -33,7 +33,9 @@ export function unseal(sealed: string, secret: string, aad: string): string {
   return Buffer.concat([d.update(blob.subarray(28)), d.final()]).toString('utf-8');
 }
 
-const AI_AAD = 'selfhost_state:ai:api_key';
+// The key is sealed for one kind and endpoint origin: a row whose kind or base_url was changed behind the API's back
+// (any database writer) no longer decrypts, and reads as no key (security review M1).
+const aiAad = (kind: AiKind, base_url?: string | null) => `selfhost_state:ai:api_key:${kind}|${endpointOrigin(base_url)}`;
 interface StoredAi { kind: AiKind; base_url: string | null; model: string; key_enc: string | null }
 
 /**
@@ -45,12 +47,12 @@ export const aiConfigHooks: AiConfigHooks = {
     const s = await getState<StoredAi>('ai');
     if (!s) return null;
     let api_key: string | undefined;
-    try { api_key = s.key_enc && selfhost ? unseal(s.key_enc, selfhost.secret, AI_AAD) : undefined; } catch { api_key = undefined; }
+    try { api_key = s.key_enc && selfhost ? unseal(s.key_enc, selfhost.secret, aiAad(s.kind, s.base_url)) : undefined; } catch { api_key = undefined; }
     return { kind: s.kind, model: s.model, ...(s.base_url ? { base_url: s.base_url } : {}), ...(api_key ? { api_key } : {}) };
   },
   async saveConfig(cfg: AiConfig): Promise<void> {
     if (!selfhost) throw new Error('self-host mode is off');
-    const key_enc = cfg.api_key ? seal(cfg.api_key, selfhost.secret, AI_AAD) : null;
+    const key_enc = cfg.api_key ? seal(cfg.api_key, selfhost.secret, aiAad(cfg.kind, cfg.base_url)) : null;
     await setState('ai', { kind: cfg.kind, base_url: cfg.base_url || null, model: cfg.model, key_enc } satisfies StoredAi);
   },
 };

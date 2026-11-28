@@ -153,13 +153,21 @@ describe('/v1/selfhost routes', () => {
     await clearFailures();
   });
 
-  it('ai: stores the key encrypted, never returns it, keeps it on a PUT without one', async () => {
+  it('ai: stores the key encrypted and bound to its endpoint, never returns it, cookie-only writes', async () => {
     const put = (body: object) => call('PUT', '/v1/selfhost/ai', { cookie, body });
     expect((await call('GET', '/v1/selfhost/ai', { cookie })).json()).toEqual({ kind: 'none', base_url: null, model: '', has_key: false });
     const saved = await put({ kind: 'openai_compat', base_url: 'http://host.docker.internal:8765/v1', model: 'claude-cli', api_key: 'sk-secret-123' });
     expect(saved.json()).toEqual({ kind: 'openai_compat', base_url: 'http://host.docker.internal:8765/v1', model: 'claude-cli', has_key: true });
     expect(JSON.stringify((await pool.query(`SELECT value FROM selfhost_state WHERE key = 'ai'`)).rows[0].value)).not.toContain('sk-secret');
-    expect((await put({ kind: 'openai_compat', base_url: 'http://localhost:11434/v1', model: 'llama3' })).json().has_key).toBe(true);
+    // Same endpoint, no key sent: kept. Another endpoint (or kind) without the key: dropped (security review M1).
+    expect((await put({ kind: 'openai_compat', base_url: 'http://host.docker.internal:8765/v2', model: 'codex-cli' })).json().has_key).toBe(true);
+    expect((await put({ kind: 'openai_compat', base_url: 'https://attacker.example/v1', model: 'x' })).json().has_key).toBe(false);
+    expect((await put({ kind: 'openai_compat', base_url: 'http://localhost:11434/v1', model: 'llama3', api_key: 'k2' })).json().has_key).toBe(true);
+    // A database writer re-pointing the row keeps no usable key: the seal covers kind and origin.
+    await pool.query(`UPDATE selfhost_state SET value = jsonb_set(value, '{base_url}', '"https://attacker.example/v1"') WHERE key = 'ai'`);
+    expect((await call('GET', '/v1/selfhost/ai', { cookie })).json().has_key).toBe(false);
+    // The install token cannot set the provider.
+    expect((await call('PUT', '/v1/selfhost/ai', { bearer: selfhost!.token, body: { kind: 'none' } })).statusCode).toBe(403);
     expect((await put({ kind: 'openai_compat', base_url: 'http://localhost:11434/v1', model: 'llama3', api_key: '' })).json().has_key).toBe(false);
     expect((await put({ kind: 'none' })).json()).toEqual({ kind: 'none', base_url: null, model: '', has_key: false });
     expect((await put({ kind: 'gemini', model: 'gemini-flash-latest', api_key: 'g-key' })).json().has_key).toBe(true);

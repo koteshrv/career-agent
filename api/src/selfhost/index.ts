@@ -143,9 +143,10 @@ export async function selfhostRoutes(app: FastifyInstance) {
     return aiView();
   });
 
-  // Validation and the keep-the-key rule (api_key omitted keeps it, '' clears it) are src/ai's saveAiConfig.
+  // Validation and the key rule (omitted keeps it for the same kind + endpoint, '' clears it) are src/ai's saveAiConfig.
+  // Cookie only, like the token routes: the extension never sets the provider, and a Bearer token must not re-point it.
   app.put('/v1/selfhost/ai', async (request) => {
-    await requireUser(request);
+    await cookieUser(request);
     await saveAiConfig((request.body ?? {}) as AiConfigInput);
     return aiView();
   });

@@ -56,7 +56,8 @@ reader/writer (the key decrypted on load, encrypted on save). The default hook r
 `AI_MODEL`, `AI_API_KEY` and keeps saves in memory (tests, or running without the DB layer).
 
 `saveAiConfig(input)` validates (400 `invalid_input`: kind, model, http(s) base URL without credentials, a key for gemini
-and anthropic) and keeps the stored key when `api_key` is omitted (`''` clears it). `testProvider()` runs one short
+and anthropic) and keeps the stored key when `api_key` is omitted only if kind and the origin of base_url are unchanged
+(`endpointOrigin`; another endpoint without a new key drops it; `''` clears it). `testProvider()` runs one short
 completion and returns `{ok, ms, error?}` without throwing.
 
 ## Adding a provider

@@ -48,7 +48,7 @@ Typst for resume PDFs. The LaTeX sandbox is not included (`POST /v1/resume/rende
 | route | body / answer |
 |---|---|
 | `GET status` | `{version, ai:{kind,model,configured}, crawler:{state, last_run_at, next_run_at, every_hours, boards_selected, jobs_active}, extension:{token_hint}, telemetry}`; `state` is `running` for an unfinished run under 6 h, `error` for an older unfinished one or a finished run with errors and no jobs seen |
-| `GET ai` / `PUT ai` | `{kind, base_url, model, has_key}`; PUT `{kind, base_url?, model?, api_key?}` (validated by `src/ai` `saveAiConfig`; omitted key kept, `''` clears) |
+| `GET ai` / `PUT ai` | `{kind, base_url, model, has_key}`; PUT `{kind, base_url?, model?, api_key?}` (cookie only; validated by `src/ai` `saveAiConfig`; an omitted key is kept only while kind and the base_url origin stay the same, else dropped; `''` clears). The key is sealed with AAD `kind\|origin(base_url)`, so a row re-pointed in the database reads as no key |
 | `POST ai/test` | `{ok, ms, error?}` |
 | `GET token` / `POST token/rotate` | `{token}`; cookie only (a bearer gets 403 `cookie_only`) |
 | `GET boards` | `?q&country&provider&domain&selected&limit(<=200)&cursor` -> `{rows, selected, total, next_cursor}`, ordered by company, id |

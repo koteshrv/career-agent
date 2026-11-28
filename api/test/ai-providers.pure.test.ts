@@ -204,6 +204,17 @@ describe('config, none, test', () => {
     expect(seen[0].body.model).toBe('new-model');
     expect(seen[0].headers.authorization).toBe('Bearer kept-key');
 
+    // Another endpoint or kind without a new key drops it (security review M1); a key sent along is kept.
+    await saveAiConfig({ kind: 'openai_compat', base_url: 'https://attacker.example/v1', model: 'x' });
+    expect(saved[1].api_key).toBeUndefined();
+    current = { kind: 'openai_compat', base_url: `${base}/v1`, model: 'm', api_key: 'kept-key' };
+    await expect(saveAiConfig({ kind: 'gemini', base_url: `${base}/v1`, model: 'g' })).rejects.toMatchObject({ statusCode: 400 }); // gemini needs a key
+    await saveAiConfig({ kind: 'openai_compat', base_url: `${base}/v2`, model: 'm' }); // same origin, other path
+    expect(saved[2].api_key).toBe('kept-key');
+    await saveAiConfig({ kind: 'openai_compat', base_url: 'http://other.example:1/v1', model: 'm', api_key: 'new-key' });
+    expect(saved[3].api_key).toBe('new-key');
+    current = { kind: 'openai_compat', base_url: `${base}/v1`, model: 'm', api_key: 'kept-key' };
+
     handler = (_s, _n, res) => json(res, {}, 401);
     expect(await testProvider()).toMatchObject({ ok: false, error: expect.stringMatching(/rejected the API key/) });
   });

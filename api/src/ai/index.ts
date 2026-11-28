@@ -80,7 +80,16 @@ export async function getProviderFromState(): Promise<ConfiguredProvider> {
 
 const bad = (msg: string) => new AiHttpError(400, 'invalid_input', msg);
 
-/** Validates and stores the AI config (400 invalid_input on a bad one). An omitted api_key keeps the stored key. */
+/** Where a key is sent: the origin of base_url ('' = the kind's own default endpoint). Keys are bound to kind + this. */
+export const endpointOrigin = (base_url?: string | null) => {
+  try { return base_url ? new URL(base_url).origin : ''; } catch { return ''; }
+};
+
+/**
+ * Validates and stores the AI config (400 invalid_input on a bad one). An omitted api_key keeps the stored key only
+ * while kind and the base_url origin stay the same: pointing a stored key at another endpoint needs the key again
+ * (security review M1), else the key is dropped.
+ */
 export async function saveAiConfig(input: AiConfigInput): Promise<void> {
   const kind = input?.kind;
   if (!AI_KINDS.includes(kind)) throw bad('Pick an AI provider: gemini, openai_compat, anthropic or none.');
@@ -95,7 +104,10 @@ export async function saveAiConfig(input: AiConfigInput): Promise<void> {
     base_url = u.toString().replace(/\/+$/, '');
   }
   const old = await hooks.loadConfig().catch(() => null);
-  const api_key = input.api_key === undefined || input.api_key === null ? old?.api_key : String(input.api_key).trim() || undefined;
+  const sameEndpoint = !!old && old.kind === kind && endpointOrigin(old.base_url) === endpointOrigin(base_url);
+  const api_key = input.api_key === undefined || input.api_key === null
+    ? (sameEndpoint ? old!.api_key : undefined)
+    : String(input.api_key).trim() || undefined;
   if (api_key && api_key.length > 500) throw bad('That API key is too long.');
   if ((kind === 'gemini' || kind === 'anthropic') && !api_key) throw bad('Enter the API key.');
   await hooks.saveConfig(kind === 'none' ? { kind, model: '' } : { kind, base_url, model, api_key });
