@@ -456,8 +456,9 @@ def test_live_progress_and_retry(db, monkeypatch):
     first, last = snaps[0], snaps[-1]
     assert first["run_id"] == r["run_id"] and first["boards_total"] == 3 and first["boards_done"] == 0
     assert last["boards_done"] == 3 and last["jobs_seen"] == 5 and last["jobs_new"] == 5 and last["errors"] == 1
-    phases = {s["phase"] for s in snaps}
-    assert {"fetching_listings", "saving"} <= phases
+    assert {"fetching_listings", "fetching_descriptions"} <= {c["phase"] for s in snaps for c in s["current"]}  # Globex lv-2 has no inline text
+    assert all(s["phase"] == min((c["phase"] for c in s["current"]), key=sh._PHASE_ORDER.index) for s in snaps if s["current"]), \
+        "the run's phase is the slowest board in flight"
     assert any(c["company"] == "Globex" and c["provider"] == "lever" for s in snaps for c in s["current"]), "current board + provider"
     texts = [e["text"] for e in last["events"]]
     assert "Crawling 3 boards" in texts and "Fetched 3 jobs from Flaky Co" in texts and "Fetched 2 jobs from Globex" in texts

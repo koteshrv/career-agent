@@ -340,6 +340,8 @@ def close_stale_runs(conn) -> int:
 PROGRESS_KEY = "crawl_progress"
 HEARTBEAT_S = 2.0
 MAX_EVENTS = 10
+# The run's phase is the slowest thing a board in flight is doing (several boards run at once).
+_PHASE_ORDER = ["fetching_descriptions", "fetching_listings", "expiring", "saving"]
 _STATE_UPSERT = """INSERT INTO selfhost_state (key, value) VALUES (%s, %s::jsonb)
 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value"""
 # Listing errors worth one more try (not a timeout: that already took CRAWL_BOARD_TIMEOUT).
@@ -383,7 +385,8 @@ class Progress:
 
     def snapshot(self) -> Dict:
         cur = list(self.current.values())
-        return {**self.d, "updated_at": _iso(), "current": cur,
+        phase = min((c["phase"] for c in cur), key=_PHASE_ORDER.index, default=self.d["phase"])
+        return {**self.d, "phase": phase, "updated_at": _iso(), "current": cur,
                 # jobs of the boards in flight count as seen as soon as their listing is in
                 "jobs_seen": self.d["jobs_seen"] + sum(c.get("jobs") or 0 for c in cur)}
 
