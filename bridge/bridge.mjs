@@ -2,12 +2,13 @@
 // CareerAgent CLI bridge (MIT). Zero dependencies, Node 18+. Runs on the HOST, not in Docker.
 //
 // Exposes an OpenAI-compatible API (POST /v1/chat/completions, GET /v1/models) backed by the AI CLIs you have
-// installed and signed in to (Claude Code, Gemini CLI, Codex, Antigravity), so the self-hosted CareerAgent can use
-// your own subscription. Security model: docs/BRIDGE_SECURITY.md. In short:
+// installed and signed in to (Claude Code and Antigravity built in; anything else opt-in), so the self-hosted
+// CareerAgent can use your own subscription. Security model: docs/BRIDGE_SECURITY.md. In short:
 //   - listens on loopback + the Docker bridge gateway only, never 0.0.0.0; refuses browser (Origin) requests
 //   - every request needs `Authorization: Bearer <token>` (constant-time compare)
 //   - CLIs are spawned with an argv array (no shell), the prompt goes over stdin, in an empty temp dir
-//   - every CLI's tools (shell, file, web, MCP) are switched off by its own flags/settings
+//   - each built-in CLI's tools (shell, file, web, MCP) are switched off by its own flags/settings, and the CLI gets a
+//     minimal environment (an allowlist), not yours
 //   - prompt text is fenced as data behind a random boundary; max 2 CLIs at once; hard timeout
 //   - prompts and outputs are never logged (only model, status, sizes, time)
 import http from 'node:http';
@@ -23,14 +24,21 @@ const MAX_BODY = 1024 * 1024; // 1 MB of JSON
 const MAX_OUTPUT = 2 * 1024 * 1024; // 2 MB of CLI stdout
 
 const CLAUDE_TOOLS_OFF = 'Bash,Edit,Write,NotebookEdit,Read,Glob,Grep,WebFetch,WebSearch,Task';
-const GEMINI_TOOLS = ['run_shell_command', 'write_file', 'replace', 'read_file', 'read_many_files', 'list_directory',
-  'glob', 'search_file_content', 'web_fetch', 'google_web_search', 'save_memory', 'write_todos'];
 
 /**
- * Built-in CLIs. `args` is the full argv after the binary; `prepare(dir)` writes per-run config into the empty temp
- * dir the CLI runs in and returns extra env; `input(prompt)` is what goes to stdin; `parse(stdout, dir)` -> text.
- * Flags verified with `--help` and a live run on 2026-11-27 for claude 2.1.x and agy 1.5.x; gemini and codex are
- * built from their documented flags and are UNTESTED (see README).
+ * Every CLI gets only these variables from the bridge's environment, plus its own `env` list: no cloud credentials,
+ * tokens or secrets of other tools. Proxy variables stay so a CLI behind a proxy still reaches its API.
+ */
+export const BASE_ENV = ['PATH', 'HOME', 'LANG', 'LC_ALL', 'TERM', 'TMPDIR', 'USER', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME',
+  'XDG_CACHE_HOME', 'HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY', 'https_proxy', 'http_proxy', 'no_proxy'];
+
+/**
+ * Built-in CLIs: only ones whose tool lock was verified against the real CLI with a prompt-injection run (claude
+ * 2.1.x, agy 1.5.x on 2026-11-27). `args` is the argv after the binary; `env` its own auth variables (added to
+ * BASE_ENV); `prepare(dir)` writes per-run config into the empty temp dir and returns extra env; `input(prompt)` is
+ * what goes to stdin; `parse(stdout, dir)` -> text. Gemini CLI and Codex are NOT built in: Codex's read-only sandbox
+ * still lets its shell read your files, and Gemini's tool exclusion is unverified. They can be added with
+ * BRIDGE_CMD_<NAME> at your own risk (README).
  */
 export const CLIS = {
   'claude-cli': {
@@ -40,9 +48,13 @@ export const CLIS = {
     // dontAsk: anything not pre-approved is denied instead of waiting for a prompt.
     args: () => ['-p', '--tools=', `--disallowedTools=${CLAUDE_TOOLS_OFF}`, '--strict-mcp-config', '--safe-mode',
       '--disable-slash-commands', '--no-session-persistence', '--permission-mode', 'dontAsk', '--output-format', 'text'],
+    env: ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CONFIG_DIR'],
   },
   'agy-cli': {
     bin: 'agy',
+    // XDG_RUNTIME_DIR + DBUS_SESSION_BUS_ADDRESS: agy keeps its sign-in in the desktop keyring.
+    env: ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_APPLICATION_CREDENTIALS', 'GOOGLE_CLOUD_PROJECT', 'XDG_RUNTIME_DIR',
+      'DBUS_SESSION_BUS_ADDRESS'],
     // agy runs tools without asking even without --dangerously-skip-permissions (seen 2026-11-27), so a
     // PreToolUse hook in the run dir denies every tool call. It only reads stdin in stream-json mode.
     prepare(dir) {
@@ -66,28 +78,12 @@ export const CLIS = {
       throw new Error('agy: no result in output');
     },
   },
-  'gemini-cli': {
-    bin: 'gemini',
-    // UNTESTED. Gemini CLI runs headless on a piped stdin prompt. System settings (highest precedence) exclude every
-    // built-in tool and all MCP servers; approval mode default (no --yolo) refuses anything that needs approval.
-    prepare(dir) {
-      const file = path.join(dir, 'gemini-system-settings.json');
-      fs.writeFileSync(file, JSON.stringify({ tools: { exclude: GEMINI_TOOLS }, excludeTools: GEMINI_TOOLS, mcp: { allowed: [] }, allowMCPServers: [] }));
-      return { GEMINI_CLI_SYSTEM_SETTINGS_PATH: file };
-    },
-    args: () => ['--approval-mode', 'default', '--extensions', 'none', '--output-format', 'text'],
-  },
-  'codex-cli': {
-    bin: 'codex',
-    // UNTESTED. `codex exec -` reads the prompt from stdin; read-only sandbox (no writes, no network for commands);
-    // approval never (nothing escalates); web search off; final message written to a file we read back.
-    args: (o) => ['exec', '--sandbox', 'read-only', '-c', 'approval_policy="never"', '-c', 'web_search="disabled"',
-      '--skip-git-repo-check', '--color', 'never', '--output-last-message', path.join(o.dir, 'last.txt'), '-'],
-    parse: (stdout, dir) => { try { return fs.readFileSync(path.join(dir, 'last.txt'), 'utf8'); } catch { return stdout; } },
-  },
 };
 
-/** BRIDGE_CMD_<NAME>='["ollama","run","llama3"]' adds model `<name>-cli`: prompt on stdin, answer on stdout. */
+/**
+ * BRIDGE_CMD_<NAME>='["ollama","run","llama3"]' adds model `<name>-cli`: prompt on stdin, answer on stdout. The bridge
+ * does NOT switch off its tools. BRIDGE_ENV_<NAME>='VAR1,VAR2' passes extra variables (its auth) on top of BASE_ENV.
+ */
 export function genericClis(env = process.env) {
   const out = {};
   for (const [k, v] of Object.entries(env)) {
@@ -99,7 +95,8 @@ export function genericClis(env = process.env) {
       console.error(`ignoring ${k}: must be a JSON array of strings, e.g. ["ollama","run","llama3"]`);
       continue;
     }
-    out[`${m[1].toLowerCase().replace(/_/g, '-')}-cli`] = { bin: argv[0], args: () => argv.slice(1), generic: true };
+    const extra = (env[`BRIDGE_ENV_${m[1]}`] || '').split(',').map((x) => x.trim()).filter(Boolean);
+    out[`${m[1].toLowerCase().replace(/_/g, '-')}-cli`] = { bin: argv[0], args: () => argv.slice(1), env: extra, generic: true };
   }
   return out;
 }
@@ -158,15 +155,20 @@ export function limiter(max, maxQueue = 20) {
   };
 }
 
+/** The child's environment: BASE_ENV + the CLI's own variables, copied from `env` when set. Nothing else. */
+export function childEnv(cli, env = process.env) {
+  const out = {};
+  for (const k of [...BASE_ENV, ...(cli.env || [])]) if (env[k] !== undefined && k !== 'BRIDGE_TOKEN') out[k] = env[k];
+  return out;
+}
+
 /** Runs one CLI: argv array, no shell, prompt on stdin, fresh temp cwd, process-group kill on timeout. */
 export async function runCli(cli, binPath, prompt, { timeoutMs, env = process.env, signal } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'careeragent-bridge-'));
   try {
     const extraEnv = cli.prepare?.(dir) || {};
-    const childEnv = { ...env, ...extraEnv };
-    delete childEnv.BRIDGE_TOKEN;
     const child = spawn(binPath, cli.args({ dir, timeoutMs }), {
-      cwd: dir, env: childEnv, stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32', shell: false,
+      cwd: dir, env: { ...childEnv(cli, env), ...extraEnv }, stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32', shell: false,
     });
     const kill = () => { try { process.platform === 'win32' ? child.kill('SIGKILL') : process.kill(-child.pid, 'SIGKILL'); } catch { /* gone */ } };
     let stdout = '', stderr = '', timedOut = false, tooBig = false;
@@ -207,13 +209,34 @@ export function listenHosts(env = process.env, ifaces = os.networkInterfaces()) 
   return [...new Set(hosts)];
 }
 
-/** Loopback or private (RFC 1918) peers only: what a Docker container on this host looks like. */
-export function allowedPeer(addr = '') {
+const ipv4 = (a) => {
+  const p = a.replace(/^::ffff:/, '').split('.').map(Number);
+  return p.length === 4 && p.every((n) => Number.isInteger(n) && n >= 0 && n <= 255) ? ((p[0] << 24) | (p[1] << 16) | (p[2] << 8) | p[3]) >>> 0 : null;
+};
+
+/** The IPv4 subnets of this host's Docker bridges (docker0, br-*), as [network, mask] pairs. */
+export function dockerSubnets(ifaces = os.networkInterfaces()) {
+  const nets = [];
+  for (const [name, addrs] of Object.entries(ifaces)) {
+    if (name !== 'docker0' && !/^br-[0-9a-f]+$/.test(name)) continue;
+    for (const a of addrs || []) {
+      const ip = ipv4(a.address), mask = ipv4(a.netmask || '');
+      if (ip !== null && mask !== null) nets.push([(ip & mask) >>> 0, mask]);
+    }
+  }
+  return nets;
+}
+
+/**
+ * Loopback, or an address inside one of this host's Docker bridge subnets: what a container looks like. Not any
+ * private address: a container on a compose network reaches host.docker.internal (docker0's address) from its own
+ * br-* subnet, so "same subnet as the receiving interface" would refuse it; "any Docker subnet" still refuses the LAN.
+ */
+export function allowedPeer(addr = '', subnets = dockerSubnets()) {
   const a = addr.replace(/^::ffff:/, '');
   if (a === '::1' || a.startsWith('127.')) return true;
-  const p = a.split('.').map(Number);
-  if (p.length !== 4 || p.some((n) => !Number.isInteger(n))) return false;
-  return p[0] === 10 || (p[0] === 172 && p[1] >= 16 && p[1] <= 31) || (p[0] === 192 && p[1] === 168);
+  const ip = ipv4(a);
+  return ip !== null && subnets.some(([net, mask]) => ((ip & mask) >>> 0) === net);
 }
 
 function tokenOk(header, token) {
@@ -243,14 +266,15 @@ async function readJson(req) {
 }
 
 /** The HTTP handler. `clis` maps model id -> {cli, binPath}. */
-export function createHandler({ token, clis, timeoutMs = 180_000, concurrency = 2, log = console.log }) {
+export function createHandler({ token, clis, timeoutMs = 180_000, concurrency = 2, log = console.log, subnets }) {
   const limit = limiter(concurrency);
   return async (req, res) => {
     const started = Date.now();
     const url = new URL(req.url, 'http://bridge');
     let model = '-', status = 200;
     try {
-      if (!allowedPeer(req.socket.remoteAddress)) { status = 403; return oaiError(res, 403, 'forbidden peer'); }
+      // Docker networks can come and go while the bridge runs: re-read the subnets unless the caller fixed them.
+      if (!allowedPeer(req.socket.remoteAddress, subnets ?? dockerSubnets())) { status = 403; return oaiError(res, 403, 'forbidden peer'); }
       // A browser always sends Origin on cross-origin requests; nothing legitimate here is a browser.
       if (req.headers.origin) { status = 403; return oaiError(res, 403, 'browser requests are not accepted'); }
       if (url.pathname === '/health') return send(res, 200, { ok: true, version: VERSION });
@@ -292,16 +316,19 @@ export function createHandler({ token, clis, timeoutMs = 180_000, concurrency = 
   };
 }
 
-/** Token: BRIDGE_TOKEN, else ~/.config/careeragent-bridge/token (created 0600 on first run). */
+/**
+ * Token: BRIDGE_TOKEN, else ~/.config/careeragent-bridge/token (created 0600 on first run or --rotate-token).
+ * Returns {token, file, created}; `created` says whether this run made it (the only time it is printed by default).
+ */
 export function loadToken(env = process.env, rotate = false) {
-  if (env.BRIDGE_TOKEN) return env.BRIDGE_TOKEN;
-  const dir = path.join(env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'careeragent-bridge');
+  if (env.BRIDGE_TOKEN) return { token: env.BRIDGE_TOKEN, file: null, created: false };
+  const dir = path.join(env.XDG_CONFIG_HOME || path.join(env.HOME || os.homedir(), '.config'), 'careeragent-bridge');
   const file = path.join(dir, 'token');
-  if (!rotate) { try { const t = fs.readFileSync(file, 'utf8').trim(); if (t) return t; } catch { /* first run */ } }
+  if (!rotate) { try { const t = fs.readFileSync(file, 'utf8').trim(); if (t) return { token: t, file, created: false }; } catch { /* first run */ } }
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const t = `cab_${crypto.randomBytes(24).toString('base64url')}`;
   fs.writeFileSync(file, t + '\n', { mode: 0o600 });
-  return t;
+  return { token: t, file, created: true };
 }
 
 export function discover(env = process.env) {
@@ -317,9 +344,13 @@ async function main() {
   const argv = process.argv.slice(2);
   if (argv.includes('--help') || argv.includes('-h')) {
     console.log(`CareerAgent CLI bridge ${VERSION}
-usage: node bridge.mjs [--rotate-token]
+usage: node bridge.mjs [--show-token] [--rotate-token]
+  --show-token    print the saved token (it is printed by itself only when first created)
+  --rotate-token  make a new token (CareerAgent then needs the new one)
 env:   BRIDGE_PORT (8765)  BRIDGE_HOSTS (loopback + docker gateway)  BRIDGE_TOKEN  BRIDGE_TIMEOUT_MS (180000)
-       BRIDGE_CONCURRENCY (2)  BRIDGE_CMD_<NAME>='["cmd","arg"]' (extra CLI, prompt on stdin)`);
+       BRIDGE_CONCURRENCY (2)
+       BRIDGE_CMD_<NAME>='["cmd","arg"]'  extra CLI, prompt on stdin. ITS TOOLS ARE NOT SWITCHED OFF by the bridge.
+       BRIDGE_ENV_<NAME>='VAR1,VAR2'      variables that extra CLI needs (its auth), on top of PATH, HOME, LANG, ...`);
     return;
   }
   const port = Number(process.env.BRIDGE_PORT || 8765);
@@ -327,10 +358,13 @@ env:   BRIDGE_PORT (8765)  BRIDGE_HOSTS (loopback + docker gateway)  BRIDGE_TOKE
   const concurrency = Math.max(1, Math.min(4, Number(process.env.BRIDGE_CONCURRENCY || 2)));
   const clis = discover();
   if (!Object.keys(clis).length) {
-    console.error('No supported CLI found on PATH (claude, gemini, codex, agy) and no BRIDGE_CMD_<NAME> set.');
+    console.error('No supported CLI found on PATH (claude, agy) and no BRIDGE_CMD_<NAME> set.');
     process.exit(1);
   }
-  const token = loadToken(process.env, argv.includes('--rotate-token'));
+  const { token, file, created } = loadToken(process.env, argv.includes('--rotate-token'));
+  for (const [id, c] of Object.entries(clis)) {
+    if (c.cli.generic) console.error(`warning: ${id} comes from BRIDGE_CMD_*: the bridge does NOT switch off its tools. A job posting can try to make it run commands or read files (docs/BRIDGE_SECURITY.md).`);
+  }
   const handler = createHandler({ token, clis, timeoutMs, concurrency });
   const hosts = listenHosts();
   const bound = [];
@@ -348,7 +382,8 @@ env:   BRIDGE_PORT (8765)  BRIDGE_HOSTS (loopback + docker gateway)  BRIDGE_TOKE
   console.log(`models: ${Object.entries(clis).map(([id, c]) => `${id} (${c.binPath})`).join(', ')}`);
   console.log(`\nIn CareerAgent Settings -> Self-host -> AI choose "OpenAI-compatible":`);
   console.log(`  Base URL  http://host.docker.internal:${port}/v1`);
-  console.log(`  API key   ${token}`);
+  const show = created || argv.includes('--show-token');
+  console.log(`  API key   ${show ? token : file ? `saved in ${file} (node bridge.mjs --show-token prints it)` : 'the BRIDGE_TOKEN you set'}`);
   console.log(`  Model     ${Object.keys(clis)[0]}\n`);
 }
 

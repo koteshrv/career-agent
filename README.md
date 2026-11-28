@@ -49,14 +49,15 @@ Keys are encrypted at rest (AES-256-GCM, key in the `data` volume) and never sho
 ### Use your CLI subscription: the bridge
 
 `bridge/bridge.mjs` is a small script (no dependencies, Node 18+) that runs **on your computer, outside Docker**, and
-offers an OpenAI-compatible endpoint backed by whichever AI CLIs you have installed and signed in to.
+offers an OpenAI-compatible endpoint backed by the AI CLIs you have installed and signed in to (Claude Code and
+Antigravity built in).
 
 ```bash
 node bridge/bridge.mjs
 # CareerAgent CLI bridge 0.1.0 listening on 127.0.0.1:8765, 172.17.0.1:8765
 # models: claude-cli (/home/you/.local/bin/claude)
 #   Base URL  http://host.docker.internal:8765/v1
-#   API key   cab_...
+#   API key   cab_...          (printed only the first time; later: node bridge/bridge.mjs --show-token)
 #   Model     claude-cli
 ```
 
@@ -67,15 +68,22 @@ running while you use AI features (a terminal tab, `tmux`, or a user service).
 |---|---|---|---|
 | Claude Code (`claude`) | `claude-cli` | tested (2.1.x) | `--tools=` (no built-in tools), `--strict-mcp-config` (no MCP), `--safe-mode`, `--permission-mode dontAsk` |
 | Antigravity (`agy`) | `agy-cli` | tested (1.5.x) | a deny-every-tool `PreToolUse` hook in the run directory, `--sandbox` |
-| Gemini CLI (`gemini`) | `gemini-cli` | **untested** | system settings excluding every built-in tool and MCP server, approval mode `default` |
-| Codex (`codex`) | `codex-cli` | **untested** | `exec --sandbox read-only`, approval `never`, web search disabled |
-| anything else | `<name>-cli` | yours | `BRIDGE_CMD_<NAME>='["cmd","arg"]'`: prompt on stdin, answer on stdout. You are responsible for its sandboxing. |
+| Gemini CLI, Codex, anything else | `<name>-cli` | **opt-in, at your own risk** | not switched off by the bridge. `BRIDGE_CMD_<NAME>='["cmd","arg"]'` (prompt on stdin, answer on stdout) and `BRIDGE_ENV_<NAME>='AUTH_VAR,...'` for the variables it needs. |
 
-The bridge needs a token on every request, listens only on loopback and the Docker bridge address, refuses browser
-requests, runs each CLI with no shell in an empty temporary directory, at most 2 at once, with a 3-minute timeout,
-and never logs prompts. Job postings are untrusted text (anyone can write one), so the prompt marks them as data and
-the CLI has no tools to misuse even if a posting tries a prompt injection. Details: [docs/BRIDGE_SECURITY.md](docs/BRIDGE_SECURITY.md).
-Options: `node bridge/bridge.mjs --help` (`BRIDGE_PORT`, `BRIDGE_TOKEN`, `BRIDGE_TIMEOUT_MS`, `--rotate-token`).
+Gemini CLI and Codex are not built in on purpose. Codex's `--sandbox read-only` still lets its shell **read** your
+files, and Gemini CLI's tool exclusion is unverified, so a job posting with a prompt injection could make them put
+your SSH keys or tokens into a cover letter. If you add one anyway, the bridge prints a warning at start; see
+[docs/BRIDGE_SECURITY.md](docs/BRIDGE_SECURITY.md) for the flags we would start from.
+
+The bridge needs a token on every request, listens only on loopback and the Docker bridge address, accepts only
+loopback and Docker-network peers, refuses browser requests, runs each CLI with no shell in an empty temporary
+directory with a minimal environment (`PATH`, `HOME`, locale, proxy and that CLI's own sign-in variables, nothing
+else), at most 2 at once, with a 3-minute timeout, and never logs prompts. Job postings are untrusted text (anyone
+can write one): the prompt marks them as data, and the built-in CLIs run with their tools switched off by their own
+flags, which limits what a prompt injection can make them do. That protection is only as good as each CLI honouring
+those flags, so re-check after CLI upgrades. Details: [docs/BRIDGE_SECURITY.md](docs/BRIDGE_SECURITY.md).
+Options: `node bridge/bridge.mjs --help` (`BRIDGE_PORT`, `BRIDGE_TOKEN`, `BRIDGE_TIMEOUT_MS`, `--show-token`,
+`--rotate-token`).
 
 > **Subscription terms.** Use only your own installed CLI, signed in with your own account, for your own use. Do not
 > share a bridge with other people or run it as a service for others. Check your provider's terms: some subscriptions
@@ -108,7 +116,9 @@ please open an issue in [career-agent-seeder](https://github.com/koteshrv/career
 
 ## Telemetry
 
-On by default, anonymous, and off with one line. Nothing about your jobs, resume, AI or searches is ever sent.
+Both the server and the extension send anonymous stats by default; each has its own off switch. The server sends
+nothing about your jobs, resume, AI or searches. The extension's stats do include the jobs you save or apply to (see
+below).
 
 **The server** sends one request a week to `https://api.careeragent.fyi/v1/telemetry/selfhost`:
 
@@ -127,10 +137,18 @@ The receiving API stores no IP address (it keeps only a salted hash for rate lim
 echo TELEMETRY=off >> .env && docker compose up -d
 ```
 
-**The extension** has its own switch (extension Settings → *Share anonymous stats*, on by default). Its stats go to
-`api.careeragent.fyi`, never to your server, and are listed in the
-[extension README](https://github.com/koteshrv/career-agent-extension#data-sent). The extension's autofill field
-reports (*Help improve autofill*) are **not** sent in Local server or own-key mode: they need a hosted account.
+**The extension**, in every mode including Local server and own-key, sends these to the hosted stats API at
+`api.careeragent.fyi` (never to your server) while *Share anonymous stats* is on, which it is by default:
+
+| When | Sent |
+|---|---|
+| you save a job, or the ATS confirms an application | the posting's URL and `SAVED` or `APPLIED` |
+| you open a company in the side panel | the company name as a URL slug |
+
+No sign-in or profile is attached, but the hosted API sees your IP address and timing, so this is your saved and
+applied job history in a list of anonymous events. Turn it off in the extension: Settings → *Share anonymous stats*.
+Full list: [extension README](https://github.com/koteshrv/career-agent-extension#data-sent). The extension's autofill
+field reports (*Help improve autofill*) are **not** sent in Local server or own-key mode: they need a hosted account.
 The self-hosted web app loads no analytics or third-party scripts.
 
 ## Updating
