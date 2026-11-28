@@ -9,6 +9,7 @@ import { rotateToken, selfhost } from './env';
 import { blockedInSelfhost, casBearer, hostAllowed, originAllowed } from './guards';
 import { aiConfigHooks, getState, setState } from './state';
 import { startSelfhostTelemetry } from './telemetry';
+import { liveProgress } from './progress';
 
 /**
  * Self-host mode (SELFHOST=1): root hooks, boot tasks and the /v1/selfhost/* routes (contract sections 3-5,
@@ -81,20 +82,26 @@ const tokenHint = (t: string) => `${t.slice(0, 6)}…${t.slice(-2)}`;
 const titleize = (id: string) => id.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 
 export async function crawlerStatus(now = Date.now()) {
-  const [run, schedule, boards, jobs] = await Promise.all([
+  const [run, schedule, boards, jobs, rawProgress, queued] = await Promise.all([
     pool.query(`SELECT started_at, finished_at, jobs_seen, errors FROM selfhost_crawl_runs ORDER BY started_at DESC LIMIT 1`),
     getState<{ every_hours?: number }>('schedule'),
     pool.query(`SELECT COUNT(*)::int AS n FROM selfhost_boards WHERE selected`),
     pool.query(`SELECT COUNT(*)::int AS n FROM jobs WHERE status = 'active'`),
+    getState<unknown>('crawl_progress'),
+    pool.query(`SELECT min(requested_at) AS at FROM selfhost_crawl_requests WHERE claimed_at IS NULL`),
   ]);
   const last = run.rows[0];
   const every = schedule?.every_hours ?? DEFAULT_EVERY_HOURS;
   const started = last ? new Date(last.started_at).getTime() : null;
-  const state: 'idle' | 'running' | 'error' = !last ? 'idle'
+  const runState: 'idle' | 'running' | 'error' = !last ? 'idle'
     : !last.finished_at ? (now - started! < RUN_STALE_MS ? 'running' : 'error')
     : Array.isArray(last.errors) && last.errors.length > 0 && last.jobs_seen === 0 ? 'error' : 'idle';
+  const queuedAt = queued.rows[0]?.at ? new Date(queued.rows[0].at).toISOString() : null;
+  const progress = liveProgress(rawProgress, { running: runState === 'running', queuedAt, now });
   return {
-    state,
+    // A queued request or a live progress (catalog load before the first board) is a crawl on its way.
+    state: progress && runState !== 'running' ? 'running' as const : runState,
+    progress,
     last_run_at: last ? new Date(last.started_at).toISOString() : null,
     next_run_at: started !== null && every > 0 ? new Date(started + every * 3600_000).toISOString() : null,
     every_hours: every,

@@ -247,8 +247,12 @@ describe('/v1/selfhost routes', () => {
     expect((await call('PUT', '/v1/selfhost/schedule', { cookie, body: { every_hours: 5 } })).statusCode).toBe(400);
     expect((await call('PUT', '/v1/selfhost/schedule', { cookie, body: { every_hours: 3 } })).json()).toEqual({ every_hours: 3 });
 
+    // the two requests above wait for the crawler: queued, so the page shows a crawl on its way
     let st = (await call('GET', '/v1/selfhost/status', { cookie })).json();
-    expect(st.crawler).toMatchObject({ state: 'idle', last_run_at: null, next_run_at: null, every_hours: 3, boards_selected: 2 });
+    expect(st.crawler).toMatchObject({ state: 'running', progress: { phase: 'queued' }, last_run_at: null, next_run_at: null, every_hours: 3, boards_selected: 2 });
+    await pool.query('UPDATE selfhost_crawl_requests SET claimed_at = now()');
+    st = (await call('GET', '/v1/selfhost/status', { cookie })).json();
+    expect(st.crawler).toMatchObject({ state: 'idle', progress: null });
     expect(st.ai).toEqual({ kind: 'gemini', model: 'gemini-flash-latest', configured: true });
     expect(st.telemetry).toBe(false);
 
@@ -256,6 +260,19 @@ describe('/v1/selfhost routes', () => {
       VALUES (now() - interval '2 hours', now() - interval '1 hour', 2, 50, 10, '[]'), (now() - interval '1 minute', NULL, 2, 0, 0, '[]')`);
     st = (await call('GET', '/v1/selfhost/status', { cookie })).json();
     expect(st.crawler.state).toBe('running');
+    expect(st.crawler.progress).toBeNull(); // running, but the crawler has not written progress yet
+    const runId = (await pool.query('SELECT id FROM selfhost_crawl_runs WHERE finished_at IS NULL')).rows[0].id;
+    await pool.query(`INSERT INTO selfhost_state (key, value) VALUES ('crawl_progress', $1)`, [JSON.stringify({
+      run_id: runId, phase: 'fetching_descriptions', started_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+      boards_total: 2, boards_done: 1, jobs_seen: 120, jobs_new: 7, jobs_expired: 0, errors: 0, secret: 'nope',
+      current: [{ board: 'acme', company: 'Acme', provider: 'greenhouse', phase: 'fetching_descriptions', pages_done: 3, pages_total: 9 }],
+      events: [{ at: new Date().toISOString(), text: 'Fetched 120 jobs from Acme' }],
+    })]);
+    st = (await call('GET', '/v1/selfhost/status', { cookie })).json();
+    expect(st.crawler.progress).toMatchObject({ run_id: runId, phase: 'fetching_descriptions', boards_done: 1, boards_total: 2, jobs_seen: 120,
+      current: [{ company: 'Acme', provider: 'greenhouse', pages_done: 3, pages_total: 9 }], events: [{ text: 'Fetched 120 jobs from Acme' }] });
+    expect(JSON.stringify(st)).not.toContain('nope');
+    await pool.query(`DELETE FROM selfhost_state WHERE key = 'crawl_progress'`);
     expect(Date.parse(st.crawler.next_run_at) - Date.parse(st.crawler.last_run_at)).toBe(3 * 3600_000);
     const runs = (await call('GET', '/v1/selfhost/crawl/runs', { cookie })).json();
     expect(runs.map((r: any) => r.jobs_seen)).toEqual([0, 50]);

@@ -6,7 +6,7 @@ import { derive, selfhost } from './env';
 /**
  * selfhost_state (migration 0093): one JSON value per key. Keys: `install_id` (uuid string), `schema_ready` (true once
  * the api has migrated; the crawler waits for it), `schedule` ({every_hours}), `ai` ({kind, base_url, model, key_enc}),
- * `telemetry_last_sent` (ISO time), optional `presets` ([{id, label}], written by the crawler).
+ * `telemetry_last_sent` (ISO time), optional `presets` ([{id, label, description, board_count}]) and `crawl_progress` (live run state, see progress.ts), both written by the crawler.
  */
 export async function getState<T>(key: string): Promise<T | null> {
   const { rows } = await pool.query('SELECT value FROM selfhost_state WHERE key = $1', [key]);
