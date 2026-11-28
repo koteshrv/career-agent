@@ -201,6 +201,14 @@ describe('/v1/selfhost routes', () => {
     expect(test).toHaveProperty('ms');
   });
 
+  it('ai/bridge: needs the session; no bridge running reads as not found, at the fixed address only', async () => {
+    expect((await call('GET', '/v1/selfhost/ai/bridge', { cookie: '', origin: null })).statusCode).toBe(401);
+    const r = await call('GET', '/v1/selfhost/ai/bridge', { cookie });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ found: false, base_url: 'http://host.docker.internal:8765/v1', models: null });
+    expect((await call('POST', '/v1/selfhost/ai/bridge', { cookie, body: { api_key: 'cab_x', url: 'http://169.254.169.254/' } })).json().base_url).toBe('http://host.docker.internal:8765/v1');
+  });
+
   it('boards: search, filter, page by cursor, presets, select and unselect', async () => {
     await pool.query(`INSERT INTO selfhost_catalog (id, company, provider, domain, country, url, extra) VALUES
       ('greenhouse:acme', 'Acme', 'greenhouse', 'product', 'IN', 'https://boards.greenhouse.io/acme', '{"presets":["india-gccs","product-startups"]}'),

@@ -10,6 +10,7 @@ import { blockedInSelfhost, casBearer, hostAllowed, originAllowed } from './guar
 import { aiConfigHooks, getState, setState } from './state';
 import { startSelfhostTelemetry } from './telemetry';
 import { liveProgress } from './progress';
+import { probeBridge, savedBridgeKey } from './bridge';
 import { embedPending, enrichCounts, enrichmentView, enrichPausedReason, enrichProgress, getEnrichConfig, kickEnrichment,
   refreshEmbedder, resumeEnrichment, saveEnrichment, startSelfhostEnrichment, testEmbeddings, type EnrichInput } from './enrich';
 
@@ -196,6 +197,20 @@ export async function selfhostRoutes(app: FastifyInstance) {
   app.post('/v1/selfhost/embeddings/test', async (request) => {
     await requireUser(request);
     return testEmbeddings();
+  });
+
+  // Is the CLI bridge running on this computer (fixed address, see bridge.ts)? GET uses the saved key only when it is the
+  // bridge's; POST {api_key} checks a key the user just pasted (it goes nowhere but the bridge).
+  app.get('/v1/selfhost/ai/bridge', async (request, reply) => {
+    await requireUser(request);
+    reply.header('Cache-Control', 'no-store');
+    return probeBridge(savedBridgeKey(await aiConfigHooks.loadConfig()));
+  });
+  app.post('/v1/selfhost/ai/bridge', async (request, reply) => {
+    await requireUser(request);
+    reply.header('Cache-Control', 'no-store');
+    const pasted = (request.body as any)?.api_key;
+    return probeBridge(typeof pasted === 'string' && pasted.trim() ? pasted : savedBridgeKey(await aiConfigHooks.loadConfig()));
   });
 
   app.post('/v1/selfhost/ai/test', async (request) => {
