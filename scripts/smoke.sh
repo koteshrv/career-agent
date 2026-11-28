@@ -62,5 +62,5 @@ compose up -d --wait --wait-timeout 300
 if command -v node >/dev/null && node -e 'process.exit(+process.versions.node.split(".")[0] >= 18 ? 0 : 1)'; then
   node scripts/smoke/check.mjs "http://localhost:$SMOKE_PORT"
 else
-  docker run --rm --network host -v "$ROOT/scripts/smoke:/smoke:ro" node:24-alpine node /smoke/check.mjs "http://localhost:$SMOKE_PORT"
+  docker run --rm --network host -v "$ROOT/scripts/smoke:/smoke:ro" node:24.22.3-alpine node /smoke/check.mjs "http://localhost:$SMOKE_PORT"
 fi

@@ -17,7 +17,7 @@ c stop web api crawler
 c up -d --wait postgres
 
 echo "restore: data volume"
-docker run --rm -i -v "${PROJECT}_data:/data" alpine:3.20 \
+docker run --rm -i -v "${PROJECT}_data:/data" alpine:3.20.10 \
   sh -c 'find /data -mindepth 1 -delete && tar -C /data -xzpf -' < "$DIR/data.tar.gz"
 
 echo "restore: database"

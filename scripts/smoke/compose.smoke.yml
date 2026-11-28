@@ -2,7 +2,7 @@
 # so the smoke run needs no internet and no real keys.
 services:
   stubs:
-    image: node:24-alpine
+    image: node:24.22.3-alpine
     command: ["node", "/stubs/stubs.mjs"]
     volumes:
       - ./scripts/smoke:/stubs:ro

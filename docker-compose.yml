@@ -5,9 +5,19 @@ name: careeragent
 x-restart: &restart
   restart: unless-stopped
 
+# The three CareerAgent containers parse untrusted input (job pages, PDFs, uploads): no Linux capabilities, no
+# privilege escalation, read-only root filesystem; /tmp is a small in-memory scratch space.
+x-hardened: &hardened
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,nodev,size=256m
+
 services:
   web:
-    <<: *restart
+    <<: *hardened
     # Building it yourself: `docker build -f Dockerfile.selfhost` in career-agent-web.
     image: ${WEB_IMAGE:-ghcr.io/koteshrv/career-agent-web:selfhost}
     ports:
@@ -26,7 +36,7 @@ services:
       start_period: 10s
 
   api:
-    <<: *restart
+    <<: *hardened
     # Building it yourself: `docker build --target selfhost` (the Dockerfile's last stage is the LaTeX worker).
     image: ${API_IMAGE:-ghcr.io/koteshrv/career-agent-api:selfhost}
     # Not published to the host: only web (and the crawler, through the database) talk to it.
@@ -40,6 +50,8 @@ services:
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,localhost:${CAREERAGENT_PORT:-8080},127.0.0.1:${CAREERAGENT_PORT:-8080}}
       EXTENSION_ID: ${EXTENSION_ID:-plkniphjimejobodnkckdjndalimcicp}
       TELEMETRY: ${TELEMETRY:-on}
+      # Font and Typst caches: the root filesystem is read-only.
+      XDG_CACHE_HOME: /tmp/.cache
     volumes:
       - data:/data
     extra_hosts:
@@ -58,7 +70,11 @@ services:
       start_period: 30s
 
   crawler:
-    <<: *restart
+    <<: *hardened
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=256m
+      # The description fetcher's learned per-site rules (rebuilt after a restart).
+      - /app/.data:rw,noexec,nosuid,nodev,size=16m,uid=1000,gid=1000,mode=0700
     # Building it yourself: `docker build --target selfhost` in career-agent-seeder.
     image: ${CRAWLER_IMAGE:-ghcr.io/koteshrv/career-agent-seeder:selfhost}
     # Crawls the job boards you pick, from your own IP, politely. No ports, no VPN.
@@ -78,6 +94,7 @@ services:
   postgres:
     <<: *restart
     image: pgvector/pgvector:pg16
+    # Internal only (never published). Set a random POSTGRES_PASSWORD in .env before the first start: see .env.example.
     environment:
       POSTGRES_USER: careeragent
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-careeragent}

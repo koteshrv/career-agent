@@ -42,7 +42,7 @@ Set in Settings → Self-host → AI. One provider at a time; with none, AI butt
 | **Gemini API key** | key from <https://aistudio.google.com/apikey>, model | Google's free tier is enough for one person. |
 | **OpenAI-compatible** | base URL, key, model | OpenAI, OpenRouter, Groq, or a local model: Ollama `http://host.docker.internal:11434/v1`, LM Studio `http://host.docker.internal:1234/v1`. |
 | **Anthropic API key** | key, model | |
-| **Your AI CLI subscription** | via the bridge below | Uses Claude Code, Gemini CLI, Codex or Antigravity, already signed in on this computer. |
+| **Your AI CLI subscription** | via the bridge below | Uses Claude Code or Antigravity, already signed in on this computer (other CLIs opt-in). |
 
 Keys are encrypted at rest (AES-256-GCM, key in the `data` volume) and never shown again after you save them.
 

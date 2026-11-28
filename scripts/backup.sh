@@ -13,7 +13,7 @@ echo "backup: database -> $OUT/db.dump"
 docker compose -p "$PROJECT" exec -T postgres pg_dump -U careeragent -d careeragent -Fc > "$OUT/db.dump"
 
 echo "backup: data volume -> $OUT/data.tar.gz"
-docker run --rm -v "${PROJECT}_data:/data:ro" alpine:3.20 tar -C /data -czf - . > "$OUT/data.tar.gz"
+docker run --rm -v "${PROJECT}_data:/data:ro" alpine:3.20.10 tar -C /data -czf - . > "$OUT/data.tar.gz"
 
 docker compose -p "$PROJECT" images --format json > "$OUT/images.json" 2>/dev/null || true
 chmod 600 "$OUT"/*
