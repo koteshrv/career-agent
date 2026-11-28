@@ -187,7 +187,7 @@ Then delete this folder, and remove the extension's local server in its Settings
 |---|---|
 | `localhost:8080` does not open | `docker compose ps`: all services `healthy`? `docker compose logs api`. Port taken: set `CAREERAGENT_PORT=8090` in `.env`. |
 | "Misdirected request" (421) | You opened it under a host name that is not in `ALLOWED_HOSTS`. Use `localhost`, or add the name (see `.env.example`). |
-| AI test fails with the bridge | Is `node bridge/bridge.mjs` running? Base URL must be `http://host.docker.internal:8765/v1`, not `localhost`. On Linux a firewall (ufw) can block containers from reaching the host: `sudo ufw allow from 172.16.0.0/12 to any port 8765`. Start Docker before the bridge, so it finds the Docker network. |
+| AI test fails with the bridge | Is `node bridge/bridge.mjs` running? Base URL must be `http://host.docker.internal:8765/v1`, not `localhost`. On Linux a firewall (ufw) can block containers from reaching the host: `sudo ufw allow from 172.16.0.0/12 to any port 8765`. Start Docker before the bridge, so it finds the Docker network; its `listening on` line must include docker0's address (usually `172.17.0.1`), else set `BRIDGE_HOSTS=127.0.0.1,172.17.0.1`. The key is the bridge token (`node bridge/bridge.mjs --show-token`). |
 | Bridge: "no supported CLI found" | The CLI must be on `PATH` in the shell that starts the bridge, and signed in (run it once by hand). |
 | Bridge answers 504 | The CLI took longer than `BRIDGE_TIMEOUT_MS` (3 min). Check the CLI works by hand; raise the timeout. |
 | Crawl finds 0 jobs | Settings → Self-host → Crawl runs shows each board's error. Boards that need a browser are marked `needs_browser`. |

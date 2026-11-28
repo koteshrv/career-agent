@@ -16,7 +16,7 @@ import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
 export const VERSION = '0.1.0';
@@ -198,12 +198,43 @@ export async function runCli(cli, binPath, prompt, { timeoutMs, env = process.en
   }
 }
 
+const isDockerIface = (name) => name === 'docker0' || /^br-[0-9a-f]+$/.test(name);
+
+/** `ip -4 -o addr show` output -> {name: [{family, address, netmask}]}, Docker interfaces only. */
+export function parseIpAddr(text = '') {
+  const out = {};
+  for (const line of text.split('\n')) {
+    const m = /^\d+:\s+(\S+)\s+inet\s+(\d+\.\d+\.\d+\.\d+)\/(\d+)/.exec(line);
+    if (!m || !isDockerIface(m[1])) continue;
+    const bits = Number(m[3]);
+    const mask = bits === 0 ? 0 : (0xffffffff << (32 - bits)) >>> 0;
+    (out[m[1]] ||= []).push({ family: 'IPv4', address: m[2], netmask: [24, 16, 8, 0].map((sh) => (mask >>> sh) & 255).join('.') });
+  }
+  return out;
+}
+
+/**
+ * os.networkInterfaces() plus Docker interfaces it leaves out. Node lists only interfaces that are up with a carrier;
+ * docker0 has NO-CARRIER whenever no container uses the default bridge, yet compose's host.docker.internal
+ * (host-gateway) still resolves to docker0's address. On Linux `ip -4 -o addr show` lists it anyway.
+ */
+export function allInterfaces(ifaces = os.networkInterfaces(), ipText = readIpAddr()) {
+  const merged = { ...ifaces };
+  for (const [name, addrs] of Object.entries(parseIpAddr(ipText))) if (!merged[name]?.length) merged[name] = addrs;
+  return merged;
+}
+
+function readIpAddr() {
+  if (process.platform !== 'linux') return '';
+  try { return execFileSync('ip', ['-4', '-o', 'addr', 'show'], { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return ''; }
+}
+
 /** Addresses to listen on: loopback plus the Docker bridge gateway(s). BRIDGE_HOSTS overrides (comma list). */
-export function listenHosts(env = process.env, ifaces = os.networkInterfaces()) {
+export function listenHosts(env = process.env, ifaces = allInterfaces()) {
   if (env.BRIDGE_HOSTS) return env.BRIDGE_HOSTS.split(',').map((h) => h.trim()).filter(Boolean);
   const hosts = ['127.0.0.1'];
   for (const [name, addrs] of Object.entries(ifaces)) {
-    if (name !== 'docker0' && !/^br-[0-9a-f]+$/.test(name)) continue;
+    if (!isDockerIface(name)) continue;
     for (const a of addrs || []) if (a.family === 'IPv4' || a.family === 4) hosts.push(a.address);
   }
   return [...new Set(hosts)];
@@ -218,7 +249,7 @@ const ipv4 = (a) => {
 export function dockerSubnets(ifaces = os.networkInterfaces()) {
   const nets = [];
   for (const [name, addrs] of Object.entries(ifaces)) {
-    if (name !== 'docker0' && !/^br-[0-9a-f]+$/.test(name)) continue;
+    if (!isDockerIface(name)) continue;
     for (const a of addrs || []) {
       const ip = ipv4(a.address), mask = ipv4(a.netmask || '');
       if (ip !== null && mask !== null) nets.push([(ip & mask) >>> 0, mask]);
@@ -286,7 +317,8 @@ export function createHandler({ token, clis, timeoutMs = 180_000, concurrency = 
       if (!/^application\/json\b/i.test(req.headers['content-type'] || '')) { status = 415; return oaiError(res, 415, 'content-type must be application/json'); }
       const body = await readJson(req);
       model = typeof body.model === 'string' ? body.model.slice(0, 64) : '-';
-      const entry = clis[body.model] || (Object.keys(clis).length === 1 && !body.model ? Object.values(clis)[0] : null);
+      // No model, or "default" (what the web's CLI preset sends): the first CLI found.
+      const entry = clis[body.model] || (!body.model || body.model === 'default' ? Object.values(clis)[0] : null);
       if (!entry) { status = 404; return oaiError(res, 404, `unknown model '${model}'; GET /v1/models lists the installed CLIs`, 'model_not_found'); }
       if (!Array.isArray(body.messages) || !body.messages.length) { status = 400; return oaiError(res, 400, 'messages must be a non-empty array'); }
       const json = body.response_format?.type === 'json_object' || body.response_format?.type === 'json_schema';
@@ -378,13 +410,15 @@ env:   BRIDGE_PORT (8765)  BRIDGE_HOSTS (loopback + docker gateway)  BRIDGE_TOKE
   }
   if (!bound.length) process.exit(1);
   if (!bound.some((h) => h !== '127.0.0.1')) console.error('warning: no Docker gateway found (docker0); containers on Linux cannot reach the bridge. Start Docker first or set BRIDGE_HOSTS.');
-  console.log(`CareerAgent CLI bridge ${VERSION} listening on ${bound.map((h) => `${h}:${port}`).join(', ')}`);
+  console.log(`CareerAgent CLI bridge ${VERSION}`);
+  console.log(`listening on ${bound.map((h) => `${h}:${port}`).join(', ')}`);
   console.log(`models: ${Object.entries(clis).map(([id, c]) => `${id} (${c.binPath})`).join(', ')}`);
-  console.log(`\nIn CareerAgent Settings -> Self-host -> AI choose "OpenAI-compatible":`);
-  console.log(`  Base URL  http://host.docker.internal:${port}/v1`);
   const show = created || argv.includes('--show-token');
-  console.log(`  API key   ${show ? token : file ? `saved in ${file} (node bridge.mjs --show-token prints it)` : 'the BRIDGE_TOKEN you set'}`);
-  console.log(`  Model     ${Object.keys(clis)[0]}\n`);
+  console.log(`\nNext: in CareerAgent open Settings -> AI -> My CLI subscription (or OpenAI-compatible) and enter:`);
+  console.log(`  Base URL  http://host.docker.internal:${port}/v1`);
+  console.log(`  API key   ${show ? token : file ? `not shown again. Print it with: node bridge/bridge.mjs --show-token  (saved in ${file})` : 'the BRIDGE_TOKEN you set'}`);
+  console.log(`  Model     ${Object.keys(clis).join(' or ')}  ("default" = ${Object.keys(clis)[0]})`);
+  console.log('Keep this running while you use AI features. Then press Test connection.\n');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) main();

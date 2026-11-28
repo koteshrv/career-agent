@@ -7,7 +7,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createHandler, discover, buildPrompt, limiter, allowedPeer, listenHosts, genericClis, dockerSubnets, childEnv, loadToken, BASE_ENV, CLIS } from './bridge.mjs';
+import { createHandler, discover, buildPrompt, limiter, allowedPeer, listenHosts, genericClis, dockerSubnets, childEnv, loadToken, BASE_ENV, CLIS, parseIpAddr, allInterfaces } from './bridge.mjs';
 
 const TOKEN = 'cab_test_token_123456';
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bridge-test-'));
@@ -230,4 +230,38 @@ test('token: printed only when created; reused afterwards; BRIDGE_TOKEN wins', (
   assert.equal(rotated.created, true);
   assert.notEqual(rotated.token, first.token);
   assert.deepEqual(loadToken({ BRIDGE_TOKEN: 'cab_x', XDG_CONFIG_HOME: xdg }), { token: 'cab_x', file: null, created: false });
+});
+
+test('docker0 with NO-CARRIER: missing from os.networkInterfaces() but found via `ip -4 -o addr show`', () => {
+  // What Node reports on Linux while no container uses the default bridge: docker0 absent, compose's br-* present.
+  const nodeIfaces = {
+    lo: [{ family: 'IPv4', address: '127.0.0.1', netmask: '255.0.0.0' }],
+    eno1: [{ family: 'IPv4', address: '192.168.0.31', netmask: '255.255.0.0' }],
+    'br-ef7714001b45': [{ family: 'IPv4', address: '172.19.0.1', netmask: '255.255.0.0' }],
+  };
+  const ipText = [
+    '1: lo    inet 127.0.0.1/8 scope host lo\\       valid_lft forever preferred_lft forever',
+    '2: eno1    inet 192.168.0.31/16 brd 192.168.255.255 scope global noprefixroute eno1\\       valid_lft forever',
+    '4: br-ef7714001b45    inet 172.19.0.1/16 brd 172.19.255.255 scope global br-ef7714001b45\\       valid_lft forever',
+    '9: docker0    inet 172.17.0.1/16 brd 172.17.255.255 scope global docker0\\       valid_lft forever preferred_lft forever',
+  ].join('\n');
+  assert.deepEqual(parseIpAddr(ipText), {
+    'br-ef7714001b45': [{ family: 'IPv4', address: '172.19.0.1', netmask: '255.255.0.0' }],
+    docker0: [{ family: 'IPv4', address: '172.17.0.1', netmask: '255.255.0.0' }],
+  });
+  assert.deepEqual(listenHosts({}, nodeIfaces), ['127.0.0.1', '172.19.0.1'], 'the bug: no docker0 from Node alone');
+  const merged = allInterfaces(nodeIfaces, ipText);
+  assert.deepEqual(listenHosts({}, merged), ['127.0.0.1', '172.19.0.1', '172.17.0.1']);
+  assert.ok(!listenHosts({}, merged).includes('192.168.0.31'), 'never the LAN interface');
+  assert.ok(allowedPeer('172.17.0.2', dockerSubnets(merged)) && !allowedPeer('192.168.0.40', dockerSubnets(merged)));
+  // No `ip` (macOS, Windows, minimal Linux): nothing added, Node's table as is. BRIDGE_HOSTS still wins.
+  assert.deepEqual(allInterfaces(nodeIfaces, ''), nodeIfaces);
+  assert.deepEqual(listenHosts({ BRIDGE_HOSTS: '127.0.0.1, 10.9.9.1' }, merged), ['127.0.0.1', '10.9.9.1']);
+});
+
+test('model "default" or none picks the first CLI found', async () => {
+  for (const model of ['default', undefined]) {
+    const r = await chat({ model, messages: [{ role: 'user', content: 'hi' }] });
+    assert.equal(r.status, 200, String(model));
+  }
 });
