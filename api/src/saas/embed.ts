@@ -31,8 +31,19 @@ const BATCH = 100; // batchEmbedContents' per-call maximum
 const PAGE = 1000;
 const JD_CHARS = 500; // the start of a posting is mostly boilerplate; title, skills and seniority carry the meaning and keep the text short (speed)
 
+/**
+ * Self-host (SELFHOST=1): the user's optional embedding provider (src/selfhost/enrich.ts registers it; null = embeddings
+ * off). Its `label` is what job_embeddings.model / profile_embeddings.model hold, so vectors of two models never meet:
+ * runs re-embed rows of another label, profileHash changes with it, and enrich.ts deletes the other labels' rows.
+ * Every vector has EMBED_DIMS entries (the embedder refuses a model that returns another size).
+ */
+export interface SelfhostEmbedder { label: string; embed(texts: string[], kind: 'document' | 'query'): Promise<number[][]> }
+let selfhostEmbedder: SelfhostEmbedder | null = null;
+export const setSelfhostEmbedder = (e: SelfhostEmbedder | null) => { selfhostEmbedder = e; };
+const selfhostMode = () => process.env.SELFHOST === '1';
+
 const useOllama = () => process.env.EMBED_PROVIDER === 'ollama';
-export const embedModel = () => useOllama()
+export const embedModel = () => selfhostMode() && selfhostEmbedder ? selfhostEmbedder.label : useOllama()
   ? process.env.OLLAMA_EMBED_MODEL || 'nomic-embed-text'
   : process.env.GEMINI_EMBED_MODEL || 'gemini-embedding-2';
 
@@ -237,9 +248,13 @@ async function logEmbed(model: string, tokens: number, status: string, latencyMs
 
 /** embedTexts, logged; null when the call failed (logged too) or the global budget is spent. */
 async function embedLogged(texts: string[], log: FastifyBaseLogger, kind: 'document' | 'query' = 'document'): Promise<number[][] | null> {
-  // Self-host: the user's AI provider may have no embeddings, so they are off unless EMBED_PROVIDER=ollama; matching
-  // then ranks without stage-1 vectors.
-  if (process.env.SELFHOST === '1' && !useOllama()) return null;
+  // Self-host: only the embedding provider the user turned on (Settings > Enrichment & embeddings), or EMBED_PROVIDER=ollama;
+  // else none, and matching ranks without stage-1 vectors. It reports its own errors (enrich.ts progress).
+  if (selfhostMode() && selfhostEmbedder) {
+    const e = selfhostEmbedder;
+    return e.embed(texts, kind).catch(() => null);
+  }
+  if (selfhostMode() && !useOllama()) return null;
   if (!useOllama() && !embedBudgetExempt() && (await aiPaused(false, log))) return null;
   try {
     const t0 = Date.now();

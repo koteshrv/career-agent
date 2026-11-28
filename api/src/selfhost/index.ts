@@ -10,6 +10,8 @@ import { blockedInSelfhost, casBearer, hostAllowed, originAllowed } from './guar
 import { aiConfigHooks, getState, setState } from './state';
 import { startSelfhostTelemetry } from './telemetry';
 import { liveProgress } from './progress';
+import { embedPending, enrichCounts, enrichmentView, enrichPausedReason, enrichProgress, getEnrichConfig, kickEnrichment,
+  refreshEmbedder, resumeEnrichment, saveEnrichment, startSelfhostEnrichment, testEmbeddings, type EnrichInput } from './enrich';
 
 /**
  * Self-host mode (SELFHOST=1): root hooks, boot tasks and the /v1/selfhost/* routes (contract sections 3-5,
@@ -56,6 +58,7 @@ export async function bootSelfhost(log: FastifyBaseLogger): Promise<void> {
   );
   await setState('schema_ready', true);
   startSelfhostTelemetry(log);
+  startSelfhostEnrichment(log);
 }
 
 // ---------------------------------------------------------------- input checks
@@ -110,6 +113,17 @@ export async function crawlerStatus(now = Date.now()) {
   };
 }
 
+/** GET /v1/selfhost/status `enrichment`: settings summary, pending counts and the run in flight. */
+export async function enrichmentStatus() {
+  const [cfg, counts, embedLeft, view] = await Promise.all([getEnrichConfig(), enrichCounts(), embedPending(), enrichmentView()]);
+  return {
+    enabled: cfg.enabled, daily_cap: cfg.daily_cap, batch_size: cfg.batch_size, scope: cfg.scope,
+    pending: counts.pending, done_today: counts.done_today, needs_roles: counts.needs_roles,
+    embed_enabled: view.embed.enabled, embed_pending: embedLeft,
+    progress: enrichProgress(), problem: enrichPausedReason(),
+  };
+}
+
 // ---------------------------------------------------------------- routes (inside saasPlugin: its JSON parser and error shape)
 
 export async function selfhostRoutes(app: FastifyInstance) {
@@ -129,11 +143,12 @@ export async function selfhostRoutes(app: FastifyInstance) {
   app.get('/v1/selfhost/status', async (request, reply) => {
     await requireUser(request);
     reply.header('Cache-Control', 'no-store');
-    const [ai, crawler] = await Promise.all([getProviderFromState(), crawlerStatus()]);
+    const [ai, crawler, enrichment] = await Promise.all([getProviderFromState(), crawlerStatus(), enrichmentStatus()]);
     return {
       version: config.version,
       ai: { kind: ai.kind, model: ai.model, configured: ai.kind !== 'none' },
       crawler,
+      enrichment,
       extension: { token_hint: tokenHint(selfhost!.token) },
       telemetry: selfhost!.telemetry,
     };
@@ -155,7 +170,32 @@ export async function selfhostRoutes(app: FastifyInstance) {
   app.put('/v1/selfhost/ai', async (request) => {
     await cookieUser(request);
     await saveAiConfig((request.body ?? {}) as AiConfigInput);
+    resumeEnrichment(); // a key or model problem that paused enrichment may be fixed now
+    await refreshEmbedder().catch(() => undefined); // embeddings "same as the AI provider" follow it
     return aiView();
+  });
+
+  // Optional enrichment and embeddings (src/selfhost/enrich.ts), both off by default. PUT is cookie only, like PUT ai:
+  // it can hold an embedding key and point it at an endpoint.
+  app.get('/v1/selfhost/enrichment', async (request, reply) => {
+    await requireUser(request);
+    reply.header('Cache-Control', 'no-store');
+    return { ...(await enrichmentView()), status: await enrichmentStatus() };
+  });
+  app.put('/v1/selfhost/enrichment', async (request) => {
+    await cookieUser(request);
+    await saveEnrichment((request.body ?? {}) as EnrichInput, request.log);
+    return { ...(await enrichmentView()), status: await enrichmentStatus() };
+  });
+  app.post('/v1/selfhost/enrichment/run', async (request, reply) => {
+    await requireUser(request);
+    resumeEnrichment();
+    kickEnrichment(request.log);
+    return reply.status(202).send({ ok: true });
+  });
+  app.post('/v1/selfhost/embeddings/test', async (request) => {
+    await requireUser(request);
+    return testEmbeddings();
   });
 
   app.post('/v1/selfhost/ai/test', async (request) => {

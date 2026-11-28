@@ -64,13 +64,39 @@ Typst for resume PDFs. The LaTeX sandbox is not included (`POST /v1/resume/rende
 | `POST crawl` | `{board_ids?}` -> 202 `{request_id}` (a `selfhost_crawl_requests` row the crawler claims) |
 | `GET crawl/runs` | the last 20 runs, newest first, a running one with `finished_at: null` |
 | `PUT schedule` | `{every_hours: 0, 3, 6, 12 or 24}` (0 = manual only) |
+| `GET enrichment` / `PUT enrichment` | `{enrich:{enabled, batch_size, daily_cap, scope}, embed:{enabled, kind, base_url, model, has_key, dims}, status}`; PUT `{enrich?:{...}, embed?:{enabled?, kind?: same\|gemini\|openai_compat\|ollama, base_url?, model?, api_key?}}` (cookie only; the embedding key follows the AI key rule: sealed with AAD `kind\|origin`, kept only for the same kind and origin, `''` clears) |
+| `POST enrichment/run` | 202: clears a back-off or pause and runs now |
+| `POST embeddings/test` | `{ok, ms, model?, dims?, error?}`: embeds one line with the saved settings |
 
 ## Tables and state (migration 0093)
 
 `selfhost_catalog` and `selfhost_crawl_runs` are written by the crawler; `selfhost_boards`, `selfhost_crawl_requests`
 and `selfhost_state` by the API. `selfhost_state` keys: `install_id`, `schema_ready` (set after every boot's migrate;
 the crawler waits for it), `schedule` (`{"every_hours": N}`, default 12), `ai` (`{kind, base_url, model, key_enc}`),
-`telemetry_last_sent`, `presets` (crawler). A job's board is `jobs.structured_metadata.selfhost_board`.
+`telemetry_last_sent`, `presets` (crawler), `crawl_progress` (crawler), `enrich` (`{enabled, batch_size, daily_cap,
+scope}`), `embed` (`{enabled, kind, base_url, model, key_enc}`). A job's board is
+`jobs.structured_metadata.selfhost_board`. No migration was added for enrichment or embeddings: the settings are
+`selfhost_state` keys, the enrichment marker is `structured_metadata.enriched_at`, and vectors use `job_embeddings` /
+`profile_embeddings` (the next free self-host migration number is still 0096).
+
+## Enrichment and embeddings (optional, both off by default)
+
+`src/selfhost/enrich.ts`, one background loop in the API (every 60 s, after a settings change, and on
+`POST enrichment/run`; advisory lock 727277), never in the request path of search or the crawler.
+
+- Enrichment: claims `batch_size` (default 20) active jobs without `structured_metadata.enriched_at`, newest first, in
+  `scope` (`profile`: titles matching the profile's target roles, none when it has no roles; `all`: every new job),
+  and makes one AI call per job (the configured AI provider, `AI_CONCURRENCY` at a time). It stops at `daily_cap`
+  (default 200) jobs per UTC day, so a big crawl cannot spend a paid key; backs off on a 429 (1, 2, 5, 15, 30 min);
+  pauses on a rejected key or unknown model until the settings change. A job whose answer had no field is tried 3
+  times (`enrich_attempts`). The result is merged into `structured_metadata` with `schema_version: 2`, so the
+  crawler's re-listing keeps it and the jobs trigger fills `job_category`, `skills`, `cities`, `seniority`, `yoe_*`,
+  which search filters and ranking already read (unenriched jobs fall back to their text). Pending work is read from
+  the jobs table, so a restart resumes by itself.
+- Embeddings: see docs/AI_PROVIDERS.md. Run after enrichment in the same loop.
+- `GET status` `enrichment`: `{enabled, daily_cap, batch_size, scope, pending, done_today, needs_roles, embed_enabled,
+  embed_pending, progress, problem}`; `progress` is `{phase: enriching|embedding|waiting|paused, started_at, done,
+  total, tokens_in, tokens_out, backoff_until, errors:[{at, text}]}` or null.
 
 ## Schema baseline
 

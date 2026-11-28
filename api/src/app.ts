@@ -1435,7 +1435,7 @@ app.get('/v1/jobs/:id', { preValidation: [(app as any).authenticate] }, async (r
 
   const signals = listingSignals(card);
   // Pipeline bookkeeping (token counts, model names, rule traces) is no use to a reader and tells a scraper how the data is made.
-  const INTERNAL_META = ['_tokens', '_slot_used', '_elapsed_sec', 'enrich_model', 'enriched_at', 'schema_version', 'flags', 'rules'];
+  const INTERNAL_META = ['_tokens', '_slot_used', '_elapsed_sec', 'enrich_model', 'enriched_at', 'enrich_attempts', 'schema_version', 'flags', 'rules'];
   const publicMeta = card.structured_metadata && typeof card.structured_metadata === 'object'
     ? Object.fromEntries(Object.entries(card.structured_metadata).filter(([k]) => !INTERNAL_META.includes(k)))
     : card.structured_metadata;

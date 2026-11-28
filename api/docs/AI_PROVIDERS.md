@@ -22,8 +22,21 @@ the key, the prompt or the provider's error body), a fixed sentence for an unrea
 Try again." Status and `code` stay as above. Hosted (`SELFHOST` unset) keeps its "No credits were used" wording.
 Credits: the seam reserves nothing; `meter()` and caps belong to the SELFHOST auth layer (unlimited account, caps skipped).
 
-Embeddings are off in self-host (`embedLogged` returns null) unless `EMBED_PROVIDER=ollama` (see `src/saas/embed.ts`);
-matching then ranks without stage-1 vectors.
+Embeddings in self-host are off by default. Settings > Enrichment & embeddings turns them on with a provider of their
+own (`src/selfhost/enrich.ts`): `same` (the AI provider's endpoint and key: Gemini, or an OpenAI-compatible server's
+`/v1/embeddings`; Anthropic and none have no embeddings), `gemini` (`batchEmbedContents`, default `gemini-embedding-2`),
+`ollama` (`/api/embed`, default `nomic-embed-text`, task prefixes as hosted) or `openai_compat` (`/v1/embeddings` with
+`dimensions: 768`, retried without the field when a server refuses it). The embedder is registered with
+`src/saas/embed.ts` (`setSelfhostEmbedder`), so `runEmbedding` (profiles + jobs, batch-wise, prunes inactive jobs),
+`embedModel()`, `profileHash` and matching's stage 1 use it unchanged. Vectors are 768 numbers only, the hosted
+standard (gemini-embedding-2 at 768); a model that returns another size is refused with a plain message. Each vector
+carries its label (`gemini-embedding-2`, else `<kind>:<model>`) in `job_embeddings.model` / `profile_embeddings.model`
+(and `dims`); before a run, rows of any other label are deleted, so the HNSW index never holds two models. Without
+embeddings (`EMBED_PROVIDER=ollama` is still honoured) matching ranks without stage-1 vectors.
+
+Enrichment in self-host (also off by default) is the hosted v2 field extraction (the seeder's `build_extraction_prompt`
+and `normalize_metadata`, contract seeder `docs/ENRICHMENT_V2.md`), one call per job through this layer
+(`AI_CONCURRENCY`, retries). See docs/SELFHOST.md "Enrichment and embeddings".
 
 ## Providers
 
