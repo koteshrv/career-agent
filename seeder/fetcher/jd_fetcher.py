@@ -46,6 +46,7 @@ _SOURCES = _ROOT / "sources"
 from fetcher.fingerprint import canonicalize_url, compute_job_fingerprint  # noqa: E402,F401
 from fetcher.config import load as _load_config  # noqa: E402
 from fetcher import host_tiers  # noqa: E402
+from fetcher import ip_guard  # noqa: E402
 
 # Timeouts / thresholds: config/jd_fetch.json (code defaults below), env vars win.
 FETCH_CONFIG = _load_config("jd_fetch.json", {
@@ -525,8 +526,12 @@ async def fetch_jd_http(url: str, timeout: float = float(FETCH_CONFIG["http_time
         "Accept-Language": "en-US,en;q=0.9",
     }
     try:
-        async with httpx.AsyncClient(headers=headers, follow_redirects=True, timeout=timeout) as client:
+        # Self-host: every hop (redirects included) is refused when it resolves to a private/metadata address.
+        async with ip_guard.client(headers=headers, follow_redirects=True, timeout=timeout) as client:
             resp = await client.get(url)
+    except ip_guard.BlockedAddress as e:
+        logger.warning(f"Not fetched (non-public address): {url}: {e}")
+        return None, "bad:private_address"
     except httpx.TimeoutException as e:
         logger.warning(f"Fast HTTP fetch timed out for {url}: {e!r}")
         return None, "uncertain:timeout"

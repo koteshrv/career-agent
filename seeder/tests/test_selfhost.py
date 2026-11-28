@@ -85,15 +85,103 @@ def test_offline_catalog_refresh_keeps_bundled(monkeypatch):
     assert written == [], "CATALOG_URL= turns the download off"
 
 
-def test_remote_catalog_download():
+def test_remote_catalog_download(monkeypatch):
     import board_server
     server, origin = board_server.serve()
+    monkeypatch.setenv("CAREERAGENT_FIXTURE_ORIGIN", origin)  # the fixture is the one loopback address allowed
     try:
         with pytest.raises(ValueError):  # a JSON object, not a list of entries
             sh.fetch_catalog(origin + "/boards-api.greenhouse.io/v1/boards/acme/jobs")
         assert sh.fetch_catalog(origin + "/api.lever.co/v0/postings/globex")[0]["id"] == "lv-1"
     finally:
         server.shutdown()
+
+
+def test_catalog_sha256_and_private_addresses(monkeypatch):
+    import hashlib
+    import board_server
+    from fetcher.ip_guard import BlockedAddress
+    server, origin = board_server.serve()
+    url = origin + "/api.lever.co/v0/postings/globex"
+    try:
+        with pytest.raises(BlockedAddress):  # loopback, and not the fixture origin
+            sh.fetch_catalog(url)
+        monkeypatch.setenv("CAREERAGENT_FIXTURE_ORIGIN", origin)
+        monkeypatch.setenv("CATALOG_SHA256", "0" * 64)
+        with pytest.raises(ValueError, match="CATALOG_SHA256"):
+            sh.fetch_catalog(url)
+        body = board_server.json.dumps(board_server.BOARDS["lever"]["globex"]).replace("{origin}", origin.replace("http://", "http://", 1))
+        monkeypatch.setenv("CATALOG_SHA256", hashlib.sha256(body.encode()).hexdigest())
+        assert sh.fetch_catalog(url)[0]["id"] == "lv-1"
+    finally:
+        server.shutdown()
+
+
+# ---- fetcher/ip_guard.py (L2) ----------------------------------------------------------------------------------
+
+def test_ip_guard_ranges_mirror_the_node_guard():
+    from fetcher.ip_guard import is_blocked_address as blocked
+    for a in ("127.0.0.1", "10.1.2.3", "100.64.0.1", "169.254.169.254", "172.16.0.1", "192.168.1.1", "0.0.0.0",
+              "198.18.0.1", "224.0.0.1", "255.255.255.255", "::", "::1", "fe80::1", "fd00:ec2::254", "ff02::1",
+              "::ffff:127.0.0.1", "::ffff:7f00:1", "::169.254.169.254", "0177.0.0.1", "not-an-ip", ""):
+        assert blocked(a), a
+    for a in ("8.8.8.8", "104.16.1.1", "2606:4700::1111", "::ffff:8.8.8.8"):
+        assert not blocked(a), a
+
+
+class Dialled:
+    def __init__(self):
+        self.hosts = []
+
+    async def connect_tcp(self, host, port, **kw):
+        self.hosts.append(host)
+        raise ConnectionRefusedError("test: dial recorded, nothing listens")
+
+
+def test_guarded_backend_with_fake_resolver():
+    from fetcher.ip_guard import BlockedAddress, GuardedBackend
+    answers = {"lan.example": ["192.168.1.1"], "mixed.example": ["93.184.216.34", "10.0.0.7"],
+               "public.example": ["93.184.216.34", "93.184.216.35"]}
+
+    async def resolve(host, port):
+        return answers[host]
+
+    inner = Dialled()
+    be = GuardedBackend(resolve, inner)
+    for host in ("lan.example", "mixed.example"):
+        with pytest.raises(BlockedAddress):
+            asyncio.run(be.connect_tcp(host, 443))
+    with pytest.raises(ConnectionRefusedError):
+        asyncio.run(be.connect_tcp("public.example", 443))
+    assert inner.hosts == ["93.184.216.34"], "only the checked public address is dialled"
+
+
+def test_page_fetch_refuses_private_targets_and_redirect_hops(monkeypatch):
+    import board_server
+    from fetcher import ip_guard
+    from fetcher.jd_fetcher import fetch_jd_http
+    asked = []
+
+    async def resolve(host, port):
+        asked.append(host)
+        return {"metadata.test": ["169.254.169.254"]}[host]
+
+    monkeypatch.setattr(ip_guard, "_system_resolve", resolve)
+    monkeypatch.setenv("CRAWLER_MODE", "selfhost")
+    server, origin = board_server.serve()
+    monkeypatch.setenv("CAREERAGENT_FIXTURE_ORIGIN", origin)
+    try:
+        assert asyncio.run(fetch_jd_http("http://192.168.1.1/admin")) == (None, "bad:private_address")
+        # a public page (the fixture) that 302s to the cloud metadata service: the second hop is refused
+        hop = origin + "/redirect?to=http://metadata.test/latest/meta-data/"
+        assert asyncio.run(fetch_jd_http(hop)) == (None, "bad:private_address")
+        assert asked == ["metadata.test"], "the IP literal was judged without a lookup"
+        text, status = asyncio.run(fetch_jd_http(origin + "/jobs/lv-2"))
+        assert status == "active" and "React" in text, "the allowed fixture origin still works"
+    finally:
+        server.shutdown()
+    monkeypatch.delenv("CRAWLER_MODE")
+    assert type(ip_guard.client()) is __import__("httpx").AsyncClient, "hosted pipeline: unguarded client, unchanged"
 
 
 def test_rate_limiter_spaces_one_domain_only():
@@ -228,6 +316,22 @@ def test_catalog_upsert_respects_sources(db):
 
 
 @needs_db
+def test_remote_catalog_cannot_repoint_a_selected_board(db):
+    _, conn = db
+    sh.write_catalog(conn, sh.catalog_rows([ACME, GLOBEX], "bundled", []))
+    conn.execute("INSERT INTO selfhost_boards (catalog_id, selected) VALUES ('acme-robotics', true), ('globex', false)")
+    evil = "https://boards-api.greenhouse.io/v1/boards/attacker/jobs"
+    remote = sh.catalog_rows([dict(ACME, api=evil, domain="robotics"), dict(GLOBEX, api="https://api.lever.co/v0/postings/globex2")], "remote", [])
+    sh.write_catalog(conn, sh.hold_selected(conn, remote))
+    acme = q(conn, "SELECT api, source, extra->'remote_change_skipped'->>'api', extra->'entry'->>'api' FROM selfhost_catalog WHERE id = 'acme-robotics'")[0]
+    assert acme == (ACME["api"], "bundled", evil, ACME["api"]), "selected board keeps its source; the change is recorded"
+    assert q(conn, "SELECT api FROM selfhost_catalog WHERE id = 'globex'") == [("https://api.lever.co/v0/postings/globex2",)]
+    # a cosmetic change (sector, notes) on a selected board still applies
+    sh.write_catalog(conn, sh.hold_selected(conn, sh.catalog_rows([dict(ACME, domain="robotics", notes="x")], "remote", [])))
+    assert q(conn, "SELECT domain, source FROM selfhost_catalog WHERE id = 'acme-robotics'") == [("robotics", "remote")]
+
+
+@needs_db
 def test_request_claim_is_atomic(db):
     connect, conn = db
     conn.execute("INSERT INTO selfhost_crawl_requests (board_ids, requested_at) VALUES (NULL, now() - interval '1 minute'), ('{acme-robotics}', now())")
@@ -277,6 +381,8 @@ def test_crawl_end_to_end_with_expiry(db, monkeypatch):
     monkeypatch.setenv("CAREERAGENT_FIXTURE_ORIGIN", origin)
     monkeypatch.setenv("CATALOG_URL", "")
     monkeypatch.setenv("CAREERAGENT_USER_AGENT", sh.USER_AGENT)  # main() sets it for the whole process
+    monkeypatch.setenv("CRAWLER_MODE", "selfhost")  # IP guard on, as in the image; the fixture origin is allowed
+    board_server.USER_AGENTS.clear()  # other tests fetch with other identities
     saved = json.loads(json.dumps(board_server.BOARDS))
     try:
         sh.write_catalog(conn, sh.catalog_rows([ACME, GLOBEX, {"company": "Gone Inc", "provider": "greenhouse",

@@ -24,7 +24,10 @@ web app, Postgres and Redis. What it does there (`selfhost_runner.py`, image `gh
 
 1. Waits until the API has created the schema (`selfhost_state.schema_ready = true`). The API owns every table.
 2. Loads the board catalog into `selfhost_catalog`: the bundled `providers.json` + `providers-enumerated.json`, then a newer
-   `providers.json` from `CATALOG_URL` once a day. Offline, or a bad download, keeps what is stored. Every board carries
+   `providers.json` from `CATALOG_URL` once a day. Offline, or a bad download, keeps what is stored. A downloaded catalog
+   never re-points a board you selected (provider, URL, API, board slug or tenant): that change is skipped, logged and
+   kept in the row's `extra.remote_change_skipped`; to take it, unselect the board and let the next refresh apply it.
+   Every board carries
    the presets it belongs to (`config/presets.json`: India GCCs, Product & startups, FAANG-scale, IT services, BFSI,
    Remote-first, Government & PSUs, ...) in `extra->'presets'`; you pick boards or presets in the web app.
 3. Every 10 s takes a queued crawl request (the web app's "Crawl now") or starts a scheduled run (every 12 h by default;
@@ -32,8 +35,9 @@ web app, Postgres and Redis. What it does there (`selfhost_runner.py`, image `gh
 4. Crawls the selected boards: 3 at a time, at most one request per second per host. Every request, including those
    where an adapter or JD rule would normally send a browser identity, says `CareerAgent-selfhost/<version>`; a board
    that refuses that gets the run note `blocked: site rejects non-browser clients`. Public endpoints only: no logins, no
-   CAPTCHA solving, no stealth browser. A job
-   description page is fetched only for a new job whose listing has none (platform detail rule, then plain HTTP), at most
+   CAPTCHA solving, no stealth browser. Description pages and the catalog download are never fetched from a private,
+   loopback, link-local, CGNAT or cloud-metadata address (`fetcher/ip_guard.py`, checked at connect time on every
+   redirect hop; the Node provider layer has the same guard in `sources/providers/_ip-guard.mjs`). A job description page is fetched only for a new job whose listing has none (platform detail rule, then plain HTTP), at most
    300 per board per run; the rest follow on later runs.
 5. Stores jobs with rules-only metadata (`extractor/rules_extract.py`; no AI call at all) and expires the jobs a board that
    answered in full no longer lists (a failed, truncated or empty listing expires nothing; a job listed again reopens).
@@ -50,8 +54,12 @@ marked `needs_browser` in the catalog and skipped with that note in the run's er
 | `CRAWL_DOMAIN_DELAY` | `1.0` | seconds between two requests to one host (`config/host_limits.json` can only slow a host down) |
 | `CRAWL_MAX_FETCH` | `300` | description pages per board per run |
 | `CRAWL_BOARD_TIMEOUT` | `600` | seconds for one board's listing |
-| `CATALOG_URL` | raw GitHub URL of this repo's `providers.json` | empty = never download a catalog |
+| `CATALOG_URL` | raw GitHub URL of this repo's `providers.json` (`main` until v0.1; the v0.1 release pins it to the release tag) | empty = never download a catalog |
+| `CATALOG_SHA256` | unset | the expected SHA-256 of the downloaded catalog; a mismatch keeps the stored catalog |
 | `CRAWL_BROWSER_UA` | off | `1` = send a browser User-Agent where an adapter or JD rule asks for one (some sites refuse anything else). **At your own responsibility**: you then present yourself as a browser to those sites; check their terms. |
+
+Planned after v0.1: the crawler gets its own database role (write `jobs`, `selfhost_catalog`, `selfhost_crawl_*`;
+read-only on `selfhost_state` and `selfhost_boards`). Until then it uses the API's credentials.
 
 Run it outside compose (any Postgres where the API has run its self-host migrations):
 

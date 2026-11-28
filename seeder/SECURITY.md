@@ -11,9 +11,10 @@ Reports that matter most:
 
 - **Server-side request forgery** through a provider adapter: a board entry, a listing or a redirect that makes the crawler
   request a private, loopback or cloud-metadata address (`sources/providers/_http.mjs`, `_ip-guard.mjs`, the per-adapter
-  host allowlists).
+  host allowlists; the Python page fetch's `fetcher/ip_guard.py`).
 - **Code or command execution from data**: a catalog entry (bundled, or downloaded from `CATALOG_URL`), a listing or a page
-  that runs a command or loads code. `local-parser` entries and `parser` blocks are rejected by `selfhost_runner.py`.
+  that runs a command or loads code. `local-parser` entries and `parser` blocks are rejected by `selfhost_runner.py`,
+  and a downloaded catalog cannot re-point a board the user selected.
 - **Injection into the database** through job fields, or a crawler writing outside the tables it owns.
 - Anything that makes the self-host crawler send a person's data anywhere: it sends nothing but its board requests.
 

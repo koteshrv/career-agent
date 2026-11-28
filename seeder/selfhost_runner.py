@@ -29,6 +29,8 @@ import time
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+import hashlib
+
 import httpx
 
 import runner  # noqa: F401  (reused: DomainRateLimiter, load_all_providers; its import sets up file logging, undone below)
@@ -37,6 +39,7 @@ from database.geo import infer_country
 from database.groups import assign_groups
 from database.job_flags import job_flags
 from extractor import rules_extract
+from fetcher import ip_guard
 from fetcher.jd_fetcher import clean_jd_text, compute_job_fingerprint, fetch_jd_two_tier, html_fragment_to_text
 from fetcher.jd_quality import CAP, assess
 from scripts.freshness import EMPLOYER_PROVIDERS, epoch_iso, to_row
@@ -151,6 +154,42 @@ WHERE (selfhost_catalog.source = 'bundled' OR (selfhost_catalog.source = 'remote
 """
 
 
+# Entry keys a remote catalog may still change on a board the user selected: labels and counts, never where it is read from.
+COSMETIC_KEYS = {"domain", "notes", "sector", "jobs_seen", "jobs_found", "india_jobs", "tier", "source", "name_guessed_from_slug",
+                 "country", "country_code"}
+_SKIPPED = """UPDATE selfhost_catalog SET extra = extra || jsonb_build_object('remote_change_skipped', %s::jsonb)
+WHERE id = %s AND source <> 'custom'"""
+
+
+def _where(e: Dict) -> Dict:
+    return {k: v for k, v in (e or {}).items() if k not in COSMETIC_KEYS}
+
+
+def hold_selected(conn, rows: List[Dict]) -> List[Dict]:
+    """Remote rows minus those that would re-point a SELECTED board (provider, URL, API, board slug, tenant: anything but
+    COSMETIC_KEYS). A held change is logged and kept in the stored row's extra.remote_change_skipped for the user to see;
+    the board keeps crawling what they chose. A compromised catalog therefore cannot move a selected board elsewhere."""
+    ids = [r["id"] for r in rows]
+    with conn.cursor() as cur:
+        cur.execute("SELECT c.id, c.provider, c.url, c.api, c.extra->'entry' FROM selfhost_catalog c"
+                    " JOIN selfhost_boards b ON b.catalog_id = c.id WHERE b.selected AND c.id = ANY(%s)", (ids,))
+        stored = {r[0]: r[1:] for r in cur.fetchall()}
+    out = []
+    for r in rows:
+        old = stored.get(r["id"])
+        new_entry = json.loads(r["extra"])["entry"]
+        if old is None or (old[0], old[1], old[2], _where(old[3])) == (r["provider"], r["url"], r["api"], _where(new_entry)):
+            out.append(r)
+            continue
+        log.warning(f"Catalog: kept your selected board {r['id']} ({r['company']}) as it is; the downloaded catalog would "
+                    f"re-point it ({old[1] or old[2]} -> {r['url'] or r['api']}). To take it: unselect the board; the next catalog "
+                    f"refresh (daily, or a crawler restart) applies it; then select it again.")
+        with conn.cursor() as cur:
+            cur.execute(_SKIPPED, (json.dumps({"provider": r["provider"], "url": r["url"], "api": r["api"],
+                                               "entry": new_entry}, ensure_ascii=False), r["id"]))
+    return out
+
+
 def write_catalog(conn, rows: List[Dict]) -> int:
     with conn.transaction():
         with conn.cursor() as cur:
@@ -173,15 +212,25 @@ def write_presets(conn, presets: List[Dict]) -> List[Dict]:
     return out
 
 
-def fetch_catalog(url: str, timeout: float = 30.0) -> List[Dict]:
-    """The remote providers.json; raises on anything but a JSON list of entries."""
+async def _download(url: str, timeout: float) -> bytes:
     body = bytearray()
-    with httpx.stream("GET", url, timeout=timeout, follow_redirects=True, headers={"User-Agent": USER_AGENT}) as r:
-        r.raise_for_status()
-        for chunk in r.iter_bytes():
-            body += chunk
-            if len(body) > CATALOG_MAX_BYTES:
-                raise ValueError(f"catalog larger than {CATALOG_MAX_BYTES} bytes")
+    async with ip_guard.guarded_client(timeout=timeout, follow_redirects=True, headers={"User-Agent": USER_AGENT}) as c:
+        async with c.stream("GET", url) as r:
+            r.raise_for_status()
+            async for chunk in r.aiter_bytes():
+                body += chunk
+                if len(body) > CATALOG_MAX_BYTES:
+                    raise ValueError(f"catalog larger than {CATALOG_MAX_BYTES} bytes")
+    return bytes(body)
+
+
+def fetch_catalog(url: str, timeout: float = 30.0) -> List[Dict]:
+    """The remote providers.json; raises on anything but a JSON list of entries, on a non-public address (any redirect
+    hop), and when CATALOG_SHA256 is set and the download does not match it."""
+    body = asyncio.run(_download(url, timeout))
+    want = os.environ.get("CATALOG_SHA256", "").strip().lower()
+    if want and hashlib.sha256(body).hexdigest() != want:
+        raise ValueError("catalog does not match CATALOG_SHA256")
     data = json.loads(body)
     if not isinstance(data, list) or not data:
         raise ValueError("catalog is not a non-empty JSON list")
@@ -196,7 +245,7 @@ def refresh_catalog(conn, presets: List[Dict], bundled: bool = True) -> Dict[str
     url = os.environ.get("CATALOG_URL", DEFAULT_CATALOG_URL).strip()
     if url:
         try:
-            out["remote"] = write_catalog(conn, catalog_rows(fetch_catalog(url), "remote", presets))
+            out["remote"] = write_catalog(conn, hold_selected(conn, catalog_rows(fetch_catalog(url), "remote", presets)))
         except Exception as e:
             log.warning(f"Catalog refresh from {url} failed ({type(e).__name__}: {e}); keeping the catalog already stored")
     write_presets(conn, presets)
@@ -465,6 +514,7 @@ def tick(conn) -> Optional[Dict]:
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s [%(name)s] %(message)s", stream=sys.stdout, force=True)
     logging.getLogger("httpx").setLevel(logging.WARNING)
+    os.environ.setdefault("CRAWLER_MODE", "selfhost")  # fetcher/ip_guard.py: no private/metadata addresses
     os.environ.setdefault("CAREERAGENT_USER_AGENT", USER_AGENT)  # node children (bridge, detail modules) inherit it
     presets = load_presets()
     conn, next_catalog, bundled = None, 0.0, True
