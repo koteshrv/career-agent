@@ -96,7 +96,7 @@ export function AiForm({ onSaved }: { onSaved?: (configured: boolean) => void })
             <Input value={model} onChange={(e) => setModel(e.target.value)} placeholder="model name" spellCheck={false} autoComplete="off" />
           </Field>
           {(preset.needsKey || preset.kind === 'openai_compat') && (
-            <Field label={preset.needsKey ? 'API key' : 'API key (optional)'} hint={hasKey ? 'A key is saved. Leave blank to keep it.' : 'Stored encrypted on your machine, never shown again.'}>
+            <Field label={preset.keyLabel ?? (preset.needsKey ? 'API key' : 'API key (optional)')} hint={hasKey ? 'A key is saved. Leave blank to keep it.' : 'Stored encrypted on your machine, never shown again.'}>
               <Input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={hasKey ? '••••••••••••' : 'paste key'} autoComplete="off" spellCheck={false} />
             </Field>
           )}

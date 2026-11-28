@@ -14,6 +14,8 @@ export interface AiPreset {
   baseUrl: string;
   model: string;
   needsKey: boolean;
+  /** The key field's name when it is not a provider's API key (the bridge's own key). */
+  keyLabel?: string;
   /** Where to get a key, or the app to run. */
   link?: { href: string; text: string };
 }
@@ -26,7 +28,8 @@ export const AI_PRESETS: AiPreset[] = [
   { id: 'lmstudio', label: 'LM Studio', hint: 'Start its local server first. No key.', kind: 'openai_compat', baseUrl: 'http://host.docker.internal:1234/v1', model: 'local-model', needsKey: false, link: { href: 'https://lmstudio.ai', text: 'Get LM Studio' } },
   { id: 'openrouter', label: 'OpenRouter', hint: 'One key, many models.', kind: 'openai_compat', baseUrl: 'https://openrouter.ai/api/v1', model: 'google/gemini-2.5-flash', needsKey: true, link: { href: 'https://openrouter.ai/keys', text: 'Get a key' } },
   { id: 'groq', label: 'Groq', hint: 'Fast, with a free tier.', kind: 'openai_compat', baseUrl: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile', needsKey: true, link: { href: 'https://console.groq.com/keys', text: 'Get a key' } },
-  { id: 'bridge', label: 'My CLI subscription', hint: 'Use the Claude or Gemini CLI you already pay for, through the bridge that ships with the compose file.', kind: 'openai_compat', baseUrl: 'http://host.docker.internal:8765/v1', model: 'default', needsKey: false },
+  // The bridge always requires its key; model `default` = the first CLI the bridge finds.
+  { id: 'bridge', label: 'My CLI subscription', hint: 'Uses the Claude Code or Antigravity CLI you already pay for. On this computer run `node bridge/bridge.mjs` in the career-agent folder, then paste the key it prints (`--show-token` prints it again).', kind: 'openai_compat', baseUrl: 'http://host.docker.internal:8765/v1', model: 'default', needsKey: true, keyLabel: 'Bridge key' },
   { id: 'custom', label: 'Other (OpenAI-compatible)', hint: 'Any server that speaks the OpenAI chat API.', kind: 'openai_compat', baseUrl: '', model: '', needsKey: false },
   { id: 'none', label: 'No AI for now', hint: 'Everything except tailoring, scoring and chat keeps working.', kind: 'none', baseUrl: '', model: '', needsKey: false },
 ];
@@ -64,6 +67,6 @@ export function aiProblem(id: PresetId, f: AiFields, hasKey: boolean): string {
   if (p.kind === 'none') return '';
   if (p.kind === 'openai_compat' && !/^https?:\/\/\S+$/.test(f.baseUrl.trim())) return 'Enter the server address, starting with http:// or https://.';
   if (!f.model.trim()) return 'Enter a model name.';
-  if (p.needsKey && !f.apiKey.trim() && !hasKey) return 'Paste an API key.';
+  if (p.needsKey && !f.apiKey.trim() && !hasKey) return p.keyLabel ? `Paste the ${p.keyLabel.toLowerCase()}.` : 'Paste an API key.';
   return '';
 }

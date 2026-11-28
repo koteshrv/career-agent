@@ -23,3 +23,10 @@ test('a form is blocked for a missing address, model or key, unless the server a
   assert.equal(aiProblem('gemini', { baseUrl: '', model: 'm', apiKey: '' }, true), '');
   assert.equal(aiProblem('none', { baseUrl: '', model: '', apiKey: '' }, false), '');
 });
+
+test('the CLI bridge always needs its key (it answers 401 without one), model "default"', () => {
+  const bridge = { baseUrl: 'http://host.docker.internal:8765/v1', model: 'default', apiKey: '' };
+  assert.equal(aiProblem('bridge', bridge, false), 'Paste the bridge key.');
+  assert.equal(aiProblem('bridge', bridge, true), '');
+  assert.deepEqual(aiInput('bridge', { ...bridge, apiKey: ' bk ' }), { kind: 'openai_compat', base_url: 'http://host.docker.internal:8765/v1', model: 'default', api_key: 'bk' });
+});
