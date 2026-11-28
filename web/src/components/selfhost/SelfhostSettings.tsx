@@ -9,6 +9,7 @@ import { selfhost, SCHEDULE_HOURS, type ScheduleHours } from '../../lib/selfhost
 import { AiForm } from './AiForm';
 import { BoardPicker } from './BoardPicker';
 import { CrawlControl, RunsTable } from './Crawl';
+import { EnrichmentSettings } from './Enrichment';
 import { useSelfhostStatus } from './useSelfhost';
 
 export const EXTENSION_URL = 'http://localhost:8080';
@@ -119,6 +120,9 @@ export function SelfhostSettings() {
           <Schedule />
           <RunsTable />
         </div>
+      </Section>
+      <Section id="sh-enrich" title="Enrichment & embeddings" description="Optional, off by default. Lets AI read each job and turns jobs into vectors for better matching. Both run in the background and never slow down crawling or search.">
+        <EnrichmentSettings />
       </Section>
       <Section id="sh-extension" title="Connect the extension" description="The browser extension fills applications from your profile. Point it at this server.">
         <ConnectExtension />

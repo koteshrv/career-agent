@@ -7,21 +7,11 @@ import { useToast } from '../ui/toast';
 import { selfhost, type CrawlRun } from '../../lib/selfhost';
 import { boardLine, boardsCell, boardsPercent, duration, phaseText, quietFor, runErrors, type CrawlProgress } from '../../lib/crawlProgress';
 import { cn, fmtNum, formatRelativeTime } from '../../lib/utils';
-import { useCrawlRuns, useSelfhostStatus } from './useSelfhost';
+import { EnrichProgressBlock } from './Enrichment';
+import { enriching, useCrawlRuns, useNow, useSelfhostStatus } from './useSelfhost';
 
 const took = (run: CrawlRun, now = Date.now()) => duration((run.finished_at ? Date.parse(run.finished_at) : now) - Date.parse(run.started_at));
 const clock = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '');
-
-/** A clock that ticks every second while `on`, for elapsed times. */
-function useNow(on: boolean) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!on) return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [on]);
-  return now;
-}
 
 /** Board name + reason for each error of a run, collapsed behind a count. */
 function ErrorList({ errors, open = false }: { errors: unknown[]; open?: boolean }) {
@@ -122,7 +112,7 @@ export function CrawlControl({ needBoards = false, label = 'Run a crawl now' }: 
   const running = status?.crawler.state === 'running';
   const { data: runs, mutate: reloadRuns } = useCrawlRuns(running);
   const [starting, setStarting] = useState(false);
-  const now = useNow(running);
+  const now = useNow(running || enriching(status));
   // The run list was last read while the crawl was still running: read it once more when it ends so the finished row shows.
   const wasRunning = useRef(false);
   useEffect(() => {
@@ -154,6 +144,10 @@ export function CrawlControl({ needBoards = false, label = 'Run a crawl now' }: 
         {!running && !needBoards && !lastDone && <p className="text-sm text-muted-foreground">Not run yet.</p>}
       </div>
       {running && <CrawlProgressBlock progress={status?.crawler.progress ?? null} run={live} now={now} />}
+      {enriching(status) && status?.enrichment?.progress && (
+        <EnrichProgressBlock progress={status.enrichment.progress} now={now}
+          pending={status.enrichment.progress.phase === 'embedding' ? status.enrichment.embed_pending : status.enrichment.pending} />
+      )}
       {!running && !needBoards && lastDone && <RunSummary run={lastDone} />}
       {status && !running && status.crawler.jobs_active > 0 && <p className="text-sm text-muted-foreground"><span className="font-medium text-foreground tabular-nums">{fmtNum(status.crawler.jobs_active)}</span> open jobs in your index.</p>}
     </div>

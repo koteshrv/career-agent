@@ -4,6 +4,7 @@
  * Set localStorage `careeragent-selfhost-mock-password` to 1 to get 401 from login until the password is `hunter2`.
  */
 import { ApiError } from './client';
+import { ENRICH_DEFAULTS, type EmbedConfig, type EnrichConfig, type EnrichStatus } from '../enrichment';
 import type { AiConfig, Board, BoardPreset, BoardQuery, BoardsPage, CrawlProgress, CrawlRun, SelfhostClient, SelfhostStatus } from '../selfhost';
 
 const KEY = 'careeragent-selfhost-mock';
@@ -24,7 +25,7 @@ const CATALOG: Board[] = Array.from({ length: 120 }, (_, i) => {
   return { id: `b${i}`, company, provider: PROVIDERS[i % PROVIDERS.length], domain: `${slug}.example`, country: COUNTRIES[i % COUNTRIES.length], url: `https://${slug}.example/careers`, selected: false };
 });
 
-interface State { ai: AiConfig; selected: string[]; every: number; token: string; crawlStart: number | null; crawlBoards: number; runs: CrawlRun[]; jobs: number; lastRun: string | null }
+interface State { enrich?: EnrichConfig; embed?: EmbedConfig; enrichStart?: number | null; enrichedTotal?: number; ai: AiConfig; selected: string[]; every: number; token: string; crawlStart: number | null; crawlBoards: number; runs: CrawlRun[]; jobs: number; lastRun: string | null }
 const fresh = (): State => ({ ai: { kind: 'none', base_url: null, model: null, has_key: false }, selected: [], every: 12, token: newToken(), crawlStart: null, crawlBoards: 0, runs: [], jobs: 0, lastRun: null });
 const newToken = () => `cas_${Array.from(crypto.getRandomValues(new Uint8Array(18)), (b) => b.toString(16).padStart(2, '0')).join('')}`;
 const load = (): State => { try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s) return { ...fresh(), ...s }; } catch { /* fresh */ } return fresh(); };
@@ -61,6 +62,24 @@ function mockProgress(s: State): CrawlProgress {
   };
 }
 
+const ENRICH_MS = 10_000;
+const embedDefaults = (): EmbedConfig => ({ enabled: false, kind: 'same', base_url: null, model: '', has_key: false, dims: 768 });
+/** Enrichment of the mock: a run takes ENRICH_MS and enriches up to one batch of the jobs the crawls landed. */
+function mockEnrich(s: State): EnrichStatus {
+  const cfg = s.enrich ?? ENRICH_DEFAULTS;
+  const left = Math.max(0, s.jobs - (s.enrichedTotal ?? 0));
+  const running = s.enrichStart != null && Date.now() - s.enrichStart < ENRICH_MS;
+  if (s.enrichStart != null && !running) { s.enrichedTotal = (s.enrichedTotal ?? 0) + Math.min(left, cfg.batch_size); s.enrichStart = null; save(s); }
+  const total = Math.min(left, cfg.batch_size);
+  const done = running ? Math.floor(((Date.now() - s.enrichStart!) / ENRICH_MS) * total) : 0;
+  return {
+    enabled: cfg.enabled, daily_cap: cfg.daily_cap, batch_size: cfg.batch_size, scope: cfg.scope,
+    pending: cfg.enabled ? Math.max(0, s.jobs - (s.enrichedTotal ?? 0) - done) : s.jobs, done_today: (s.enrichedTotal ?? 0) + done, needs_roles: false,
+    embed_enabled: !!s.embed?.enabled, embed_pending: s.embed?.enabled ? 0 : null, problem: null,
+    progress: running ? { phase: 'enriching', started_at: new Date(s.enrichStart!).toISOString(), done, total, tokens_in: done * 3400, tokens_out: done * 380, backoff_until: null, errors: [] } : null,
+  };
+}
+
 const matches = (b: Board, q: BoardQuery, sel: Set<string>) =>
   (!q.q || `${b.company} ${b.domain}`.toLowerCase().includes(q.q.toLowerCase()))
   && (!q.country || b.country === q.country) && (!q.provider || b.provider === q.provider) && (!q.domain || b.domain === q.domain)
@@ -79,6 +98,7 @@ export const mockSelfhost: SelfhostClient = {
       ai: { kind: s.ai.kind, model: s.ai.model, configured: s.ai.kind !== 'none' },
       crawler: { state: running ? 'running' : 'idle', progress: running ? mockProgress(s) : null, last_run_at: s.lastRun, next_run_at: s.every && s.lastRun ? new Date(Date.parse(s.lastRun) + s.every * 3600_000).toISOString() : null, boards_selected: s.selected.length, jobs_active: s.jobs },
       extension: { token_hint: `${s.token.slice(0, 6)}…${s.token.slice(-2)}` },
+      enrichment: mockEnrich(s),
     };
     return delay(st, 120);
   },
@@ -129,6 +149,20 @@ export const mockSelfhost: SelfhostClient = {
     save(s);
     return delay({ request_id: 'req1' }, 150);
   },
+  getEnrichment: () => { const s = load(); return delay({ enrich: s.enrich ?? ENRICH_DEFAULTS, embed: s.embed ?? embedDefaults(), status: mockEnrich(s) }, 120); },
+  putEnrichment: (input) => {
+    const s = load();
+    if (input.enrich) s.enrich = { ...(s.enrich ?? ENRICH_DEFAULTS), ...input.enrich };
+    if (input.embed) {
+      const old = s.embed ?? embedDefaults();
+      s.embed = { ...old, ...input.embed, base_url: input.embed.base_url ?? old.base_url, model: input.embed.model ?? old.model, has_key: Boolean(input.embed.api_key) || (old.has_key && (input.embed.kind ?? old.kind) === old.kind) };
+    }
+    if (s.enrich?.enabled && s.enrichStart == null) s.enrichStart = Date.now();
+    save(s);
+    return delay({ enrich: s.enrich ?? ENRICH_DEFAULTS, embed: s.embed ?? embedDefaults(), status: mockEnrich(s) }, 150);
+  },
+  runEnrichment: () => { const s = load(); if (s.enrichStart == null) s.enrichStart = Date.now(); save(s); return delay(undefined, 100); },
+  testEmbeddings: () => { const s = load(); return delay(s.embed?.kind === 'same' && s.ai.kind === 'anthropic' ? { ok: false, ms: 4, error: 'Your AI provider (anthropic) has no embeddings endpoint.' } : { ok: true, ms: 85, model: s.embed?.kind === 'gemini' ? 'gemini-embedding-2' : `${s.embed?.kind ?? 'same'}:${s.embed?.model || 'nomic-embed-text'}`, dims: 768 }, 300); },
   runs: () => {
     const s = settle(load());
     if (s.crawlStart === null) return delay(s.runs, 120);

@@ -5,7 +5,8 @@
 import { ApiError, call } from './saas/client';
 import type { AiKind } from './selfhostAi';
 import type { CrawlProgress } from './crawlProgress';
-export type { AiKind, CrawlProgress };
+import type { EmbedTestResult, EnrichmentInput, EnrichmentSettings, EnrichStatus } from './enrichment';
+export type { AiKind, CrawlProgress, EnrichStatus };
 
 export interface AiConfig { kind: AiKind; base_url: string | null; model: string | null; has_key: boolean }
 export interface AiInput { kind: AiKind; base_url?: string; model?: string; api_key?: string }
@@ -21,6 +22,8 @@ export interface SelfhostStatus {
     /** What a running crawl is doing (null when none; absent from an older API). */ progress?: CrawlProgress | null;
   };
   extension?: { token_hint?: string };
+  /** Optional enrichment and embeddings (absent from an older API). */
+  enrichment?: EnrichStatus;
 }
 
 export interface Board { id: string; company: string; provider: string; domain: string | null; country: string | null; url?: string; selected: boolean }
@@ -46,6 +49,11 @@ export interface SelfhostClient {
   crawl(boardIds?: string[]): Promise<{ request_id: string }>;
   runs(): Promise<CrawlRun[]>;
   putSchedule(everyHours: ScheduleHours): Promise<void>;
+  getEnrichment(): Promise<EnrichmentSettings>;
+  /** Cookie only on the server (it can hold an embedding key). */
+  putEnrichment(input: EnrichmentInput): Promise<EnrichmentSettings>;
+  runEnrichment(): Promise<void>;
+  testEmbeddings(): Promise<EmbedTestResult>;
 }
 
 const json = (body: unknown): RequestInit => ({ body: JSON.stringify(body) });
@@ -71,6 +79,10 @@ const http: SelfhostClient = {
   crawl: (boardIds) => call('/v1/selfhost/crawl', { method: 'POST', ...json(boardIds ? { board_ids: boardIds } : {}) }),
   runs: () => call('/v1/selfhost/crawl/runs'),
   putSchedule: (every_hours) => call('/v1/selfhost/schedule', { method: 'PUT', ...json({ every_hours }) }),
+  getEnrichment: () => call('/v1/selfhost/enrichment'),
+  putEnrichment: (input) => call('/v1/selfhost/enrichment', { method: 'PUT', ...json(input) }),
+  runEnrichment: () => call('/v1/selfhost/enrichment/run', { method: 'POST' }),
+  testEmbeddings: () => call('/v1/selfhost/embeddings/test', { method: 'POST' }),
 };
 
 let client: SelfhostClient = http;
