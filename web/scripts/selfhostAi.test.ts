@@ -30,3 +30,14 @@ test('the CLI bridge always needs its key (it answers 401 without one), model "d
   assert.equal(aiProblem('bridge', bridge, true), '');
   assert.deepEqual(aiInput('bridge', { ...bridge, apiKey: ' bk ' }), { kind: 'openai_compat', base_url: 'http://host.docker.internal:8765/v1', model: 'default', api_key: 'bk' });
 });
+
+test('the bridge ready link: #bridge_key=<key> gives the key, anything else nothing', async () => {
+  const { bridgeKeyFromHash } = await import('../src/lib/selfhostAi.ts');
+  assert.equal(bridgeKeyFromHash('#bridge_key=cab_AbC-12_xyz789QWERTYuiop'), 'cab_AbC-12_xyz789QWERTYuiop');
+  assert.equal(bridgeKeyFromHash('#bridge_key=cab%5FencodedKey123'), 'cab_encodedKey123');
+  assert.equal(bridgeKeyFromHash('#bridge_key=short'), null);
+  assert.equal(bridgeKeyFromHash('#bridge_key=<script>alert(1)</script>'), null);
+  assert.equal(bridgeKeyFromHash('#bridge_key=%E0%A4%A'), null); // broken escape
+  assert.equal(bridgeKeyFromHash('#sh-ai'), null);
+  assert.equal(bridgeKeyFromHash(''), null);
+});

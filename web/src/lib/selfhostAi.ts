@@ -70,3 +70,15 @@ export function aiProblem(id: PresetId, f: AiFields, hasKey: boolean): string {
   if (p.needsKey && !f.apiKey.trim() && !hasKey) return p.keyLabel ? `Paste the ${p.keyLabel.toLowerCase()}.` : 'Paste an API key.';
   return '';
 }
+
+/**
+ * The bridge key from a URL fragment `#bridge_key=<key>` (the ready link bridge/bridge.mjs prints), or null. Only a
+ * plausible token is taken (URL-safe characters, 8-256 long): anything else is ignored.
+ */
+export function bridgeKeyFromHash(hash: string | null | undefined): string | null {
+  const m = /^#bridge_key=([^&]*)$/.exec(hash ?? '');
+  if (!m) return null;
+  let key: string;
+  try { key = decodeURIComponent(m[1]).trim(); } catch { return null; }
+  return /^[A-Za-z0-9._~-]{8,256}$/.test(key) ? key : null;
+}

@@ -103,6 +103,13 @@ export const mockSelfhost: SelfhostClient = {
     return delay(st, 120);
   },
   getAi: () => delay(load().ai, 100),
+  // localStorage careeragent-selfhost-mock-bridge=1: a bridge is running (key "cab_mockmockmock" matches it).
+  bridge: (apiKey) => {
+    const on = localStorage.getItem('careeragent-selfhost-mock-bridge') === '1';
+    const key = apiKey ?? (load().ai.has_key ? 'cab_mockmockmock' : undefined);
+    return delay({ found: on, version: on ? '0.1.0' : null, base_url: 'http://host.docker.internal:8765/v1',
+      models: on && key === 'cab_mockmockmock' ? ['claude-cli', 'agy-cli'] : null, key_ok: on && key ? key === 'cab_mockmockmock' : null }, 150);
+  },
   putAi: (input) => {
     const s = load();
     s.ai = { kind: input.kind, base_url: input.kind === 'openai_compat' ? input.base_url ?? null : null, model: input.kind === 'none' ? null : input.model ?? null, has_key: input.api_key ? true : input.kind === 'none' ? false : s.ai.has_key };

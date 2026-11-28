@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { mutate } from 'swr';
-import { Check, ExternalLink, X } from 'lucide-react';
+import useSWR, { mutate } from 'swr';
+import { Check, ExternalLink, Terminal, X } from 'lucide-react';
 import { Button } from '../ui/button';
 import { Field, Input } from '../ui/field';
 import { useToast } from '../ui/toast';
@@ -8,13 +8,43 @@ import { cn } from '../../lib/utils';
 import { selfhost, type AiTestResult } from '../../lib/selfhost';
 import { AI_PRESETS, aiInput, aiProblem, presetById, presetFor, type PresetId } from '../../lib/selfhostAi';
 import { useAiConfig } from './useSelfhost';
+import { forgetBridgeKey, takeBridgeKey } from '../../lib/bridgeKey';
+import { Spinner } from '../ui/skeleton';
+
+/** "Bridge found" or the command to start it; re-checked every few seconds while the bridge preset is open. */
+function BridgeStatus({ apiKey }: { apiKey: string }) {
+  // A pasted key is checked only once it looks complete (each keystroke is not a request).
+  const key = /^\S{20,}$/.test(apiKey.trim()) ? apiKey.trim() : '';
+  const { data, error } = useSWR(['selfhost:bridge', key], () => selfhost().bridge(key || undefined), { refreshInterval: 4000, revalidateOnFocus: true, keepPreviousData: true });
+  if (!data && !error) return <p className="flex items-center gap-2 text-sm text-muted-foreground sm:col-span-2"><Spinner />Looking for the bridge on this computer</p>;
+  if (!data?.found) {
+    return (
+      <div className="space-y-1.5 rounded-xs border border-border-strong bg-card p-3.5 text-sm sm:col-span-2" role="status" aria-live="polite">
+        <p className="font-medium text-foreground">The bridge is not running on this computer.</p>
+        <p className="text-muted-foreground">In a terminal, in the career-agent folder, run:</p>
+        <p><code className="inline-flex items-center gap-2 rounded-xs bg-muted px-2 py-1 font-mono text-[0.8125rem] text-foreground"><Terminal className="size-3.5" aria-hidden />node bridge/bridge.mjs</code></p>
+        <p className="text-muted-foreground">It prints a link that fills in the key here. Checking again every few seconds.</p>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-1 rounded-xs border border-border-strong bg-card p-3.5 text-sm sm:col-span-2" role="status" aria-live="polite">
+      <p className="inline-flex items-center gap-1.5 font-medium text-foreground"><Check className="size-4" aria-hidden />Bridge found on this computer{data.version ? ` (version ${data.version})` : ''}.</p>
+      {data.models && data.models.length > 0 && <p className="text-muted-foreground">CLIs: {data.models.join(', ')}. Model “default” uses {data.models[0]}.</p>}
+      {data.key_ok === false && <p className="text-destructive">This key does not match the running bridge. Print it again with <code className="font-mono">node bridge/bridge.mjs --show-token</code>.</p>}
+      {data.key_ok === null && !key && <p className="text-muted-foreground">Paste the key it printed below.</p>}
+    </div>
+  );
+}
 
 /** The AI provider form, shared by the setup wizard and Settings → Self-host. Test saves first, then runs a one-line completion on the server. */
 export function AiForm({ onSaved }: { onSaved?: (configured: boolean) => void }) {
   const { data: cfg, mutate: reload } = useAiConfig();
   const toast = useToast();
-  const [edit, setEdit] = useState<{ id: PresetId; baseUrl: string; model: string } | null>(null);
-  const [apiKey, setApiKey] = useState('');
+  // A key from the bridge's ready link (#bridge_key=...): the fragment is cleared at once, the key prefills the form.
+  const [edit, setEdit] = useState<{ id: PresetId; baseUrl: string; model: string } | null>(() =>
+    takeBridgeKey() ? { id: 'bridge', baseUrl: presetById('bridge').baseUrl, model: presetById('bridge').model } : null);
+  const [apiKey, setApiKey] = useState(() => takeBridgeKey() ?? '');
   const [busy, setBusy] = useState<'save' | 'test' | null>(null);
   const [result, setResult] = useState<AiTestResult | null>(null);
 
@@ -40,6 +70,7 @@ export function AiForm({ onSaved }: { onSaved?: (configured: boolean) => void })
     try {
       await selfhost().putAi(aiInput(id, fields));
       setApiKey('');
+      forgetBridgeKey();
       await Promise.all([reload(), mutate('selfhost:status')]);
       onSaved?.(id !== 'none');
       return true;
@@ -87,6 +118,7 @@ export function AiForm({ onSaved }: { onSaved?: (configured: boolean) => void })
         </p>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
+          {id === 'bridge' && <BridgeStatus apiKey={apiKey} />}
           {preset.kind === 'openai_compat' && (
             <Field label="Server address" hint={id === 'bridge' ? 'The bridge listens on port 8765 of this machine.' : 'The /v1 base URL, as the api container sees it.'} className="sm:col-span-2">
               <Input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="http://host.docker.internal:11434/v1" spellCheck={false} autoComplete="off" inputMode="url" />

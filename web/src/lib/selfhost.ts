@@ -11,6 +11,8 @@ export type { AiKind, CrawlProgress, EnrichStatus };
 export interface AiConfig { kind: AiKind; base_url: string | null; model: string | null; has_key: boolean }
 export interface AiInput { kind: AiKind; base_url?: string; model?: string; api_key?: string }
 export interface AiTestResult { ok: boolean; ms?: number; error?: string }
+/** GET/POST /v1/selfhost/ai/bridge: the CLI bridge on this computer (the API probes a fixed address). */
+export interface BridgeProbe { found: boolean; version: string | null; base_url: string; models: string[] | null; key_ok: boolean | null }
 
 export type CrawlerState = 'idle' | 'running' | 'error';
 export interface SelfhostStatus {
@@ -41,6 +43,8 @@ export interface SelfhostClient {
   getAi(): Promise<AiConfig>;
   putAi(input: AiInput): Promise<AiConfig | void>;
   testAi(): Promise<AiTestResult>;
+  /** `apiKey`: a key just pasted (else the server uses the saved bridge key, if any). */
+  bridge(apiKey?: string): Promise<BridgeProbe>;
   getToken(): Promise<string>;
   rotateToken(): Promise<string>;
   boards(q?: BoardQuery): Promise<BoardsPage>;
@@ -71,6 +75,7 @@ const http: SelfhostClient = {
   getAi: () => call('/v1/selfhost/ai'),
   putAi: (input) => call('/v1/selfhost/ai', { method: 'PUT', ...json(input) }),
   testAi: () => call('/v1/selfhost/ai/test', { method: 'POST' }),
+  bridge: (apiKey) => (apiKey ? call('/v1/selfhost/ai/bridge', { method: 'POST', ...json({ api_key: apiKey }) }) : call('/v1/selfhost/ai/bridge')),
   getToken: () => call<unknown>('/v1/selfhost/token').then(tokenOf),
   rotateToken: () => call<unknown>('/v1/selfhost/token/rotate', { method: 'POST' }).then(tokenOf),
   boards: (q = {}) => call<BoardsPage | Board[]>(`/v1/selfhost/boards${qs(q)}`).then((r) => (Array.isArray(r) ? { rows: r, selected: r.filter((b) => b.selected).length } : { ...r, rows: r.rows ?? [] })),
