@@ -71,6 +71,10 @@ describe('guards', () => {
       ['GET', '/v1/billing/plans'], ['GET', '/v1/pricing'], ['GET', '/v1/admin/users'], ['GET', '/v1/referrals/mine'], ['DELETE', '/v1/account']] as const) {
       expect((await call(m, url, { cookie })).statusCode, `${m} ${url}`).toBe(404);
     }
+    // Encoded or re-cased paths that the router would decode into a blocked route (security review L1).
+    for (const url of ['/v1/%61uth/extension-token', '/v1/Admin/users', '/v1%2fauth/extension-token']) {
+      expect((await call(url.includes('extension') ? 'POST' : 'GET', url, { cookie })).statusCode, url).toBe(404);
+    }
   });
 
   it('the job index needs no reader token', async () => {

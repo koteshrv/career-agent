@@ -40,7 +40,8 @@ Typst for resume PDFs. The LaTeX sandbox is not included (`POST /v1/resume/rende
 - Every POST/PUT/PATCH/DELETE, on any route: with the cookie the `Origin` must be the page's own (same host:port as
   `Host`); with a bearer token no `Origin` or `chrome-extension://<EXTENSION_ID>`. Else 403 `csrf`.
 - Not mounted (404): `/v1/auth/*` except `GET /v1/auth/session`, billing, pricing, referrals, admin, cron, email,
-  digest, Telegram, web push, node tokens, `DELETE /v1/account`, `/v1/telemetry/selfhost` (`blockedInSelfhost`).
+  digest, Telegram, web push, node tokens, `DELETE /v1/account`, `/v1/telemetry/selfhost` (`blockedInSelfhost`,
+  matched on the percent-decoded path with `\` and `//` folded and case ignored, so `/v1/%61uth/...` or `/v1/Admin` is 404 too).
 
 ## Routes (`/v1/selfhost/*`, all need the cookie or the token)
 

@@ -75,6 +75,16 @@ describe('routes that do not exist in self-host mode', () => {
       ['POST', '/v1/cron/digest'], ['GET', '/v1/email/unsubscribe?t=1'], ['POST', '/v1/telemetry/selfhost'],
     ]) expect(blockedInSelfhost(m, u), `${m} ${u}`).toBe(true);
   });
+  it('matches the decoded, normalized path: no bypass by encoding, case, doubled or back slashes', () => {
+    for (const [m, u] of [
+      ['POST', '/v1/%61uth/extension-token'], ['POST', '/v1/%61uth/extension-token/refresh'], ['GET', '/v1/Admin/users'],
+      ['GET', '/V1/ADMIN'], ['POST', '/v1%2fauth/email/start'], ['POST', '/v1%2Fauth%2Fsession'], ['POST', '/v1%5cauth/session'],
+      ['POST', '/v1//auth/email/start'], ['POST', '/v1/auth%2fsession'], ['POST', '/v1/%41UTH/session'], ['DELETE', '/v1/%61ccount'],
+      ['GET', '/v1/%E0%A4%A'], // does not decode
+    ]) expect(blockedInSelfhost(m, u), `${m} ${u}`).toBe(true);
+    expect(blockedInSelfhost('GET', '/v1/%61uth/session')).toBe(false); // still the session read
+    expect(blockedInSelfhost('GET', '/v1/logos/AT%2FT')).toBe(false); // an encoded slash in a real route stays
+  });
   it('keeps the session read, account data, AI, jobs and selfhost routes', () => {
     for (const [m, u] of [
       ['GET', '/v1/auth/session'], ['GET', '/v1/account/export'], ['POST', '/v1/account/import'], ['POST', '/v1/ai/tailor'],

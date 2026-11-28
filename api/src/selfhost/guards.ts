@@ -40,7 +40,10 @@ export function originAllowed(o: { origin?: string; host?: string; bearer: boole
 
 /** Routes that do not exist in self-host mode (sign-up, OAuth, email, billing, referral, admin, ...): 404. */
 export function blockedInSelfhost(method: string, url: string): boolean {
-  const path = url.split('?')[0];
+  // Matched on the decoded path (find-my-way decodes before routing, nginx forwards the raw URI): %XX decoded (so
+  // %2f / %5c count as '/'), '\\' and '//' folded to '/', lower case. A path that does not decode is refused.
+  let path: string;
+  try { path = decodeURIComponent(url.split('?')[0]).replace(/[\\/]+/g, '/').toLowerCase(); } catch { return true; }
   if (path === '/v1/auth/session') return method !== 'GET' && method !== 'HEAD'; // GET is the web's session read
   if (method === 'DELETE' && path === '/v1/account') return true; // the one local user
   return BLOCKED_PREFIXES.some((p) => path === p || path.startsWith(p + '/'));
