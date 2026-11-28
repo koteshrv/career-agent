@@ -297,6 +297,16 @@ async function readJson(req) {
 }
 
 /** The HTTP handler. `clis` maps model id -> {cli, binPath}. */
+/**
+ * The link that opens CareerAgent's Settings with the key filled in. The key is in the fragment (#...), which a browser
+ * never sends to a server; the web app reads it once and clears it from the address bar and history. CAREERAGENT_PORT
+ * is the compose file's port setting (default 8080).
+ */
+export function readyLink(token, env = process.env) {
+  const port = /^\d{1,5}$/.test(String(env.CAREERAGENT_PORT ?? '')) ? env.CAREERAGENT_PORT : '8080';
+  return `http://localhost:${port}/settings#bridge_key=${encodeURIComponent(token)}`;
+}
+
 export function createHandler({ token, clis, timeoutMs = 180_000, concurrency = 2, log = console.log, subnets }) {
   const limit = limiter(concurrency);
   return async (req, res) => {
@@ -418,6 +428,8 @@ env:   BRIDGE_PORT (8765)  BRIDGE_HOSTS (loopback + docker gateway)  BRIDGE_TOKE
   console.log(`  Base URL  http://host.docker.internal:${port}/v1`);
   console.log(`  API key   ${show ? token : file ? `not shown again. Print it with: node bridge/bridge.mjs --show-token  (saved in ${file})` : 'the BRIDGE_TOKEN you set'}`);
   console.log(`  Model     ${Object.keys(clis).join(' or ')}  ("default" = ${Object.keys(clis)[0]})`);
+  // Only when the token is shown anyway (first run or --show-token): the link carries it.
+  if (show) console.log(`\nOr open this link: it fills in the key for you (the link holds the key; do not share it):\n  ${readyLink(token)}`);
   console.log('Keep this running while you use AI features. Then press Test connection.\n');
 }
 

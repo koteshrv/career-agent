@@ -59,10 +59,16 @@ node bridge/bridge.mjs
 #   Base URL  http://host.docker.internal:8765/v1
 #   API key   cab_...          (printed only the first time; later: node bridge/bridge.mjs --show-token)
 #   Model     claude-cli
+# Or open this link: it fills in the key for you
+#   http://localhost:8080/settings#bridge_key=cab_...
 ```
 
-Then in Settings → Self-host → AI choose **OpenAI-compatible** and paste the three values it printed. Keep the bridge
-running while you use AI features (a terminal tab, `tmux`, or a user service).
+Then open the link it printed (on the first run, or with `--show-token`), or go to Settings → Self-host → AI → **My CLI
+subscription** and paste the key. That choice shows "Bridge found on this computer" while the bridge runs (the api checks
+only the fixed `http://host.docker.internal:8765`), else the command to start it. The link carries the key in the part
+after `#`, which the browser never sends to a server; the app reads it once and removes it from the address bar and the
+history. Do not share the link. Keep the bridge running while you use AI features (a terminal tab, `tmux`, or a user
+service).
 
 | CLI | Model name | Status | How its tools are switched off |
 |---|---|---|---|

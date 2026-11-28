@@ -7,7 +7,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createHandler, discover, buildPrompt, limiter, allowedPeer, listenHosts, genericClis, dockerSubnets, childEnv, loadToken, BASE_ENV, CLIS, parseIpAddr, allInterfaces } from './bridge.mjs';
+import { createHandler, discover, buildPrompt, limiter, allowedPeer, listenHosts, genericClis, dockerSubnets, childEnv, loadToken, BASE_ENV, CLIS, parseIpAddr, allInterfaces, readyLink } from './bridge.mjs';
 
 const TOKEN = 'cab_test_token_123456';
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bridge-test-'));
@@ -264,4 +264,10 @@ test('model "default" or none picks the first CLI found', async () => {
     const r = await chat({ model, messages: [{ role: 'user', content: 'hi' }] });
     assert.equal(r.status, 200, String(model));
   }
+});
+
+test('ready link: Settings with the key in the fragment, on the compose port', () => {
+  assert.equal(readyLink('cab_abc-DEF_123', {}), 'http://localhost:8080/settings#bridge_key=cab_abc-DEF_123');
+  assert.equal(readyLink('cab_abc', { CAREERAGENT_PORT: '18081' }), 'http://localhost:18081/settings#bridge_key=cab_abc');
+  assert.equal(readyLink('a b&c', { CAREERAGENT_PORT: '8080; rm -rf /' }), 'http://localhost:8080/settings#bridge_key=a%20b%26c');
 });
