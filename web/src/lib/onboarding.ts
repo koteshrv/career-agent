@@ -55,3 +55,6 @@ export function applyDraft(p: CandidateProfile, d: OnboardingDraft): { profile: 
     defaults: { roles: d.role.trim(), keywords: list(d.skills).slice(0, 8).join(', '), excludes: '', location: cities.join(', ') },
   };
 }
+
+/** The title part of a resume headline: "Platform Engineer | Azure · Kubernetes" -> "Platform Engineer" (the rest is skills, not a role). */
+export const headlineTitle = (h?: string) => (h ?? '').split(/\s+[|·•—–]\s+/)[0].trim();

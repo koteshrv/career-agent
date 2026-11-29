@@ -17,7 +17,7 @@ import { pushServerProfile } from '../lib/serverProfile';
 import { readResumeText } from '../lib/resumeText';
 import { ApiError } from '../lib/saas/client';
 import { storeBase } from '../lib/resumeBases';
-import { stripPlace } from '../lib/onboarding';
+import { headlineTitle, stripPlace } from '../lib/onboarding';
 import { useResumes } from '../lib/saas/hooks';
 import { limitInfo } from '../lib/saas/limits';
 import { BETA_FREE } from '../lib/beta';
@@ -64,7 +64,8 @@ export function mergeProfile(current: CandidateProfile, rawIncoming: ResumeImpor
  * reviews and can untick them before anything is saved).
  */
 const filtersFrom = (p: ResumeImport['profile']) => ({
-  roles: (p.targetRoles?.length ? p.targetRoles : [p.headline?.trim() || '']).map((r) => stripPlace(r, p.location)).filter(Boolean).join(', '),
+  // A headline like "Platform Engineer | Azure · Kubernetes" is a title plus skills: only the title is a role.
+  roles: (p.targetRoles?.length ? p.targetRoles : [headlineTitle(p.headline)]).map((r) => stripPlace(r, p.location)).filter(Boolean).join(', '),
   keywords: (p.skills ?? []).slice(0, 8).join(', '),
   excludes: '',
   location: p.location?.trim() || '',
