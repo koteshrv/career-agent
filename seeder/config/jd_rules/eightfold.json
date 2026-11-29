@@ -1,0 +1,44 @@
+{
+  "id": "eightfold",
+  "description": "Eightfold PCSX career sites (apply.careers.microsoft.com, careers.qualcomm.com, ...): /careers/job/<position id>. The SPA GETs /api/pcsx/position_details on its own host; the Eightfold domain comes from the providers.json entry's api (?domain=), and the API infers it when omitted. 404 'Position not found' is closed.",
+  "match": {
+    "url": ["^https://[^/?#]+/careers/job/(?<id>\\d+)/?(?:[?#]|$)"],
+    "hosts": ["eightfold.ai"],
+    "hosts_from_providers": ["eightfold"],
+    "gate": "host_or_provider"
+  },
+  "vars": {
+    "domain": {
+      "provider_lookup": {
+        "provider": "eightfold",
+        "key_fields": ["api", "careers_url"],
+        "value_field": "api",
+        "value_param": "domain"
+      },
+      "key": "hostname"
+    }
+  },
+  "steps": [
+    {
+      "url": "{origin}/api/pcsx/position_details",
+      "query": {"position_id": "{id}", "domain": "{domain}", "hl": "en"},
+      "headers": {"user-agent": "{ua_browser}", "accept": "application/json", "referer": "{url}"},
+      "redirect": "error",
+      "timeout_ms": 15000,
+      "retries": 1
+    }
+  ],
+  "closed_status": [404, 410],
+  "final": true,
+  "extract": {
+    "record": "data",
+    "checks": [{"closed_if": {"path": "@body.status", "eq": 404}}, {"null_unless": {"path": "id"}}],
+    "text": {"title": "name", "body": ["jobDescription"]}
+  },
+  "canary": {
+    "url": "https://apply.careers.microsoft.com/careers/job/1970393556641091",
+    "expect_min_chars": 1000,
+    "fixture": "tests/fixtures/detail/eightfold-position.json",
+    "fixture_min_chars": 5238
+  }
+}

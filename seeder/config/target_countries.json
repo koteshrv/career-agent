@@ -1,0 +1,4 @@
+{
+  "_comment": "Scope of JD fetch / AI / push. India only: the India gate (database.geo.india_gate) keeps jobs located in India or remote and open to India. Add ISO codes (or regions EU/EMEA/AMER/LATAM) to also fetch onsite (or remote-limited) jobs there as tier 2. SEEDER_TARGET_COUNTRIES overrides this file; the hosted API's GET /v1/internal/target-countries (users' open_to.relocate_countries) would too, once it exists.",
+  "countries": ["IN"]
+}

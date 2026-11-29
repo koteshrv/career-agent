@@ -1,0 +1,86 @@
+{
+ "_comment": "Fixture boards for tests/fixtures/board_server.py. {origin} is replaced by the server's own origin.",
+ "greenhouse": {
+  "acme": [
+   {
+    "id": 1001,
+    "title": "Senior Backend Engineer",
+    "absolute_url": "{origin}/jobs/gh-1001",
+    "location": {
+     "name": "Bengaluru, India"
+    },
+    "first_published": "2026-11-20T09:00:00-05:00",
+    "updated_at": "2026-11-25T09:00:00-05:00",
+    "content": "&lt;p&gt;Acme Robotics builds warehouse robots used by retailers across Asia. We are hiring a Senior Backend Engineer to own the services that plan robot routes in real time.&lt;/p&gt;\n&lt;h3&gt;What you will do&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;Design and run Python and Go services on Kubernetes that serve thousands of robots.&lt;/li&gt;&lt;li&gt;Own the PostgreSQL schema and the Kafka event pipeline behind fleet planning.&lt;/li&gt;&lt;li&gt;Review code, mentor two engineers and take part in a fair on-call rotation.&lt;/li&gt;&lt;/ul&gt;\n&lt;h3&gt;Requirements&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;5+ years of experience building backend systems in production.&lt;/li&gt;&lt;li&gt;Strong Python, PostgreSQL and AWS skills; Docker and Kubernetes in daily use.&lt;/li&gt;&lt;li&gt;Bachelor&#x27;s degree in computer science or equivalent experience.&lt;/li&gt;&lt;/ul&gt;\n&lt;h3&gt;Compensation&lt;/h3&gt;&lt;p&gt;INR 30-45 LPA plus stock options. This is a full-time role based in our Bengaluru office, with hybrid working: three days a week in the office.&lt;/p&gt;"
+   },
+   {
+    "id": 1002,
+    "title": "Data Analyst",
+    "absolute_url": "{origin}/jobs/gh-1002",
+    "location": {
+     "name": "Remote - India"
+    },
+    "first_published": "2026-11-20T09:00:00-05:00",
+    "updated_at": "2026-11-25T09:00:00-05:00",
+    "content": "&lt;p&gt;Acme Robotics is looking for a Data Analyst to turn robot telemetry into decisions for our operations team.&lt;/p&gt;\n&lt;h3&gt;Responsibilities&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;Build dashboards in Tableau and write SQL against our warehouse.&lt;/li&gt;&lt;li&gt;Work with product managers to define metrics for pick rates and uptime.&lt;/li&gt;&lt;li&gt;Present findings to customers every quarter.&lt;/li&gt;&lt;/ul&gt;\n&lt;h3&gt;Requirements&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;2-4 years of experience in analytics.&lt;/li&gt;&lt;li&gt;Excellent SQL and Python (pandas); experience with Tableau or Looker.&lt;/li&gt;&lt;li&gt;Clear written communication in English.&lt;/li&gt;&lt;/ul&gt;\n&lt;p&gt;This is a remote position open to candidates anywhere in India. Full-time.&lt;/p&gt;"
+   },
+   {
+    "id": 1003,
+    "title": "Product Designer",
+    "absolute_url": "{origin}/jobs/gh-1003",
+    "location": {
+     "name": "Hyderabad, India"
+    },
+    "first_published": "2026-11-20T09:00:00-05:00",
+    "updated_at": "2026-11-25T09:00:00-05:00",
+    "content": "&lt;p&gt;Acme Robotics needs a Product Designer to shape the operator console used on warehouse floors.&lt;/p&gt;\n&lt;h3&gt;What you will do&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;Run research with warehouse operators and turn it into flows and prototypes in Figma.&lt;/li&gt;&lt;li&gt;Own the design system for our web and tablet apps.&lt;/li&gt;&lt;li&gt;Work closely with engineering on delivery and quality.&lt;/li&gt;&lt;/ul&gt;\n&lt;h3&gt;About you&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;3+ years of experience designing B2B software.&lt;/li&gt;&lt;li&gt;A portfolio that shows research, interaction design and visual craft.&lt;/li&gt;&lt;/ul&gt;\n&lt;p&gt;Full-time, onsite in Hyderabad.&lt;/p&gt;"
+   }
+  ]
+ },
+ "lever": {
+  "globex": [
+   {
+    "id": "lv-1",
+    "text": "Site Reliability Engineer",
+    "hostedUrl": "{origin}/jobs/lv-1",
+    "categories": {
+     "location": "Pune, India",
+     "commitment": "Full-time",
+     "team": "Infrastructure"
+    },
+    "descriptionPlain": "Globex runs payment infrastructure for thousands of merchants in India. Our SRE team keeps it fast and available, and we are growing it in Pune with a hybrid schedule of two office days a week.",
+    "lists": [
+     {
+      "text": "What you will do",
+      "content": "<li>Run our AWS and Terraform estate across three regions.</li><li>Build observability with Prometheus and Grafana.</li><li>Lead incident reviews and make the fixes stick.</li>"
+     },
+     {
+      "text": "Requirements",
+      "content": "<li>4+ years of experience in site reliability or infrastructure roles.</li><li>Linux, Kubernetes, Terraform and one of Go or Python.</li><li>Calm under pressure and good at writing things down.</li>"
+     }
+    ],
+    "additionalPlain": "We offer health insurance for your family, a learning budget and a hybrid schedule.",
+    "createdAt": 1795000000000
+   },
+   {
+    "id": "lv-2",
+    "text": "Frontend Engineer",
+    "hostedUrl": "{origin}/jobs/lv-2",
+    "categories": {
+     "location": "Pune, India",
+     "commitment": "Full-time"
+    },
+    "descriptionPlain": "",
+    "lists": [],
+    "additionalPlain": "",
+    "createdAt": 1795000000000
+   }
+  ]
+ },
+ "pages": {
+  "lv-2": {
+   "title": "Frontend Engineer - Globex",
+   "html": "<p>Globex is hiring a Frontend Engineer to build the merchant dashboard that thousands of businesses use every day to track payments and payouts.</p><h3>What you will do</h3><ul><li>Build features in React and TypeScript, from design review to release.</li><li>Keep the dashboard fast: profiling, code splitting and careful state management.</li><li>Write tests with Playwright and Vitest and review your teammates' code.</li></ul><h3>Requirements</h3><ul><li>3+ years of experience building web applications in React.</li><li>Strong TypeScript, HTML and CSS; an eye for accessibility.</li></ul><p>Full-time, hybrid in Pune.</p>"
+  }
+ }
+}

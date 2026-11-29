@@ -1,0 +1,52 @@
+{
+  "id": "publicis-sapient",
+  "description": "Publicis Sapient (careers.publicissapient.com/job-details/<slug>) is an AEM page whose JSON-LD carries only a ~200-char teaser. The full JD is the job-details component's data-react-props attribute (entity-escaped JSON).",
+  "match": {
+    "host": "^careers\\.publicissapient\\.com$",
+    "path": "^/job-details/[A-Za-z0-9._~%-]+/?$",
+    "hosts": ["careers.publicissapient.com"]
+  },
+  "steps": [
+    {
+      "url": "{url}",
+      "as": "text",
+      "headers": {"user-agent": "{ua_browser}", "accept": "text/html,application/xhtml+xml"},
+      "redirect": "error",
+      "timeout_ms": 15000,
+      "retries": 1
+    }
+  ],
+  "extract": {
+    "sources": {
+      "props": {
+        "regex": "data-cmp-is=\"careerjobdetailstemplate\"[^>]*?data-react-props='([^']*)'",
+        "decode_entities": true,
+        "json": true
+      }
+    },
+    "record": "@props",
+    "checks": [{"null_unless": {"path": "."}}],
+    "text": {
+      "title": "title",
+      "head": [{"path": "description", "html": false}],
+      "body": [
+        {
+          "path": "jobDescriptionSection.body",
+          "heading_path": "jobDescriptionSection.title",
+          "required": true
+        },
+        {
+          "path": "qualificationDescriptionSection.body",
+          "heading_path": "qualificationDescriptionSection.title"
+        },
+        {"path": "additionalInformationSection.body", "heading_path": "additionalInformationSection.title"}
+      ]
+    }
+  },
+  "canary": {
+    "url": "https://careers.publicissapient.com/job-details/2026-173605-senior-manager-data-engineering-chicago",
+    "expect_min_chars": 3000,
+    "fixture": "tests/fixtures/detail/publicissapient-job.html",
+    "fixture_min_chars": 6885
+  }
+}

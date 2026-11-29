@@ -1,0 +1,43 @@
+{
+ "jobPostingInfo": {
+  "id": "f352fc2b37e010345013540769760000",
+  "title": "Senior Technical Support Engineer, Networking",
+  "jobDescription": "<p>We are looking for a Senior Network Engineer to join a dynamic and results-oriented team. The role requires a high level of routing and switching in the data <span>center/AI/storage/HPC</span> environments</p><p></p><p>As a Technical Support Engineer, you will be an approachable, proficient communicator who is fundamentally interested in taking ownership in resolving issues, while ensuring a high level of customer satisfaction is maintained and delivered. You will interact with Engineering, Marketing, and Support teams regularly on technical issues</p><p></p><p>The standard work schedule for this role is Tuesday through Saturday.</p><p></p><p><b>What you will be doing:</b></p><ul><li><p>Tier 3 support: installing, supporting, and resolving technical issues and challenges</p></li><li><p>Develop &amp; present technical &amp; comprehensive solutions to customer problems, including the project management of complex installations</p></li><li><p>Problem reporting, customer concern, replication, and resolution management</p></li><li><p>Respond to customer technical inquiries</p></li><li><p>Site visits and conference calls with customers and partners.</p></li><li><p>Developing &amp; refining internal processes to improve support efficiency and productivity</p></li></ul><p></p><p><b>What we need to see:</b></p><ul><li><p>B.Sc. in Computer Science, Software engineering, or Electrical Engineering or equivalent experience</p></li><li><p>5&#43; years of experience in providing Customer Support for hardware &amp; software products<b> </b>required</p></li><li><p>Extensive knowledge and troubleshooting experience with network equipment and network protocols, including IP, L2, and L3 protocols required</p></li><li><p>Extensive knowledge and troubleshooting experience with LAN Switchi",
+  "location": "India, Bengaluru",
+  "additionalLocations": [
+   "India, Mumbai",
+   "India, Gurugram",
+   "India, Remote",
+   "India, Hyderabad",
+   "India, Pune"
+  ],
+  "postedOn": "Posted 17 Days Ago",
+  "startDate": "2026-10-05",
+  "timeType": "Full time",
+  "jobReqId": "JR2027104",
+  "jobPostingId": "Senior-Technical-Support-Engineer--Networking_JR2027104",
+  "jobPostingSiteId": "NVIDIAExternalCareerSite",
+  "country": {
+   "descriptor": "India",
+   "id": "c4f78be1a8f14da0ab49ce1162348a5e"
+  },
+  "canApply": true,
+  "posted": true,
+  "includeResumeParsing": true,
+  "jobRequisitionLocation": {
+   "descriptor": "India, Bengaluru",
+   "country": {
+    "descriptor": "India",
+    "id": "c4f78be1a8f14da0ab49ce1162348a5e",
+    "alpha2Code": "IN"
+   }
+  },
+  "externalUrl": "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite/job/India-Bengaluru/Senior-Technical-Support-Engineer--Networking_JR2027104",
+  "questionnaireId": "2f2764b3a82910064296831695150000"
+ },
+ "hiringOrganization": {
+  "name": "IN01 NVIDIA Graphics Bengaluru",
+  "url": ""
+ },
+ "userAuthenticated": false
+}

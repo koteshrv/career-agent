@@ -1,0 +1,46 @@
+{
+  "id": "cars24",
+  "description": "Cars24 (careers.cars24.com/<slug>/?id=<hex>) is a JS shell; the BFF API returns the full JD. status 0 / 'Job was not Found' is a removed posting.",
+  "match": {"query": {"id": "."}, "hosts": ["careers.cars24.com"], "gate": "host"},
+  "steps": [{"url": "https://api.cars24.com/gw/plt/bffsvc/api/jobs/{id|uri}", "timeout_ms": 15000}],
+  "extract": {
+    "record": "data",
+    "checks": [
+      {
+        "closed_if": {"any": [{"path": "@body.status", "eq": 0}, {"not": {"path": "@body.data", "type": "object"}}]}
+      }
+    ],
+    "text": {
+      "head": [
+        {
+          "facts": [
+            {"first": ["designation", "job_title"]},
+            {"path": "department", "format": "Department: {}"},
+            {"path": "employee_type", "format": "Employment type: {}"},
+            {
+              "first": [
+                {
+                  "template": "Experience: {experience_from}-{experience_to} {unit_experience}",
+                  "defaults": {"unit_experience": "years"}
+                },
+                {
+                  "template": "Experience: {experience_from}+ {unit_experience}",
+                  "defaults": {"unit_experience": "years"}
+                }
+              ]
+            },
+            {"path": "location_city", "join": ", ", "format": "Locations: {}"}
+          ],
+          "sep": "\n"
+        }
+      ],
+      "body": ["job_description"]
+    }
+  },
+  "canary": {
+    "url": "https://careers.cars24.com/builder-conversion/?id=a6a67542abc84f",
+    "expect_min_chars": 300,
+    "fixture": "tests/fixtures/detail/cars24-job.json",
+    "fixture_min_chars": 212
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "id": "bytedance",
+  "description": "ByteDance (jobs.bytedance.com/experienced/position/<id>/detail) is a React shell that GETs /api/v1/job/posts/<id>?portal_type=2. with_recommend=false drops the related-jobs block; the site 405s a Windows UA, so the macOS one. An unknown id answers code 0 without job_post_detail.",
+  "match": {
+    "url": ["^https://jobs\\.bytedance\\.com/experienced/position/(?<id>\\d+)(?:/detail)?/?(?:[?#]|$)"],
+    "hosts": ["jobs.bytedance.com"]
+  },
+  "steps": [
+    {
+      "url": "https://jobs.bytedance.com/api/v1/job/posts/{id}?portal_type=2&with_recommend=false",
+      "headers": {
+        "user-agent": "{ua_macos}",
+        "accept": "application/json, text/plain, */*",
+        "website-path": "society",
+        "portal-channel": "office",
+        "portal-platform": "pc",
+        "referer": "{url}"
+      },
+      "redirect": "error",
+      "timeout_ms": 15000,
+      "retries": 1
+    }
+  ],
+  "final": true,
+  "extract": {
+    "record": "data.job_post_detail",
+    "checks": [
+      {"error_unless": {"path": "@body.code", "eq": 0}, "message": "bytedance: API error code={@body.code}"},
+      {"closed_if": {"any": [{"not": {"path": "."}}, {"path": "id", "ne_var": "id"}]}}
+    ],
+    "text": {
+      "title": "title",
+      "head": [
+        {
+          "facts": [
+            {"first": [{"path": "city_list.*.name", "join": "/"}, "city_info.name"]},
+            "recruit_type.name",
+            "job_category.name",
+            {"path": "code", "format": "职位 ID：{}"}
+          ]
+        }
+      ],
+      "body": [
+        {"path": "description", "html": false, "heading": "职位描述"},
+        {"path": "requirement", "html": false, "heading": "职位要求"}
+      ]
+    }
+  },
+  "canary": {
+    "url": "https://jobs.bytedance.com/experienced/position/7543621875991480594/detail",
+    "expect_min_chars": 300,
+    "fixture": "tests/fixtures/detail/bytedance-job.json",
+    "fixture_min_chars": 587
+  }
+}

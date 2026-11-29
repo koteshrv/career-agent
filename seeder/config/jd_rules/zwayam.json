@@ -1,0 +1,60 @@
+{
+  "id": "zwayam",
+  "description": "Zwayam career sites are an Angular shell; the page POSTs {jobUrl, externalSource, campusUrl, companyId} to public.zwayam.com's jobs-service. companyId (the tenant's numeric id; base64 in providers.json company_id) scopes the slug lookup: without it ITC Infotech's slugs answer 404 while the job is open, and an empty one still works for a tenant missing from providers.json. Tenant hosts also come from providers.json zwayam_domain, so a row stored without ats_provider (or as generic) still gets the API. 404 = no longer accepting applications.",
+  "match": {
+    "path": "/jobview/(?<slug>[^/]+)/?$",
+    "hosts": [
+      "persistent.com",
+      "coforge.com",
+      "cyient.com",
+      "happiestminds.com",
+      "itcinfotech.com",
+      "cult.fit",
+      "practo.com",
+      "infoedge.com",
+      "livspace.com"
+    ],
+    "hosts_from_providers": [{"provider": "zwayam", "fields": ["zwayam_domain"]}],
+    "gate": "provider_or_unclaimed_host"
+  },
+  "vars": {
+    "slug": {"from": "slug", "decode": true},
+    "company_id": {"provider_lookup": {"provider": "zwayam", "key_fields": ["zwayam_domain"], "value_field": "company_id"}, "base64": true}
+  },
+  "steps": [
+    {
+      "url": "https://public.zwayam.com/jobs-service/v1/jobs/careersite",
+      "method": "POST",
+      "headers": {
+        "user-agent": "{ua_browser}",
+        "content-type": "application/json",
+        "accept": "application/json",
+        "origin": "{origin}",
+        "referer": "{origin}/"
+      },
+      "body": {"json": {"jobUrl": "{slug}", "externalSource": "CAREERSITE", "campusUrl": "empty", "companyId": "{company_id}"}},
+      "redirect": "error",
+      "timeout_ms": 15000,
+      "retries": 1
+    }
+  ],
+  "closed_status": [404, 410],
+  "extract": {
+    "checks": [{"null_unless": {"path": ".", "type": "object"}}],
+    "closed_flag": {"path": "status", "present": true, "ne": 1},
+    "text": {
+      "title": "jobTitle",
+      "body": [
+        {
+          "first": ["longDescription", "jobConfigurationData.Description", "mediumDescription", "shortDescription"]
+        }
+      ]
+    }
+  },
+  "canary": {
+    "url": "https://careers.coforge.com/coforge/jobview/senior-engineer-bangalore-2026100612213272",
+    "expect_min_chars": 2700,
+    "fixture": "tests/fixtures/detail/zwayam-job.json",
+    "fixture_min_chars": 195
+  }
+}

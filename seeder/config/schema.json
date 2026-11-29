@@ -1,0 +1,228 @@
+{
+  "_comment": "Shapes of the files under config/, checked by `python -m scripts.validate_rules` (a JSON-Schema subset: type, enum, properties, required, additionalProperties, items, minItems, anyOf, $ref). Keys starting with '_' are comments and ignored everywhere. Regexes in jd_rules are JavaScript (compiled by `node sources/fetch-detail.mjs --validate`); in jd_cleaning / jd_quality they are Python.",
+  "files": {
+    "jd_rules": {"$ref": "#/defs/rule"},
+    "jd_cleaning.json": {
+      "type": "object", "additionalProperties": false,
+      "required": ["lead_chrome", "tail_chrome", "markup_fragment", "related_jobs"],
+      "properties": {
+        "lead_chrome": {"$ref": "#/defs/py_patterns"},
+        "tail_chrome": {"$ref": "#/defs/py_patterns"},
+        "markup_fragment": {"$ref": "#/defs/py_patterns"},
+        "related_jobs": {"$ref": "#/defs/py_patterns"},
+        "related_jobs_after": {"type": "number"},
+        "tail_chrome_after": {"type": "number"}
+      }
+    },
+    "jd_quality.json": {
+      "type": "object", "additionalProperties": false,
+      "required": ["signals", "patterns", "thresholds"],
+      "properties": {
+        "signals": {"$ref": "#/defs/py_patterns"},
+        "patterns": {"type": "object", "additionalProperties": {"$ref": "#/defs/py_patterns"}},
+        "thresholds": {"type": "object", "additionalProperties": {"type": "number"}}
+      }
+    },
+    "jd_fetch.json": {"type": "object", "additionalProperties": {"type": "number"}},
+    "slicing.json": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false,
+        "properties": {
+          "cap": {"type": "integer"},
+          "order": {"type": "array", "items": {"type": "string"}},
+          "partial": {"type": "boolean"}
+        }
+      }
+    }
+  },
+  "defs": {
+    "py_patterns": {"type": "array", "items": {"type": "string"}},
+    "rx": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}, "minItems": 1}]},
+    "rx_list": {"type": "array", "items": {"$ref": "#/defs/rx"}},
+    "replacements": {"type": "array", "items": {"type": "array", "items": {"type": "string"}, "minItems": 2}},
+    "templates": {"type": "object", "additionalProperties": {"type": "string"}},
+    "cond": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "path": {"type": "string"},
+        "eq": {}, "ne": {},
+        "present": {"type": "boolean"},
+        "type": {"enum": ["object", "array", "string", "number", "boolean"]},
+        "re": {"$ref": "#/defs/rx"},
+        "eq_var": {"type": "string"},
+        "ne_var": {"type": "string"},
+        "any": {"type": "array", "items": {"$ref": "#/defs/cond"}},
+        "all": {"type": "array", "items": {"$ref": "#/defs/cond"}},
+        "not": {"$ref": "#/defs/cond"}
+      }
+    },
+    "parts": {"type": "array", "items": {"$ref": "#/defs/part"}},
+    "part": {"anyOf": [{"type": "string"}, {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "path": {"type": "string"},
+        "paths": {"type": "array", "items": {"type": "string"}},
+        "requires": {"type": "string"},
+        "join": {"type": "string"},
+        "html": {"type": "boolean"},
+        "format": {"type": "string"},
+        "template": {"type": "string"},
+        "when": {"enum": ["truthy", "not_null"]},
+        "defaults": {"type": "object"},
+        "number": {"type": "object", "additionalProperties": false,
+                   "properties": {"div": {"type": "number"}, "digits": {"type": "integer"}, "locale": {"type": "string"}}},
+        "first": {"$ref": "#/defs/parts"},
+        "facts": {"$ref": "#/defs/parts"},
+        "sep": {"type": "string"},
+        "each": {"anyOf": [{"$ref": "#/defs/part"}, {"$ref": "#/defs/parts"}]},
+        "entries": {"type": "object", "additionalProperties": false,
+                    "properties": {"order": {"type": "array", "items": {"type": "string"}}, "part": {"$ref": "#/defs/part"}}},
+        "list": {"enum": ["bullets"]},
+        "dedupe": {"type": "boolean"},
+        "required": {"type": "boolean"},
+        "heading": {"type": "string"},
+        "heading_path": {"type": "string"},
+        "heading_unless_present": {"type": "boolean"},
+        "skip_re": {"$ref": "#/defs/rx"},
+        "unless_in": {"type": "object", "additionalProperties": false, "required": ["path"],
+                      "properties": {"path": {"type": "string"}, "chars": {"type": "integer"}}},
+        "post_replace": {"$ref": "#/defs/replacements"},
+        "case": {"enum": ["lower"]}
+      }
+    }]},
+    "variant": {
+      "type": "object", "additionalProperties": false, "required": ["body"],
+      "properties": {
+        "title": {"$ref": "#/defs/part"},
+        "head": {"$ref": "#/defs/parts"},
+        "body": {"$ref": "#/defs/parts"},
+        "tail": {"$ref": "#/defs/parts"}
+      }
+    },
+    "source": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "jsonld": {"type": "boolean"},
+        "after": {"type": "string"},
+        "regex": {"$ref": "#/defs/rx"},
+        "group": {"type": "integer"},
+        "decode_entities": {"type": "boolean"},
+        "json": {"type": "boolean"},
+        "elements": {"$ref": "#/defs/rx"},
+        "drop": {"$ref": "#/defs/rx_list"},
+        "between": {"type": "array", "items": {"type": "string"}, "minItems": 2},
+        "end_at_tag": {"type": "boolean"},
+        "replace": {"$ref": "#/defs/replacements"},
+        "page_text": {"type": "boolean"},
+        "path": {"type": "string"}
+      }
+    },
+    "step": {
+      "type": "object", "additionalProperties": false, "required": ["url"],
+      "properties": {
+        "url": {"type": "string"},
+        "query": {"$ref": "#/defs/templates"},
+        "method": {"enum": ["GET", "POST"]},
+        "headers": {"$ref": "#/defs/templates"},
+        "body": {"anyOf": [
+          {"type": "string"},
+          {"type": "object", "additionalProperties": false, "required": ["json"], "properties": {"json": {}}},
+          {"type": "object", "additionalProperties": false, "required": ["form"], "properties": {"form": {"$ref": "#/defs/templates"}}}
+        ]},
+        "redirect": {"enum": ["error", "manual", "follow"]},
+        "timeout_ms": {"type": "integer"},
+        "retries": {"type": "integer"},
+        "as": {"enum": ["json", "text"]},
+        "save": {"$ref": "#/defs/templates"},
+        "require": {"type": "object", "additionalProperties": {"$ref": "#/defs/rx"}}
+      }
+    },
+    "derived_var": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "from": {"type": "string"},
+        "template": {"type": "string"},
+        "key": {"type": "string"},
+        "provider_lookup": {
+          "type": "object", "additionalProperties": false, "required": ["provider", "key_fields", "value_field"],
+          "properties": {
+            "provider": {"type": "string"},
+            "key_fields": {"type": "array", "items": {"type": "string"}},
+            "value_field": {"type": "string"},
+            "value_param": {"type": "string"}
+          }
+        },
+        "base64": {"type": "boolean"},
+        "decode": {"type": "boolean"},
+        "encode": {"type": "boolean"},
+        "replace": {"$ref": "#/defs/replacements"}
+      }
+    },
+    "rule": {
+      "type": "object", "additionalProperties": false, "required": ["id", "match", "canary"],
+      "properties": {
+        "id": {"type": "string"},
+        "description": {"type": "string"},
+        "plugin": {"type": "boolean"},
+        "match": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "url": {"$ref": "#/defs/rx_list"},
+            "scheme": {"enum": ["https", "http"]},
+            "host": {"$ref": "#/defs/rx"},
+            "path": {"$ref": "#/defs/rx"},
+            "hash": {"$ref": "#/defs/rx"},
+            "query": {"type": "object", "additionalProperties": {"$ref": "#/defs/rx"}},
+            "hosts": {"type": "array", "items": {"type": "string"}},
+            "hosts_from_providers": {"type": "array", "items": {"anyOf": [
+              {"type": "string"},
+              {"type": "object", "additionalProperties": false, "required": ["provider"],
+               "properties": {"provider": {"type": "string"}, "fields": {"type": "array", "items": {"type": "string"}}}}
+            ]}},
+            "gate": {"enum": ["url", "host", "host_or_provider", "provider_or_unclaimed_host"]},
+            "provider": {"type": "string"}
+          }
+        },
+        "vars": {"type": "object", "additionalProperties": {"$ref": "#/defs/derived_var"}},
+        "steps": {"type": "array", "items": {"$ref": "#/defs/step"}, "minItems": 1},
+        "closed_status": {"type": "array", "items": {"type": "integer"}},
+        "closed_on_redirect": {"type": "boolean"},
+        "final": {"type": "boolean"},
+        "limits": {"type": "object", "additionalProperties": false,
+                   "properties": {"timeout_ms": {"type": "integer"}, "browser_timeout_ms": {"type": "integer"}, "max_chars": {"type": "integer"}}},
+        "extract": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "sources": {"type": "object", "additionalProperties": {"$ref": "#/defs/source"}},
+            "record": {"type": "string"},
+            "checks": {"type": "array", "items": {
+              "type": "object", "additionalProperties": false,
+              "properties": {
+                "null_unless": {"$ref": "#/defs/cond"},
+                "closed_if": {"$ref": "#/defs/cond"},
+                "error_unless": {"$ref": "#/defs/cond"},
+                "message": {"type": "string"}
+              }
+            }},
+            "text": {"anyOf": [{"$ref": "#/defs/variant"}, {"type": "array", "items": {"$ref": "#/defs/variant"}, "minItems": 1}]},
+            "closed_flag": {"$ref": "#/defs/cond"},
+            "closed_if_empty": {"type": "array", "items": {"$ref": "#/defs/cond"}}
+          }
+        },
+        "params": {"type": "object"},
+        "canary": {
+          "type": "object", "additionalProperties": false, "required": ["url", "expect_min_chars"],
+          "properties": {
+            "url": {"type": "string"},
+            "expect_min_chars": {"type": "integer"},
+            "fixture": {"type": "string"},
+            "fixture_min_chars": {"type": "integer"},
+            "title": {"type": "string"},
+            "company": {"type": "string"}
+          }
+        }
+      }
+    }
+  }
+}

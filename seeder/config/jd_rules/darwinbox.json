@@ -1,0 +1,55 @@
+{
+  "id": "darwinbox",
+  "description": "Darwinbox job pages are an Angular SPA. The board's public list endpoint (POST /ms/candidateapi/job/alljobs) carries the full jd HTML and honours an id filter; the single-job GET is behind a Cloudflare block page. Cloudflare also 403s Node's HTTP client on these tenants; it works over a browser-transport ctx (fetch-detail.mjs retries a 403 there). Plugin: cookie handshake + paging until the id is found. The list record is what the page renders (final): a job without a jd shows Darwinbox's own \"No job description at the moment!\" (Porter, PhysicsWallah), not worth a browser render.",
+  "plugin": true,
+  "match": {
+    "scheme": "https",
+    "host": ["\\.darwinbox\\.(in|com)$", "i"],
+    "path": "^/ms/candidate(?:v2)?/(?<companyId>[^/]+)/careers/jobDetails/(?<id>[^/?#]+)",
+    "hosts": ["darwinbox.in", "darwinbox.com"]
+  },
+  "vars": {"companyId": {"from": "companyId", "decode": true}, "id": {"from": "id", "decode": true}},
+  "params": {
+    "page_url": "{origin}/ms/candidatev2/{companyId}/careers/allJobs",
+    "api_url": "{origin}/ms/candidateapi/job/alljobs?companyId={companyId|uri}",
+    "limit": 200,
+    "max_pages": 10,
+    "sort_option": "new",
+    "page_timeout_ms": 12000,
+    "timeout_ms": 15000,
+    "total_field": "job_counts"
+  },
+  "final": true,
+  "extract": {
+    "text": [
+      {
+        "title": {"first": ["title", "designation_name"]},
+        "head": [
+          {
+            "facts": [
+              {"first": ["department_name_only", "department_name"]},
+              "emp_type_name",
+              {"path": "experience", "format": "Experience: {}"},
+              {
+                "first": [
+                  {"path": "locations", "html": false},
+                  {"path": "officelocation_show_arr", "html": false, "join": ","}
+                ],
+                "post_replace": [["\\s+,", ","], ["\\s+", " "]],
+                "format": "Location: {}"
+              }
+            ]
+          }
+        ],
+        "body": [{"first": ["jd", "jd_summary"]}]
+      },
+      {"body": [{"first": ["title", "designation_name"]}]}
+    ]
+  },
+  "canary": {
+    "url": "https://dbx.darwinbox.in/ms/candidatev2/main/careers/jobDetails/a6a756fef6f7dc",
+    "expect_min_chars": 200,
+    "fixture": "tests/fixtures/detail/darwinbox-alljobs.json",
+    "fixture_min_chars": 184
+  }
+}

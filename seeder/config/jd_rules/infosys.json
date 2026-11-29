@@ -1,0 +1,57 @@
+{
+  "id": "infosys",
+  "description": "Infosys (career.infosys.com/jobdesc?jobReferenceCode=...) is an Angular shell that GETs intapgateway's getJobDesc and renders it; an unknown code still answers 200 with postingId 0 and every field null. Fields are plain text with their own newlines and bullets.",
+  "match": {
+    "scheme": "https",
+    "host": "^career\\.infosys\\.com$",
+    "path": "^/jobdesc/?$",
+    "query": {"jobReferenceCode": "^[\\w-]+$"},
+    "hosts": ["career.infosys.com"]
+  },
+  "steps": [
+    {
+      "url": "https://intapgateway.infosysapps.com/careersci/search/intapjbsrch/getJobDesc?referenceCode={jobReferenceCode|uri}",
+      "headers": {
+        "user-agent": "{ua_browser}",
+        "accept": "application/json, text/plain, */*",
+        "origin": "https://career.infosys.com",
+        "referer": "https://career.infosys.com/"
+      },
+      "redirect": "error",
+      "timeout_ms": 15000,
+      "retries": 1
+    }
+  ],
+  "final": true,
+  "extract": {
+    "checks": [{"closed_if": {"any": [{"not": {"path": "postingId"}}, {"not": {"path": "postingTitle"}}]}}],
+    "text": {
+      "title": "postingTitle",
+      "head": [
+        {
+          "facts": [
+            {"path": "roleDesignation", "format": "Role: {}"},
+            {"path": "unit", "format": "Unit: {}"},
+            {"paths": ["city", "country"], "join": ", ", "requires": "city", "format": "Location: {}"},
+            {"template": "Experience: {minExperienceLevel}-{maxExperienceLevel} years", "when": "not_null"}
+          ]
+        }
+      ],
+      "body": [
+        {"path": "postingDesc", "html": false},
+        {"path": "rolesResponsibilities", "html": false, "heading": "Responsibilities"},
+        {"path": "techRequirement", "html": false, "heading": "Technical and Professional Requirements"},
+        {"path": "preferredSkills", "html": false, "heading": "Preferred Skills"},
+        {"path": "addResponsibility", "html": false, "heading": "Additional Responsibilities"},
+        {"path": "educationalRequirement", "html": false, "heading": "Educational Requirements"},
+        {"path": "genericSkills", "html": false, "heading": "Generic Skills"}
+      ]
+    }
+  },
+  "canary": {
+    "url": "https://career.infosys.com/jobdesc?jobReferenceCode=INFSYS-EXTERNAL-254376",
+    "expect_min_chars": 800,
+    "fixture": "tests/fixtures/detail/infosys-job.json",
+    "fixture_min_chars": 2306
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "id": "turbohire",
+  "description": "TurboHire tenant pages (<tenant>.turbohire.co/job/publicjobs/<id>) are a React shell: an anonymous bearer from api.turbohire.co token/noauth (Referer = the tenant site), then /api/publicjobs?jobId=<id>. JobStatus also carries hiring-stage values on live jobs, so only a terminal status (or the API's 404) is closed.",
+  "match": {
+    "scheme": "https",
+    "host": "^(?!(?:api|www|app)\\.)[a-z0-9-]+\\.turbohire\\.co$",
+    "path": "^/job/publicjobs/(?<id>[^/]+)/?$",
+    "hosts": ["turbohire.co"]
+  },
+  "vars": {"id": {"from": "id", "decode": true, "encode": true}},
+  "steps": [
+    {
+      "url": "https://api.turbohire.co/api/token/noauth",
+      "headers": {"accept": "application/json", "origin": "{origin}", "referer": "{origin}/"},
+      "redirect": "error",
+      "timeout_ms": 12000,
+      "retries": 1,
+      "save": {"token": "access_token"},
+      "require": {"token": "."}
+    },
+    {
+      "url": "https://api.turbohire.co/api/publicjobs?jobId={id}&fieldVisibility=0",
+      "headers": {
+        "accept": "application/json",
+        "authorization": "Bearer {token}",
+        "origin": "{origin}",
+        "referer": "{origin}/"
+      },
+      "redirect": "error",
+      "timeout_ms": 20000,
+      "retries": 1
+    }
+  ],
+  "closed_status": [404, 410],
+  "extract": {
+    "checks": [{"null_unless": {"path": ".", "type": "object"}}],
+    "closed_flag": {"path": "JobStatus", "re": ["^(closed|inactive|archived|expired|deleted|cancell?ed)$", "i"]},
+    "text": {
+      "title": "JobTitle",
+      "body": [
+        {"first": ["JobDescriptionV2", "JobDescription"]},
+        {"first": ["RolesAndResponsibilitiesV2", "RolesAndResponsibilities"]},
+        {"first": ["EligibilityV2", "Eligibility"]}
+      ],
+      "tail": [{"path": "Skills", "join": ", ", "format": "Skills: {}"}]
+    }
+  },
+  "canary": {
+    "url": "https://navi.turbohire.co/job/publicjobs/f40o9pddXkK0kQSb0Di0ZPVS4vtrFV%2Fv2EZQByZ0Rf_D1qhIUr57HxYzI1cN07jb",
+    "expect_min_chars": 300,
+    "fixture": "tests/fixtures/detail/turbohire-job.json",
+    "fixture_min_chars": 178
+  }
+}

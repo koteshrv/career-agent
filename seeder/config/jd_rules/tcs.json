@@ -1,0 +1,54 @@
+{
+  "id": "tcs",
+  "description": "TCS iBegin (ibegin.tcsapps.com/candidate/next/<locale>/jobs/<id><J|W>) is an Angular shell; its job route GETs /candidate/next/api/<locale>/job/desc/<id> (W = walk-in: .../job/desc/walkin/<id>) after the site's /csrf answers 401 with the session cookie + X-NEXT-XSRF-TOKEN. The API can answer an unknown id with another job, so jobId is checked. Plugin: the CSRF handshake and the apply-by date. The API is what the page renders (final): a title-only record is the whole posting, not a reason to render the Angular shell.",
+  "plugin": true,
+  "match": {
+    "host": "(?:^|\\.)tcsapps\\.com$",
+    "path": "/candidate/next/(?<locale>[a-z]{2}-[A-Z]{2})/jobs/(?<id>\\d+)(?<kind>[JW])/?$",
+    "hosts": ["tcsapps.com"]
+  },
+  "params": {
+    "api_base": "https://ibegin.tcsapps.com/candidate/next/api/{locale}",
+    "csrf_path": "/csrf",
+    "desc_path": "/job/desc/{id}",
+    "walkin_desc_path": "/job/desc/walkin/{id}",
+    "walkin_kind": "W",
+    "token_header": "X-NEXT-XSRF-TOKEN",
+    "token_cookie": "XSRF-TOKEN",
+    "request_token_header": "next-xsrf-token",
+    "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    "csrf_timeout_ms": 10000,
+    "timeout_ms": 15000,
+    "expiry_field": "applyby",
+    "expiry_grace_days": 1
+  },
+  "final": true,
+  "extract": {
+    "record": "payload",
+    "checks": [{"closed_if": {"any": [{"not": {"path": "."}}, {"path": "jobId", "ne_var": "id"}]}}],
+    "text": [
+      {
+        "title": "title",
+        "head": [
+          {
+            "facts": [
+              {"path": "location", "format": "Location: {}"},
+              {"path": "experience", "format": "Experience: {}"},
+              {"path": "role", "format": "Role: {}"},
+              {"path": "skilldetail", "format": "Skills: {}"},
+              {"path": "qualifications", "format": "Qualification: {}"}
+            ]
+          }
+        ],
+        "body": ["description"]
+      },
+      {"body": [{"path": "title", "html": false}]}
+    ]
+  },
+  "canary": {
+    "url": "https://ibegin.tcsapps.com/candidate/next/en-IN/jobs/434101J",
+    "expect_min_chars": 300,
+    "fixture": "tests/fixtures/detail/tcs-job.json",
+    "fixture_min_chars": 193
+  }
+}

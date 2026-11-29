@@ -1,0 +1,66 @@
+{
+  "id": "greenhouse",
+  "description": "Greenhouse: boards-api.greenhouse.io/v1/boards/<board>/jobs/<id>; `content` is HTML-escaped. Company-hosted pages (?gh_jid=N) work when the board is derivable: a board= query param, or the company's providers.json entry. Plugin: only the URL -> board derivation is code.",
+  "plugin": true,
+  "match": {
+    "url": [["^https://(?:job-boards(?:\\.eu)?|boards)\\.greenhouse\\.io/(?<board>[^/?#]+)/jobs/(?<id>\\d+)", "i"]],
+    "hosts": [
+      "greenhouse.io",
+      "databricks.com",
+      "stripe.com",
+      "careers.hellofresh.com",
+      "sumup.com",
+      "coreweave.com",
+      "careers.airbnb.com",
+      "wayve.firststage.co",
+      "helsing.ai",
+      "n26.com",
+      "traderepublic.com",
+      "boomi.com",
+      "druva.com",
+      "thoughtworks.com",
+      "scandit.com",
+      "stability.ai",
+      "highradius.com",
+      "observe.ai"
+    ]
+  },
+  "params": {
+    "job_id_param": "gh_jid",
+    "board_param": "board",
+    "board_in_provider_url": "greenhouse\\.io/(?:v1/boards/)?([^/?#]+)"
+  },
+  "steps": [
+    {
+      "url": "https://boards-api.greenhouse.io/v1/boards/{board|uri}/jobs/{id}?pay_transparency=true",
+      "timeout_ms": 15000
+    }
+  ],
+  "closed_status": [404, 410],
+  "extract": {
+    "text": [
+      {
+        "title": "title",
+        "body": ["content"],
+        "tail": [
+          {
+            "path": "pay_input_ranges",
+            "each": {
+              "template": "{title} {min_cents} - {max_cents} {currency_type}",
+              "defaults": {"title": "Pay range", "currency_type": ""},
+              "number": {"div": 100, "locale": "en-US"}
+            },
+            "join": "\n"
+          }
+        ]
+      },
+      {"body": ["title"]}
+    ]
+  },
+  "canary": {
+    "url": "https://job-boards.greenhouse.io/anthropic/jobs/5436826008",
+    "expect_min_chars": 1000,
+    "fixture": "tests/fixtures/detail/greenhouse-job.json",
+    "fixture_min_chars": 141
+  }
+}

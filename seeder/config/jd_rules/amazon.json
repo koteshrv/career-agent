@@ -1,0 +1,30 @@
+{
+  "id": "amazon",
+  "description": "Amazon (www.amazon.jobs/<lang>/jobs/<id>/..., id numeric or SF-prefixed): the JD is <div id=job-detail-body> (Description / Basic / Preferred qualifications), before the sidebar. A removed job redirects away from /jobs/<id>.",
+  "match": {
+    "url": [["^https://(?:www\\.)?amazon\\.jobs/(?:[a-z]{2}(?:-[a-z]{2})?/)?jobs/(?<id>[A-Z]*\\d+)", "i"]],
+    "hosts": ["amazon.jobs"]
+  },
+  "steps": [{"url": "{url_noquery}", "as": "text", "redirect": "manual", "timeout_ms": 15000}],
+  "closed_status": [404, 410],
+  "closed_on_redirect": true,
+  "extract": {
+    "sources": {
+      "main": {
+        "between": ["id=\"job-detail-body\"", "<div class=\"sidebar\""],
+        "replace": [["<h2[^>]*>", "<br/><br/><b>", "gi"], ["</h2>", "</b><br/>", "gi"]]
+      }
+    },
+    "text": {
+      "title": {"path": "@job.title", "html": false},
+      "body": [{"path": "@main", "post_replace": [["\\s*\\bnull\\s*$", ""]]}]
+    }
+  },
+  "canary": {
+    "url": "https://www.amazon.jobs/en/jobs/10559372/software-engineer-ii",
+    "expect_min_chars": 800,
+    "fixture": "tests/fixtures/detail/amazon-job.html",
+    "title": "Software Engineer II",
+    "fixture_min_chars": 254
+  }
+}

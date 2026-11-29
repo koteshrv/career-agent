@@ -1,0 +1,1038 @@
+
+
+ 
+<!--<!DOCTYPE html>-->
+<html>
+<head>
+<meta http-equiv="Content-Language" content="hi">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="jquery.min.js"  nonce="B63FE3A915FB00976D79215C4E60C868"></script>
+<link rel="stylesheet" href="css/w3.css"  nonce="B63FE3A915FB00976D79215C4E60C868">
+<link rel="stylesheet" href="css/w3-theme-black.css"  nonce="B63FE3A915FB00976D79215C4E60C868">
+<link rel="stylesheet" href="css/font-awesome.min.css"  nonce="B63FE3A915FB00976D79215C4E60C868">
+
+<script nonce="B63FE3A915FB00976D79215C4E60C868">
+$(document).ready(function(){
+  // Add smooth scrolling to all links in navbar + footer link
+  $(".w3-top a").on('click', function(event) {
+    // Make sure this.hash has a value before overriding default behavior
+    if (this.hash !== "") {
+      // Prevent default anchor click behavior
+      event.preventDefault();
+
+      // Store hash
+      var hash = this.hash;
+
+      // Using jQuery's animate() method to add smooth page scroll
+      // The optional number (900) specifies the number of milliseconds it takes to scroll to the specified area
+      $('html, body').animate({
+        scrollTop: $(hash).offset().top
+      }, 900, function(){
+   
+        // Add hash (#) to URL when done scrolling (default click behavior)
+        window.location.hash = hash;
+      });
+    } // End if
+  });
+  
+  $(window).scroll(function() {
+    $(".slideanim").each(function(){
+      var pos = $(this).offset().top;
+
+      var winTop = $(window).scrollTop();
+        if (pos < winTop + 600) {
+          $(this).addClass("slide");
+        }
+    });
+  });
+})
+
+
+function clickCounter() {
+//    if(typeof(Storage) !== "undefined") {
+//        if (localStorage.clickcount) {
+//            localStorage.clickcount = Number(localStorage.clickcount)+1;
+//        } else {
+//            localStorage.clickcount = 1;
+//        }
+//        document.getElementById("result").innerHTML = "Total Visitors : " + localStorage.clickcount ;
+//    } else {
+//        document.getElementById("result").innerHTML = "Sorry, your browser does not support web storage...";
+//    }
+}
+
+</script>
+<script  language=JavaScript nonce="B63FE3A915FB00976D79215C4E60C868">
+<!--
+
+
+var message="Function Disabled!";
+
+///////////////////////////////////
+function clickIE4(){
+if (event.button==2){
+alert(message);
+return false;
+}
+}
+
+function clickNS4(e){
+if (document.layers||document.getElementById&&!document.all){
+if (e.which==2||e.which==3){
+alert(message);
+return false;
+}
+}
+}
+
+if (document.layers){
+document.captureEvents(Event.MOUSEDOWN);
+document.onmousedown=clickNS4;
+}
+else if (document.all&&!document.getElementById){
+document.onmousedown=clickIE4;
+}
+
+document.oncontextmenu== function () {
+    alert(message);
+    return false;
+};
+
+
+// --> 
+</script>
+<script nonce="B63FE3A915FB00976D79215C4E60C868">
+document.addEventListener("DOMContentLoaded", function() {
+    clickCounter();   // replaces onload
+});
+
+// replaces onmousedown="return false"
+document.addEventListener("mousedown", function(e){
+    e.preventDefault();
+}, false);
+
+// replaces onselectstart="return false"
+document.addEventListener("selectstart", function(e){
+    e.preventDefault();
+}, false);
+</script>
+
+<body id="myPage">
+
+<!-- Side Navigation on click -->
+<nav class="w3-sidenav w3-white w3-card-2 w3-animate-left" style="display:none;z-index:2" id="mySidenav">
+  <a href="javascript:void(0)" onclick="w3_close()" class="w3-closenav w3-xxxlarge w3-text-teal">Close
+    <i class="fa fa-remove"></i>
+  </a>
+  <a href="#">Link 1</a>
+  <a href="#">Link 2</a>
+  <a href="#">Link 3</a>
+  <a href="#">Link 4</a>
+  <a href="#">Link 5</a>
+</nav>
+
+<!-- Navbar -->
+<div style="background-color:#01639B;"  class="w3-top">
+ <ul class="w3-navbar w3-left-align" >
+  <li class="w3-hide-medium w3-hide-large w3-opennav w3-right"><a class="w3-hover-white w3-theme-d2" href="javascript:void(0);" onclick="openNav()"><i class="fa fa-bars"></i></a></li>
+  <li><a style="color:white;" href="#myPage"  ><i class="fa fa-home w3-margin-right"></i><!--<img src="bhel1.png">-->Home</a></li>
+  <li  class="w3-hide-small" style=" vertical-align: middle;"><a style="color:white;" href="#openings" class="w3-hover-white">Current Openings </a></li>
+    <li  class="w3-hide-small" style=" vertical-align: middle;"><a style="color:white;" href="http://www.bhel.com"  target=_blank class="w3-hover-white">About BHEL</a></li>
+  <li  class="w3-hide-small" style=" vertical-align: middle;"><a style="color:white;" href="#whybhel" class="w3-hover-white"> Why BHEL?</a> </li>
+ <!-- <li  class="w3-hide-small" style=" vertical-align: middle;"><a style="color:white;" href="#news" class="w3-hover-white">News </a></li> -->
+  <li  class="w3-hide-small" style=" vertical-align: middle;"><a style="color:white;" href="#formats" class="w3-hover-white">Required Formats</a></li>
+  <li  class="w3-hide-small" style=" vertical-align: middle;"><a style="color:white;" href="#archives" class="w3-hover-white">RTI/Archives</a></li>
+
+ <!-- <li  class="w3-hide-small" style=" vertical-align: middle;"><a style="color:white;" href="#pplfocus" class="w3-hover-white">People Focus</a> </li> -->
+            <li  ><a style="color:white;" href="https://www.bhel.com/press-release "  target=_blank >BHEL News & Press Releases</a></li>
+<!--  <li  class="w3-hide-small" style=" vertical-align: middle;"><a style="color:white;" href="#awards" class="w3-hover-white">Awards & Recognition</a> </li> -->
+  <li  class="w3-hide-small" style=" vertical-align: middle;"><a style="color:white;" href="#publicnotice" class="w3-hover-white">Public Notice</a> </li>
+
+  <span style="float:right"><li  class="w3-hide-small" style=" vertical-align: middle;"><a style="color:white;" href="#" class="w3-hover-white">(हिन्दी वेबसाइट)</a> </li>
+ </span>
+  </ul>
+
+  <!-- Navbar on small screens -->
+  <div id="navDemo" class="w3-hide w3-hide-large w3-hide-medium">
+    <ul class="w3-navbar w3-left-align w3-theme">
+     <li  ><a style="color:white;" href="#openings" >Current Openings </a></li>
+       <li  ><a style="color:white;" href="http://www.bhel.com"  target=_blank >About BHEL</a></li>
+  <li  ><a style="color:white;" href="#whybhel" > Why BHEL?</a> </li>
+  <!--<li  ><a style="color:white;" href="#news" >News </a></li> -->
+  <li  ><a style="color:white;" href="#formats" >Required Formats</a></li>
+  <li  ><a style="color:white;" href="#archives" >RTI/Archives</a></li>
+
+  <!--<li  ><a style="color:white;" href="#pplfocus" >People Focus</a> </li> -->
+ <!-- <li  ><a style="color:white;" href="#awards" >Awards & Recognition</a> </li> -->
+         <li  ><a style="color:white;" href="https://www.bhel.com/press-release "  target=_blank >BHEL News & Press Releases</a></li>
+
+  <li  ><a style="color:white;" href="#publicnotice" >Public Notice</a> </li> 
+
+  <span style="float:right"><li  ><a style="color:white;" href="#" >(हिन्दी वेबसाइट)</a> </li>
+ </span>
+    </ul>
+  </div>
+</div>
+
+<!-- Image Header -->
+<div class="w3-display-container w3-animate-opacity">
+<br/><br/>
+  <img src="main_bg.jpg" alt="boat" style="width:100%;min-height:350px;max-height:600px;">
+  <div class="w3-container w3-display-middle w3-margin-bottom">  
+    <button onclick="document.getElementById('id01').style.display='block'" class="w3-btn w3-xlarge w3-hover-teal"  style="color:#fff;background-color:#333E75;" title="BHEL Careers Portal">BHEL Careers Portal</button>
+  </div>
+
+</div>
+
+<!-- Modal -->
+<div id="id01" class="w3-modal">
+  <div class="w3-modal-content w3-card-8 w3-animate-top">
+    <header class="w3-container w3-teal"> 
+      <span onclick="document.getElementById('id01').style.display='none'" class="w3-closebtn"><i class="fa fa-remove"></i></span>
+         <h4>BHEL Careers Portal</h4>
+      <h5>Making in India ... since 1964</h5>
+    </header>
+    <div class="w3-container">
+      <p>Thank you for visiting us.<i class="fa fa-smile-o"></i></p>
+      
+    </div>
+    <footer class="w3-container w3-teal">
+      <p>Corporate Digital Transformation</p>
+    </footer>
+  </div>
+</div>
+
+
+
+<!-- About Row -->
+<!--
+<div class="w3-row-padding w3-padding-64 w3-center"  id="openings">
+<h2> Current Openings ( वर्तमान रिक्तियां)</h2>
+<div style="text-align:left;" class="w3-row-padding w3-card-8">
+<p align="justify">
+<UL class="stdd"> 
+<font face="verdana" size="2">
+<li><a href="../../et_gate2018/jsp/et_eng_index.jsp"  >Recruitment of Engineer Trainees - GATE 2018 / इंजीनियर प्रशिक्षणार्थियों की भर्ती गेट-2018	</a></li>
+<BR/>
+<li><a href="../../law2015/jsp/et_eng_index.jsp"  >Recruitment of Experienced Law Professionals </a></li>
+<BR/>
+<li><a href="../../et_gate2017/jsp/et_eng_index.jsp"  >Recruitment of Engineer Trainees - GATE 2017 / इंजीनियर प्रशिक्षणार्थियों की भर्ती गेट-2017	</a></li>
+<BR/>
+<LI> <a href="http://www.bhel.com/jobs.php"  target=_blank>Others / अन्‍य </a><br>&nbsp; </font>
+</UL> 
+</p>
+</div>
+</div>
+-->
+
+<!-- About Row -->
+
+<div class="w3-row-padding w3-padding-64 w3-center"  id="openings">
+<h2> Current Openings ( वर्तमान रिक्तियां)</h2>
+<!--<h2> News ( समाचार )</h2> -->
+<div style="text-align:left;" class="w3-row-padding w3-card-8 ">
+<p align="justify">
+
+<table height=180><tr class=stdde>
+<td valign=top></td><td>
+<div align="left">
+<p><font size=3>
+
+ <table width="100%" height="32" border="0" cellpadding="0" cellspacing="0" bgcolor="#FFFFFF">
+  <tr class=stdh>
+    <td width="100%" height="20" align="center" valign="middle" bgcolor="#CCCCCC"><span class="lrgblb"><strong>Regular Recruitment   </strong></span></td>
+  </tr>
+</table>
+
+<br/>
+<img src="arrow3.gif"><a href="#"><b> Artisan Recruitment – 2027</a></b>   &nbsp;  <br/>  
+
+
+<UL> 
+<LI> <a href="ar_2027/Artisan_Detailed AD.pdf"  target =_blank>Detailed Advertisement</a>&nbsp;&nbsp;(<a href="ar_2027/Artisan Corrigendum.pdf"  target =_blank>Corrigendum to Detailed AD</a>) / &nbsp;&nbsp;(<a href="ar_2027/Artisan Corrigendum_II.pdf"  target =_blank>Corrigendum II to Detailed AD</a>)
+ <li><a href="ar_2027/Artisan - Breakup of Vacancies.pdf"  target =_blank>Break-up of Unit wise Vacancies</a></li>
+<LI> Newspaper Advertisement (<a href="ar_2027/Employment News English AD.pdf"  target =_blank>English</a>/<a href="ar_2027/Employment News Hindi AD.pdf"  target =_blank>Hindi</a>)
+<LI> <a href="ar_2027/Compassionate Consideration.pdf"  target =_blank>Compassionate Consideration </a> 
+<LI> <a href="ar_2027/Bhel_medical_examination_rules.pdf"  target =_blank>BHEL Medical Examination Rules </a> 
+<LI> <a href="ar_2027/FAQs Artisans_Updated.pdf" target=_blank >FAQs-Updated</a>
+<LI> <a href="ar_2027/Experience Certificate Proforma.pdf" target=_blank >Experience Format (For Age Relaxation) </a>
+<LI> <a href="ar_2027/BHEL Exam Pattern.pdf" target=_blank >BHEL Exam Pattern</a>
+<LI> <a href="ar_2027/BHEL Artisan - CBE Syllabus.pdf" target=_blank >BHEL Artisan Exam Syllabus</a>
+<LI><a href="https://cdn.digialm.com/EForms/configuredHtml/33192/102813/o0zKIYO3CqWa8uMPmN/login.html"> Apply Online </a>
+
+
+
+
+</UL>
+<!--
+<br/>
+<img src="arrow3.gif"><a href="#"><b> Artisan Recruitment – 2025</a></b>   &nbsp;  <br/>  
+
+
+<UL> 
+<li><STRONG><a href="ar_2025/Skill Test Result Declaration.pdf">BHEL Artisan – Skill Test Result Declaration </a></STRONG></li>
+<li><STRONG>The Question Paper for Artisan Recruitment (post objection management) are now available in the <a href="https://cdn.digialm.com:443//EForms/configuredHtml/1258/94876/login.html">candidates’ login </a>. All candidates are advised to download and retain a copy of the same for future reference, as the access link shall remain active only up to 30th April, 2026</STRONG></li>
+
+<li><STRONG><a href="ar_2025/Public Notice_Result Processing.pdf">BHEL Shortlisting Methodology. </a></STRONG></li>
+
+<li><STRONG>Document Verification cum Skill Test Call Letters have been issued to shortlisted candidates. Candidate may check their Score Card and Call Letters (if shortlisted) in their personal <a href="https://www.digialm.com/EForms/configuredHtml/1258/94876/login.html ">LOGIN – here.</a></STRONG></li>
+<li><STRONG><a href="ar_2025/Unit wise Cut Off_Artisans 2026.pdf">Cut-Off Marks for shortlisting to Document Verification cum Skill Test stage. </a></STRONG></li>
+
+-->
+<!--
+<LI> <STRONG><font color='red'><a href="ar_2025/BHEL Re-Exam Update.pdf"  target =_blank>Update on BHEL Artisan Re-Exam</a></font> </STRONG><br/></li>
+<li><STRONG> The objection management link will be made live from 15.01.2026 (10:00 AM) - 17.01.2026 (11:55 PM). </STRONG></li>
+
+<LI> <STRONG><font color='red'><a href="ar_2025/Public Notice 2.pdf"  target =_blank>Public Notice for BHEL Artisan Exam</a></font> </STRONG><br/></li>
+<br/>
+<li><STRONG> Objection Management Window for Artisan Recruitment – 2025 has been made LIVE. Please access your account for more information. </STRONG></li>
+<LI> 
+  <STRONG>Admit Cards for Computer Based Examination for Artisan Recruitment – 2025 has been issued. Kindly check Individual Logins to <a href="https://cdn.digialm.com//EForms/configuredHtml/1258/94876/login.html"  target =_blank>download</a> Admit Cards
+    </STRONG>
+</LI>
+<LI> 
+  <STRONG>Last date for Application Submission for Artisan Recruitment – 2025 has been extended
+  Computer Based Examination for Artisan Recruitment – 2025 is scheduled on 8th October, 2025 (Wednesday). 
+  <ul>
+ 
+  </ul>
+  </STRONG>
+</LI> -->
+<!--
+<LI> <a href="ar_2025/Artisan_Detailed AD_110825.pdf"  target =_blank>Detailed Advertisement</a>
+ <li><a href="ar_2025/BHEL Artisans Addendum.pdf"  target =_blank>BHEL Addendum for Best Apprentice/ Runners-up Apprentice</a></li>
+<LI> Newspaper Advertisement (<a href="ar_2025/BHEL Employment News AD_Artisans 2025_English.pdf"  target =_blank>English</a>/<a href="ar_2025/BHEL Employment News AD_Artisans 2025_Hindi.pdf"  target =_blank>Hindi</a>)
+<LI> <a href="ar_2025/Compassionate Consideration.pdf"  target =_blank>Compassionate Consideration </a> 
+<LI> <a href="ar_2025/Bhel_medical_examination_rules.pdf"  target =_blank>BHEL Medical Examination Rules </a> 
+<LI> <a href="ar_2025/FAQs Artisans.pdf" target=_blank >FAQs</a>
+<LI><a href="https://cdn.digialm.com//EForms/configuredHtml/1258/94876/Index.html"> Apply Online </a>
+<LI><a href="ar_2025/Artisans_Vacancy Breakup_Final.pdf"> Detailed Vacancy breakup </a>
+
+<LI> <a href="ar_2025/Experience Certificate Proforma.pdf" target=_blank >Experience Certificate Proforma (For Age Relaxation) </a>
+<LI> <a href="ar_2025/BHEL Exam Pattern.pdf" target=_blank >BHEL Exam Pattern</a>
+<LI> <a href="ar_2025/BHEL Artisan - CBE Syllabus.pdf" target=_blank >BHEL Artisan Syllabus</a>
+
+</UL>
+-->
+         
+<!--
+ <img src="arrow3.gif"><b><a href="https://edn.bhel.com/assets/img/recruit/Lat_Adv.pdf">Recruitment of Experienced Engineering Professionals On Lateral Basis For Electronics Division (EDN), Bengaluru </a> / (<a href="https://ednnet.bhel.in/LateralRecruitment/">Apply Online</a>) / (<a href="static/Corrigendum_EDN_2025_2.pdf">Corrigendum </a>)  &nbsp;  </b><br/>   
+
+<br/>
+<img src="arrow3.gif"><a href="#"><b> Recruitment of Project Directors at AGM/GM Level</a></b>  &nbsp;  <br/>  
+<UL> 
+
+<LI> <a href="pd_2025/Lateral_PD_Detailed Advertisement.pdf"  target =_blank>Detailed Advertisement</a>-->
+<!--<ul><LI> <a href="st_2023/Corrigendum.pdf"  target =_blank>Corrigendum to the Detailed Advertisement</a></ul>
+<LI> Newspaper Advertisement (<a href="pd_2025/Newspaper Advertisement_Eng.pdf"  target =_blank>English</a>/<a href="pd_2025/Newspaper Advertisement_Hindi.pdf"  target =_blank>Hindi</a>)
+<LI> <a href="pd_2025/Compassionate Consideration.pdf"  target =_blank>Compassionate Consideration </a> 
+<LI> <a href="pd_2025/Bhel_medical_examination_rules.pdf"  target =_blank>BHEL Medical Examination Rules </a> 
+<LI> <a href="pd_2025/BHEL Exam Pattern.pdf" target=_blank >BHEL Exam Pattern</a>
+<LI> <a href="pd_2025/BHEL Exam Syllabus.pdf" target=_blank >BHEL Exam Syllabus</a>
+<LI> <a href="pd_2025/HOW TO APPLY.pdf" target=_blank >How to Apply</a> 
+<LI><a href="https://ednnet.bhel.in/PDRecruitment"> Apply Online </a>
+<LI><a href="pd_2025/Result.pdf"> Results </a>
+
+<ul>  
+<LI> <a href="" target =_blank  >Candidate Login</a>
+
+</UL>
+</UL>
+-->
+<!--<br/>
+
+<img src="arrow3.gif"><a href="#"><b> Recruitment of General Manager (Law) at the Corporate Office</a></b>  &nbsp;  <br/>  
+<UL> 
+
+<LI> <a href="gm_law_2025/Lateral_GM Law_Detailed Advertisement.pdf"  target =_blank>Detailed Advertisement</a>
+<!--<ul><LI> <a href="st_2023/Corrigendum.pdf"  target =_blank>Corrigendum to the Detailed Advertisement</a></ul>
+<LI> Newspaper Advertisement (<a href="gm_law_2025/Newspaper Advertisement_Eng.pdf"  target =_blank>English</a>/<a href="gm_law_2025/Newspaper Advertisement_Hindi.pdf"  target =_blank>Hindi</a>)
+<LI> <a href="pd_2025/Compassionate Consideration.pdf"  target =_blank>Compassionate Consideration </a>
+<LI> <a href="gm_law_2025/Bhel_medical_examination_rules.pdf"  target =_blank>BHEL Medical Examination Rules </a> 
+<LI> <a href="pd_2025/BHEL Exam Pattern.pdf" target=_blank >BHEL Exam Pattern</a>
+<LI> <a href="pd_2025/BHEL Exam Syllabus.pdf" target=_blank >BHEL Exam Syllabus</a>
+<LI> <a href="pd_2025/HOW TO APPLY.pdf" target=_blank >How to Apply</a> 
+<LI> <a href="https://ednnet.bhel.in/LawRecruitment"> Apply Online </a>
+<LI> <a href="gm_law_2025/Result Notification_GM LAW.pdf"  target =_blank> Results</a>
+<ul>  
+<LI> <a href="" target =_blank  >Candidate Login</a>
+
+</UL>
+</UL>-->
+
+<br/>
+
+
+ <table width="100%" height="32" border="0" cellpadding="0" cellspacing="0" bgcolor="#FFFFFF">
+  <tr class=stdh>
+    <td width="100%" height="20" align="center" valign="middle" bgcolor="#CCCCCC"><span class="lrgblb"><strong>Recruitment of Consultants/Experts/Deputation    </strong></span></td>
+  </tr>
+</table>
+<br/> 
+  <b>                
+
+<img src="arrow3.gif"><a href="https://careers1.bhel.in/lateral2020/jsp/et_eng_index.jsp"><b>Engagement of Consultants for various projects of BHEL – HPEP, Hyderabad - Extension</b> </a>  &nbsp;  <br/>   
+  
+<br/>
+<br/>
+
+ <table width="100%" height="32" border="0" cellpadding="0" cellspacing="0" bgcolor="#FFFFFF">
+  <tr class=stdh>
+    <td width="100%" height="20" align="center" valign="middle" bgcolor="#CCCCCC"><span class="lrgblb"><strong>Recruitment of FTA/ Part-Time positions </strong></span></td>
+  </tr>
+</table>
+<br/>
+   <img src="arrow3.gif"><b>Recruitment Of Experienced Hindi Translator on Fixed Tenure Basis for 2 Years at BHEL PSSR Chennai :</b>(<a href="static/Advertisement_FTA_English Version_PSSR.pdf">Advt. English </a> / <a href="static/Advertisement_FTA_Hindi Version_PSSR.pdf">Hindi  </a>): <a href="static/CORRIGENDUM FTA HT_PSSR.pdf">Last Date for Application Extended</a> : <a href='https://pssr.bhel.com/FTA_Hindi/home.jsp'>Click here to apply </a><br/>   
+
+ 
+  <img src="arrow3.gif"><b>Engagement for the Post of HINDI TRANSLATOR GR III on Fixed Tenure Basis at BHEL, BAP Ranipet  : </b>(<a href="static/Advertisement_FTA_English Version_BAP_Ranipet_V1_12.11.2026.pdf">Advt. English </a> / <a href="static/Advertisement_FTA_Hindi Version_BAP_Ranipet_V1.pdf">Hindi</a>). <a href='https://bap.bhel.com/fta_hindi/home.jsp'>Click here to apply </a><br/>   
+
+  <img src="arrow3.gif"><b>Engagement of Part-Time Medical Consultant (PTMC-SPECIALIST) for BHEL PSER Kolkata  : </b>(<a href="static/Avertisement Copy - BHEL-PSER-PTMC-2026-02.pdf">Advertisement </a>) /  (<a href="static/Application Form PTMC PSER NOV26.docx">Application Form </a>)<br/>   
+
+  <img src="arrow3.gif"><b>Recruitment for the post of FTA- Translator Gr.III at BHEL, CFP, Rudrapur </b>(<a href="static/Detailed ad of Recruitment for the post of FTA Translator Gr.III in BHEL, CFP, Rudrapur.pdf">Advertisement </a>)<br/>   
+
+  <img src="arrow3.gif"><b>Engagement of FTA HSE - BHEL, TBG  </b>(<a href="https://bplcareers.bhel.com/fta_tbg/career.jsp">Advertisement / List of Shortlisted Candidates </a> / <a href="static/TBG_HSE_FTA_List_of_Selected_Candidates_2026.PDF">List of selected candidates </a>)<br/>   
+
+
+  <img src="arrow3.gif"><b>Engagement of Part-Time Medical Consultant (PTMC-MBBS) for Delhi/Noida based Dispensaries through Walk-in Interview to be held on 22.10.2026. </b>(<a href="static/PTMC Advertisement_Oct, 2026.pdf">Advertisement </a>) /  (<a href="static/PTMC Biodata Form Oct2026.pdf">Biodata Form </a>)<br/>   
+
+  
+  <img src="arrow3.gif"><b>Engagement of Part Time Medical Consultants for Medical Department, Transformer Plant, BHEL Jhansi </b>(<a href="static/PTMC ADVT PDF Jhansi oct26.pdf">Advt.</a> )<br/>   
+
+  <img src="arrow3.gif"><b>Advertisement for the post of  Hindi Translator GR III ( Fixed Tenure Appointment)  - BHEL, Corp. R&D </b>(<a href="static/RAJBHASHA FTA LONG AD 2026 Bilingual.pdf">Advt.</a> )<br/>   
+
+  <img src="arrow3.gif"><b>Engagement of Part-Time Medical Consultants (PTMCs) at PSSR, Chennai : </b>(<a href="static/PTMC Advt.- English_PSSR_092026.pdf">Advt. English </a> / <a href="static/PTMC Advt- Hindi_PSSR_092026.pdf">Hindi  </a>). <a href='static/Application_PSSR_092026.pdf'>Click here to apply </a><br/>   
+
+  <img src="arrow3.gif"><b>Engagement of Part-Time Medical Consultant (PTMC)- BHEL, IVP Goindwal  </b>(<a href="static/IVP PTMC Advertisement _2026.pdf">Advertisement </a>). <a href='static/Corrigenda PTMC IVP 01092026.pdf'>Corrigenda - Due Date 12.09.2026</a><br/>   
+
+  
+  <img src="arrow3.gif"><b>Engagement of Project Engineers on Fixed Tenure Basis- For Defence and Aerospace Business Group (ESD), EDN, Bengaluru </b>(<a href="https://ednnet.bhel.in/FTARecruitment/">Advertisement </a>)<br/>   
+  
+  <img src="arrow3.gif"><b>Engagement of Part-Time Medical Consultant (PTMC-SPECIALIST) for Delhi/Noida based Dispensaries through Walk-in Interview to be held on 19.08.2026 : </b>(<a href="static/PTMC_Advt_Corp_AUG_2026.pdf">Advertisement </a>) /  (<a href="static/PTMC_Biodata_Form_Corp_AUG_2026.pdf">Biodata Form </a>)<br/>   
+  
+  <img src="arrow3.gif"><b>Advertisement for engagement of Assistant Technical Consultants for Testing Department, Transformer Plant, BHEL Jhansi : </b>(<a href="static/Advertisement_assistant_technical_consultant_jhansi.pdf">Advertisement  </a>) <br/>   
+  
+
+
+<!--
+ <img src="../image/arrow3.gif"><a href="../static/PTMC long ADV with Applications 2021.pdf"><b>Advertisement for Part Time Medical Consultants (Specialist/Super Specialists)-HPEP, Hyderabad</b> </a>  &nbsp;  <br/>   
+
+
+  <img src="../image/arrow3.gif"><a href="https://hwr.bhel.com/recruitment/gdmo/index.jsp"><b>Recruitment for the post of General Duty Medical Officers (GDMOs) on Fixed Tenure Appointment (FTA) basis</b> </a>  &nbsp;  <br/>   
+
+
+  <img src="../image/arrow3.gif"><a href="https://pserapp.bhel.com:8082/PSERMIR/FTA_Recruitment_Civil/home.jsp"><b>BHEL PSER needs experienced Engineers and Supervisors in Civil discipline  on Fixed Tenure Appointment basis</b> </a>  &nbsp;  <br/>   
+
+  <img src="../image/arrow3.gif"> <a href="../static/advt_ptmc_spl_2_2022.pdf">Advertisement for Part Time Medical Consultants(Specialist) - HPBP Trichy . </a>
+       <a href="../static/advt_ptmc_spl_biodata.pdf">(Biodata)</a><br/>
+        <img src="../image/arrow3.gif"> <a href="../static/advt_ptmc_mbbs_1_2022.pdf">Advertisement of Part Time Medical Consultants(MBBS) - HPBP Trichy. </a>
+       <a href="../static/advt_ptmc_mbbs_biodata.pdf">(Biodata)</a><br/>
+ 
+ <img src="../image/arrow3.gif"><a href="../../lateral2020/jsp/et_eng_index.jsp"><b>Engagement of Senior Consultant in Finance in BHEL</b> </a>  &nbsp;  <br/>   
+
+    <img src="../image/arrow3.gif"><a href="../../lateral2020/jsp/et_eng_index.jsp"><b>Engagement of Lead Consultant in BHEL</b> </a>  &nbsp;  <br/>   
+
+    <img src="../image/arrow3.gif"><a href="../../lateral2020/jsp/et_eng_index.jsp"><b>Engagement of Young Professionals in BHEL</b> </a>  &nbsp;  <br/>   
+
+       <img src="../image/arrow3.gif"><a href="../../lateral2020/jsp/et_eng_index.jsp"><b>Engagement of Senior Consultant for Project Management at Industry Sector, BHEL</b> </a>  &nbsp;  <br/>   
+
+     <img src="../image/arrow3.gif"><a href="../../lateral2020/jsp/et_eng_index.jsp"><b>Engagement of Senior/ Lead Consultant for Project Management in NBG</b> </a>  &nbsp;  <br/>   
+
+ <img src="../image/arrow3.gif"><a href="../static/Advertisement for Engagement of Part Time Medical Consultant for BHEL EDN Bengaluru.pdf"><b>Advertisement for Engagement of Part Time Medical Consultants for BHEL EDN Bengaluru</b> </a>  &nbsp;  <br/>   
+
+     <img src="../image/arrow3.gif"><a href="../static/PTMC Advertisement Rudrapur 10 Sep 21.pdf"><b>Advertisement for the post of Part Time Medical Consultant (PTMC) in BHEL-CFP Unit, Rudrapur </b> </a>  &nbsp;  <br/>   
+  
+    <img src="../image/arrow3.gif"><a href="../static/Advt_for_engagement_of_PTMC-MBBS_CO_sep2021.pdf"><b>Advertisement for the post of Part Time Medical Consultant (PTMCs), BHEL, Corporate Office, New Delhi through Walk-in Interview</b> </a>  &nbsp;  <br/>   
+
+ 
+   <img src="../image/arrow3.gif"><a href="../static/Part Time Medical Consultants (PTMC)-HPVP.pdf"><b>Advertisement for the posts of PTMCs in HPVP Unit, Visakhapatnam</b> </a>  &nbsp;  <br/>   
+
+   <img src="../image/arrow3.gif"><a href="../static/CRND-PTMC-2021- ADVT and APPLICATION.pdf"><b>Advertisement for the post of  Part Time Medical Consultants (PTMCs) - 01/2021 - BHEL, Corp. R&D</b> </a>  &nbsp;  <br/>   
+
+   <img src="../image/arrow3.gif"><a href="../static/Advertisement for Part Time Medical Consultant PTMC, BAP, Ranipet.pdf"><b>Advertisement for Part Time Medical Consultants-08/2021- BAP, Ranipet</b> </a>  &nbsp;  <br/>   
+
+<img src="../image/arrow3.gif"><a href="../../lateral2020/jsp/et_eng_index.jsp"><b>Engagement of Senior Associate Consultant for Flue Gas Desulphurisation system  </b>   &nbsp;  <br/>   
+
+   <img src="../image/arrow3.gif"><a href="../static/advt_ptmc_spl_04_2021.pdf"><b>Advertisement for Part Time Medical Consultants(Specialist) - HPBP Trichy </b> </a> (<a href="../static/advt_ptmc_spl_biodata_2021.pdf">Biodata</a>)  &nbsp;  <br/>   
+
+   <img src="../image/arrow3.gif"><a href="../static/PTMC_SBD_2021_1.pdf"><b>Advertisement for Part Time Medical Consultants - SBD/ISG Bengaluru </b> </a>  &nbsp;  <br/>   
+
+<img src="../image/arrow3.gif"><a href="../../lateral2020/jsp/et_eng_index.jsp"><b>Post of Lead Consultant for Operations Management Function </b>   &nbsp;  <br/>   
+
+   <img src="../image/arrow3.gif"><a href="../static/HEEP PTMC Advt No.03_2021.pdf"><b>Advertisement for the post of  Part Time Medical Consultants (PTMCs) - 03/2021 - BHEL, Haridwar</b> </a>  &nbsp;  <br/>   
+
+   <img src="../image/arrow3.gif"><a href="../static/Advertisement for Part Time Medical Consultants-022021- BHEL Haridwar.pdf"><b>Advertisement for Part Time Medical Consultants-02/2021- BHEL Haridwar</b> </a>  &nbsp;  <br/>   
+<ul>
+<li><font color="red"><a href="../static/Updates -Advertisement No. HWR 02_2021 dated 12.05.2021.pdf"><b>UPDATES- Advertisement for Part Time Medical Consultant-02/2021-BHEL Haridwar. </b> </a>  &nbsp; </font> </li>  
+</ul>
+
+
+	 <img src="../image/arrow3.gif"><a href="../static/Detailed Advertisement HWR-28.04.2021.pdf"><b>Detailed Advertisement- Engagement of PTMC 2021-BHEL Haridwar </b> </a> (<a href="../static/BIODATA FORM HWR-28.042021.pdf">Biodata</a>)  &nbsp;  <br/>   
+ 
+  <img src="../image/arrow3.gif"><a href="../static/Advt for walk in interview.pdf"><b>Advertisement for Part Time Medical Consultants -HPEP, Hyderabad through walk-in-interview  for augmenting COVID facilities</b> </a>  &nbsp;  <br/>   
+
+ <img src="../image/arrow3.gif"><a href="../static/PTMO Adv HPEP 2021.pdf"><b> Advertisement for Part Time Medical Consultants -HPEP, Hyderabad.</b> </a>  &nbsp;  <br/>   
+
+<img src="../image/arrow3.gif"><a href="../../lateral2020/jsp/et_eng_index.jsp"><b>Engagement of Senior Consultant for Project Management in NBG </b>   &nbsp;  <br/>   
+
+<img src="../image/arrow3.gif"><a href="../static/advt_ptmc_mbbs_2021.pdf"><b>Advertisement of Part Time Medical Consultants(MBBS) - HPBP Trichy  </a> <a href="../static/advt_ptmc_mbbs _biodata_2021.pdf">(Biodata)&nbsp; </b> <br/>   
+
+<img src="../image/arrow3.gif"><a href="../../lateral2020/jsp/et_eng_index.jsp"><b>Engagement of Lead Consultant/ Senior Advisor for Project Management </b>   &nbsp;  <br/>   
+
+<img src="../image/arrow3.gif"><a href="../../lateral2020/jsp/et_eng_index.jsp"><b>Engagement of Expert in Oil & Gas Business</b>   &nbsp;  <br/>   
+<img src="../image/arrow3.gif"><a href="../../lateral2020/jsp/et_eng_index.jsp"><b>Engagement of Senior Consultant/ Lead Consultant </b>   &nbsp;  <br/>   
+
+  <img src="../image/arrow3.gif"><a href="../static/PTMC-PSYCHIATRIST Biodata Form.pdf"><b>Advertisement for Part Time Medical Consultant-Psychiatrist for Delhi & NCR region</b> </a>  &nbsp;  <br/>   
+
+   <img src="../image/arrow3.gif"><a href="../static/CO PTMC Biodata Form.pdf"><b>Advertisement for Part Time Medical Consultants - Dispensaries in Delhi & NCR region.</b> </a>  &nbsp;  <br/>   
+
+   <img src="../image/arrow3.gif"><a href="../static/advt_ptmc_spl_2021.pdf"><b>Advertisement for Part Time Medical Consultants(Specialist) - HPBP Trichy </b> </a> (<a href="../static/advt_ptmc_spl _biodata_2021.pdf">Biodata</a>)  &nbsp;  <br/>   
+
+<img src="../image/arrow3.gif"><a href="../static/VIG_DEPTN_AD_042021.pdf"><b> Requirement of Vigilance Personnel on Deputation basis</b> </a>  &nbsp;  <br/>   
+
+<img src="../image/arrow3.gif"><a href="../static/Detailed Advertisement PTMO HERP 02-21.pdf"><b>Advertisement for Part Time Medical Officer – HERP Varanasi</b>   &nbsp;  <br/>   
+
+<img src="../image/arrow3.gif"><a href="../static/Civil Expert on Deputation Basis Advertisement.pdf"><b>Recruitment of CIVIL EXPERTS on Deputation Basis  </b>   &nbsp;  <br/>   
+
+<img src="../image/arrow3.gif"><a href="../static/PTMC_Advt_HPEP_2020_1.pdf"><b> Advertisement for Part Time Medical Consultants -HPEP, Hyderabad</b> </a>  &nbsp;  <br/>   
+<ul>
+<li><font color="red"><i>With reference to the clause "BHEL reserves the right to reschedule/cancel/suspend/terminate the process without assigning any reasons and alter the terms and conditions at any time due to any exigency. The decision of the Management will be final and no appeal will be entertained” mentioned in the advertisement published vide Advt. No. PTMC/2020/01 dated 16.09.2020, this is to inform that this advertisement stands cancelled.”&nbsp; </i></font> </li>  
+</ul>
+
+<img src="../image/arrow3.gif"><a href="../../lateral2020/jsp/smc_index.jsp"><b> Engagement of Senior Consultant (Medical) in BHEL</b>   &nbsp;  <br/>   
+
+<img src="../image/arrow3.gif"><a href="../../lateral2020/jsp/et_eng_index.jsp"><b> Engagement of Young Professionals in BHEL</b>   &nbsp;  <br/>   
+
+<img src="../image/arrow3.gif"><a href="../static/News_Paper_Advt_emrp_2020.pdf"><b>Advertisement for Part Time Medical Officer -EMRP, Mumbai  </b>   &nbsp;  <br/>   
+
+<img src="../image/arrow3.gif"><a href="../static/Engagement of Young Professional for Corporate - HR.pdf"><b> Engagement of Young Professional for Corporate - HR</b>   &nbsp;  <br/>   
+<ul>
+<li><font color="red"><a href="../static/NIRF_Rankings.pdf"><b>NIRF Top 50 Management Institutes</b>   &nbsp; </font> </li>  
+</ul>
+
+
+<img src="../image/arrow3.gif"><a href="../static/Final Advertisment- Power Sector- Senior Advisor.pdf"><b> Engagement of Senior Advisor- Power Sector, BHEL</b>   &nbsp;  <br/>   
+
+<img src="../image/arrow3.gif"><a href="../static/CE_02_2020 _Senior_Advisors_for_DABG.pdf"><b> Engagement of Senior Advisors- Land Systems, Air Force and Navy for Defence and Aerospace Business Group (DABG), Industry Sector BHEL</b>   &nbsp;  <br/>   
+
+<img src="../image/arrow3.gif"><a href="../static/advt_ptmc_edn_2020.pdf"><b> Advertisement : Engagement of Part Time Medical Consultant (PTMC) for EDN Bangalore</b>   &nbsp;  <br/>   
+
+<img src="../image/arrow3.gif"><a href="../static/advt_ptmc_hpbp_try_2020_email.pdf"><b> Advertisement of Part Time Medical Consultants(MBBS) - HPBP Trichy</b>   &nbsp;  <br/>   
+<ul>
+<li><font color="red"><a href="../static/biodata.docx"><b>Biodata</b>   &nbsp; </font> </li>  
+</ul>
+<img src="../image/arrow3.gif"><a href="../static/Advt_ptmc_pssr_2020.pdf"><b>Advertisement for Part Time Medical Consultant –PSSR, CHENNAI </b>   &nbsp;  <br/>   
+
+<img src="../image/arrow3.gif"><a href="../static/Advt_CE_01_2020_Application_Upload.pdf"><b>Engagement of Lead Consultant for Power Sector</b>   &nbsp;  <br/>   
+<ul>
+<li><font color="red"><a href="../static/Corrigendum-1 Advt CE02-2020.pdf"><b>Extension of last date for submission of applications</b>   &nbsp; </font> </li>  
+</ul>
+
+<img src="../image/arrow3.gif"><a href="../../lateral2019/jsp/et_eng_index.jsp"><b> RECRUITMENT- Experienced Engineering Professionals -2019</b>   &nbsp;  <br/>   
+<ul>
+<li><font color="red"><a href="../../lateral2019/static/Cancellation.pdf"><b>Latest Update</b>   &nbsp; </font> </li>  
+</ul>
+
+<img src="../image/arrow3.gif"><a href="../static/Advt_ptmc_pser_2020.pdf"><b>Advertisement for Part Time Medical Consultant –PSER, Kolkata</b>   &nbsp;  <br/>   
+
+
+  
+<img src="../image/arrow3.gif"><a href="../static/PTMC_advertisement_final_hpep_122019.pdf"><b>Advertisement for Part Time Medical Consultants -HPEP, Hyderabad</b>   &nbsp;  <br/>   
+
+
+<img src="../image/arrow3.gif"><a href="http://service.bheledn.co.in/FTARecruitment/"><b>Recruitment of Project Engineers/Diploma holders in civil engineering on Fixed Tenure Basis</b>   &nbsp;  <br/>   
+
+
+<img src="../image/arrow3.gif"><a href="../static/Advt_CE_02_2019_Application.pdf"><b>Notification/Advertisement for Engagement of Consultants on Part Time Per Diem Basis for Field Engineering Services and PG Tests at Sites under BAP Ranipet</b>   &nbsp;  <br/>   
+
+<img src="../image/arrow3.gif"><a href="../static/ADVERTISEMENT_BAP_PTMC-2019.pdf"><b>Advertisement of Part Time Medical Consultants – BAP / Ranipet</b>   &nbsp;  <br/>   
+
+<img src="../image/arrow3.gif"><a href="../static/advt_ptmc_hpbp_try_2019.pdf"><b>Advertisement of Part Time Medical Consultants - HPBP Trichy</b>   &nbsp;  <br/>   
+
+<img src="../image/arrow3.gif"><a href="../static/Advt_CE01-2019_Lead Consultant_Power Sector.pdf"><b>Notification/Advertisement for Engagement of Lead Consultant for Power Sector Projects in BHEL/Place of Posting- New Delhi</b>   &nbsp;  <br/>   
+<ul>
+<li><font color="red"><a href="../static/Advt_Power Sector_Lead Consultant_Corrigendum-1.pdf"  >-	Corrigendum-1 (Lead Consultant-Power Sector)</a></font></li>
+</ul> 
+
+
+<!--<img src="../image/arrow3.gif"><a href="../../et_2019/jsp/et_eng_index.jsp"><b> RECRUITMENT- Engineer Trainee and Executive Trainee (HR & Finance)- 2019</b>   &nbsp;  <br/>   
+<ul>
+<li><font color="red"><a href="../../et_2019/jsp/et_eng_index.jsp"  >-	Provisional Offer Letters Issued- Check 'Applicant Login'-for more details</a></font></li>
+</ul> 
+
+<img src="../image/arrow3.gif"><a href="http://www.bhelisg.com:8080/FTARecruitment/ "><b>Recruitment of FTA Engineers / Supervisors in Engineering Discipline for ISG, Bengaluru 2019</b>   &nbsp;  <br/>   
+
+
+<img src="../image/arrow3.gif"><a href="http://intapp.pssr.bhel.com:9082/Lateral_Recruitment/"><b>Recruitment of Experienced Civil Engineers in Manager (E4) and Sr. Manager (E5) positions on Lateral Entry Mode for appointment at Project Sites of the Company</b>   &nbsp;  <br/>   
+
+
+
+<img src="../image/arrow3.gif"><a href="../static/advt_ptmc_heep_hwr_2019.pdf"><b> Advertisement of Part Time Medical Consultants (2019)-HEEP Haridwar</b>   &nbsp;  <br/>   
+
+
+<img src="../image/arrow3.gif"><a href="../static/ptmc_hyd_mar2019_advt.pdf"><b>Advertisement for Part time Medical Consultants- HPEP, Hyderabad</b>   &nbsp;  <br/>   
+
+<img src="../image/arrow3.gif"><a href="http://intapp.pssr.bhel.com:9082/FTA_Recruitment_Civil/"  ><b>Recruitment of FTA-Engineer (Civil) and FTA-Supervisors (Civil) on Fixed Tenure Appointment basis for PSSR and PSWR Project Sites</b>   &nbsp;  <br/>   
+
+<img src="../image/arrow3.gif"><a href="http://intapp.bhelpssr.co.in:9082/FTA_Recruitment/"  ><b>Recruitment of FTA-Safety Officers on Fixed Tenure Appointment basis for PSSR, PSWR and PSER Project Sites </b>   &nbsp;  <br/>   
+
+
+<img src="../image/arrow3.gif"><a href="https://trichy.bhel.com/careers/"  ><b>Recruitment of Artisans on Fixed Tenure Basis for HPBP, Trichy  </b>   &nbsp;  <br/>   
+
+<img src="../image/arrow3.gif"><a href="../static/Online_Advertisement_Law2018.pdf"  ><b>Advertisement for Law Officers Recruitment at E1 Level through CLAT – 2018  </b>   &nbsp;  <br/>   
+<ul>
+<li><font color="red"><a href="../../lawpdf_2018/et_querf.jsp"  >-	Provisional Offer Letters Issued- Check 'Latest Status' </a></font></li>
+</ul> 
+
+
+<img src="../image/arrow3.gif"><a href="http://career.bheledn.co.in/FTARecruitment"  ><b>Recruitment of Project Engineers and Supervisors  on Fixed Tenure Basis for EDN/ISG Bangalore  </b>   &nbsp;  <br/>   
+
+
+<img src="../image/arrow3.gif"><a href="../static/med_advt_eng_2018.pdf"  ><b>Recruitment of Medical Professionals </b>   &nbsp;  <br/>  
+<ul>
+<li><a href="http://careers.bhelbpl.co.in/med2018/atr_main.jsp"  ><font color="red">Click here to Apply</font></a></li>
+</ul> 
+-->
+
+<!--
+<img src="../image/arrow3.gif">
+<a href="../../et_gate2018/jsp/et_eng_index.jsp"  ><b>Recruitment of Engineer Trainees - GATE 2018 /  इंजीनियर प्रशिक्षणार्थियों की भर्ती गेट-2018 </b>   &nbsp;  <br/>   
+<ul>
+<li><font color="red"><a href="../../etpdf_2018/et_querf.jsp"  >ET Provisional Offer Letters Issued- Check 'Latest Status'</a></font></li>
+</ul>
+-->
+<!--<ul>c
+<li><font color="red">The last date for submission of online payment (i.e to complete the Step 3 of the BHEL Application Process) has been extended up to 16th March, 2018 (i.e Friday).</font></li>
+</ul> 
+<img src="../image/arrow3.gif"><a href="http://intapp.bhelpssr.co.in:9082/FTA_Recruitment_Civil/"  ><b>Recruitment of Experienced Engineers(Civil) and Supervisors (Civil) on FTA basis for PSSR Sites </b>   &nbsp;  <br/>   <br/>   
+<img src="../image/arrow3.gif"><a href="../static/Notification for selection of ITI Apprentices for Insulator Plant.pdf"  ><b>Notification for selection of ITI Apprentices for Insulator Plant </b>   &nbsp;  <br/>   <br/>   
+<img src="../image/fill.gif" width="20" height="10"><a href="../static/Notification for engagement of Part Time Medical Consultants at Insulator Plant.pdf"  ><b>Notification for engagement of Part Time Medical Consultants at Insulator Plant </b>   &nbsp;  <br/>   <br/>   
+
+<img src="../image/fill.gif" width="20" height="10"><a href="../static/ptmc_hwr_engagement_2017.pdf"  ><b>Engagement of Part Time Medical Consultants-2017 - HEEP Haridwar </b>   &nbsp;  <br/>   <br/>   
+
+
+<img src="../image/fill.gif" width="20" height="10"><a href="../../law2015/jsp/et_eng_index.jsp"  ><b>Recruitment of Experienced Law Professionals</b>   &nbsp; 
+
+<ul>
+<li><font color="red">Status Updated.</font></li>
+</ul>
+
+
+<img src="../image/fill.gif" width="20" height="10"><a href="../static/ptmc_hyd_advertisement.pdf"  ><b>Advertisement for Part time Medical Consultants- HPEP, Hyderabad </b> </a> <br/>   <br/>   
+-->
+<!--<img src="../image/arrow3.gif"><a href="../../et_gate2017/jsp/et_eng_index.jsp"  ><b>Recruitment of Engineer Trainees through - GATE 2017 /  इंजीनियर प्रशिक्षणार्थियों की भर्ती गेट-2017 </b>   &nbsp; -->
+<!--<ul>
+<li><font color="red">Provisional offer letters issued.</font></li>
+
+</a>
+<br/>  -->
+
+<!--
+<img src="../image/fill.gif" width="20" height="10"><a href="../static/sr_resident_advt_application_form.pdf"  ><b>Requirement of Sr. Residents at BHEL, Bhopal </b> </a> <br/>   <br/>   
+-->
+
+<!--				
+	</ul>-->
+  </a>
+
+
+</table>
+
+</p>
+</div>
+</div>
+
+
+
+
+<!-- About Row -->
+
+<div class="w3-row-padding w3-padding-64 w3-center"  id="whybhel">
+<h2>Why BHEL? (बीएचईएल ही क्‍यों?)</h2>
+<div class="w3-row-padding w3-card-8">
+<p align="justify">
+<table width="100%">
+<tr>
+<td align="left">
+  <p>
+    BHEL, one of Indias leading PSUs, is today the largest engineering
+    enterprise of its kind in India. BHEL caters to the needs of core sectors
+    of the economy like Power, Transmission, Industry, Transportation
+    (including Railways), Defence, Renewable energy etc., and various
+    industries like Petrochemicals, Petroleum, Steel, Cement, Fertilisers etc.
+    with its unmatched expertise. With its presence across the country and
+    massive expanse in International Operations, BHEL provides its employees
+    ample opportunity to develop their competencies and hone their skills and
+    talents. As a world-class organization with capabilities matching those of
+    the worlds best and a continuously expanding order book, BHEL certainly is
+    the place, where careers are made and heights reached.
+</p>
+<p>
+    With a vision to become a global engineering enterprise, providing
+    solutions for a better tomorrow, BHEL gives shape to its aspirations and
+    fulfils the expectations of the stakeholders treading the global arena as a
+    major player. BHEL invites you to join its endeavour and be a part of the
+    growth story.
+</p>
+<p>
+    <strong>Exciting career opportunities </strong>
+</p>
+<p>
+    BHEL offers exciting career opportunities with dynamic exposure to the
+    latest technologies encompassing the different fields of Engineering,
+    Finance or HR. As one grows in the organization the employee is entrusted
+    with greater responsibilities and avenues of growth open up paving way for
+    a professional and rewarding experience.
+</p>
+<p>
+    <strong>Avenues of Growth </strong>
+</p>
+<p>
+    At BHEL, one gets multiple opportunities to work nourished in a learning
+    culture ensuring the growth of employees backed by the support and counsel
+    from the seniors and the unbridled enthusiasm of the peers. The distinct
+    culture and the open communication channels that prevail within the
+    organization, make the work environment friendly and conducive for
+    inspiring ideas. Fresh Inductees are roped into the organizational
+    activities right from the beginning, to give them the head start and
+    direction. Each employee is exposed to average 15 days of training every
+    year to upgrade their capabilities and keep the organization ahead of the
+    pack. Avenues of growth are such that the employees who joined BHELs
+    Executive cadre at induction level have not only risen to Top Management
+    positions in the Company but have succeeded in occupying key positions in
+    other Organisations of repute.
+</p>
+<p>
+    <strong>Equal opportunities for all </strong>
+</p>
+<p>
+    BHEL facilitates equal opportunities to all its employees and providing a
+    conducive work environment to learn, grow and excel in their areas of
+    operation working in an inspiring and open work culture that upholds
+    inclusiveness, teamwork and creativity, which helps to excel in ones
+    profession fulfilling dreams and fuelling progress.
+</p>
+<p>
+    <strong>Healthy work-life balance</strong>
+</p>
+<p>
+    BHEL recognises the importance of work-life balance and encourages one to
+    maintain a healthy balance between ones work and personal life.
+</p>
+<p align="center">
+    <strong>
+        Bharat Heavy Electricals Limited (BHEL) has recently been selected as
+        one of the Top 25 Best companies to work for in India. Significantly,
+        the company is the only Public Sector Enterprise to figure in the
+        distinguished list, compiled by way of an open, web-based survey for
+        all salaried employees in India, conducted by Business Today magazine
+        in partnership with PeopleStrong. 
+    </strong>
+</p>
+</td>
+</tr>
+</table>
+
+</p>
+</div>
+</div>
+
+
+<!-- About Row -->
+
+<div class="w3-row-padding w3-padding-64 w3-center"  id="formats">
+<h2>Required Formats ( अपेक्षित फार्मेट)</h2>
+<div style="text-align:left;" class="w3-row-padding w3-card-8">
+<p align="justify">
+
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+
+
+
+  <tr> 
+    <td  class="stdd" rowspan="3" valign="top"><table width="100%" border="0" cellpadding="0" cellspacing="0">
+      <tr>
+        <td width="550" height="34" valign="top">
+          <table width="100%" border="0" cellpadding="1" cellspacing="0" bgcolor="#006699">
+            <tr>
+              <td height="28" valign="top">
+                <table width="100%" height="32" border="0" cellpadding="0" cellspacing="0" bgcolor="#FFFFFF">
+                  <tr class=stdh>
+                    <td width="100%" height="20" align="center" valign="middle" bgcolor="#CCCCCC"><span class="lrgblb"><strong>Formats  </strong></span></td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+      <tr>
+        <td valign="top">
+          <table width="100%" border="0" cellpadding="5" cellspacing="0">
+            
+            <tr valign="top" bgcolor="#A80000">
+              
+            </tr>
+            <tr valign="top" class=stdd>
+              <td class="meddblb"><p>&nbsp;</p>
+                </td>
+            </tr>
+            	<tr valign="top" class=stdd>
+              <td height="30" class="meddbl"><strong>Download Biodata Form   </strong>&nbsp; <a href="static/et_biodata_form.pdf" target="_blank"><strong>(English version ) </a> /  <a href="static/ET_Biodata__hindi.pdf" target="_blank"><strong>(Hindi version ) </a></td>
+            </tr>
+            <tr valign="top" class=stdd>
+              <td height="30" class="meddbl"><strong>Download Biodata form (For Artisans) </strong>&nbsp; <a href="/static/Biodata Form (Artisans).pdf" target="_blank"><strong>(Download) </a>  </a></td>
+            </tr>
+
+            
+		<!--	<tr valign="top" class=stdd>
+              <td height="30" class="meddbl"><strong>Biodata Form for Engineer Trainee</strong>&nbsp; <a href="static/biodataengfinal.pdf" target="_blank"><strong>(English version )</a>( for Interview Only)<a href="static/biodataethindi.pdf" target="_blank"> Hindi version)</a></td>
+            </tr> -->
+            	<tr valign="top" class=stdd>
+              <td height="30" class="meddbl"><strong>Certificate regarding physical limitation in an Examinee to Write </strong>&nbsp; <a href="static/physical_limitation_certificate.pdf" target="_blank"><strong>(English version ) </a> /  <a href="static/physical_limitation_certificate_hindi.pdf" target="_blank"><strong>(Hindi version ) </a></td>
+            </tr>
+            
+				<tr valign="top" class=stdd>
+              <td height="30" class="meddbl"><strong>EWS Certificate </strong>&nbsp; <a href="static/Format_EWS_Certificate.pdf" target="_blank"><strong>(English version ) </a> / <a href="static/EWS_hindi.pdf" target="_blank"><strong>(Hindi version ) </a></td>
+            </tr>
+						<tr valign="top" class=stdd>
+              <td height="30" class="meddbl"><strong>Scribe Declaration Form </strong>&nbsp; <a href="static/scribe_declaration_form.pdf" target="_blank"><strong>(English version ) </a> / <a href="static/scribe_declaration_form_hindi.pdf" target="_blank"><strong>(Hindi version ) </a></td>
+            </tr>
+			<tr valign="top" class=stdd>
+              <td height="30" class="meddbl"><strong>TA Claim Form</strong>&nbsp; <a href="static/taclaim_eng.pdf" target="_blank"><strong>(Download)</strong> </a></td>
+            </tr>
+			
+			<tr valign="top" class=stdd>
+              <td height="30" class="meddbl"><strong>SC/ST Certificate</strong>&nbsp; <a href="static/scst_certificate.pdf" target="_blank"><strong>(English version</a> /<a href="static/scsthindi.pdf" target="_blank"> Hindi version)</a></td>
+            </tr>
+			<tr valign="top" class=stdd>
+              <td height="30" class="meddbl"><strong>OBC Certificate</strong>&nbsp; <a href="static/obc_certificate.pdf" target="_blank"><strong>(English version</a> /<a href="static/obchindi.pdf" target="_blank">Hindi version)</a></td>
+            </tr>
+			<tr valign="top" class=stdd>
+              <td height="30" class="meddbl"><strong>OBC Non-Creamy Layer Undertaking</strong>&nbsp; <a href="static/obc_non.pdf" target="_blank"><strong>(English version) </a></td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+      
+    
+    </table>     
+    </td>
+
+  </tr>
+</table>
+</p>
+</div>
+</div>
+
+<!-- About Row -->
+
+<div class="w3-row-padding w3-padding-64 w3-center"  id="archives">
+<h2> Archives (अभिलेखागार )</h2>
+<div style="text-align:left;" class="w3-row-padding w3-card-8">
+<p align="justify">
+<UL> 
+<li> <a href="../static/RTI FAQs.pdf"  target =_blank><b>RTI FAQs </b></a>   
+<li> <a href="https://careers1.bhel.in/lateralpdf_2020/et_querf_rti.jsp"  target =_blank><b>RTI Data </b></a>   
+ <LI><b>ET Archival</b>
+ <ul>
+
+<li> <a href="../archives/ET_ST_2025_Detailed_Advertisement.pdf"  target =_blank><b><i>ET & ST  2025 Detailed Advertisement </i> </b></a>   
+<li> <a href="../archives/Final Cut-Off_ETs.pdf"  target =_blank><b><i>ET  2025 Final Cut-Off </i> </b></a>   
+
+<li> <a href="../archives/Cut_Off_ET_2024.pdf"  target =_blank><b><i>ET  2024 Cut-Off </i> </b></a>   
+ <li> <a href="../archives/ET 2024 Detailed Advertisement.pdf"  target =_blank><b><i>ET - 2024 Detailed Advertisement</i> </b></a> 
+<li> <a href="../archives/Cut_Off_ET_2019.pdf"  target =_blank><b><i>ET-2019 Cut Off </i> </b></a> 
+  <li> <a href="../archives/et_2019_detailed_notification.pdf"  target =_blank><b><i>ET-2019 Detailed Advertisement </i> </b></a>   
+
+ <!-- <li> <a href="../archives/ET & ST 2025 Application Count.pdf"  target =_blank><b><i>ET/ST-2025 Details </i> </b></a>   
+
+ <li> <a href="../archives/ET - 2019 - Chemical Result.pdf"  target =_blank><b><i>ET - 2019 - Chemical Result </i> </b></a>   
+<li> <a href="../archives/ET - 2019 - Civil Result.pdf"  target =_blank><b><i>ET - 2019 - Civil Result </i> </b></a>   
+<li> <a href="../archives/ET - 2019 - Electrical Result.pdf"  target =_blank><b><i>ET - 2019 - Electrical Result </i> </b></a>   
+<li> <a href="../archives/ET - 2019 - Finance Result.pdf"  target =_blank><b><i>ET - 2019 - Finance Result </i> </b></a>   
+<li> <a href="../archives/ET - 2019 - HR Result.pdf"  target =_blank><b><i>ET - 2019 - HR Result </i> </b></a>   
+<li> <a href="../archives/ET - 2019 - Mechanical Result.pdf"  target =_blank><b><i>ET - 2019 - Mechanical Result </i> </b></a>   
+
+
+ 
+ <li> <a href="../archives/et_gate2017/static/et_gate2017_online_advertisement.pdf"  target =_blank><b><i>ET-2017 Detailed Advertisement </i> </b></a>   
+<li> <a href="../archives/et_gate2018/static/et_gate2018_online_advertisement.pdf"  target =_blank><b><i>ET-2018 Detailed Advertisement </i> </b></a>   
+-->
+<!--<li> <a href="../static/ET - 2018 Cut-Off.pdf"  target =_blank><b><i>ET-2018 Cut Off </i> </b></a>    -->  
+ 
+<!--<li> <a href="../static/Cut-Off Marks_for Interview GATE2018.pdf"  target =_blank><b><i>ET-2018 Cut Off </i> </b></a> -->  
+<!--<li> <a href="../archives/GATE 2017 Details.pdf"  target =_blank><b><i>GATE-2017 Details </i> </b></a>   
+
+<li> <a href="../archives/ET_2012-13_CUT-OFF.pdf"  target =_blank><b><i>ET-2012-13 Cut Off </i> </b></a>   
+<LI> <a href="../archives/ET_2013-14_CUT-OFF.pdf"  target =_blank><b><i>ET-2013-14 Cut off </i> </b></a>   
+<LI> <a href="../archives/ET_2015-16 CUT-OFF_SRDPwD.pdf"  target =_blank><b><i>ET -2015-16-SRD Cut Off </i> </b></a>     
+<LI> <a href="../archives/ET_2016_CUT-OFF.pdf"  target =_blank><b><i>ET-2016 - Cut Off </i> </b></a>  
+<LI> <a href="../archives/ET_2017_CUT-OFF.pdf"  target =_blank><b><i>ET-2017 Cut Off </i> </b></a>  
+
+<LI> <a href="../archives/et_gate2012_online_advertisement.pdf"  target =_blank><b><i>ET 2012 Advertisement </i> </b></a>   
+<LI> <a href="../archives/ETs_GATE 2012 Details.pdf"  target =_blank><b><i>ET 2012 Details </i> </b></a>     
+<LI> <a href="../archives/et_gate2013_online_advertisement.pdf"  target =_blank><b><i>ET 2013 Advertisement </i> </b></a>  
+<LI> <a href="../archives/ETs_GATE 2013 Details.pdf"  target =_blank><b><i>ET 2013 Details </i> </b></a>  
+<LI> <a href="../archives/et_gate2015_online_advertisement.pdf"  target =_blank><b><i>ET 2015 Advertisement </i> </b></a>   
+<LI> <a href="../archives/ETs_GATE 2015 Details.pdf"  target =_blank><b><i>ET 2015 Details </i> </b></a>     
+<LI> <a href="../archives/et_gate2016_online_advertisement.pdf"  target =_blank><b><i>ET 2016 Advertisement</i> </b></a>  
+<LI> <a href="../archives/ETs_GATE 2016 Details.pdf"  target =_blank><b><i>ET 2016 Details </i> </b></a>  
+-->
+
+</ul>
+</li><BR/>
+<!-- <LI><b>JE Archival</b>
+ <ul>
+<li> <a href="../archives/JE_Electrical_WT_Marks.pdf"  target =_blank><b><i>JE- Electrical WT Marks List </i> </b></a>   
+<LI> <a href="../archives/JE_Civil_WT_Marks.pdf"  target =_blank><b><i>JE -Civil WT Marks List </i> </b></a>   
+<LI> <a href="../archives/JE_Mech_WT_List.pdf"  target =_blank><b><i>JE -Mechanical WT Marks List </i> </b></a>     
+<LI> <a href="../archives/JE_Electronics_WT_List.pdf"  target =_blank><b><i>JE-Electronics WT Marks List </i> </b></a>  
+<LI> <a href="../archives/JE_Electrical_Interview_List.pdf"  target =_blank><b><i>JE- Electrical Interview Marks List </i> </b></a>  
+<LI> <a href="../archives/JE_Civil_Interview List.pdf"  target =_blank><b><i>JE -Civil Interview Marks List </i> </b></a>     
+<LI> <a href="../archives/JE_Mech_Interview_List.pdf"  target =_blank><b><i>JE -Mechanical Interview Marks List </i> </b></a>  
+<LI> <a href="../archives/JE_Electronics_Interview_List.pdf"  target =_blank><b><i>JE-Electronics Interview Marks List </i> </b></a>  
+</ul>
+</li> -->
+ <LI><b>ST Archival</b>
+ <ul>
+ 
+ <li> <a href="../archives/ST2025_FInal Cut Offs.pdf"  target =_blank><b><i>ST  2025 Final Cut Off </i> </b></a>   
+
+<li> <a href="../archives/Cut_Off_ST_2024.pdf"  target =_blank><b><i>ST  2024 Cut-Off </i> </b></a>   
+<LI> <a href="../archives/ST 2024 Detailed Advertisement"  target =_blank><b><i>ST - 2024 Detailed Advertisement </i> </b></a>   
+
+</ul>
+</li><BR/>
+
+ <LI><b>Artisan Archival</b>
+ <ul>
+ 
+ <li><a href="ar_2025/Artisan_Detailed AD_110825.pdf"  target =_blank>Detailed Advertisement</a> 
+
+</ul>
+</li>
+
+
+<!-- <li> <a href="../static/gate_cut_off_previous.pdf" >BHEL Engineer Trainee Cut- Off Marks (Archival)</a> </li>
+<li> <a href="../../et_gate2013/jsp/et_eng_index.jsp" >ETs 2013-14 (through GATE 2013)</a> </li>
+<li> <a href="../../et_gate2012/jsp/et_eng_index.jsp" >ETs 2012-13 (through GATE 2012)</a> </li>-->
+<!--<li> <a href="../../bhel/jsp/lateral_bhel.jsp" >Lateral Entry / Experienced Candidates </a> </li> -->
+<!--<li>Supervisor Trainees <ul>
+<LI> <a href="../../strlive/jsp/et_eng_index.jsp" >Supervisor Trainees (2011-12) </a>
+<LI> <a href="../../hrlive/jsp/st_eng_index.jsp" >Supervisor Trainees (HR) (2012) </a>
+</uL> -->
+
+<!--<LI> <a href="../../bhel/jsp/artisan_2011_12.jsp" >BHEL ARTISAN (201112)</a> -->
+
+<!--<LI><a href="../../et_gate2012/jsp/et_eng_index.jsp" ><b>ET Recruitment 2012-13 through GATE-2012 - Vacancies revised to 300.  </b> <ul>
+			<li> <font color="red"> Download Interview Call Letters <FONT> <br/>
+			<li> <font color="red"> Message for Candidates Shortlisted for Interview <FONT> </ul></a>
+	
+	
+<li><a href="../../etrlive/jsp/et_eng_index.jsp" >Engineer Trainees (2011-12) </a>
+	
+<LI><a href="../../hrlive/jsp/st_eng_index.jsp"> <b>Final Result Declared for <font color="red"> ST-(HR)</font> positions! </b></a>
+
+
+<LI><a href="../../hrlive/jsp/et_querf.jsp"> <b>Offers issued for <font color="red">  Law </font>positions! </b></a>
+
+<LI> <a href="../static/et_advt_eng_2010.pdf"  target =_blank><b><i>ET/ST 2010 </i> </b></a>   
+<LI> <a href="../static/law_advt_eng_2010.pdf"  target =_blank><b><i>Law Officers 2010 </i> </b></a>   
+<LI> <a href="../static/reemp_2010.pdf"  target =_blank><b><i>Re-Employment for Ex BHEL Executives 2010 </i> </b></a>     
+<LI> <a href="../static/FTA_2010.pdf"  target =_blank><b><i>FTA 2010 </i> </b></a>   
+ -->
+
+<br>&nbsp; </font>
+			  </UL>
+</p>
+</div>
+</div>
+
+
+
+<!-- About Row -->
+<!--
+<div class="w3-row-padding w3-padding-64 w3-center"  id="pplfocus">
+<h2> People Focus ( जन फोकस )</h2>
+<div style="text-align:left;"s class="w3-row-padding w3-card-8">
+<p align="justify">
+
+</p>
+</div>
+</div>
+-->
+
+<!-- About Row -->
+
+<!--<div class="w3-row-padding w3-padding-64 w3-center"  id="awards">
+<h2> Awards & Recognition ( पुरस्कार और सम्मान )</h2>
+<div style="text-align:left;"s class="w3-row-padding w3-card-8">
+<p align="center">
+<img  src="../image/animated4.gif" alt="boat" style="width:70%;min-height:350px;max-height:600px;">
+</p>
+</div>
+</div>
+
+
+<!-- About Row -->
+
+<div class="w3-row-padding w3-padding-64 w3-center"  id="publicnotice">
+<h2> Public Notice ( सार्वजनिक सूचना)</h2>
+<div style="text-align:left;"s class="w3-row-padding w3-card-8">
+<p align="center">
+<img  src="public_notice.jpg" alt="boat">
+
+<!--
+<p><font size=3>
+<img src="../image/fill.gif" width="20" height="10"> &nbsp;<a href="../../bhel/static/public_notice.pdf" target=_blank>  Public Notice  </a>
+</p>
+<p><font size=3  color='red'>
+<img src="../image/fill.gif" width="20" height="10"> &nbsp;
+Public is hereby cautioned about unauthorized communication in a fraudulent website, www.bhelgov.in, offering appointments/jobs in BHEL and seeking security deposits from the candidates. BHEL does not accept or solicit any money/payment/money transfer for entertaining application, sustaining candidature or selection to any post. All authentic communication in this regard will be hosted only in BHEL’s official website, 
+</font> www.bhel.com and http://careers.bhel.in.</p>
+
+</p>
+-->
+</p>
+</div>
+</div>
+
+<!-- Footer -->
+<footer style="background-color:#2E4273;color:white;" class="w3-container w3-padding-32  w3-center">
+
+  <p>Developed by Corporate Digital Transformation, BHEL</a></p>
+  <div style="position:relative;bottom:100px;z-index:1;" class="w3-tooltip w3-right">
+    <span class="w3-text w3-padding w3-teal w3-hide-small">Go To Top</span>   
+    <a class="w3-btn w3-theme" href="#myPage"><span class="w3-xlarge">
+    <i class="fa fa-chevron-circle-up"></i></span></a>
+  </div>
+</footer>
+
+<!-- Script For Side Navigation -->
+<script nonce="B63FE3A915FB00976D79215C4E60C868">
+function w3_open() {
+    var x = document.getElementById("mySidenav");
+    x.style.width = "300px";
+    x.style.textAlign = "center";
+    x.style.fontSize = "40px";
+    x.style.paddingTop = "10%";
+    x.style.display = "block";
+}
+function w3_close() {
+    document.getElementById("mySidenav").style.display = "none";
+}
+
+// Used to toggle the menu on smaller screens when clicking on the menu button
+function openNav() {
+    var x = document.getElementById("navDemo");
+    if (x.className.indexOf("w3-show") == -1) {
+        x.className += " w3-show";
+    } else { 
+        x.className = x.className.replace(" w3-show", "");
+    }
+}
+</script>
+
+</body>
+</html>

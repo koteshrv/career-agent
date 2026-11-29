@@ -1,0 +1,206 @@
+{
+  "_comment": "fetcher/jd_quality.assess: is this text a job description? Python regexes over lowercased plain text; each `patterns` list is joined with '|'. `signals` are counted one per pattern (the JD cue words). Thresholds are characters unless named otherwise. Tuned on final_seeder.db; check tests/test_jd_quality.py after any change.",
+  "signals": [
+    "responsibilit|\\bduties\\b|what you(?:'|’)?ll (?:do|be doing)|what you will (?:do|be doing)|key (?:tasks|accountabilities)",
+    "\\bin this role\\b|role overview|job summary|about (?:the|this) (?:role|job|position|opportunity)|your (?:role|mission|impact)\\b",
+    "requirements?\\b|qualifications?\\b|eligibility",
+    "what (?:you(?:'|’)?ll|you will) (?:bring|need)|who you are|what we(?:'|’)?re looking for|what we are looking for|must[- ]haves?\\b|nice[- ]to[- ]haves?\\b|\\bpreferred\\b",
+    "\\d+\\s?\\+?\\s?(?:-|–|to)\\s?\\d+\\s?(?:years|yrs)|\\d+\\s?\\+\\s?(?:years|yrs)|years of (?:\\w+ ){0,3}experience|\\bexperience (?:in|with)\\b",
+    "\\bbachelor|\\bmaster(?:'|’)?s\\b|\\bdegree\\b|\\bb\\.?\\s?tech\\b|\\bmba\\b|\\bgraduat",
+    "\\byou will\\b|\\byou(?:'|’)ll\\b|\\bwe are (?:looking|seeking)\\b|\\bwe(?:'|’)re (?:looking|seeking)\\b|\\bis (?:looking|seeking) for\\b",
+    "knowledge of|ability to|proficien|familiar(?:ity)? with|understanding of|hands-on|expertise in",
+    "\\b(?:develop|design|manage|build|maintain|implement|collaborate|ensure|drive|lead|support)(?:s|ing)?\\b.{0,60}\\b(?:team|systems?|solutions?|customers?|clients?|stakeholders?|products?|processes|projects?)\\b",
+    "responsible for|\\bshould (?:be|have)\\b|\\bwill be (?:responsible|working|part of)|\\bwork closely with",
+    "(?:job description|role description|responsibilities|requirements|qualifications|about the role|role summary|job summary)\\s*:?\\s+(?:\\S+\\s+){20}",
+    "岗位职责|工作职责|职位描述|工作内容",
+    "职位要求|任职要求|任职资格|岗位要求",
+    "仕事内容|応募資格|必須(?:スキル|条件)|歓迎|담당업무|자격요건",
+    "\\baufgaben\\b|\\bihr profil\\b|deine aufgaben|das bringst du mit",
+    "anforderungen|qualifikation|berufserfahrung|kenntnisse",
+    "vos missions|votre profil|profil recherché",
+    "compétences|expérience",
+    "responsabilidades|funciones|responsable de|atribuições|o que esperamos",
+    "requisitos|experiencia|experiência|conocimientos|conhecimentos?",
+    "wymagania|obowiązki|doświadczenie",
+    "vereisten|werkzaamheden|ervaring|functieomschrijving",
+    "\\brequisiti\\b|esperienza|mansioni|responsabilità"
+  ],
+  "patterns": {
+    "closed": [
+      "no longer (?:available|accepting applications|open|active|posted|accepting)",
+      "(?:position|job|role|vacancy|requisition) (?:has been|is already|was) (?:filled|closed)",
+      "position has been filled",
+      "you can(?:'|’)?t view this job",
+      "you cannot view this job",
+      "\\bjob not found\\b",
+      "(?:job|posting) may have been taken down",
+      "(?:job|posting|position|vacancy) (?:has )?expired",
+      "this job has closed",
+      "job is closed",
+      "posting (?:is|has) closed",
+      "applications? (?:for this (?:job|role|position) )?(?:are|is) (?:now )?closed",
+      "该职位已下线",
+      "职位已关闭",
+      "esta posición ya está cubierta",
+      "ce poste est déjà pourvu",
+      "stelle ist (?:bereits )?besetzt",
+      "nicht mehr verfügbar",
+      "vacature is gesloten",
+      "la oferta ya no está disponible",
+      "essa vaga já foi preenchida",
+      "ce poste a été pourvu",
+      "questa posizione è stata coperta",
+      "deze vacature is (?:niet meer beschikbaar|vervuld)"
+    ],
+    "placeholder": [
+      "please enter job description",
+      "no job description at the moment",
+      "^job description submit your application now$",
+      "^(?:apply ?)?apply ?back$",
+      "^(?:hiring )?powered by (?:pyjamahr|ripplehire)(?: careers at \\w+)?$",
+      "job description (?:job snapshot|share the opportunity)",
+      "job description\\s*:?\\s*(?:na|n/a|jd|tbd|-)\\s*(?:$|qualifications)",
+      "- 职位描述 -- 职位要求 --(?! *\\S{20})",
+      "description:\\s*(?:area\\(s\\) of responsibility\\s*\\.?)?\\s*apply now"
+    ],
+    "error": [
+      "something went wrong",
+      "session has timed out",
+      "page you are looking for (?:doesn(?:'|’)?t|does not) exist",
+      "page (?:was )?not found",
+      "\\b(?:404|408|500|502|503)\\b.{0,40}(?:error|not found|timeout)",
+      "request timed? ?out",
+      "you do not have access to this page",
+      "access denied",
+      "service (?:interruption|unavailable)",
+      "temporarily unavailable",
+      "is for employees\\. please log in",
+      "not available in your (?:region|country)",
+      "sign in with google",
+      "forgot password",
+      "an error (?:has )?occurred",
+      "rate limit exceeded",
+      "réservée aux employés"
+    ],
+    "loading": [
+      "\\bloading(?:\\.\\.\\.|…| complete)",
+      "enable javascript",
+      "javascript is (?:required|disabled|not enabled)",
+      "assistant type a message",
+      "ask me something",
+      "^skip to main content\\.?$"
+    ],
+    "form": [
+      "first name\\s*\\*?",
+      "last name\\s*\\*?",
+      "full name\\s*\\*",
+      "email(?: id| address)?\\s*\\*",
+      "phone(?: number)?\\s*\\*",
+      "mobile number\\s*\\*",
+      "upload (?:your )?resume",
+      "resume/cv",
+      "drag (?:or|and) (?:upload|drop)",
+      "accepted file types",
+      "cover letter",
+      "indicates a required field",
+      "submit application",
+      "autofill (?:my|with)",
+      "apply for this job"
+    ],
+    "listing": [
+      "search filters clear all",
+      "filters clear filters",
+      "select country afghanistan albania",
+      "current openings at",
+      "we have \\d+ open (?:jobs|positions|roles)",
+      "showing \\d+\\s?(?:-|to)\\s?\\d+ of \\d+",
+      "previous 1 2 3",
+      "\\d+ jobs? found",
+      "drop your r[ée]sum[ée] here to be considered",
+      "search jobs at \\w+"
+    ],
+    "listing_strong": [
+      "these are our [\\d,]+ (?:newest|most relevant)",
+      "[\\d,]+ most relevant open jobs",
+      "search filters clear all",
+      "select country afghanistan albania"
+    ],
+    "banner": [
+      "\\bcookies?\\b",
+      "\\bconsent\\b",
+      "privacy (?:notice|preference)",
+      "accept all",
+      "beware of (?:recent )?(?:job (?:offer )?)?(?:scams|fraud)",
+      "fraudulent job offers",
+      "important notice"
+    ],
+    "nav": [
+      "my applications",
+      "my profile",
+      "sign out",
+      "job categories",
+      "saved jobs",
+      "首页 所有职位",
+      "back to (?:roles|jobs)"
+    ],
+    "jd_cues": [
+      "responsibilit",
+      "requirement",
+      "qualification",
+      "experience",
+      "skills",
+      "职位描述",
+      "职位要求",
+      "岗位职责",
+      "任职要求"
+    ],
+    "metadata_only": [
+      "job info job identification"
+    ],
+    "metadata_only_unless": [
+      "job description",
+      "responsibilit",
+      "qualification"
+    ],
+    "metadata_only_alone": [
+      "apply job description\\s+location \\S+(?: \\S+)? function "
+    ],
+    "boilerplate": [
+      "equal opportunit"
+    ],
+    "teaser_end": [
+      "(?:\\.\\.\\.|…)\\s*$"
+    ],
+    "job_card": [
+      "experience\\s*:\\s*\\d+\\s*-\\s*\\d+ years location"
+    ]
+  },
+  "thresholds": {
+    "cap": 4000,
+    "cjk_weight": 2,
+    "thin_floor_short": 3,
+    "thin_floor_long": 2,
+    "thin_short_chars": 1500,
+    "closed_signals": 3,
+    "closed_lead_chars": 450,
+    "closed_lead_start": 400,
+    "placeholder_max": 3000,
+    "metadata_max": 1500,
+    "error_max": 2000,
+    "loading_max": 1000,
+    "form_markers": 3,
+    "form_head_max": 600,
+    "banner_max": 1500,
+    "banner_cookies": 5,
+    "nav_max": 1500,
+    "boilerplate_max": 1500,
+    "too_short": 120,
+    "too_short_thin": 300,
+    "teaser_max": 600,
+    "job_cards": 3,
+    "menu_min_items": 15,
+    "menu_short_ratio": 0.75,
+    "menu_short_words": 4,
+    "menu_min_sentences": 3
+  }
+}

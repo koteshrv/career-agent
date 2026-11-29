@@ -1,0 +1,36 @@
+{
+  "id": "phenom",
+  "description": "Phenom People career sites (careers.allianz.com, careers.nttdata.com, Virtusa, ...): /<country>/<lang>/job/<id>/<slug>. The SSR page embeds phApp.ddo whose jobDetail.data.job carries the JD as HTML. A removed posting answers 410 (jobDetail.hits 0).",
+  "match": {
+    "url": [["^https://[^/?#]+(?:/[^/?#]+)*/[a-z]{2,8}/[a-z]{2}(?:[-_][a-z]{2})?/job/[\\w-]+(?:[/?#]|$)", "i"]],
+    "hosts_from_providers": ["phenom"],
+    "gate": "host_or_provider"
+  },
+  "steps": [
+    {
+      "url": "{url}",
+      "as": "text",
+      "headers": {"user-agent": "{ua_browser}", "accept": "text/html,application/xhtml+xml"},
+      "redirect": "error",
+      "timeout_ms": 15000,
+      "retries": 1
+    }
+  ],
+  "closed_status": [404, 410],
+  "final": true,
+  "extract": {
+    "sources": {"ddo": {"after": "phApp.ddo = ", "path": "jobDetail"}},
+    "record": "@ddo",
+    "checks": [
+      {"null_unless": {"path": "."}},
+      {"closed_if": {"any": [{"not": {"path": "data.job"}}, {"path": "hits", "eq": 0}]}}
+    ],
+    "text": {"title": "data.job.title", "body": [{"first": ["data.job.description", "data.job.ml_Description"]}]}
+  },
+  "canary": {
+    "url": "https://careers.allianz.com/global/en/job/100029/Customer-Care-Advisor",
+    "expect_min_chars": 1000,
+    "fixture": "tests/fixtures/detail/phenom-job.html",
+    "fixture_min_chars": 5012
+  }
+}

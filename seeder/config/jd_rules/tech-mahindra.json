@@ -1,0 +1,38 @@
+{
+  "id": "tech-mahindra",
+  "description": "Tech Mahindra (careers.techmahindra.com) is ASP.NET WebForms. A posting URL (CurrentOpportunity.aspx?JobCode=N) renders the search page; the JD lives on JobDetails.aspx, which reads the job from the SESSION set by the search page's Apply/Shortlist postback. We GET the search page (cookie + __VIEWSTATE), post one card's button back with its HdnJobCode set to our JobCode, then GET JobDetails.aspx. An unknown code still renders some job, so the page title must match the row's; a delisted one says 'This job does not belong to your country'. Plugin: the whole session flow.",
+  "plugin": true,
+  "match": {
+    "host": "^careers\\.techmahindra\\.com$",
+    "path": ["^/currentopportunity\\.aspx$", "i"],
+    "query": {"JobCode": "^\\d+$"},
+    "hosts": ["careers.techmahindra.com"]
+  },
+  "params": {
+    "site": "https://careers.techmahindra.com",
+    "search_path": "/CurrentOpportunity.aspx",
+    "details_path": "/JobDetails.aspx",
+    "timeout_ms": 15000,
+    "update_panel": "ctl00$ContentPlaceHolder1$ctl03",
+    "script_manager": "ctl00$ContentPlaceHolder1$ToolkitScriptManager1",
+    "card_button_re": "name=\"([^\"]*\\$btn_jobs)\"",
+    "card_button_suffix": "btn_jobs",
+    "card_job_field_suffix": "HdnJobCode",
+    "card_button_value": "Apply/Shortlist",
+    "postback_success_marker": "JobDetails.aspx",
+    "title_re": "id=\"ctl00_ContentPlaceHolder1_lblDesignationName\"[^>]*>([\\s\\S]*?)</label>",
+    "jd_start": "id=\"ctl00_ContentPlaceHolder1_JDSetion\"",
+    "jd_end": "id=\"DivFriend\"",
+    "jd_strip_re": "^Recommend to friend\\n",
+    "degree_re": "id=\"ctl00_ContentPlaceHolder1_dvDegree\"[^>]*>([\\s\\S]*?)</div>",
+    "closed_re": "This job does not belong to your country",
+    "expiry_re": "Job Expiry Date\\s*:\\s*(\\d{2})/(\\d{2})/(\\d{4})"
+  },
+  "canary": {
+    "url": "https://careers.techmahindra.com/CurrentOpportunity.aspx?JobCode=96639",
+    "expect_min_chars": 500,
+    "fixture": "tests/fixtures/detail/techmahindra-job.html",
+    "title": "AI Architect",
+    "fixture_min_chars": 2532
+  }
+}

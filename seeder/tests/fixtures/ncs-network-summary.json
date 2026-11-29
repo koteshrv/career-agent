@@ -1,0 +1,126 @@
+{
+  "note": "Network calls seen when a plain headless Chrome opened ncs.gov.in, closed the site notice, and clicked Jobs in Government sector. Analytics and bodies omitted; the page encrypts the job-post search body and response.",
+  "requests": [
+    {
+      "method": "GET",
+      "type": "document",
+      "url": "https://ncs.gov.in/"
+    },
+    {
+      "method": "GET",
+      "type": "fetch",
+      "url": "https://api.ncs.gov.in/api/news"
+    },
+    {
+      "method": "GET",
+      "type": "fetch",
+      "url": "https://api.ncs.gov.in/employer-service/api/v1/hiring/top-companies?year=2026&limit=5"
+    },
+    {
+      "method": "GET",
+      "type": "fetch",
+      "url": "https://api.ncs.gov.in/api/v1/job-posts/trending-jobs?page=0&size=21"
+    },
+    {
+      "method": "GET",
+      "type": "fetch",
+      "url": "https://api.ncs.gov.in/api/v1/job-fairs"
+    },
+    {
+      "method": "POST",
+      "type": "fetch",
+      "url": "https://api.ncs.gov.in/api/events/getEvents",
+      "requestBody": "{}"
+    },
+    {
+      "method": "GET",
+      "type": "fetch",
+      "url": "https://api.ncs.gov.in/employer-service/api/functional-areas-master/fetch-all-functional-area"
+    },
+    {
+      "method": "GET",
+      "type": "fetch",
+      "url": "https://api.ncs.gov.in/api/v1/job-posts/filter-options"
+    },
+    {
+      "method": "GET",
+      "type": "fetch",
+      "url": "https://api.ncs.gov.in/api/v1/job-posts/filter-options"
+    },
+    {
+      "method": "POST",
+      "type": "fetch",
+      "url": "https://api.ncs.gov.in/api/v1/job-posts/search?page=0&size=20",
+      "requestBody": "encrypted (binary-looking, not JSON)",
+      "note": "page own search call; it runs once on load and once per scrolled page (page=0,1,2)"
+    },
+    {
+      "method": "GET",
+      "type": "fetch",
+      "url": "https://api.ncs.gov.in/employer-service/api/functional-areas-master/fetch-all-functional-area"
+    },
+    {
+      "method": "GET",
+      "type": "fetch",
+      "url": "https://api.ncs.gov.in/api/v1/job-posts/filter-options"
+    }
+  ],
+  "responses": [
+    {
+      "status": 200,
+      "url": "https://api.ncs.gov.in/employer-service/api/v1/hiring/top-companies?year=2026&limit=5",
+      "ct": "application/json"
+    },
+    {
+      "status": 200,
+      "url": "https://api.ncs.gov.in/api/news",
+      "ct": "application/json"
+    },
+    {
+      "status": 200,
+      "url": "https://api.ncs.gov.in/api/v1/job-fairs",
+      "ct": "application/json"
+    },
+    {
+      "status": 200,
+      "url": "https://api.ncs.gov.in/api/events/getEvents",
+      "ct": "application/json"
+    },
+    {
+      "status": 200,
+      "url": "https://api.ncs.gov.in/api/v1/job-posts/trending-jobs?page=0&size=21",
+      "ct": "application/json"
+    },
+    {
+      "status": 200,
+      "url": "https://api.ncs.gov.in/employer-service/api/functional-areas-master/fetch-all-functional-area",
+      "ct": "application/json"
+    },
+    {
+      "status": 200,
+      "url": "https://api.ncs.gov.in/employer-service/api/functional-areas-master/fetch-all-functional-area",
+      "ct": "application/json"
+    },
+    {
+      "status": 200,
+      "url": "https://api.ncs.gov.in/api/v1/job-posts/filter-options",
+      "ct": "application/json"
+    },
+    {
+      "status": 200,
+      "url": "https://api.ncs.gov.in/api/v1/job-posts/filter-options",
+      "ct": "application/json"
+    },
+    {
+      "status": 200,
+      "url": "https://api.ncs.gov.in/api/v1/job-posts/search?page=0&size=20",
+      "ct": "application/json",
+      "bodyNote": "encrypted, not readable JSON"
+    },
+    {
+      "status": 200,
+      "url": "https://api.ncs.gov.in/api/v1/job-posts/filter-options",
+      "ct": "application/json"
+    }
+  ]
+}

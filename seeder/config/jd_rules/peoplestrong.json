@@ -1,0 +1,36 @@
+{
+  "id": "peoplestrong",
+  "description": "PeopleStrong candidate portals (<tenant>.peoplestrong.com) are an Angular shell; the page GETs /api/cp/rest/altone/cp/job/<code>/v2 on the tenant host (no session). Codes like LNT/SE-E/1893593 are LNT_SE-E_1893593 in links and the API. `part` is the page's own list, typo (descriprion) included. The record is what the page renders (final): a placeholder JD (Bajaj Finserv's \"NA\") is not worth a browser render.",
+  "match": {
+    "scheme": "https",
+    "host": "^(?!www\\.)[a-z0-9][a-z0-9-]{0,62}\\.peoplestrong\\.com$",
+    "path": "^/job/detail/(?<code>[^/?#]+)/?$",
+    "hosts": ["peoplestrong.com"]
+  },
+  "vars": {"code": {"from": "code", "decode": true, "replace": [["/", "_"]], "encode": true}},
+  "steps": [
+    {
+      "url": "{origin}/api/cp/rest/altone/cp/job/{code}/v2?part=basic,organisational,descriprion,workflow,skill,qualification,certification,language,applied&isReqId=false",
+      "headers": {"user-agent": "{ua_browser}", "accept": "application/json, text/plain, */*", "referer": "{url}"},
+      "redirect": "error",
+      "timeout_ms": 15000,
+      "retries": 1
+    }
+  ],
+  "final": true,
+  "extract": {
+    "record": "response",
+    "checks": [
+      {"null_unless": {"path": ".", "type": "object"}},
+      {"closed_if": {"not": {"any": [{"path": "requisitionCode"}, {"path": "jobTitle"}]}}},
+      {"closed_if": {"path": "requisitionStatus", "re": ["^(?!open$)", "i"]}}
+    ],
+    "text": {"title": "jobTitle", "body": ["jobDescription"]}
+  },
+  "canary": {
+    "url": "https://bflcareers.peoplestrong.com/job/detail/JR00239436",
+    "expect_min_chars": 500,
+    "fixture": "tests/fixtures/detail/peoplestrong-job.json",
+    "fixture_min_chars": 4059
+  }
+}

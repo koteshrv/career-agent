@@ -1,0 +1,30 @@
+{
+  "id": "radancy",
+  "description": "Radancy / TalentBrew (jobs.citi.com, search.jobs.barclays, jobs.intuit.com, ...): /job/<city>/<slug>/<org id>/<job id>. Server rendered; JobPosting JSON-LD first, the .ats-description container as fallback. A removed posting is a 404.",
+  "match": {
+    "url": [["^https://[^/?#]+/(?:[a-z]{2}(?:-[a-z]{2})?/)?job/[^/?#]+/[^/?#]+/\\d+/\\d+/?(?:[?#]|$)", "i"]],
+    "hosts_from_providers": ["radancy"],
+    "gate": "host_or_provider"
+  },
+  "steps": [
+    {
+      "url": "{url}",
+      "as": "text",
+      "headers": {"user-agent": "{ua_browser}", "accept": "text/html,application/xhtml+xml"},
+      "redirect": "error",
+      "timeout_ms": 15000,
+      "retries": 1
+    }
+  ],
+  "closed_status": [404, 410],
+  "extract": {
+    "sources": {"ld": {"jsonld": true}, "ats": {"elements": "class=\"[^\"]*\\bats-description\\b"}},
+    "text": {"title": {"first": ["@ld.title", "@job.title"]}, "body": [{"first": ["@ld.description", "@ats.0"]}]}
+  },
+  "canary": {
+    "url": "https://jobs.citi.com/job/belfast/citi-developer-concierge-application-support-technical-specialist-assistant-vice-president/287/99108071456",
+    "expect_min_chars": 2000,
+    "fixture": "tests/fixtures/detail/radancy-job.html",
+    "fixture_min_chars": 7549
+  }
+}
