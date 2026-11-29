@@ -1,7 +1,38 @@
-# CareerAgent
+<p align="center">
+  <img src="docs/media/logo.svg" width="72" alt="CareerAgent logo">
+</p>
 
-CareerAgent finds jobs on the company career sites you choose, ranks them against your resume, and drafts tailored
-resumes and cover letters, with a browser extension that autofills applications for you to review and submit.
+<h1 align="center">CareerAgent</h1>
+
+<p align="center">
+  Find jobs on the company career sites you choose, rank them against your resume, draft tailored resumes and
+  cover letters, and autofill applications for you to review and submit.
+</p>
+
+<p align="center">
+  <a href="https://github.com/koteshrv/career-agent/actions/workflows/smoke.yml"><img src="https://github.com/koteshrv/career-agent/actions/workflows/smoke.yml/badge.svg" alt="smoke test"></a>
+  <a href="#license"><img src="https://img.shields.io/badge/license-AGPL--3.0%20%2B%20MIT-blue" alt="License: AGPL-3.0 and MIT"></a>
+  <img src="https://img.shields.io/badge/self--host-docker%20compose-2496ED?logo=docker&logoColor=white" alt="Self-host with docker compose">
+  <a href="https://careeragent.fyi"><img src="https://img.shields.io/badge/hosted-careeragent.fyi-111" alt="Hosted at careeragent.fyi"></a>
+</p>
+
+<p align="center">
+  <a href="#quickstart">Quickstart</a> · <a href="docs/ARCHITECTURE.md">Architecture</a> ·
+  <a href="extension/README.md">Extension</a> · <a href="https://careeragent.fyi">Hosted version</a>
+</p>
+
+<p align="center">
+  <img src="docs/media/demo.gif" width="720" alt="Demo: the extension reads a job, scores the fit, autofills the application and tracks it">
+</p>
+
+| Search every job, straight from the company | Self-host setup: your AI, your resume, your boards |
+|---|---|
+| <img src="docs/media/jobs.png" alt="Jobs list with a job open in the reading pane"> | <img src="docs/media/selfhost-setup.png" alt="Self-host setup wizard: choose an AI provider"> |
+| **Extension: fit score before you apply** | **Extension: one-click autofill** |
+| <img src="docs/media/extension-fit-score.png" alt="Extension side panel showing a fit score"> | <img src="docs/media/extension-autofill.png" alt="Extension filling an application form"> |
+
+Full-length demo video: [extension/store/promo-video-1920x1080.mp4](extension/store/promo-video-1920x1080.mp4).
+
 This repo is the whole product, and it runs on your own computer with one `docker compose up`: your data stays on your
 machine and the AI is your own (an API key, a local model, or the AI CLI subscription you already have).
 
