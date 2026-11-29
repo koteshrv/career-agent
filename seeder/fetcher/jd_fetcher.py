@@ -529,6 +529,14 @@ async def fetch_jd_http(url: str, timeout: float = float(FETCH_CONFIG["http_time
         # Self-host: every hop (redirects included) is refused when it resolves to a private/metadata address.
         async with ip_guard.client(headers=headers, follow_redirects=True, timeout=timeout) as client:
             resp = await client.get(url)
+            if resp.status_code == 405:
+                # iCIMS tenants answer 405 to a browser-like User-Agent (and 200 to a plain client):
+                # retry once with the library's default User-Agent.
+                resp = await client.get(url, headers={"User-Agent": f"python-httpx/{httpx.__version__}", "Accept": "*/*"})
+            if resp.status_code == 503 and (urlparse(url).hostname or "").endswith(".icims.com"):
+                # iCIMS 503s transiently under load: one short pause, one retry.
+                await asyncio.sleep(1.5)
+                resp = await client.get(url)
     except ip_guard.BlockedAddress as e:
         logger.warning(f"Not fetched (non-public address): {url}: {e}")
         return None, "bad:private_address"
@@ -551,7 +559,7 @@ async def fetch_jd_http(url: str, timeout: float = float(FETCH_CONFIG["http_time
         secs = parse_retry_after(resp.headers.get("Retry-After"))
         logger.warning(f"HTTP {resp.status_code} (throttled {secs:g}s) for {url}")
         return None, throttled_status(secs)
-    if resp.status_code != 200:
+    if resp.status_code != 200:  # incl. 202 Accepted (IBM's empty challenge reply): never read as a description
         logger.warning(f"HTTP {resp.status_code} for {url}")
         return None, f"uncertain:http_{resp.status_code}"
     if resp.history and redirected_away(url, str(resp.url)):
@@ -651,7 +659,7 @@ def _browser_result(data: dict, url: str = "") -> Tuple[Optional[str], str]:
         return None, f"blocked:{code}"
     if _is_bot_wall(f"{data.get('title') or ''}\n{text}"):
         return None, "blocked:waf"
-    if code in THROTTLED_STATUSES:  # no response headers from the browser tier
+    if code in THROTTLED_STATUSES or code == 202:  # no response headers from the browser tier; 202 = "try later", its body is never a JD
         return None, throttled_status(parse_retry_after(None))
     if url and redirected_away(url, data.get("finalUrl") or ""):
         return None, "redirected"

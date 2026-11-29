@@ -99,7 +99,9 @@ export default {
         post_filter: postFilter,
         size: PAGE_SIZE,
         from,
-        sort: [{ _score: 'desc' }, { pageviews: 'desc' }],
+        // Stable order for offset paging: `_score, pageviews` reshuffled while we paged (pageviews change live, every _score is
+        // equal with an empty query), so ~16% of rows came back twice and as many jobs were never seen (3252 rows, 2728 distinct).
+        sort: [{ _id: 'asc' }],
         lang: 'zz',
         localeSelector: {},
         sm: { query: '', lang: 'zz' },

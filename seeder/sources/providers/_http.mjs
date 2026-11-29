@@ -425,6 +425,8 @@ export function isRefusedRedirectError(err) {
 export function isRetryableError(err) {
   const status = err?.status;
   if (status === 429) return true;
+  // Darwinbox answers a tenant that does not exist with a 500 "Invalid subdomain": deterministic.
+  if (status === 500 && /Invalid subdomain/i.test(err?.body ?? '')) return false;
   if (typeof status === 'number' && status >= 500) return true;
   if (isRefusedRedirectError(err)) return false;
   return status === undefined; // network error / timeout / abort — no status set

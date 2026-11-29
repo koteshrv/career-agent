@@ -1,5 +1,5 @@
 // @ts-check
-import { fetchJsonWithRetry } from './_http.mjs';
+import { fetchJsonWithRetry, sleep } from './_http.mjs';
 
 /** @typedef {import('./_types.js').Provider} Provider */
 
@@ -23,6 +23,8 @@ import { fetchJsonWithRetry } from './_http.mjs';
 // Wire in via a `job_boards:` entry with `provider: a16z-speedrun-talent`, or point
 // `careers_url` at https://speedrun-talent-network.com (auto-detected).
 
+const PAGE_DELAY_MS = 1000; // polite pacing: the host 429'd a back-to-back walk
+const RETRY_POLICY = { retries: 4, baseDelayMs: 2000, maxDelayMs: 30_000 }; // Retry-After honoured, clamped to 4x max
 const FEED_BASE = 'https://speedrun-talent-network.com/api/v1/jobs';
 const TRUSTED_HOST = 'speedrun-talent-network.com';
 const PER_PAGE = 50;
@@ -165,7 +167,8 @@ export default {
       // to abort the whole provider and return NOTHING. Retries are bounded
       // and, once exhausted, the error still propagates — a silent partial
       // board would be worse than an loud empty one (#2506).
-      const json = await fetchJsonWithRetry(ctx, url, { redirect: 'error' });
+      if (page > 0) await sleep(PAGE_DELAY_MS, ctx);
+      const json = await fetchJsonWithRetry(ctx, url, { redirect: 'error' }, RETRY_POLICY);
       if (!json || !Array.isArray(json.jobs)) {
         throw new Error(
           `a16z-speedrun-talent: unexpected API response on page ${page} — expected { jobs: [...] }, got keys: [${json ? Object.keys(json).join(', ') : 'null'}]`,

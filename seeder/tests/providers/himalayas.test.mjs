@@ -21,11 +21,27 @@ test('maps employer, applicationLink as url, inline description, epoch seconds',
 test('fetch follows nextCursor up to max_pages and stops when absent', async () => {
   const urls = [];
   const pages = [{ jobs: [item('a')], nextCursor: 'c 1' }, { jobs: [item('b')], nextCursor: 'c2' }, { jobs: [item('c')] }];
-  const ctx = { fetchJson: async (u, o) => { assert.equal(o.redirect, 'error'); urls.push(u); return pages[urls.length - 1]; } };
+  const ctx = { sleep: async () => {}, fetchJson: async (u, o) => { assert.equal(o.redirect, 'error'); urls.push(u); return pages[urls.length - 1]; } };
   assert.equal((await himalayas.fetch({ provider: 'himalayas' }, ctx)).length, 3);
   assert.equal(urls[0], 'https://himalayas.app/jobs/api?limit=50');
   assert.equal(urls[1], 'https://himalayas.app/jobs/api?limit=50&cursor=c%201');
   urls.length = 0;
   assert.equal((await himalayas.fetch({ provider: 'himalayas', max_pages: 1 }, ctx)).length, 1);
   assert.equal(urls.length, 1);
+});
+
+test('fetch backs off on 429 (honouring Retry-After) and then succeeds', async () => {
+  const sleeps = [];
+  let n = 0;
+  const ctx = {
+    sleep: async (ms) => { sleeps.push(ms); },
+    fetchJson: async () => {
+      if (++n < 3) throw Object.assign(new Error('HTTP 429'), { status: 429, retryAfter: n === 1 ? '7' : null });
+      return { jobs: [item('a')] };
+    },
+  };
+  assert.equal((await himalayas.fetch({ provider: 'himalayas' }, ctx)).length, 1);
+  assert.equal(n, 3);
+  assert.equal(sleeps[0], 7000);          // Retry-After
+  assert.ok(sleeps[1] >= 4000);           // exponential: 2 s * 2
 });

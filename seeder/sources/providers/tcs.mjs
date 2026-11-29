@@ -2,9 +2,21 @@
 /** @typedef {import('./_types.js').Provider} Provider */
 
 import { fetchJsonWithRetry, sleep } from './_http.mjs';
+import { report } from './_slicing.mjs';
 
 const DEFAULT_MAX_PAGES = 100;
 const MAX_PAGES_CAP = 1500;
+
+// API dates look like "2026-10-09 00:00:00" (UTC, as the detail API's `applyby`) or ISO.
+// The search payload's date field name is unverified (site was down), so try the likely ones.
+export function tcsPostedAt(job) {
+  const raw = job?.postedDate ?? job?.postedOn ?? job?.postDate ?? job?.createdDate ?? job?.jobPostedDate ?? job?.publishedDate ?? job?.datePosted;
+  if (raw == null || raw === '') return undefined;
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : undefined;
+  const s = String(raw).trim();
+  const t = Date.parse(/Z$|[+-]\d\d:?\d\d$/.test(s) ? s : s.replace(' ', 'T') + 'Z');
+  return Number.isNaN(t) ? undefined : t;
+}
 
 function resolveMaxPages(entry) {
   const v = entry?.max_pages;
@@ -52,6 +64,8 @@ export default {
 
     const seen = new Set();
     const jobs = [];
+    let truncated = false;
+    let total = 0; // sum of API totalElements over keywords
 
     const ctxMaxPages = Number(ctx?.maxPages);
     const ctxCap = ctxMaxPages > 0 ? ctxMaxPages : Infinity;
@@ -60,6 +74,7 @@ export default {
     for (const keyword of keywords) {
       let page = 1;
       let totalPages = 1;
+      let kwTotal = null;
 
       while (page <= totalPages && page <= maxPages) {
         if (page > 1) {
@@ -103,13 +118,17 @@ export default {
           }
           if (page === 1) throw err;
           console.warn(`⚠️ tcs: Search pagination failed on page ${page} — ${err.message}`);
+          truncated = true;
           break;
         }
 
         if (!resBody?.payload?.content || resBody.payload.content.length === 0) {
+          if (page <= totalPages) truncated = true; // empty page before the last promised one
           break;
         }
 
+        const te = Number(resBody.payload.totalElements);
+        if (Number.isFinite(te)) kwTotal = te;
         totalPages = resBody.payload.totalPages || 1;
 
         for (const job of resBody.payload.content) {
@@ -120,14 +139,18 @@ export default {
             title: job.title || 'Unknown Title',
             url: `https://ibegin.tcsapps.com/candidate/next/en-IN/jobs/${job.id}`,
             company: entry.name || 'Tata Consultancy Services',
-            location: job.location || 'Unknown'
+            location: job.location || 'Unknown',
+            postedAt: tcsPostedAt(job)
           });
         }
         
         page++;
       }
+      if (page <= totalPages) truncated = true; // stopped early (max pages, error or empty page)
+      total += kwTotal ?? 0;
     }
 
-    return jobs;
+    if (truncated) console.warn(`⚠️ tcs: truncated at ${jobs.length} of ${total} jobs — raise max_pages on this entry for more`);
+    return report(jobs, { total: total || null, truncated });
   }
 };
