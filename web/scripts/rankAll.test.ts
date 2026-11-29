@@ -7,6 +7,7 @@ import {
   rankAllErrorMessage,
   isRankAllRunning,
   isRankAllReady,
+  forYouEmptyText,
 } from '../src/lib/rankAll.ts';
 
 test('toCandidateFilters maps toolbar filters to API candidateParams', () => {
@@ -107,4 +108,13 @@ test('isRankAllRunning and isRankAllReady check status state', () => {
   assert.equal(isRankAllReady({ state: 'ready' }), true);
   assert.equal(isRankAllReady({ state: 'running' }), false);
   assert.equal(isRankAllReady(null), false);
+});
+
+test('forYouEmptyText says "Ranking in progress" while a ranking is built or refreshed, else nothing', () => {
+  assert.equal(forYouEmptyText({ state: 'running' })!.title, 'Ranking in progress');
+  assert.match(forYouEmptyText({ state: 'running' })!.body, /first ranking/);
+  assert.match(forYouEmptyText({ state: 'ready', refreshing: true })!.body, /New jobs arrived/);
+  assert.equal(forYouEmptyText({ state: 'ready' }), null);
+  assert.equal(forYouEmptyText({ state: 'idle' }), null);
+  assert.equal(forYouEmptyText(undefined), null);
 });

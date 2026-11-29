@@ -121,3 +121,17 @@ export function isRankAllRunning(status?: RankAllStatus | null): boolean {
 export function isRankAllReady(status?: RankAllStatus | null): boolean {
   return status?.state === 'ready';
 }
+
+/**
+ * Self-host: For you is rebuilt as crawls add jobs, so an empty list is often one still being built. This is the text
+ * for that case (shown instead of "No postings match"); null when the plain empty state is right.
+ */
+export function forYouEmptyText(rank?: Pick<RankAllStatus, 'state' | 'refreshing'> | null): { title: string; body: string } | null {
+  if (!rank || (rank.state !== 'running' && !rank.refreshing)) return null;
+  return {
+    title: 'Ranking in progress',
+    body: rank.state === 'running'
+      ? 'Your first ranking is being built from the jobs your crawler found. Matches appear here when it is done.'
+      : 'New jobs arrived since your ranking was built. It is being updated; matches appear here when it is done.',
+  };
+}

@@ -5,7 +5,7 @@ import { track } from '../lib/track';
 const Markdown = lazy(() => import('./Markdown'));
 import { useNavigate } from 'react-router-dom';
 import useSWR from 'swr';
-import { ExternalLink, Copy, Check, Flag, Bug, ArrowLeft, FileText, Sparkles, PenLine, Mail, Puzzle } from 'lucide-react';
+import { ExternalLink, Copy, Check, Flag, Bug, EyeOff, ArrowLeft, FileText, Sparkles, PenLine, Mail, Puzzle } from 'lucide-react';
 import type { Job, JobDetailResponse } from '../lib/api';
 import { ApiError, fetcher } from '../lib/api';
 import { CompanyLogo } from './CompanyLogo';
@@ -51,6 +51,8 @@ import { useAuth } from '../context/AuthContext';
 import { useExtensionStatus } from '../lib/useExtensionStatus';
 import { isApplyExtensionNudgeSnoozed, shouldShowApplyExtensionNudge, snoozeApplyExtensionNudge } from '../lib/extensionInstall';
 import { HOSTED, SELFHOST } from '../lib/mode';
+import { FRONT_DOOR } from './SiteFooter';
+import { useHiddenJobs } from '../lib/useHiddenJobs';
 
 interface ReadingPaneProps {
   job: Job;
@@ -102,6 +104,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate, chosen
   const toast = useToast();
   const navigate = useNavigate();
   const { isReported, markReported } = useReportedJobs();
+  const { hide: hideJob } = useHiddenJobs();
   const { session } = useAuth();
   const extensionInstalled = useExtensionStatus();
   const extensionInstallUrl = useExtensionInstallUrl();
@@ -298,14 +301,25 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate, chosen
             <IconButton label={copied ? 'Link copied' : 'Copy link to this job'} size="sm" onClick={handleCopyLink}>
               {copied ? <Check className="text-success" /> : <Copy />}
             </IconButton>
-            {HOSTED && (
-              <IconButton label="Report a problem with the site" size="sm" onClick={() => navigate(`/report?from=${encodeURIComponent(window.location.href)}`)}>
-                <Bug />
-              </IconButton>
+            {HOSTED ? (
+              <>
+                <IconButton label="Report a problem with the site" size="sm" onClick={() => navigate(`/report?from=${encodeURIComponent(window.location.href)}`)}>
+                  <Bug />
+                </IconButton>
+                <IconButton label={reported ? 'You reported this posting' : 'Report this posting'} size="sm" tone="danger" disabled={reported} onClick={() => setShowReportModal(true)}>
+                  <Flag className={reported ? 'fill-current text-success' : ''} />
+                </IconButton>
+              </>
+            ) : (
+              <>
+                <IconButton label="Hide this job" size="sm" onClick={() => { hideJob(current.id); onBack?.(); }}>
+                  <EyeOff />
+                </IconButton>
+                <IconButton label="Report an issue" size="sm" onClick={() => window.open(`${FRONT_DOOR}/issues`, '_blank', 'noopener,noreferrer')}>
+                  <Bug />
+                </IconButton>
+              </>
             )}
-            <IconButton label={reported ? 'You reported this posting' : 'Report this posting'} size="sm" tone="danger" disabled={reported} onClick={() => setShowReportModal(true)}>
-              <Flag className={reported ? 'fill-current text-success' : ''} />
-            </IconButton>
           </div>
         </div>
 

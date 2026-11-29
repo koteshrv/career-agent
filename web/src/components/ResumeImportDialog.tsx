@@ -21,6 +21,7 @@ import { stripPlace } from '../lib/onboarding';
 import { useResumes } from '../lib/saas/hooks';
 import { limitInfo } from '../lib/saas/limits';
 import { BETA_FREE } from '../lib/beta';
+import { SELFHOST } from '../lib/mode';
 
 const SCALAR_FIELDS = ['firstName', 'lastName', 'email', 'phone', 'location', 'linkedinUrl', 'githubUrl', 'portfolioUrl', 'headline', 'summary', 'resumeText'] as const;
 
@@ -172,7 +173,7 @@ export function ResumeImportDialog({ startOpen = false }: { startOpen?: boolean 
         .then(() => resumes.mutate())
         .catch((e) => {
           const limit = e instanceof ApiError ? limitInfo(e.status, e.body, BETA_FREE ? 'beta' : session?.subscription.plan) : null;
-          toast(limit ? `Profile updated; the resume was not kept. ${limit.message}` : 'Profile updated; the resume could not be kept in your account.', 'error');
+          toast(limit ? `Profile updated; the resume was not kept. ${limit.message}` : `Profile updated; the resume could not be kept in ${SELFHOST ? 'this install' : 'your account'}.`, 'error');
         });
     }
   };
@@ -205,8 +206,8 @@ export function ResumeImportDialog({ startOpen = false }: { startOpen?: boolean 
         result
           ? 'Nothing is saved until you apply. Fields you already filled are kept unless you choose to replace them.'
           : storesPdf
-          ? 'The text is read from your resume in this browser and sent to CareerAgent\u2019s AI, which returns your profile fields. When you apply, the file (up to 2 MB) is also kept in your account, under My documents, and Drafts can tailor from it.'
-          : 'The text is read from your resume in this browser and sent to CareerAgent\u2019s AI, which returns your profile fields. The file itself is never uploaded.'
+          ? `The text is read from your resume in this browser and sent to ${SELFHOST ? 'the AI provider you configured in Settings' : 'CareerAgent\u2019s AI'}, which returns your profile fields. When you apply, the file (up to 2 MB) is ${SELFHOST ? 'stored in this install' : 'also kept in your account'}, under My documents, and Drafts can tailor from it.`
+          : `The text is read from your resume in this browser and sent to ${SELFHOST ? 'the AI provider you configured in Settings' : 'CareerAgent\u2019s AI'}, which returns your profile fields. The file itself is never uploaded.`
       }
       size="lg"
       footer={

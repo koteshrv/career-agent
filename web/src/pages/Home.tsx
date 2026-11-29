@@ -34,6 +34,9 @@ import { useEstimates } from '../lib/saas/estimates';
 import type { Estimate } from '../lib/matchEstimate';
 import { QuotaNotice, ResultCapNotice } from '../components/QuotaNotice';
 import { RankAllControl } from '../components/RankAllControl';
+import { forYouEmptyText } from '../lib/rankAll';
+import { SELFHOST } from '../lib/mode';
+import { useHiddenJobs } from '../lib/useHiddenJobs';
 import { BulkEvaluateBar } from '../components/BulkEvaluateBar';
 import { NextSteps } from '../components/NextSteps';
 
@@ -325,14 +328,17 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const evaluationOf = useCallback((job: Job) => (allJobs ? undefined : current(evaluations[job.id]) ?? estEvaluations[job.id]), [allJobs, evaluations, estEvaluations, current]);
   const scoreOf = useCallback((job: Job) => shownScore(evaluationOf(job), estimateOf[job.id]), [evaluationOf, estimateOf]);
 
+  const { hidden: hiddenJobs } = useHiddenJobs();
   const jobs = useMemo(() => {
-    const base = fromCand ? candidates.map((c) => c.job) : effectiveRawJobs;
+    const all = fromCand ? candidates.map((c) => c.job) : effectiveRawJobs;
+    const base = SELFHOST && hiddenJobs.size ? all.filter((j) => !hiddenJobs.has(j.id)) : all; // self-host: "Hide this job"
+
     // Best shown score first (the AI score, else the estimate the row displays); unscored postings follow in the API's order.
     // Not the ranked list: the API already orders it (shown score, AI score first, plus freshness and company type), and re-sorting
     // here by the bare score put month-old postings above equal-fit new ones.
     if (allJobs || fromCand) return base;
     return sortByShownScore(base, scoreOf);
-  }, [fromCand, allJobs, sort, candidates, effectiveRawJobs, scoreOf]);
+  }, [fromCand, allJobs, sort, candidates, effectiveRawJobs, scoreOf, hiddenJobs]);
 
   // AI-review view: the ranked list is sorted and filtered by the server (candFilters); any other list does it over the loaded rows.
   const reviewedCount = useMemo(() => jobs.filter((j) => evaluations[j.id]).length, [jobs, evaluations]);
@@ -385,6 +391,10 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   // Only promise a resume step to someone who has one; no fake completion, the block just goes when data arrives.
   const loadSteps = allJobs ? ['Fetching fresh postings', 'Applying your filters'] : ['Fetching fresh postings', profileReady ? 'Reading your resume and skills' : 'Reading your preferences', profileReady ? 'Matching and ranking for you' : 'Matching with your preferences'];
   const isEmpty = !isLoadingInitialData && !error && jobs.length === 0;
+  // Self-host: For you is rebuilt as crawls add jobs, so an empty list is usually one being built.
+  const forYouEmpty = SELFHOST && mode === 'matches' && fromCand && !hasActiveFilters
+    ? forYouEmptyText(candPages?.[0]?.rank) : null;
+  usePoll(isEmpty && !!forYouEmpty, async () => { await candMutate(undefined, { revalidate: true }); });
   const isReachingEnd = isEmpty || (fromCand ? candLast?.has_more !== true : last?.has_more === false);
   // The API stopped this search at the caller's result cap (100 for everyone).
   const capped = !fromCand && last?.capped ? last : null;
@@ -638,7 +648,15 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                   />
                 )}
 
-                {isEmpty && (
+                {isEmpty && forYouEmpty && (
+                  <EmptyState
+                    icon={<Loader2 className="animate-spin" />}
+                    title={forYouEmpty.title}
+                    body={forYouEmpty.body}
+                  />
+                )}
+
+                {isEmpty && !forYouEmpty && (
                   <EmptyState
                     icon={<Search />}
                     title="No postings match"

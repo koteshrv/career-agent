@@ -38,7 +38,7 @@ export function Header() {
         <div className="flex items-center gap-4 xl:gap-10">
           <Link to={session ? '/jobs' : '/'} className="flex items-center gap-1.5" aria-label="CareerAgent home">
             <Logo />
-            {HOSTED && <span className="hidden sm:inline rounded-full border border-border px-1.5 text-[10px] leading-4 text-muted-foreground">Beta</span>}
+            <span className="hidden sm:inline rounded-full border border-border px-1.5 text-[10px] leading-4 text-muted-foreground">{HOSTED ? 'Beta' : 'Self-hosted'}</span>
           </Link>
           <nav aria-label="Primary" className="hidden lg:flex items-center gap-1">
             {(session || loading ? [NAV[0], NAV[1], PUBLIC_NAV[1]] : PUBLIC_NAV).map((item) => (
