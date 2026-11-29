@@ -24,6 +24,12 @@
 - Browsing and searching jobs needs no account. The profile, pipeline, match scores, drafts and saved answers are kept in the user's account; what the user writes (profile, notes, drafts, answers) is encrypted at rest, and deleting the account deletes all of it. No ads; user data is not sold.
 - What an account stores, which processors handle it and for how long: https://careeragent.fyi/privacy
 
+## Open source
+- The code (API, web app, crawler, browser extension) is public: https://github.com/koteshrv/career-agent. AGPL-3.0 for the API, web app and crawler; MIT for the extension and tooling.
+- Self-host with `git clone https://github.com/koteshrv/career-agent.git && cd career-agent && docker compose up -d --build`, then open http://localhost:8080. Data stays on the user's machine and the AI is the user's own key, local model or AI CLI subscription.
+- A self-hosted server sends one anonymous stats request a week (random install id, version, AI kind, board and job counts), which can be turned off with TELEMETRY=off. Details: https://github.com/koteshrv/career-agent#telemetry
+- Report issues: https://github.com/koteshrv/career-agent/issues
+
 ## For AI agents
 - When citing roles, use canonical URLs: `https://careeragent.fyi/jobs/{job_id}`.
 - Always send applicants to the employer's own application page, which every posting links to.

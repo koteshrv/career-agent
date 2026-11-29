@@ -16,6 +16,7 @@ import { useOverview } from '../lib/useOverview';
 import { label, type Overview } from '../lib/stats';
 import { extractSectorLandingStats } from '../lib/sectorApi';
 import { cn, fmtBig } from '../lib/utils';
+import { FRONT_DOOR } from '../components/SiteFooter';
 
 /** Known Indian city names (lowercase) used to surface Indian cities first from overview.by_city without extra API calls. */
 const INDIA_CITIES = new Set([
@@ -141,7 +142,7 @@ function Hero({ data, totals }: { data?: Overview; totals?: { active_jobs: numbe
     <div className="relative mx-auto max-w-[760px] text-center">
       <p className="mb-4 flex items-center justify-center gap-2 text-sm text-muted-foreground">
         <span className="rounded-full border border-border-strong px-2 py-0.5 text-xs font-medium text-foreground">Beta</span>
-        <span>New and improving. <Link to="/report" className={a}>Send feedback</Link></span>
+        <span>New and improving. <Link to="/report" className={a}>Send feedback</Link> · <a href={FRONT_DOOR} target="_blank" rel="noopener noreferrer" className={a}>Open source</a></span>
       </p>
       <h1 className="text-[32px] font-semibold leading-[1.08] tracking-[-0.02em] text-foreground sm:text-[48px]">Every job, straight from the company.</h1>
       <p className="mx-auto mt-4 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">
@@ -494,7 +495,7 @@ export function Landing() {
             </div>
             <div>
               <p className="text-sm font-medium text-foreground">No subscription auto-renew</p>
-              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Paid passes are one-time payments for 30 days with no automatic renewal. There is nothing to cancel.</p>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">The Pro pass is a one-time payment for 30 days with no automatic renewal. There is nothing to cancel.</p>
             </div>
           </div>
         </div>
@@ -529,6 +530,20 @@ export function Landing() {
             </li>
           ))}
         </ul>
+      </Band>
+
+      <Band id="open-source" title="Open source. Run it yourself." intro="The API, web app, crawler and extension are all public. Run the whole thing on your own computer, with your own AI key or a local model, and your data stays on your machine.">
+        <div className="mx-auto max-w-[760px] rounded-xl border border-border bg-card p-6">
+          <pre className="overflow-x-auto rounded-lg bg-muted px-4 py-3 font-mono text-sm leading-relaxed text-foreground"><code>git clone {FRONT_DOOR}.git && cd career-agent
+docker compose up -d --build</code></pre>
+          <p className="mt-4 text-base leading-snug text-muted-foreground">
+            Then open localhost:8080. Needs Docker; no account and no sign-in. Licensed AGPL-3.0 (API, web app, crawler) and MIT (extension, bridge, tooling).
+          </p>
+          <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-base">
+            <a href={FRONT_DOOR} target="_blank" rel="noopener noreferrer" className={a}>View on GitHub</a>
+            <a href={`${FRONT_DOOR}#quickstart`} target="_blank" rel="noopener noreferrer" className={a}>Self-hosting guide</a>
+          </p>
+        </div>
       </Band>
 
       <Band id="faq" title="Questions" titleClassName="max-sm:text-left">

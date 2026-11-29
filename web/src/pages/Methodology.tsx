@@ -162,8 +162,8 @@ export function Methodology() {
             <li><span className="text-foreground">Where it errs:</span> it over-rewards keyword overlap (for example React Native for a web profile) and misses deal-breakers such as clearances and seniority. It under-rates plain matches whose descriptions word skills differently.</li>
           </ul>
           <p>
-            Use the estimate to shortlist, then run AI review on the jobs you care about. Method and raw numbers are in
-            the API repo at docs/ESTIMATE_VALIDATION.md.
+            Use the estimate to shortlist, then run AI review on the jobs you care about. The scoring code and its notes are
+            public: <a href="https://github.com/koteshrv/career-agent/blob/main/api/docs/RANKING.md" target="_blank" rel="noopener noreferrer" className={a}>api/docs/RANKING.md</a>.
           </p>
         </section>
 

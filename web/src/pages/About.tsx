@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Page, PageHeader } from '../components/ui/page';
+import { FRONT_DOOR } from '../components/SiteFooter';
 
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
 
@@ -72,6 +73,18 @@ export function About() {
           </p>
         </section>
 
+        <section aria-labelledby="open-title" className="scroll-mt-6">
+          <h2 id="open-title" className="text-lg font-medium text-foreground">Open source</h2>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+            The code is public at{' '}
+            <a href={FRONT_DOOR} target="_blank" rel="noopener noreferrer" className={a}>github.com/koteshrv/career-agent</a>:
+            the API, web app and crawler under AGPL-3.0, the browser extension and tooling under MIT. You can read how the
+            ranking works, report a bug, or skip the hosted service and run your own copy with{' '}
+            <code className="font-mono text-foreground">docker compose up</code>, with your own AI key. A copy you run
+            keeps its data on your computer. This hosted site is the same code, run as a service.
+          </p>
+        </section>
+
         <section aria-labelledby="index-title" className="scroll-mt-6">
           <h2 id="index-title" className="text-lg font-medium text-foreground">Where the jobs come from</h2>
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
@@ -92,7 +105,7 @@ export function About() {
         <p className="mt-2 text-sm text-muted-foreground">
           Your resume PDF is stored, encrypted, only if you keep it in your account, and a bounded excerpt (up to 6,000 characters; the first ~2,000 are used for matching)
           of the resume text is stored with the account profile and used only to compute the matching embedding (also sent to the embedding model provider),
-          deletable by deleting the account. We never sell your data, show ads or apply to jobs for you. The extension shares only anonymous job-board signals, never your name, email or resume. The{' '}
+          deletable by deleting the account. We never sell your data, show ads or apply to jobs for you. The extension shares only anonymous job-board signals, never your name, email or resume. The code is public, so you can check all of this. The{' '}
           <Link to="/privacy" className={a}>privacy policy</Link> has the full detail, including what an account stores and how to delete it,
           and the <Link to="/terms" className={a}>terms of service</Link> cover the paid plans.
         </p>

@@ -38,6 +38,8 @@ function FooterLinks() {
       {LEGAL.map((l) => <Link key={l.to} to={l.to} className={item}>{l.label}</Link>)}
       <Link to="/status" className={item}>Status</Link>
       {hosted && <a href="https://discord.gg/NC8DDrZNn" target="_blank" rel="noopener noreferrer" className={item}>Discord</a>}
+      {hosted && <a href={FRONT_DOOR} target="_blank" rel="noopener noreferrer" className={item}>GitHub</a>}
+      {hosted && <a href={`${FRONT_DOOR}/issues`} target="_blank" rel="noopener noreferrer" className={item}>Report an issue</a>}
     </>
   );
 }
