@@ -4,3 +4,4 @@ node_modules/
 _src/
 *.log
 .DS_Store
+/extension/node_modules
