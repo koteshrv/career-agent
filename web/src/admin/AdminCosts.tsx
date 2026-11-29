@@ -95,9 +95,9 @@ function Cards({ s, fx }: { s: CostSummary; fx: number }) {
           ['User operations (AI)', 'AI requests made on behalf of a signed-in person: tailor, evaluate, answers', t.ai_user_ops],
           ['JD pulling (AI)', 'Enrichment and job-fact extraction while pulling job descriptions', t.ai_enrichment],
           ['Other system AI', 'Ranking (background), embeddings and other jobs with no user', t.ai_other_system],
-          ['Compute (fixed)', 'Pi, laptop, hosting: monthly amounts prorated', t.compute_fixed],
+          ['Compute (fixed)', 'Servers and hosting: monthly amounts prorated', t.compute_fixed],
           ['JD pulling (fixed)', 'VPN and similar fixed costs of fetching jobs', t.jd_pulling_fixed],
-          ['Other (fixed)', 'Domain, Cloudflare and the rest', t.other_fixed],
+          ['Other (fixed)', 'Domain, CDN and the rest', t.other_fixed],
         ] as const).map(([name, what, v]) => (
           <tr key={name}><Td className="font-medium">{name}</Td><Td className="text-xs text-muted-foreground">{what}</Td><Td className="tabular-nums">{usd(v)}</Td><Td className="tabular-nums">{inr(v, fx)}</Td></tr>
         ))}
@@ -261,7 +261,7 @@ function Settings() {
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Fixed monthly costs</h2>
-        <p className="text-xs text-muted-foreground">Pi power and hardware, the laptop, a VPN, Cloudflare, the domain. Prorated by days / 30 in the summary. Category decides which bucket it lands in.</p>
+        <p className="text-xs text-muted-foreground">Server power and hardware, a VPN, the CDN, the domain. Prorated by days / 30 in the summary. Category decides which bucket it lands in.</p>
         <Table head={['Name', 'Monthly amount', 'Currency', 'Category', 'Note', '']}>
           {draft.fixed.map((f, i) => {
             const patch = (p: Partial<typeof f>) => edit((d) => ({ ...d, fixed: d.fixed.map((x, j) => (j === i ? { ...x, ...p } : x)) }));

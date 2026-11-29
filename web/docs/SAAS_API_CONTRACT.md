@@ -52,7 +52,7 @@ Access-Control-Allow-Headers: content-type
 Vary: Origin
 ```
 
-Allowlist: `https://careeragent.fyi`, `https://www.careeragent.fyi`, and `http://localhost:5173`-style dev origins only in non-production. Cloudflare Pages preview hosts (`*.pages.dev`) are a different site, so a Lax cookie will not flow there; previews use `VITE_SAAS_MOCK=1`. (The old same-origin `/v1` Pages proxy is gone: no build ever pointed at it.)
+Allowlist: `https://careeragent.fyi`, `https://www.careeragent.fyi`, and `http://localhost:5173`-style dev origins only in non-production. Static-host preview domains (such as `*.pages.dev`) are a different site, so a Lax cookie will not flow there; previews use `VITE_SAAS_MOCK=1`. (The old same-origin `/v1` Pages proxy is gone: no build ever pointed at it.)
 
 ### 2.3 CSRF
 
@@ -115,7 +115,7 @@ Response `204`, deletes the session row, clears the cookie. Returns `204` even w
 Request `{ "interval": "month" | "quarter", "currency": "INR" | "USD" }` (`quarter` = billed every 3 months; `year` is no longer sold, though `Subscription.interval` can still be `year` for a subscription that started on it). `GET /v1/billing/plans` (public) lists what is on sale: `{ "plans": [{ "interval", "currency", "amount" }] }`; the web offers the 3-month plan only when it is listed, and monthly only when the route 404s. Response `200 CheckoutOrder`:
 
 ```json
-{ "provider": "razorpay", "orderId": "sub_…", "keyId": "rzp_live_…", "amount": 299, "currency": "INR" }
+{ "provider": "razorpay", "orderId": "sub_…", "keyId": "<public key id>", "amount": 299, "currency": "INR" }
 ```
 
 For Stripe later: `{ "provider": "stripe", "orderId": "cs_…", "checkoutUrl": "https://checkout.stripe.com/…", … }`. Errors: `400` (unknown price), `401`, `409 already_subscribed`, `429` (5 per user per 10 min). See section 5.
@@ -176,57 +176,9 @@ web /auth/callback: GET /v1/auth/session, then navigate to next
 - Account linking: match on verified email. A Google sign-in for an email that already has an email-code account signs into that account. GitHub: use the primary verified email from `/user/emails`; refuse (`error=unverified_email`) if none.
 - Store provider subject ids in `identities (user_id, provider, subject)`; never store provider access tokens beyond the exchange.
 
-## 5. Payments (Razorpay first, INR)
+## 5. Payments
 
-The server owns prices: `PLANS` in `src/lib/saas/plans.ts` is display-only, and the server creates orders from its own price table (Razorpay Plan ids per interval/currency). A tampered client can change what it shows, never what it charges.
-
-### 5.1 Create (server side)
-
-`POST /v1/billing/checkout`:
-
-1. Look up the Razorpay `plan_id` for `(pro, interval, currency)`. USD returns `400` until Stripe ships (or route USD to Razorpay international if enabled).
-2. Create or reuse the Razorpay customer for the user (store `razorpay_customer_id`).
-3. Create a Razorpay **Subscription** (`plan_id`, `customer_id`, `total_count` 120 for monthly / 40 for 3-month, `notes.user_id`). UPI AutoPay and card mandates both work on subscriptions. Store `checkouts (id, user_id, provider_ref = sub_id, interval, currency, amount, status = created, created_at)`.
-4. Return `{ provider: "razorpay", orderId: sub_id, keyId: RAZORPAY_KEY_ID, amount, currency }`. The web opens Checkout.js with `subscription_id: orderId`. `keyId` is the public key id; the key secret never leaves the server.
-
-(One-off orders, if ever needed for top-up credits, use `orders.create` and the same confirm path with `razorpay_order_id`.)
-
-### 5.2 Verify (server side)
-
-`POST /v1/billing/confirm` with `{ orderId, paymentId, signature }`:
-
-- Subscription: `expected = HMAC_SHA256(key_secret, paymentId + "|" + orderId)`. Order: `HMAC_SHA256(key_secret, orderId + "|" + paymentId)`. Compare in constant time.
-- Check `orderId` belongs to the signed-in user and is in `created` state. Optionally fetch the payment from Razorpay to confirm `status = captured|authorized` and the amount.
-- On success: mark checkout `paid`, upsert the subscription (`plan = pro`, `status = active`, period from Razorpay `current_start/current_end`), grant the period's credits, return `Session`.
-- This call is a fast path for the UI only. If the browser closes before it runs, the webhook (5.3) completes the same transition. Both paths must be idempotent (5.4).
-
-### 5.3 Webhooks: the source of truth
-
-`POST /v1/billing/webhooks/razorpay` (no session, no CORS, not called by the web app):
-
-- Verify `X-Razorpay-Signature = HMAC_SHA256(webhook_secret, raw_body)` on the **raw** bytes before parsing; reject `400` otherwise. Use a separate webhook secret from the API key secret.
-- Respond `200` quickly; process in a job queue or the same request if fast. Razorpay retries non-2xx.
-- Events and effects:
-
-| Event | Effect |
-|---|---|
-| `subscription.authenticated` / `subscription.activated` | `status = active`, set period, grant credits. |
-| `subscription.charged` | Renewal: new period, **reset** credits to the plan's allowance, record invoice. |
-| `subscription.pending` / `subscription.halted` / `subscription.paused` | `status = past_due`; keep access until period end + 3-day grace. Only `active` moves the period. |
-| `subscription.resumed` | `status = active`. |
-| `subscription.cancelled` / `subscription.completed` | Access until `currentPeriodEnd`, then `plan = free`. A canceled row is never reopened by a later event. |
-| `invoice.paid` | Store the invoice's `short_url` as its `url`. |
-| `payment.failed` | Log; email the user; no state change beyond `past_due` signals. |
-| `refund.processed` | Record on invoice; if a full refund of the current period, end access now. |
-
-- Renewals, failures and cancellations are **only** driven by webhooks (plus a daily reconcile job that fetches each active subscription from Razorpay and fixes drift). Never by the browser.
-
-### 5.4 Idempotency
-
-- Store every webhook `event.id` (header `x-razorpay-event-id`) in `webhook_events (id PK, received_at, type)`; a duplicate insert means "already processed": return `200` and stop.
-- State transitions are guarded by the current state (e.g. only `created → paid`), in a DB transaction with the credit grant, so `confirm` and the `activated` webhook racing each other apply once.
-- Credit grants are keyed by `(subscription_id, period_start)`; a second grant for the same period is a no-op.
-- `POST /v1/billing/checkout` reuses an unpaid checkout for the same user/interval/currency created in the last 30 minutes instead of creating a new subscription.
+Hosted mode only. The server owns prices: `PLANS` in `src/lib/saas/plans.ts` is display-only, and the server creates orders from its own price table, so a tampered client can change what it shows, never what it charges. The web opens the payment provider's checkout with the `orderId` and public `keyId` from `POST /v1/billing/checkout`, then calls `POST /v1/billing/confirm` with `{ orderId, paymentId, signature }`. Renewals, failures, refunds and cancellations are driven only by provider webhooks on the server; the browser never decides plan state. The server-side provider setup (plans, webhooks, reconcile) is documented in the API repository's README; self-hosted builds have no billing.
 
 ## 6. AI calls and metering
 

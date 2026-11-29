@@ -1,12 +1,14 @@
 # CareerAgent architecture
 
-Three repositories, one product. This page is the map; each repository's README covers its own setup.
+Five repositories, one product. This page is the map; each repository's README covers its own setup.
 
 | Repository | What it is | Runs where |
 |---|---|---|
-| `career-agent-web` (this) | The dashboard: Jobs, For you, Pipeline, Drafts, Profile, Settings | Browser, static site on Cloudflare Pages at careeragent.fyi |
+| `career-agent-web` (this) | The dashboard: Jobs, For you, Pipeline, Drafts, Profile, Settings | Browser, static site at careeragent.fyi (hosted) or behind nginx (self-hosted) |
 | `career-agent-extension` | Chrome extension (WXT, Manifest V3): autofill, tracking | Browser |
-| Job index API (private for now) | Postings pulled from Greenhouse, Lever, Ashby and Workday boards | api.careeragent.fyi |
+| [`career-agent-api`](https://github.com/koteshrv/career-agent-api) | The job index and account API | api.careeragent.fyi, or your own machine |
+| [`career-agent-seeder`](https://github.com/koteshrv/career-agent-seeder) | Crawler: postings pulled from Greenhouse, Lever, Ashby, Workday and other boards | The hosted service, or your own machine |
+| [`career-agent`](https://github.com/koteshrv/career-agent) | Front door: docker compose for self-hosting | Your own machine |
 
 Design rule: personal data lives in the user's account (career-agent-api `src/saas/sync.ts`), so every device shows the same: the full profile with search defaults and pins, the pipeline, match scores, drafts and saved answers. Free text is encrypted at rest. Browsing and searching jobs needs no account. The dashboard keeps only display preferences in `localStorage`; the extension still keeps its own copy in `chrome.storage.local` until its next version reads the account.
 
@@ -22,7 +24,7 @@ careeragent.fyi (React SPA)  ──externally_connectable──▶  extension se
 
 - The dashboard reaches the extension with `chrome.runtime.sendMessage(extensionId, …)`. The manifest's `externally_connectable.matches` limits callers to `careeragent.fyi` and subdomains (dev builds add `http://localhost/*`). The worker re-checks the sender origin against the same list, rate-limits to 30 requests a minute, and deep-clamps every payload (`src/lib/sanitize.ts`).
 - The extension id is baked in at build time (`VITE_EXTENSION_ID`) and can be overridden in Settings for an unpacked dev build (`careeragent_extension_id` in `localStorage`).
-- Postings come from the API: through the Vite dev server's proxy in development, straight from `https://api.careeragent.fyi` (CORS) in production. The first job request runs Cloudflare Turnstile (`src/components/BotCheck.tsx`) and trades its token for a short-lived JWT at `POST /v1/auth/session`; every page stays public.
+- Postings come from the API: through the Vite dev server's proxy in development, straight from `https://api.careeragent.fyi` (CORS) in production. The first job request runs a Cloudflare Turnstile check (`src/components/BotCheck.tsx`) and trades its token for a short-lived JWT at `POST /v1/auth/session`; every page stays public.
 
 ### Bridge actions (`src/lib/extensionBridge.ts` ↔ extension `src/lib/bridge.ts`)
 
@@ -71,7 +73,7 @@ Extension keys: `careeragent_profile`, `careeragent_applications`, `careeragent_
 ## Security notes
 
 - Posting text is untrusted. Prompts quote it as data, the override header forbids tool use, and the dashboard renders descriptions through react-markdown without raw HTML.
-- The dashboard's CSP (`public/_headers`) allows scripts from self, Turnstile, Razorpay Checkout and the Cloudflare Insights beacon, fonts self-hosted, and `blob:` frames for the PDF preview.
+- The dashboard's CSP (`public/_headers`) allows scripts from self, Turnstile, the payment checkout script and the optional analytics beacon, fonts self-hosted, and `blob:` frames for the PDF preview.
 - No secrets ship in either repository; keys are typed into the extension and stay in `chrome.storage.local`.
 
 ## Verification used during development

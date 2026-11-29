@@ -76,7 +76,7 @@ import type { CostSettings } from '../src/admin/api.ts';
 
 const settings: CostSettings = {
   model_prices: { 'gemini-3.8-flash': { in_per_m: 0.3, out_per_m: 2.5, thinking_per_m: null, cached_in_per_m: null, note: 'ai.google.dev 2026-11' } },
-  fixed_costs: [{ id: 'f1', name: 'Pi power', monthly_amount: 150, currency: 'INR', category: 'compute', note: null }],
+  fixed_costs: [{ id: 'f1', name: 'Server power', monthly_amount: 150, currency: 'INR', category: 'compute', note: null }],
   fx: { usd_inr: 88.5 },
   models_seen: [{ model: 'gemini-3.8-flash', requests_30d: 40 }, { model: 'brand-new-model', requests_30d: 3 }],
 };

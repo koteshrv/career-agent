@@ -27,7 +27,7 @@
 
 ## Overview
 
-CareerAgent is the web client of a two-part system. This repository is the dashboard; the [browser extension](https://github.com/koteshrv/career-agent-extension) handles form autofill, application tracking, every AI call, and local LaTeX compilation. Browsing jobs needs no account; sign-in is required for AI features and Pro, and account data (profile, pipeline, drafts) syncs through the API (see docs/ARCHITECTURE.md).
+CareerAgent is a set of repositories: this dashboard, the [API](https://github.com/koteshrv/career-agent-api), the [seeder](https://github.com/koteshrv/career-agent-seeder) (the crawler that fills the index), the [browser extension](https://github.com/koteshrv/career-agent-extension) and the [front door](https://github.com/koteshrv/career-agent) (docker compose for self-hosting). This repository is the dashboard; the extension handles form autofill, application tracking, every AI call, and local LaTeX compilation. Browsing jobs needs no account; sign-in is required for AI features and Pro, and account data (profile, pipeline, drafts) syncs through the API (see docs/ARCHITECTURE.md).
 
 ## Features
 
@@ -64,7 +64,7 @@ The dev server proxies `/v1` and `/api` to the job index API. To pair an unpacke
 | `npm run lint` | oxlint |
 | `npm test` | Unit tests in `scripts/*.test.ts` (Node 24) |
 | `npm run build:selfhost` | Self-hosted build (`VITE_APP_MODE=selfhosted`) to `dist/`: relative `/v1`, no sign-in, billing, marketing or third-party scripts |
-| `npm run build:admin` | Admin app build to `dist-admin/` (served by career-agent-ops) |
+| `npm run build:admin` | Operator console build to `dist-admin/` (hosted service only; self-hosters do not need it) |
 | `npm run preview` | Serve the production build locally |
 | `node scripts/check-overflow.mjs` | Walks the main routes at 390px and 1280px, signed out and in, and fails on horizontal overflow |
 
@@ -83,7 +83,7 @@ Copy `.env.example` to `.env` and fill in what you need; `.env` and `.env.local`
 
 ## Run it yourself
 
-The whole stack (this web app, the API, a crawler and Postgres) runs on your own machine with Docker, with no account, no billing and no data leaving your computer except the AI provider you choose. Start from the front-door repo, which has the compose file and the setup guide: **https://github.com/koteshrv/career-agent**.
+The whole stack (this web app, the API, a crawler and Postgres) runs on your own machine with Docker, with no account, no billing and no data leaving your computer except the AI provider you choose. Start from the front-door repo, which has the compose file and the setup guide: **https://github.com/koteshrv/career-agent**. The self-hosted API sends one anonymous weekly heartbeat by default; set `TELEMETRY=off` on the API to stop it (details in the front-door README).
 
 This repo builds the web half as one image:
 
@@ -96,11 +96,12 @@ nginx serves the app on port 8080 as a non-root user and proxies `/v1` and `/hea
 
 ## Tech stack
 
-React 19 · TypeScript · Vite · Tailwind CSS v4 · react-router · SWR · self-hosted fonts · cookie-free Cloudflare Web Analytics (optional).
+React 19 · TypeScript · Vite · Tailwind CSS v4 · react-router · SWR · self-hosted fonts.
+
 
 ## Deployment
 
-Production runs on Cloudflare Pages from `main`; a push deploys live within about a minute, so push only after approval and deploy the API first when a change depends on it (see AGENTS.md). Builds call `https://api.careeragent.fyi` directly; there are no Pages Functions (the API serves crawler job pages and sitemaps and reads the visitor's country itself), and `public/_headers` sets the content security policy, HSTS and asset caching. The extension accepts messages only from `careeragent.fyi` and its subdomains, so AI features require the production domain.
+The hosted site at careeragent.fyi is this build served as static files; it calls `https://api.careeragent.fyi` directly and `public/_headers` carries the content security policy, HSTS and asset caching (use equivalent headers behind your own server). There is no server-side code: the API serves crawler job pages and sitemaps. The extension accepts messages only from `careeragent.fyi` and its subdomains, so AI features in the hosted build need that domain; the self-hosted build pairs with the extension through a token instead (see above). Release and deploy are handled by the maintainers.
 
 ## Privacy
 
