@@ -52,6 +52,15 @@ When an employer's site confirms that your application went through, the extensi
 
 Once the extension is connected to your account (see above), it can ask the AI which profile field an unusual question wants, and draft an answer to an open question for you to edit. Only the form's question labels and options are sent to work out which field is which, never your profile values. The usual fields never need the AI; it is only asked for an unusual field or an open question. Without a connection, autofill still works from your profile, without AI.
 
+## Running it without a CareerAgent account
+
+The extension's code is public (https://github.com/koteshrv/career-agent), and its Settings has two other modes next to the default account mode:
+
+- **My own server:** the AI and your data go to a CareerAgent server you run yourself on your computer. No account here is needed.
+- **My own AI key:** the extension talks straight to the AI provider you pick (Gemini, Anthropic or any OpenAI-compatible endpoint), with your own key. Nothing goes to CareerAgent's servers except the anonymous stats below.
+
+The *Share anonymous stats* switch stays on by default in every mode and sends only the web address of jobs you save or apply to and the company name you open, to the hosted stats API; turn it off in Settings.
+
 ## What it stores
 
 Your profile, pipeline and saved answers are kept in your CareerAgent account, so every device shows the same. Up to 6,000 characters of the resume text are stored with your account profile and used only to compute the matching embedding (also sent to the embedding model provider), deletable by deleting your account. This version of the extension still keeps its own copy on your computer, with your resumes: jobs you save with it go into your account the next time you open CareerAgent in the same browser, and the answers it saved are copied into your account the first time you sign in there. A later version will read your account directly.

@@ -72,6 +72,7 @@ export function Privacy() {
           <li>Signing in with Google gives us only your name, email address, profile picture and Google account ID, and we use them only for your account.</li>
           <li>AI features read only what each feature needs (see <a className={a} href="#ai">AI features</a>). The AI gets your resume’s text, not the file; a resume PDF is stored, encrypted, only if you keep it in your account. Up to 6,000 characters of the resume text are stored with your account profile and used only to compute the matching embedding (also sent to the embedding model provider), deletable by deleting your account.</li>
           <li>We never sell your data, show ads, or apply to jobs for you.</li>
+          <li>The code is public (<a className={a} href="https://github.com/koteshrv/career-agent" target="_blank" rel="noreferrer">github.com/koteshrv/career-agent</a>), so you can check what it does. A copy you run yourself keeps its data on your own computer; this policy is about the hosted service, apart from <a className={a} href="#selfhost">what a self-hosted copy sends us</a>.</li>
           <li>You can see, correct and delete your data. Deleting your account removes your access immediately; we erase its data within 90 days (kept only for fraud and billing checks until then, never used otherwise), except invoices, which tax law makes us keep.</li>
         </ul>
       </section>
@@ -325,6 +326,38 @@ export function Privacy() {
       </section>
 
       <section>
+        <h2 id="selfhost">Self-hosted copies</h2>
+        <p>
+          CareerAgent's code is open source, and anyone can run their own copy with <code>docker compose up</code>. A copy
+          you run keeps your resume, jobs and searches on your own computer and uses the AI you set up there. We hold none of it,
+          and this policy does not apply to the data in your copy.
+        </p>
+        <p>
+          <strong>What a self-hosted server sends us.</strong> Both the server and the extension send anonymous stats by default, and
+          each has its own off switch. The server sends nothing about your jobs, resume, AI or searches. It makes one request a
+          week to <code>api.careeragent.fyi/v1/telemetry/selfhost</code> with:
+        </p>
+        <ul>
+          <li>a random install id, made at install and not linked to you or your machine;</li>
+          <li>the CareerAgent version;</li>
+          <li>which kind of AI you use (<code>gemini</code>, <code>openai_compat</code>, <code>anthropic</code> or <code>none</code>), never the key, URL or model;</li>
+          <li>the number of boards you crawl, the number of open jobs in your database, and the number of crawl runs in the last 7 days.</li>
+        </ul>
+        <p>
+          The receiving API stores no IP address; it keeps only a salted hash for rate limiting. Turn it off by setting <code>TELEMETRY=off</code> in
+          the server's <code>.env</code>, then <code>docker compose up -d</code>.
+        </p>
+        <p>
+          <strong>The extension</strong>, in every mode including Local server and own-key, sends the following to our stats API at
+          <code> api.careeragent.fyi</code> (never to your own server) while <em>Share anonymous stats</em> is on, which it is by default: the web
+          address of a job posting and <code>SAVED</code> or <code>APPLIED</code> when you save a job or the application system confirms an
+          application, and the company name as a URL slug when you open a company in the side panel. No sign-in or profile is attached,
+          but our API sees your IP address and the timing, so this is your saved and applied job history as a list of anonymous events. Turn it off in the
+          extension under Settings, <em>Share anonymous stats</em>.
+        </p>
+      </section>
+
+      <section>
         <h2>How long we keep it</h2>
         <ul>
           <li>Account, profile, matching profile and subscription: for as long as your account exists.</li>
@@ -445,6 +478,10 @@ export function Terms() {
           who wrote them, they can be out of date or already filled, and we make no promise that any of them is live,
           accurate or genuine. Always apply on the employer's own site, which every posting links to, and tell us when
           one is dead.
+        </p>
+        <p>
+          The software's code is open source under its own licences (AGPL-3.0, and MIT for the extension), and you may run your
+          own copy. These terms cover the hosted service and its job index, not a copy you run yourself.
         </p>
       </section>
 
