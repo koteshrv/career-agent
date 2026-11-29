@@ -1,0 +1,5 @@
+Contact: mailto:support@careeragent.fyi
+Expires: 2028-01-01T00:00:00.000Z
+Preferred-Languages: en
+Canonical: https://careeragent.fyi/.well-known/security.txt
+Policy: https://careeragent.fyi/privacy

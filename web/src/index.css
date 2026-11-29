@@ -1,0 +1,313 @@
+@import "@fontsource-variable/google-sans";
+@import "@fontsource-variable/geist-mono";
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+/* Touch tap target: on coarse pointers an invisible 44px square centred on the element (add `relative`); the look does not change. */
+@custom-variant touch (@media (pointer: coarse), (width < 40rem));
+@utility hit {
+  @media (pointer: coarse), (width < 40rem) {
+    &::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
+  }
+}
+
+/*
+ * Design tokens. Three radii with meaning (controls 4, panels 8, dialogs 12), two shadows,
+ * a 14px type base, and one accent that only ever means "selected" or "you can act here".
+ */
+@theme {
+  --font-sans: 'Google Sans Variable', 'Google Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 13px;
+  --text-sm--line-height: 18px;
+  --text-base: 14px;
+  --text-base--line-height: 20px;
+  --text-lg: 16px;
+  --text-lg--line-height: 22px;
+  --text-xl: 20px;
+  --text-xl--line-height: 26px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 30px;
+  --text-3xl: 32px;
+  --text-3xl--line-height: 36px;
+
+  /* Google Sans is variable: every weight sits a step lighter than the static cuts so UI text stays thin. */
+  --font-weight-normal: 400;
+  --font-weight-medium: 450;
+  --font-weight-semibold: 500;
+  --font-weight-bold: 540;
+
+  --radius-xs: 8px;
+  --radius-sm: 10px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-2xl: 24px;
+
+  --shadow-2xs: 0 1px 2px rgb(21 23 27 / 0.06);
+  --shadow-xs: 0 1px 2px rgb(21 23 27 / 0.06);
+  --shadow-sm: 0 1px 2px rgb(16 24 40 / 0.06);
+  --shadow-md: 0 12px 32px -8px rgb(21 23 27 / 0.24), 0 2px 6px rgb(21 23 27 / 0.08);
+  --shadow-lg: 0 12px 32px -8px rgb(21 23 27 / 0.24), 0 2px 6px rgb(21 23 27 / 0.08);
+  --shadow-xl: 0 12px 32px -8px rgb(21 23 27 / 0.24), 0 2px 6px rgb(21 23 27 / 0.08);
+  --shadow-2xl: 0 12px 32px -8px rgb(21 23 27 / 0.24), 0 2px 6px rgb(21 23 27 / 0.08);
+
+  --color-background: var(--canvas);
+  --color-foreground: var(--ink);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--ink);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--ink);
+  --color-primary: var(--accent);
+  --color-primary-foreground: var(--accent-ink);
+  --color-primary-text: var(--accent-text);
+  --color-primary-soft: var(--accent-soft);
+  --color-secondary: var(--surface-2);
+  --color-secondary-foreground: var(--ink);
+  --color-muted: var(--surface-2);
+  --color-muted-foreground: var(--ink-muted);
+  --color-accent: var(--surface-2);
+  --color-accent-foreground: var(--ink);
+  --color-destructive: var(--danger);
+  --color-destructive-foreground: #ffffff;
+  --color-success: var(--good);
+  --color-success-soft: var(--good-soft);
+  --color-warning: var(--warn);
+  --color-warning-soft: var(--warn-soft);
+  --color-tint-yellow: var(--tint-yellow);
+  --color-tint-green: var(--tint-green);
+  --color-tint-lavender: var(--tint-lavender);
+  --color-tint-pink: var(--tint-pink);
+  --color-tint-blue: var(--tint-blue);
+  --color-dot-yellow: #d4a017;
+  --color-dot-green: #2fa866;
+  --color-dot-lavender: #8b6ee6;
+  --color-dot-pink: #e0605a;
+  --color-dot-blue: #4d8bff;
+  --color-border: var(--line);
+  --color-border-strong: var(--line-strong);
+  --color-input: var(--line);
+  --color-ring: var(--accent);
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+    --canvas: #ffffff;
+    --surface: #ffffff;
+    --surface-2: #f4f4f4;
+    --line: #e9e9e9;
+    --line-strong: #d0d0d0;
+    --ink: #171717;
+    --ink-muted: #707070;
+    --accent: #171717;
+    --accent-ink: #ffffff;
+    --accent-text: #171717;
+    --accent-soft: #f0f0f0;
+    --danger: #c0392b;
+    --good: #1a7542;
+    --good-soft: #dff5e8;
+    --warn: #8a5a00;
+    --warn-soft: #fbf0c8;
+    --tint-yellow: #fbf0c8;
+    --tint-green: #dff5e8;
+    --tint-lavender: #e9e5fb;
+    --tint-pink: #fde3e2;
+    --tint-blue: #e1ecfd;
+  }
+
+  .dark {
+    color-scheme: dark;
+    --canvas: #0b0b0b;
+    --surface: #121212;
+    --surface-2: #1c1c1c;
+    --line: #262626;
+    --line-strong: #3b3b3b;
+    --ink: #ececec;
+    --ink-muted: #a8a8a8;
+    --accent: #ececec;
+    --accent-ink: #0b0b0b;
+    --accent-text: #ececec;
+    --accent-soft: #1f1f1f;
+    --danger: #f0867a;
+    --good: #6fcf97;
+    --good-soft: #163526;
+    --warn: #e2b250;
+    --warn-soft: #332b14;
+    --tint-yellow: #332b14;
+    --tint-green: #163526;
+    --tint-lavender: #2a2544;
+    --tint-pink: #3d2426;
+    --tint-blue: #1d2a44;
+  }
+
+  /* Palettes under evaluation. Each redefines the same tokens; the base :root/.dark blocks above are "graphite". */
+  :root[data-palette="slate"] {
+    --canvas: #f6f7f9; --surface: #ffffff; --surface-2: #eef0f3; --line: #e4e7ec; --line-strong: #cfd4dc;
+    --ink: #1a1d23; --ink-muted: #626a78; --accent: #2f6fed; --accent-ink: #ffffff; --accent-text: #2459c4; --accent-soft: #e8effd;
+  }
+  :root.dark[data-palette="slate"] {
+    --canvas: #121417; --surface: #191c20; --surface-2: #22262c; --line: #272b32; --line-strong: #3a3f48;
+    --ink: #e8eaee; --ink-muted: #9199a6; --accent: #4d8bff; --accent-ink: #0f1115; --accent-text: #7eaaff; --accent-soft: #1d2a44;
+  }
+  :root[data-palette="warm"] {
+    --canvas: #faf9f5; --surface: #ffffff; --surface-2: #f1efe8; --line: #e6e3d9; --line-strong: #cfcbbf;
+    --ink: #1f1e1b; --ink-muted: #6f6c63; --accent: #b85a3b; --accent-ink: #ffffff; --accent-text: #a9502f; --accent-soft: #f6e8e1;
+  }
+  :root.dark[data-palette="warm"] {
+    --canvas: #262624; --surface: #2b2b29; --surface-2: #363634; --line: #3b3b38; --line-strong: #4f4f4b;
+    --ink: #ecebe4; --ink-muted: #a3a197; --accent: #d97757; --accent-ink: #1f1e1b; --accent-text: #e5906f; --accent-soft: #3d2f28;
+  }
+  :root[data-palette="indigo"] {
+    --canvas: #f7f7fb; --surface: #ffffff; --surface-2: #eeeef5; --line: #e4e4ee; --line-strong: #cdcddc;
+    --ink: #1b1b2a; --ink-muted: #6b6b80; --accent: #5b5bd6; --accent-ink: #ffffff; --accent-text: #4747b8; --accent-soft: #ebebfb;
+  }
+  :root.dark[data-palette="indigo"] {
+    --canvas: #0f1016; --surface: #16171f; --surface-2: #20212c; --line: #262733; --line-strong: #393a4a;
+    --ink: #e8e8f0; --ink-muted: #9292a6; --accent: #7c7cf0; --accent-ink: #0f1016; --accent-text: #a3a3ff; --accent-soft: #24244a;
+  }
+  :root[data-palette="forest"] {
+    --canvas: #f5f8f6; --surface: #ffffff; --surface-2: #ebf0ed; --line: #e0e7e2; --line-strong: #c6d1ca;
+    --ink: #17221b; --ink-muted: #5f6b63; --accent: #1c8054; --accent-ink: #ffffff; --accent-text: #1a7049; --accent-soft: #e2f2e9;
+  }
+  :root.dark[data-palette="forest"] {
+    --canvas: #0f1412; --surface: #151c18; --surface-2: #1e2722; --line: #243029; --line-strong: #37463d;
+    --ink: #e6ede8; --ink-muted: #8fa096; --accent: #3fbf83; --accent-ink: #0f1412; --accent-text: #6fd6a3; --accent-soft: #1b3328;
+  }
+
+  *,
+  ::before,
+  ::after {
+    @apply border-border;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    font-weight: 400;
+    font-size: 16px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
+    /* A long URL, company name or snake_case title breaks instead of widening its box. */
+    overflow-wrap: break-word;
+  }
+
+  input,
+  button,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+
+  select {
+    color-scheme: inherit;
+  }
+  option {
+    background-color: var(--surface);
+    color: var(--ink);
+  }
+
+  /* Ink, not a border grey: it has to show around a dark primary button and on every palette. */
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--accent-soft);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  /* Long-form job description: comfortable measure, quiet headings. */
+  .reading {
+    font-size: 13px;
+    line-height: 1.55;
+    max-width: 72ch;
+    color: color-mix(in srgb, var(--ink) 88%, var(--ink-muted));
+  }
+  .reading h1,
+  .reading h2,
+  .reading h3 {
+    font-weight: 500;
+    color: var(--ink);
+    margin-top: 1.25em;
+    margin-bottom: 0.4em;
+    letter-spacing: -0.01em;
+  }
+  .reading h1 { font-size: 15px; }
+  .reading h2 { font-size: 15px; }
+  .reading h3 { font-size: 13px; }
+  .reading p { margin: 0 0 0.7em; }
+  .reading ul,
+  .reading ol { padding-left: 1.3em; margin: 0 0 0.7em; }
+  .reading ul { list-style: disc; }
+  .reading ol { list-style: decimal; }
+  .reading li { margin: 0.15em 0; }
+  .reading a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; }
+  .reading strong { font-weight: 500; }
+  .reading pre { white-space: pre-wrap; }
+  .reading img { max-width: 100%; height: auto; }
+  .reading table { display: block; max-width: 100%; overflow-x: auto; }
+  .reading > :first-child { margin-top: 0; }
+  /* Most postings open with their own title; the pane already shows it. */
+  .reading > h1:first-child { display: none; }
+
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Logo: the chevrons slide in once on load (the trailing one stays faint), and nudge on hover. Reduced motion: still. */
+.ca-c { transform-box: view-box; --o: 1; opacity: var(--o); transition: transform .35s cubic-bezier(.3,1.4,.5,1); }
+@keyframes ca-go { from { transform: translateX(-5px); opacity: 0; } 55% { opacity: var(--o); } to { transform: none; opacity: var(--o); } }
+@media (prefers-reduced-motion: no-preference) {
+  .ca-c { animation: ca-go .8s cubic-bezier(.2,.7,.2,1) .15s backwards; }
+  .ca-c.ca-trail { animation-delay: 0s; }
+  .ca-logo:hover .ca-c { transform: translateX(1.6px); }
+  .ca-logo:hover .ca-c.ca-trail { transform: translateX(.6px); }
+}
+
+/* Landing hero: logo wall drift. Decorative; stills under reduced motion. */
+@keyframes ca-drift-y { to { transform: translateY(-50%); } }
+@keyframes ca-drift-x { to { transform: translateX(-50%); } }
+.ca-drift-up { animation: ca-drift-y 90s linear infinite; }
+.ca-drift-down { animation: ca-drift-y 100s linear infinite reverse; }
+.ca-drift-x { animation: ca-drift-x 60s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .ca-drift-up, .ca-drift-down, .ca-drift-x { animation: none; } }
+
+/* AiWorking: the two chevrons light up in turn, a soft light sweeps the placeholder lines. Still under reduced motion. */
+@keyframes ca-work { 0%, 100% { opacity: .25; transform: translateX(-1px); } 40% { opacity: 1; transform: translateX(1.5px); } }
+@keyframes ca-sweep { to { background-position: -200% 0; } }
+@keyframes ca-blink { 50% { opacity: 0; } }
+.ca-caret { display: inline-block; width: 2px; height: 1em; margin-left: 2px; vertical-align: -0.15em; background: currentColor; }
+@media (prefers-reduced-motion: no-preference) {
+  .ca-work { animation: ca-work 1.4s ease-in-out infinite; }
+  .ca-work-2 { animation-delay: .25s; }
+  .ca-shimmer { background-image: linear-gradient(90deg, transparent, color-mix(in srgb, currentColor 12%, transparent), transparent); background-size: 200% 100%; animation: ca-sweep 1.8s linear infinite; }
+  .ca-caret { animation: ca-blink 1s steps(1) infinite; }
+}

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Page not found | CareerAgent</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+  /* Same tokens as the app (src/index.css), so the page matches in light and dark. */
+  :root { color-scheme: light dark; --canvas: #fff; --ink: #171717; --muted: #707070; --line: #d0d0d0; --soft: #f4f4f4; }
+  @media (prefers-color-scheme: dark) { :root { --canvas: #0b0b0b; --ink: #ececec; --muted: #a8a8a8; --line: #3b3b3b; --soft: #1c1c1c; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; padding: 24px; background: var(--canvas); color: var(--ink);
+    font: 16px/1.55 "Google Sans", "Google Sans Text", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { width: 100%; max-width: 40rem; margin: 0 auto; }
+  .mark { display: block; width: clamp(120px, 28vw, 188px); height: auto; margin: 0 0 2rem -.5rem; color: var(--ink); }
+  .mark path { fill: none; stroke: currentColor; stroke-width: 2.7; stroke-linecap: round; stroke-linejoin: round; }
+  .mark .gone { stroke-opacity: .18; }
+  h1 { margin: 0 0 .75rem; font-size: clamp(1.9rem, 5vw, 2.6rem); line-height: 1.12; font-weight: 500; letter-spacing: -.02em; }
+  p { margin: 0 0 1.75rem; max-width: 34rem; color: var(--muted); font-size: 1.0625rem; }
+  form { display: flex; gap: .5rem; max-width: 30rem; margin: 0 0 1rem; }
+  input { flex: 1; min-width: 0; min-height: 46px; padding: 0 .9rem; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); color: inherit; font: inherit; }
+  input::placeholder { color: var(--muted); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 1.1rem; border: 1px solid var(--ink); border-radius: 10px;
+    background: var(--ink); color: var(--canvas); font: inherit; font-weight: 500; text-decoration: none; cursor: pointer; }
+  .btn.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
+  .btn:hover { opacity: .88; }
+  .btn.ghost:hover { border-color: var(--ink); opacity: 1; }
+  :is(a, button, input):focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .links { display: flex; flex-wrap: wrap; gap: .5rem; }
+  @media (max-width: 420px) { form { flex-direction: column; } }
+</style>
+</head>
+<body>
+<main>
+  <svg class="mark" viewBox="0 0 24 24" role="img" aria-label="CareerAgent mark with its second chevron missing">
+    <path d="M6.4 6.6 11.8 12l-5.4 5.4"/>
+    <path class="gone" d="M12.4 6.6 17.8 12l-5.4 5.4"/>
+  </svg>
+  <h1>This page isn’t here</h1>
+  <p>The link may be old or mistyped. You can search for a job or go back to the list.</p>
+  <form action="/jobs" method="get" role="search">
+    <input type="search" name="q" placeholder="Job title or skill" aria-label="Search jobs" autocomplete="off">
+    <button class="btn" type="submit">Search jobs</button>
+  </form>
+  <div class="links">
+    <a class="btn ghost" href="/jobs">Browse all jobs</a>
+    <a class="btn ghost" href="/">Home</a>
+  </div>
+</main>
+</body>
+</html>

@@ -1,0 +1,54 @@
+# Cloudflare Pages. A top-level 404.html turns OFF the automatic SPA fallback (index.html with a 200 for every
+# unknown path), so unknown URLs get a real 404 and each client-side route below is rewritten to the app shell.
+# Adding a route to src/App.tsx means adding it here: `npm test` (scripts/redirects.test.ts) fails until you do.
+# - Rewrite to `/`, never `/index.html`: Pages strips .html, so a rewrite to /index.html answers 308 -> / instead.
+# - Rules win over files, so nothing here may cover a built page: /jobs/:id is one segment and leaves the static
+#   /jobs/<skill>/<city>.html pages alone (an unknown skill or city is a real 404). The static pages written by
+#   scripts/build-content.mjs (/privacy, /terms, /refund, /shipping, /contact, /help*, /blog*) need no rule.
+#   So do the prerendered app pages (/jobs, /companies, /skills, /insights, /pricing, /extension: PRERENDER in
+#   build-content.mjs): a bare rule for one of them would hide its built file. Their sub-paths (/jobs/:id ...) keep rules.
+# - There are no Pages Functions: crawler job pages (/j/:id) and the sitemaps live on api.careeragent.fyi.
+/signup /signin 301
+/jobs/:id / 200
+/companies/:slug / 200
+/skills/:skill / 200
+/insights/:category / 200
+/matches / 200
+/matches/:id / 200
+/portals /companies 301
+/resumes /documents 301
+/pipeline / 200
+/pipeline/* / 200
+/following / 200
+/drafts / 200
+/profile / 200
+/settings / 200
+/settings/* / 200
+/signin / 200
+/auth/* / 200
+/extension/* / 200
+/report / 200
+/share / 200
+/checkout / 200
+/account / 200
+/account/* / 200
+/explore / 200
+/dashboard / 200
+/home / 200
+/security / 200
+/quick-generate / 200
+/tracker / 200
+/applications / 200
+/followups / 200
+/analytics / 200
+/open /analytics 301
+/status / 200
+/documents / 200
+/r/* / 200
+/invite/* / 200
+/verify / 200
+/logs / 200
+/blog/careeragent-vs-other-job-search-tools /blog 301
+
+/mcp / 301
+/chatgpt / 301

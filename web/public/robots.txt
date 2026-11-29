@@ -1,0 +1,36 @@
+# Search engines, AI assistants that read pages for a user, and link-preview bots are welcome; AI training crawlers and every other crawler are not.
+User-agent: Googlebot
+User-agent: Googlebot-Image
+User-agent: Google-InspectionTool
+User-agent: Bingbot
+User-agent: DuckDuckBot
+User-agent: Applebot
+User-agent: YandexBot
+User-agent: facebookexternalhit
+User-agent: Twitterbot
+User-agent: LinkedInBot
+User-agent: Slackbot
+User-agent: WhatsApp
+User-agent: GoogleOther
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: Claude-User
+User-agent: Claude-SearchBot
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: TelegramBot
+User-agent: Discordbot
+Allow: /
+Disallow: /api/
+Disallow: /v1/
+Disallow: /signin
+Disallow: /verify
+Disallow: /report
+Disallow: /jobs?*skills=
+Disallow: /jobs?*seniority=
+
+User-agent: *
+Disallow: /
+
+Sitemap: https://careeragent.fyi/sitemap.xml
+Sitemap: https://jobs.careeragent.fyi/sitemap.xml

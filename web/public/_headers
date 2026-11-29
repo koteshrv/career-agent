@@ -1,0 +1,13 @@
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://checkout.razorpay.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: https:; connect-src 'self' https://api.careeragent.fyi https://api.razorpay.com https://lumberjack.razorpay.com https://cloudflareinsights.com; object-src 'none'; frame-src 'self' blob: https://www.youtube-nocookie.com https://challenges.cloudflare.com https://api.razorpay.com https://checkout.razorpay.com; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# The default pages.dev address cannot be switched off; never index it (www is a Cloudflare redirect rule to the apex). Every page's canonical already points at https://careeragent.fyi.
+https://career-agent-web.pages.dev/*
+  X-Robots-Tag: noindex

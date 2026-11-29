@@ -1,0 +1,48 @@
+% Plain single-column resume, written for CareerAgent. License: MIT (this file; use and change it freely).
+% Only standard article-class packages, selectable text, no tables or columns: reads cleanly in applicant tracking systems.
+% Content below is SAMPLE TEXT: replace every line with your own.
+\documentclass[letterpaper,11pt]{article}
+\usepackage[margin=0.75in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\input{glyphtounicode}
+\pdfgentounicode=1
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\titleformat{\section}{\large\bfseries}{}{0pt}{}[\titlerule]
+\titlespacing*{\section}{0pt}{10pt}{5pt}
+\setlist[itemize]{leftmargin=1.2em,itemsep=1pt,topsep=2pt,parsep=0pt}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries Your Name}\\[3pt]
+  City, Country \textbar{} 555-010-0100 \textbar{} \href{mailto:you@example.com}{you@example.com} \textbar{} \href{https://linkedin.com/in/yourname}{linkedin.com/in/yourname}
+\end{center}
+
+\section{Summary}
+Sample: software engineer with five years of experience building web services, looking for a backend role.
+
+\section{Experience}
+\textbf{Software Engineer}, Example Company \hfill Jan 2022 -- Present
+\begin{itemize}
+  \item Sample: built a REST API in Python and PostgreSQL serving 2M requests a day
+  \item Sample: cut page load time by 40\% by caching hot queries
+  \item Sample: mentored two junior engineers and ran the on-call rotation
+\end{itemize}
+\textbf{Junior Developer}, Another Company \hfill Jun 2019 -- Dec 2021
+\begin{itemize}
+  \item Sample: shipped a React dashboard used by 300 internal users
+  \item Sample: wrote integration tests that raised coverage from 30\% to 80\%
+\end{itemize}
+
+\section{Education}
+\textbf{Example University}, B.S. Computer Science \hfill 2015 -- 2019
+
+\section{Skills}
+\textbf{Languages:} Python, SQL, JavaScript \\
+\textbf{Tools:} Git, Docker, PostgreSQL
+
+\end{document}
