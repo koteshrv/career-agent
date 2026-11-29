@@ -10,7 +10,7 @@ group_id, gate_rule, flags, company_raw, listing, ...). Batches are packed as ru
 get its metadata with cities/location_country recomputed (as fanout_gemini.py). Resumable: fingerprints already
 in --out are skipped. Failed jobs go to <out>.failed.jsonl. Without --apply only --out is written; with --apply
 rows = freshness.to_row(r, ai_meta) go to pg.upsert_jobs (DATABASE_URL) in batches of 200.
-Keys: ~/.config/careeragent/secrets/gemini-enrich.keys (or $GEMINI_ENRICH_KEYS), one per line, # comments ok.
+Keys: a file named by $GEMINI_ENRICH_KEYS, one per line, # comments ok.
 Logs carry counts and timings only. Exit 1 when more than 20% of the queue failed.
 """
 import argparse

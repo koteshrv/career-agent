@@ -61,7 +61,7 @@ CREATE TABLE IF NOT EXISTS job_reposts (
   at              timestamptz NOT NULL DEFAULT now()
 );
 
--- The seeder's role, where it exists (career-agent-infra api/create-seeder-role.sh).
+-- The seeder's write role, where one exists.
 DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'seeder_writer') THEN
     GRANT SELECT, INSERT, UPDATE, DELETE ON company_boards, board_runs TO seeder_writer;

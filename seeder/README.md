@@ -3,14 +3,14 @@
 The job-board crawler behind [CareerAgent](https://careeragent.fyi): about 4,500 public company boards (Greenhouse, Lever,
 Ashby, Workday, SmartRecruiters, Darwinbox, Oracle Cloud, SuccessFactors, Indian government notices and 230 provider
 adapters in all), full job descriptions through 25 platform detail rules, deterministic metadata (experience, skills,
-salary, workplace, ...) and upserts into the Postgres `jobs` table that career-agent-api serves.
+salary, workplace, ...) and upserts into the Postgres `jobs` table that [career-agent-api](https://github.com/koteshrv/career-agent-api) serves. The web app is [career-agent-web](https://github.com/koteshrv/career-agent-web).
 
 It runs in two ways:
 
 - **[Run it yourself (selfhost)](#run-it-yourself-selfhost)**: the crawler of your own CareerAgent, from your own IP, for
   the boards you pick. No AI, no VPN, no accounts.
-- **[Production pipeline (maintainer)](#production-pipeline-maintainer)**: the hosted careeragent.fyi pipeline (VPN
-  lanes, AI enrichment, closure safety nets).
+- **[Full pipeline](#full-pipeline)**: the same code as a standalone, multi-worker pipeline (discovery, JD fetch, AI
+  enrichment, closure safety nets) writing to a Postgres `jobs` table. The hosted careeragent.fyi index is built this way.
 
 Licence: [AGPL-3.0](LICENSE). Adding or fixing a provider is the main way to help: see [CONTRIBUTING.md](CONTRIBUTING.md).
 Security reports: [SECURITY.md](SECURITY.md).
@@ -19,7 +19,7 @@ Security reports: [SECURITY.md](SECURITY.md).
 
 ## Run it yourself (selfhost)
 
-You normally do not start this image by hand: the `career-agent` repository's `docker compose up` runs it next to the API,
+You normally do not start this image by hand: the [`career-agent`](https://github.com/koteshrv/career-agent) repository's `docker compose up` runs it next to the API,
 web app, Postgres and Redis. What it does there (`selfhost_runner.py`, image `ghcr.io/koteshrv/career-agent-seeder:selfhost`):
 
 1. Waits until the API has created the schema (`selfhost_state.schema_ready = true`). The API owns every table.
@@ -82,10 +82,9 @@ Offline test bench: `tests/fixtures/board_server.py` serves a Greenhouse and a L
 
 ---
 
-## Production pipeline (maintainer)
+## Full pipeline
 
-Autonomous, rate-limited, multi-worker job discovery and extraction engine for careeragent.fyi. Designed to run 24/7 on a
-Raspberry Pi 5 (ARM64) routed through a VPN sidecar.
+Autonomous, rate-limited, multi-worker job discovery and extraction engine. It runs unattended on a small server (ARM64 or x86-64), optionally with its outbound traffic routed through a VPN or proxy container.
 
 ### 🌟 Key Features
 
@@ -100,9 +99,7 @@ Raspberry Pi 5 (ARM64) routed through a VPN sidecar.
 4. **Concurrent Worker Queue & Domain Rate Limiter**:
    - Runs **4–6 concurrent workers** across jobs.
    - Enforces a strict per-domain token bucket delay (e.g. 1.0s cooldown) so no individual employer domain is hammered, preventing Cloudflare or WAF rate-limit blocks.
-5. **ProtonVPN WireGuard Container Sidecar**:
-   - Outbound traffic is bound directly to a `gluetun` ProtonVPN container (`network_mode: "service:vpn1"`).
-   - Built-in killswitch prevents any traffic leaks if the VPN drops.
+5. **Optional network sidecar**: outbound traffic can be bound to a VPN or proxy container (for example `network_mode: "service:vpn1"`), with a killswitch so nothing leaks if it drops. Not needed for self-hosting.
 
 ---
 
@@ -135,14 +132,12 @@ python3 runner.py --concurrency 4
 
 ### 🐳 Deployment
 
-The production compose file, `.env` template, cron schedule and runbook live in
-**[career-agent-infra](https://github.com/koteshrv/career-agent-infra)**
-(`seeder/` and `SEEDER_PIPELINE.md`). This repo builds two images:
+Scheduling (cron or a compose file), the `.env` file and any VPN sidecar are yours to provide; for a self-hosted stack the `career-agent` front-door repo's compose file runs the self-host crawler for you. This repo builds these images:
 
 | Image | Runs | Network |
 | :--- | :--- | :--- |
-| `career-agent-seeder` | board discovery + JD fetch (`--scheduled --fetch-only` from cron) | behind the ProtonVPN `gluetun` container |
-| `career-agent-enricher` | AI extraction, then writes to the production Postgres `jobs` table (`DATABASE_URL`) | the API's Docker network, no VPN |
+| `career-agent-seeder` | board discovery + JD fetch (`--scheduled --fetch-only` from cron) | optionally behind a VPN or proxy container |
+| `career-agent-enricher` | AI extraction, then writes to the Postgres `jobs` table (`DATABASE_URL`) | the API's Docker network, no VPN |
 
 The two share one SQLite file (`/app/.data/seeder.db`), which is the work queue
 between them.
@@ -212,10 +207,10 @@ contributions never reach `GET /v1/jobs`. This is confirmed in
 career-agent-api's own `SYSTEM_DESIGN.md`.
 
 **The promotion belongs in `career-agent-api`, not here.** `job_submissions`
-lives in the API's database; the only credential this repo has
-(`seeder_writer`, see `career-agent-infra/api/create-seeder-role.sh`) is granted
-`SELECT, INSERT, UPDATE` on `jobs` alone, and the seeder container shares
-gluetun's network namespace, so it cannot reach Postgres at all. Every input a
+lives in the API's database; the only credential this repo
+needs is a write-only database role granted `SELECT, INSERT, UPDATE` on `jobs`
+alone (and a seeder container behind a VPN sidecar may not reach Postgres at all).
+Every input a
 trust rule needs (`submission_count`, `submitter_node_id` →
 `client_nodes.trust_score` / `is_quarantined`, `allowed_domains`) is API-side
 too.
@@ -319,7 +314,7 @@ Everything site-specific in the JD pipeline is config, not code:
 
 Each file is read once per process. Set `SEEDER_CONFIG_DIR=/some/dir` and a file there
 (same relative path, e.g. `jd_rules/phenom.json`) overrides the repo's copy — so a
-broken site can be fixed on the Pi without a code deploy; the next run picks it up.
+broken site can be fixed on the host without a code deploy; the next run picks it up.
 `config/schema.json` describes every file; keys starting with `_` are comments.
 
 #### A rule file
@@ -490,14 +485,14 @@ sqlite3 -header -column .data/seeder.db "SELECT id, company, title, workplace, c
 
 ### Documentation
 
-Full technical documentation lives in Notion: [Documentation index](https://app.notion.com/p/41a7f1944091818cb7cefc1825500324). Matching page: [06 Seeder LLD](https://app.notion.com/p/41a7f194409181d28701cab81cdb3d37).
+Technical documentation is in [`docs/`](docs/README.md).
 
 ```mermaid
 flowchart LR
   Boards[company boards] --> Fetch[fetcher]
   Fetch --> Extract[extractor]
   Extract --> Enrich[enricher]
-  Enrich -->|"DATABASE_URL (seeder_writer)"| PG[(Postgres jobs)]
+  Enrich -->|"DATABASE_URL (write role)"| PG[(Postgres jobs)]
 ```
 
 Commands (see above in this README): `python3 runner.py --company "Meesho" --max-jobs 5 --concurrency 2 --no-push`, `python3 runner.py --concurrency 4`, `python -m pytest tests/ -q`.

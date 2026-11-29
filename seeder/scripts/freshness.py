@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-Daily freshness of the fixed company list. Two machines, joined by the WD disk (fresh/ under FRESH_ROOT):
+Daily freshness of the fixed company list. Two hosts, joined by a shared disk (fresh/ under FRESH_ROOT):
 
-  VPN container (no Postgres):  freshness.py pull
-      re-pull every board in fresh/boards.json (the WD's scripts/pull_listings.py), gate the URLs not in
-      fresh/known.tsv, fetch their descriptions (the WD's scripts/fetch_jds.py). Writes fresh/<date>/, ends with PULLED.
-  Pi, on the API's network:     freshness.py apply [--apply]
+  Fetch host (no Postgres):     freshness.py pull
+      re-pull every board in fresh/boards.json (scripts/pull_listings.py on the shared disk), gate the URLs not in
+      fresh/known.tsv, fetch their descriptions (scripts/fetch_jds.py on the shared disk). Writes fresh/<date>/, ends with PULLED.
+  API host, on the API's network: freshness.py apply [--apply]
       diff against Postgres, run the safety nets (database/freshness.py), print what closes. DRY RUN unless --apply.
       With --apply: upsert the new jobs, close, reopen, write board state and history, append to known.tsv, and list
       the new jobs in fresh/<date>/enrichment_queue.jsonl (they carry rules-only metadata until then).
@@ -312,7 +312,7 @@ def split_retry(day, args):
 
 def _fetch(day, args, tag):
     tool = CLAUDE / "scripts"
-    # fetch_jds puts the WD's seeder-code first on the path: pin this checkout's modules before importing it.
+    # fetch_jds puts the shared disk's seeder-code first on the path: pin this checkout's modules before importing it.
     import database.geo  # noqa: F401
     import fetcher.jd_fetcher, fetcher.jd_markdown, fetcher.jd_quality, fetcher.host_limits  # noqa: E401,F401
     sys.path.insert(0, str(tool))
@@ -321,7 +321,7 @@ def _fetch(day, args, tag):
     asyncio.run(fetch_jds.fetch(int(tag.rsplit("-s", 1)[1]) if "-s" in tag else 0, args.concurrency, args.host_delay, tag))
 
 
-# ---- apply (Pi) ------------------------------------------------------------------------------------------------
+# ---- apply (API host) ------------------------------------------------------------------------------------------------
 
 def read_day(day):
     """(board records, {board: fingerprints}, new results). The last record of a board wins (retries append)."""

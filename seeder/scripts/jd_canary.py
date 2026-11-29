@@ -18,7 +18,7 @@ Any FAIL / DEGRADED: exit 1, and the summary of those lines goes to Telegram
 (CANARY_DISCORD_WEBHOOK). Everything passing sends nothing. A live job that has closed
 shows as `expired`: replace its canary.url.
 
-Cron (not installed; Pi, 03:30 nightly, env from the seeder's .env):
+Cron (not installed; 03:30 nightly, env from the seeder's .env):
     30 3 * * * cd /path/to/career-agent-seeder && set -a && . ./.env && set +a && python -m scripts.jd_canary >> .data/logs/jd_canary.log 2>&1
 """
 import argparse

@@ -1,5 +1,5 @@
 """
-database/pg.py — writes the seeder's results into the production Postgres
+database/pg.py — writes the seeder's results into the Postgres
 `jobs` table (career-agent-api's schema). Used by the enricher container only:
 it is on the API's Docker network, while the seeder container sits behind the
 VPN and cannot reach Postgres.

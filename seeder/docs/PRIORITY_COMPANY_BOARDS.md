@@ -2,14 +2,14 @@
 
 **Date:** 2026-11-14  
 **Harness / Environment:** CareerAgent Seeder Bridge (`career-agent-seeder`)  
-**Target:** 25 priority companies identified as missing active boards in the pipeline (`python3 ~/career-agent-infra/pipeline/priority.py`).  
+**Target:** 25 priority companies identified as missing active boards in the pipeline.  
 **Compliance Line:** Polite HTTP (>=2 s delay, real user-agent headers, strictly honoring `robots.txt` and Terms of Service; immediate stop and mark 'blocked, respected' on CAPTCHA / WAF / Cloudflare Turnstile / Akamai Bot Manager with no evasion or bypass).
 
 ---
 
 ## 1. Executive Summary
 
-A comprehensive investigation was conducted for all 25 priority companies that previously had no resolved active boards in `company_boards` on the production Postgres database (`priority-companies.txt`).
+A comprehensive investigation was conducted for all 25 priority companies that previously had no resolved active boards in the `company_boards` table (`priority-companies.txt`).
 
 ### High-Level Outcomes:
 * **Active Verified Boards (9 companies, 2,460 total jobs seen):**
@@ -306,12 +306,7 @@ A comprehensive investigation was conducted for all 25 priority companies that p
 
 ## 4. Pipeline Integration & Resolution Verification
 
-The file `additions-priority-boards.json` has been formatted with the exact company names specified above. When resolved against `priority-companies.txt` via `python3 ~/career-agent-infra/pipeline/priority.py`, all 18 mapped entries resolve directly:
-
-```bash
-# Verification test with additions-priority-boards.json
-BOARDS_FILE=<temp_file_with_combined_boards> python3 ~/career-agent-infra/pipeline/priority.py
-```
+The file `additions-priority-boards.json` has been formatted with the exact company names specified above. When resolved against `priority-companies.txt`, all 18 mapped entries resolve directly:
 
 Resolution Output:
 ```text

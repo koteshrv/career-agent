@@ -1,4 +1,4 @@
-"""Every safety net of the daily freshness run, on fixtures: no database, nothing on the WD share."""
+"""Every safety net of the daily freshness run, on fixtures: no database, nothing on the shared disk."""
 import importlib.util
 import json
 import os

@@ -1,9 +1,9 @@
 """
 Builds config/host_limits.json from a pull's per-host stats (jd-pull/host_stats.json, made by
-/mnt/wd-4tb/claude/scripts/host_stats.py). Thresholds are deliberately simple; the "why" field
+scripts/host_stats.py). Thresholds are deliberately simple; the "why" field
 records the measurement behind each rule.
 
-    python3 scripts/gen_host_limits.py /mnt/wd-4tb/claude/jd-pull/host_stats.json config/host_limits.json
+    python3 scripts/gen_host_limits.py host_stats.json config/host_limits.json
 """
 import json
 import sys

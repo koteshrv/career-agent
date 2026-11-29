@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Loads the old worldwide pull (/mnt/wd-4tb/claude/global/results/w*.jsonl) into the jobs table as NEW rows only.
+"""Loads the old worldwide pull (the old results directory, GLOBAL_OLD) into the jobs table as NEW rows only.
     push_global.py                 dry run: counts by country/provider/flags, writes a 40-row audit sample, touches nothing
     push_global.py --apply         upserts the rows in batches (needs DATABASE_URL)
 A row is loaded when it has usable text (quality ok), final == keep, was fetched within --max-age-days, and its fingerprint is not
@@ -16,7 +16,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--apply", action="store_true")
 ap.add_argument("--src", default=os.environ.get("GLOBAL_OLD", "/mnt/wd-4tb/claude/global") + "/results")
 ap.add_argument("--max-age-days", type=int, default=45)
-ap.add_argument("--run-dir", help="a worldwide chunk (fresh/<day>-g<n>): load its results instead of the old pull's files; also appends every settled fingerprint to ~/careeragent-data/global-done.tsv")
+ap.add_argument("--run-dir", help="a worldwide chunk (fresh/<day>-g<n>): load its results instead of the old pull's files; also appends every settled fingerprint to global-done.tsv")
 ap.add_argument("--queue", help="append every loaded row (with its text) here, for scripts/enrich_new.py (rules-only metadata until then)")
 ap.add_argument("--limit", type=int, default=0, help="stop after N usable rows (testing)")
 a = ap.parse_args()

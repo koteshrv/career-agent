@@ -1065,7 +1065,7 @@ def push_pending_jobs(session_factory, api_url: str, batch_size: int = 50) -> Di
     retried on the next run.
 
     With DATABASE_URL set (the enricher container) it writes straight to the
-    production Postgres `jobs` table: upserts enriched open jobs, expires jobs
+    Postgres `jobs` table: upserts enriched open jobs, expires jobs
     that closed, and refreshes last_verified_at for jobs seen again. Without it
     (the seeder container, behind the VPN) it falls back to POST /v1/jobs, which
     only covers new jobs.

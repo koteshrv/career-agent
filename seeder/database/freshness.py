@@ -2,7 +2,7 @@
 Daily freshness of the fixed company list: what one day's board listings mean for the jobs table.
 
 Pure decisions first (decide_board, plan_run), the Postgres side last (load_db, execute). The script around it,
-with the files and the VPN/Pi split, is scripts/freshness.py; the schema is docs/migrations/0038_job_freshness.sql.
+with the files and the fetch/apply split, is scripts/freshness.py; the schema is docs/migrations/0038_job_freshness.sql.
 
 A job belongs to the one board whose listing brought it in (known.tsv), so a board can only ever close its own jobs:
 aggregator rows, Work at a Startup rows and anything else not in a pulled board are never touched.
@@ -257,7 +257,7 @@ def _batches(items):
 
 def execute(conn, plan: Plan, board_fps: Dict[str, List[str]], listed_counts: Dict[str, int],
             new_by_board: Dict[str, int], run_date) -> None:
-    """Writes the plan. Rows first (each batch its own transaction, the Pi stays responsive), run records last, so a
+    """Writes the plan. Rows first (each batch its own transaction, the database stays responsive), run records last, so a
     crash re-runs: closes and reopens are idempotent, and the run row is an upsert."""
     with conn.cursor() as cur:
         by_reason: Dict[str, List[str]] = {}
