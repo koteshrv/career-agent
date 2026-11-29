@@ -105,12 +105,17 @@ Names only; set the values in the repository settings.
 
 **Secrets** (in each of the two environments, or as repository secrets)
 
-- `CLOUDFLARE_API_TOKEN`: token allowed to edit Cloudflare Pages.
+- `CLOUDFLARE_API_TOKEN`: token allowed to edit Cloudflare Pages, with no client IP restriction (GitHub's runners use
+  changing addresses).
 - `CLOUDFLARE_ACCOUNT_ID`
 
 **Variables** (repository variables; a missing one is an empty string, which means the code's default)
 
-- `CF_PAGES_PROJECT`: name of the Cloudflare Pages project (required).
+- `CF_PAGES_PROJECT`: name of the Cloudflare Pages project. **The web deploy is off until it is set.** A project
+  connected to a Git repository may refuse direct uploads: deploy to a new Direct Upload project and move the custom
+  domain to it at cutover.
+- `PUBLISH_IMAGES`: `true` turns on `images.yml`. **Image publishing is off until it is set** (grant package access
+  first, see above).
 - `VITE_API_BASE_URL`, `VITE_SITE_URL`, `VITE_EXTENSION_ID`, `VITE_EXTENSION_STORE_URL`, `VITE_TURNSTILE_SITE_KEY`,
   `VITE_CF_ANALYTICS_TOKEN`, `VITE_GSC_TOKEN`: build-time settings of the public web app, as described in
   `web/.env.example`. They are baked into the page, so they are not secrets.

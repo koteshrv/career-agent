@@ -30,6 +30,8 @@ env:
 
 jobs:
   build:
+    # Off until the repository variable CF_PAGES_PROJECT is set (docs/RELEASING.md), so a merge cannot deploy by accident.
+    if: vars.CF_PAGES_PROJECT != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:

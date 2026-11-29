@@ -33,6 +33,8 @@ env:
 jobs:
   build:
     name: build ${{ matrix.image.key }} ${{ matrix.platform.arch }}
+    # Off until the repository variable PUBLISH_IMAGES is 'true' (docs/RELEASING.md: package access first).
+    if: vars.PUBLISH_IMAGES == 'true'
     runs-on: ${{ matrix.platform.runner }}
     timeout-minutes: 90
     strategy:
