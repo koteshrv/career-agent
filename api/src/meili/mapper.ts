@@ -39,8 +39,9 @@ export function isVisibleJob(job: {
 
 export function jobToMeiliDoc(row: any): MeiliJobDoc {
   const postedAt = row.posted_at || row.created_at;
-  const postedEpoch = typeof row.posted === 'number'
-    ? row.posted
+  // The sync query selects `posted` as a bigint, which node-pg hands over as a string.
+  const postedEpoch = row.posted != null && row.posted !== '' && Number.isFinite(Number(row.posted))
+    ? Number(row.posted)
     : postedAt
       ? Math.floor(new Date(postedAt).getTime() / 1000)
       : Math.floor(Date.now() / 1000);

@@ -81,6 +81,14 @@ describe('Meilisearch Document Mapper', () => {
     expect(doc.posted).toBe(Math.floor(new Date('2026-11-15T10:00:00.000Z').getTime() / 1000));
     expect(doc.sector).toBeNull();
   });
+
+  it('takes `posted` as the sync query returns it: a bigint, which node-pg gives as a string', () => {
+    const row = { id: 'x', title: 'T', company: 'C', posted: '1763200000' };
+    expect(jobToMeiliDoc(row).posted).toBe(1763200000);
+    expect(jobToMeiliDoc({ ...row, posted: 1763200000 }).posted).toBe(1763200000);
+    // no usable `posted`: the row's own dates, then now
+    expect(jobToMeiliDoc({ ...row, posted: undefined, posted_at: '2026-11-15T10:00:00.000Z' }).posted).toBe(Math.floor(Date.parse('2026-11-15T10:00:00.000Z') / 1000));
+  });
 });
 
 describe('Meilisearch Filter Translation', () => {
