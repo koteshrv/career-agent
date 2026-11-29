@@ -4,8 +4,8 @@ export { ago, errText, num, when } from './format';
 
 export const Time = ({ at }: { at: string }) => <time dateTime={at} title={when(at)} className="tabular-nums">{ago(at)}</time>;
 
-/** Auto-refresh: `tick` bumps on the header's interval (never while the tab is hidden); `touch` stamps "updated hh:mm:ss". */
-export const RefreshCtx = createContext<{ tick: number; touch: () => void }>({ tick: 0, touch: () => {} });
+/** Auto-refresh: `tick` bumps on the header's interval (never while the tab is hidden); `touch()` stamps "updated hh:mm:ss", `touch(false)` flags a failed refresh. */
+export const RefreshCtx = createContext<{ tick: number; touch: (ok?: boolean) => void }>({ tick: 0, touch: () => {} });
 
 /** Runs `fn` on every auto-refresh tick (not on mount). Keep `fn` quiet: update data in place, never clear it. */
 export function useOnTick(fn: () => void) {
@@ -15,21 +15,37 @@ export function useOnTick(fn: () => void) {
   useEffect(() => { if (tick > 0) ref.current(); }, [tick]);
 }
 
-/** Loads on mount and on reload(); keeps the last data while reloading, so an auto-refresh tick never resets scroll or filters. */
+/**
+ * Loads on mount and on reload(); keeps the last data while reloading, so an auto-refresh tick never resets scroll or filters.
+ * Only the newest call may set state (a slow answer for old filters never overwrites a newer one), a tick is skipped while a load
+ * is still running (no pile-up on a slow endpoint), and a failed tick keeps the data on screen and flags the header instead.
+ */
 export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
   const { touch } = useContext(RefreshCtx);
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(true);
+  const seq = useRef(0);
+  const running = useRef(false);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const reload = useCallback(async () => {
+  const load = useCallback(async (quiet: boolean) => {
+    const n = ++seq.current;
+    running.current = true;
     setBusy(true);
-    setError(null);
-    try { setData(await fn()); touch(); } catch (e) { setError(errText(e)); } finally { setBusy(false); }
+    if (!quiet) setError(null);
+    try {
+      const d = await fn();
+      if (n === seq.current) { setData(d); setError(null); touch(); }
+    } catch (e) {
+      if (n === seq.current) { if (quiet) touch(false); else setError(errText(e)); }
+    } finally {
+      if (n === seq.current) { running.current = false; setBusy(false); }
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
-  useEffect(() => { void reload(); }, [reload]);
-  useOnTick(() => { void reload(); });
+  useEffect(() => { void load(false); }, [load]);
+  useOnTick(() => { if (!running.current) void load(true); });
+  const reload = useCallback(() => load(false), [load]);
   return { data, error, busy, reload };
 }
 
@@ -52,12 +68,12 @@ export function Stat({ label, value, sub }: { label: string; value: ReactNode; s
 }
 
 /** A dense table that scrolls sideways inside its own box on a phone. */
-export function Table({ head, children }: { head: string[]; children: ReactNode }) {
+export function Table({ head, children }: { head: ReactNode[]; children: ReactNode }) {
   return (
     <div className="overflow-x-auto rounded-md border border-border">
       <table className="w-full min-w-max text-left text-sm">
         <thead className="bg-muted text-xs text-muted-foreground">
-          <tr>{head.map((h) => <th key={h} className="whitespace-nowrap px-3 py-2 font-medium">{h}</th>)}</tr>
+          <tr>{head.map((h, i) => <th key={i} className="whitespace-nowrap px-3 py-2 font-medium">{h}</th>)}</tr>
         </thead>
         <tbody className="divide-y divide-border">{children}</tbody>
       </table>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { adminActivityFeed, type ActivityFilter, type AdminActivityFeedItem } from './api';
+import { adminActivityFeed, jobUrl, type ActivityFilter, type AdminActivityFeedItem } from './api';
 import { Chip, Err, Pill, Table, Td, Time, errText, useOnTick } from './AdminKit';
 import { actorOf, dayRange, prependNew } from './activityLogic';
 import { Button } from '../components/ui/button';
@@ -9,6 +9,8 @@ import { Input } from '../components/ui/field';
 const FILTER_TYPES = [
   { id: 'signup', label: 'Signups' },
   { id: 'login', label: 'Logins' },
+  { id: 'signin', label: 'Sign-ins' },
+  { id: 'payment', label: 'Invoices' },
   { id: 'search', label: 'Searches' },
   { id: 'job_view', label: 'Job views' },
   { id: 'apply_click', label: 'Applies' },
@@ -156,7 +158,7 @@ export function AdminActivityFeed() {
                 )}
               </Td>
               <Td><Pill tone={actor === 'system' ? 'muted' : tone(it.type, it.status)}>{it.type}</Pill></Td>
-              <Td className="max-w-md truncate !whitespace-normal text-xs text-foreground">{it.summary}</Td>
+              <Td className="max-w-md truncate !whitespace-normal text-xs text-foreground">{it.job_id ? <a href={jobUrl(it.job_id)} target="_blank" rel="noreferrer" className="underline underline-offset-4">{it.summary}</a> : it.summary}</Td>
               <Td>
                 {it.status !== null && it.status !== undefined ? (
                   <span className={`font-mono text-xs ${typeof it.status === 'number' && it.status >= 400 ? 'font-semibold text-destructive' : 'text-muted-foreground'}`}>{it.status}</span>

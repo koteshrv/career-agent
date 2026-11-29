@@ -326,6 +326,7 @@ export type ReportReason = 'dead_link' | 'already_closed' | 'spam_or_scam' | 'in
 export async function reportJob(jobId: string, reason: ReportReason = 'dead_link', details?: string) {
   const res = await indexFetch(`${API_BASE_URL}/v1/jobs/report`, {
     method: 'POST',
+    credentials: 'include', // the session cookie, so the admin sees which signed-in user reported
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ 
       job_id: jobId, 

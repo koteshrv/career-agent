@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Select } from '../components/ui/field';
 import { adminCronRuns, adminExtension, adminRetention, type CronRun } from './api';
-import { Bars, Err, Pill, Stat, Table, Td, Time, num, useLoad } from './AdminKit';
+import { Bars, Err, Pill, Stat, Table, Td, Time, num, useLoad, when } from './AdminKit';
 
 const dur = (ms: number | null) => (ms == null ? '-' : ms >= 60_000 ? `${(ms / 60_000).toFixed(1)} min` : ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${ms} ms`);
 const runTone = (s: string) => (s === 'ok' ? 'ok' : s === 'error' || s === 'timeout' ? 'bad' : 'muted') as 'ok' | 'bad' | 'muted';
@@ -103,6 +103,11 @@ export function ExtensionPanel() {
           {data.versions.length > 0 && (
             <Table head={['Version', 'Users']}>
               {data.versions.map((v) => <tr key={v.version}><Td className="font-mono text-xs">{v.version}</Td><Td className="tabular-nums">{num(v.users)}</Td></tr>)}
+            </Table>
+          )}
+          {data.users?.length > 0 && (
+            <Table head={['User', 'Version', 'Last seen', 'Applies', 'Autofills']}>
+              {data.users.map((u) => <tr key={u.id}><Td><a className="underline underline-offset-4" href={`/admin/users/${u.id}`}>{u.email}</a></Td><Td className="font-mono text-xs">{u.version ?? '-'}</Td><Td>{when(u.last_seen)}</Td><Td className="tabular-nums">{u.applies}</Td><Td className="tabular-nums">{u.autofills}</Td></tr>)}
             </Table>
           )}
           {data.installed_users === 0 && <p className="text-sm text-muted-foreground">No extension events yet.</p>}

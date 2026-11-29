@@ -145,7 +145,9 @@ function Row({ r, picked, onPick, patch, onHidden }: {
             <span className="font-medium text-foreground">{TYPE_LABEL[r.type] ?? r.type}</span>
             {r.source === 'job_report' && <span>{r.kind_or_reason.replace(/_/g, ' ')}</span>}
             <Time at={r.created_at} />
-            {r.user_email && <Link to={`/users?open=${r.user_id}`} className="underline underline-offset-4 hover:text-foreground">{r.user_email}</Link>}
+            {r.user_email
+              ? <Link to={`/users?open=${r.user_id}`} className="underline underline-offset-4 hover:text-foreground">{r.user_email}</Link>
+              : r.source === 'job_report' && <span title={r.visitor_id ? `visitor ${r.visitor_id}` : 'reported before reporters were recorded'}>anonymous · ip {r.reporter_ip ?? '?'}</span>}
             {r.handled_by && r.handled_at && <span>by {r.handled_by.split('@')[0]}, <Time at={r.handled_at} /></span>}
           </p>
           {r.message && <p className="mt-1 whitespace-pre-wrap break-words text-foreground">{r.message}</p>}

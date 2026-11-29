@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Button } from '../components/ui/button';
+import { confirmDialog } from '../components/ui/confirm';
 import { Field, Input, Select } from '../components/ui/field';
 import { useToast } from '../components/ui/toast';
 import { adminAnnouncement, adminClearAnnouncement, adminSetAnnouncement } from './api';
@@ -44,7 +45,7 @@ export function AdminAnnouncement({ onChange }: { onChange: () => void }) {
     } catch (err) { setError(errText(err)); } finally { setBusy(null); }
   };
   const clear = async () => {
-    if (!window.confirm('Remove the banner for everyone?')) return;
+    if (!await confirmDialog('Remove the banner for everyone?', 'Remove')) return;
     setBusy('clear'); setError(null);
     try {
       await adminClearAnnouncement();

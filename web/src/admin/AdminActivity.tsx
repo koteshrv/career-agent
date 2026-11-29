@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Button } from '../components/ui/button';
-import { ACTIVITY_TYPES, adminActivity, type ActivityItem, type AdminActivity as Page } from './api';
+import { ACTIVITY_TYPES, adminActivity, jobUrl, type ActivityItem, type AdminActivity as Page } from './api';
 import { Err, Time, errText } from './AdminKit';
 
-const LABEL: Record<string, string> = { signin: 'Sign-ins', resume: 'Resumes', ai: 'AI', draft: 'Drafts', pipeline: 'Pipeline', payment: 'Payments', referral: 'Referral', report: 'Reports', admin: 'Admin' };
+const LABEL: Record<string, string> = { signin: 'Sign-ins', resume: 'Resumes', ai: 'AI', draft: 'Drafts', pipeline: 'Pipeline', payment: 'Payments', referral: 'Referral', email: 'Email', report: 'Reports', admin: 'Admin', event: 'Events' };
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 const detail = (i: ActivityItem) => {
   const m = i.meta;
@@ -14,6 +14,7 @@ const detail = (i: ActivityItem) => {
     case 'signin': return String(m.browser ?? '');
     case 'resume': return `${String(m.type ?? '')}${m.primary ? ' · primary' : ''}`;
     case 'referral': return `code ${m.code}${m.reward ? ` · ${m.reward}` : ''}`;
+    case 'email': return [m.status, m.clicked_at ? 'clicked' : null, m.opened_at ? `opened ${new Date(String(m.opened_at)).toLocaleString()}` : 'not opened'].filter(Boolean).join(' · ');
     case 'report': return `${m.status}`;
     case 'admin': { const d = (m.detail ?? {}) as Record<string, unknown>; return [`by ${String(m.by).split('@')[0]}`, ...['plan', 'days', 'amount', 'reason'].filter((k) => d[k] != null).map((k) => `${k} ${d[k]}`)].join(' · '); }
     default: return '';
@@ -73,7 +74,7 @@ export function Activity({ userId, initialTypes = [] }: { userId: string; initia
               {list.map((i) => (
                 <li key={i.k} className="flex items-baseline gap-3 px-3 py-1.5">
                   <span className="w-16 shrink-0 text-xs text-muted-foreground"><Time at={i.at} /></span>
-                  <span className="min-w-0 flex-1 break-words"><span className="text-foreground">{i.title}</span>{detail(i) && <span className="text-muted-foreground"> · {detail(i)}</span>}</span>
+                  <span className="min-w-0 flex-1 break-words">{typeof i.meta?.job_id === 'string' ? <a href={jobUrl(i.meta.job_id)} target="_blank" rel="noreferrer" className="text-foreground underline underline-offset-4">{i.title}</a> : <span className="text-foreground">{i.title}</span>}{detail(i) && <span className="text-muted-foreground"> · {detail(i)}</span>}</span>
                 </li>
               ))}
             </ul>
