@@ -5,7 +5,7 @@
 
 A Fastify 5 monolith serves the public API behind a tunnel, with Postgres 16, Redis, Meilisearch and an S3-compatible store beside it.
 A separate worker host is pull-only: it crawls boards over several egress routes, enriches with Gemini and writes straight into the main host's Postgres.
-Trust boundaries are token or JWT based per surface; the private-network legs between the two hosts are plain HTTP and plain Postgres.
+Trust boundaries are token or JWT based per surface; the legs between the two hosts stay on a private network.
 
 > **Self-host mode.** The single-user install collapses this topology into one `docker compose` project: nginx (`web`) in front of `api`, a `crawler` (the seeder with `CRAWLER_MODE=selfhost`), Postgres and Redis. There is no tunnel, no edge cache, no Meilisearch and no billing. The api and crawler share the database, not HTTP. See [docs/ARCHITECTURE.md](../ARCHITECTURE.md).
 
