@@ -1092,6 +1092,9 @@ CREATE INDEX IF NOT EXISTS idx_user_rank_state_run ON user_rank_state (run_after
 CREATE INDEX IF NOT EXISTS idx_jobs_visible_nocity ON jobs (country_code)
   WHERE cities IS NULL AND status = 'active' AND is_flagged = false AND hidden_reason IS NULL;
 
+-- 0092: jobs that are not active (the admin overview counts these and subtracts them from the total)
+CREATE INDEX IF NOT EXISTS idx_jobs_not_active ON jobs (status) WHERE status IS DISTINCT FROM 'active';
+
 -- 0084_product_events: first-party product analytics (src/events.ts).
 CREATE TABLE IF NOT EXISTS product_events (
     id BIGSERIAL PRIMARY KEY,
