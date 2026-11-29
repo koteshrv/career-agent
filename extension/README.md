@@ -113,7 +113,7 @@ The extension needs no CareerAgent account. Build it (`npm ci && npm run build`,
 3. Press *Test connection*. Autofill field mapping and AI answer drafts now call the provider directly from the extension. Add your profile and resume PDF under Settings → Profile (there is no dashboard in this mode). Fit scores, account resumes and the job index are hidden: they need a CareerAgent server.
 
 **My own server** (the full self-hosted CareerAgent: job index, profile, scoring)
-1. Start the server (`docker compose up`, see the CareerAgent self-host guide) and copy the token from its web app: Settings → Self-host. It starts with `cas_`.
+1. Start the server (`docker compose up`, see the [CareerAgent self-host guide](https://github.com/koteshrv/career-agent)) and copy the token from its web app: Settings → Self-host. It starts with `cas_`.
 2. Choose *My own server*, keep `http://localhost:8080` or enter your address (plain `http` is accepted for localhost and 127.0.0.1 only; anything else must be `https`), paste the token, press *Test connection*. It calls `GET /v1/selfhost/status`.
 3. Everything the hosted extension does (autofill mapping, drafts, scoring, account resumes) goes to your server with `Authorization: Bearer cas_…`. There are no credits.
 
@@ -122,6 +122,10 @@ Switching modes never deletes data. Anonymous stats stay on by default in every 
 ## Contributing and security
 
 [CONTRIBUTING.md](CONTRIBUTING.md) for the dev loop and the rules that are checked in tests; [SECURITY.md](SECURITY.md) to report a vulnerability.
+
+## Related repositories
+
+[career-agent](https://github.com/koteshrv/career-agent) (self-host front door, docker compose), [career-agent-web](https://github.com/koteshrv/career-agent-web), [career-agent-api](https://github.com/koteshrv/career-agent-api), [career-agent-seeder](https://github.com/koteshrv/career-agent-seeder).
 
 ## License
 

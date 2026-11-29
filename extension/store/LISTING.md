@@ -58,8 +58,7 @@ a local stand-in for the API, so the AI results are sample data:
 
 Spare: `extra-ai-usage-and-privacy-1280x800.png` (Settings: AI credits and the single data-sharing switch).
 
-Regenerate: `store/capture/` is a mock API and a Playwright script that opens the live Gruve posting (drives a copy of `.output/chrome-mv3` with the
-API host pointed at localhost; run `bash prep.sh` then `bash run.sh <outdir> [video]`; Playwright is taken from the npx cache, see the paths at the top of capture.mjs). Nothing in it touches the production API.
+Regenerate: the capture tooling (a mock API and a Playwright script driving a copy of `.output/chrome-mv3` on a public posting) is not kept in this repo. Nothing in it touches the hosted API.
 
 **Small promo tile** (440×280, no alpha): `promo-small-440x280.png`
 
