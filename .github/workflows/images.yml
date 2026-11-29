@@ -1,0 +1,150 @@
+name: images
+
+# Builds the container images and pushes them to ghcr.io/koteshrv/ (public). Every image is built natively per CPU
+# (amd64 on ubuntu-24.04, arm64 on ubuntu-24.04-arm: no QEMU), pushed by digest, then one job per image merges the two
+# digests into a multi-arch tag.
+#
+#   hosted API  career-agent-api:<sha>   (target runtime)        the home server pulls this one
+#               career-agent-api:latex-<sha>  (target latex)      the LaTeX sandbox, same API_TAG
+#   hosted seeder career-agent-seeder:<sha>
+#   self-host   career-agent-api:selfhost-<sha>, career-agent-web:selfhost-<sha>, career-agent-crawler:selfhost-<sha>
+# <sha> is the full 40-character commit SHA. The moving tags (latest, latex, selfhost) are updated only from main.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "api/**"
+      - "web/**"
+      - "seeder/**"
+      - ".github/workflows/images.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io/koteshrv
+
+jobs:
+  build:
+    name: build ${{ matrix.image.key }} ${{ matrix.platform.arch }}
+    runs-on: ${{ matrix.platform.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        platform:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+        image:
+          - key: api
+            name: career-agent-api
+            context: api
+            target: runtime
+            build_args: GIT_COMMIT_HASH=${{ github.sha }}
+          - key: latex
+            name: career-agent-api
+            context: api
+            target: latex
+            build_args: GIT_COMMIT_HASH=${{ github.sha }}
+          - key: api-selfhost
+            name: career-agent-api
+            context: api
+            target: selfhost
+            build_args: GIT_COMMIT_HASH=${{ github.sha }}
+          - key: web-selfhost
+            name: career-agent-web
+            context: web
+            file: web/Dockerfile.selfhost
+          - key: seeder
+            name: career-agent-seeder
+            context: seeder
+          - key: crawler-selfhost
+            name: career-agent-crawler
+            context: seeder
+            target: selfhost
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: docker/setup-buildx-action@b5ca514318bd6ebac0fb2aedd5d36ec1b5c232a2 # v3.10.0
+      - uses: docker/login-action@74a5d142397b4f367a81961eba4e8cd7edddf772 # v3.4.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push by digest
+        id: build
+        uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83 # v6.18.0
+        with:
+          context: ${{ matrix.image.context }}
+          file: ${{ matrix.image.file }}
+          target: ${{ matrix.image.target }}
+          platforms: linux/${{ matrix.platform.arch }}
+          build-args: ${{ matrix.image.build_args }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          outputs: type=image,name=${{ env.REGISTRY }}/${{ matrix.image.name }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=${{ matrix.image.key }}-${{ matrix.platform.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image.key }}-${{ matrix.platform.arch }}
+      - name: Export digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: mkdir -p /tmp/digests && touch "/tmp/digests/${DIGEST#sha256:}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: digests-${{ matrix.image.key }}-${{ matrix.platform.arch }}
+          path: /tmp/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  merge:
+    name: tag ${{ matrix.image.key }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          # tags: always pushed (immutable, by commit). moving: pushed from main only.
+          - { key: api, name: career-agent-api, tags: "${{ github.sha }}", moving: latest }
+          - { key: latex, name: career-agent-api, tags: "latex-${{ github.sha }}", moving: latex }
+          - { key: api-selfhost, name: career-agent-api, tags: "selfhost-${{ github.sha }}", moving: selfhost }
+          - { key: web-selfhost, name: career-agent-web, tags: "selfhost-${{ github.sha }}", moving: selfhost }
+          - { key: seeder, name: career-agent-seeder, tags: "${{ github.sha }}", moving: latest }
+          - { key: crawler-selfhost, name: career-agent-crawler, tags: "selfhost-${{ github.sha }}", moving: selfhost }
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: /tmp/digests
+          pattern: digests-${{ matrix.image.key }}-*
+          merge-multiple: true
+      - uses: docker/setup-buildx-action@b5ca514318bd6ebac0fb2aedd5d36ec1b5c232a2 # v3.10.0
+      - uses: docker/login-action@74a5d142397b4f367a81961eba4e8cd7edddf772 # v3.4.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Create the multi-arch tags
+        working-directory: /tmp/digests
+        env:
+          IMAGE: ${{ env.REGISTRY }}/${{ matrix.image.name }}
+          TAGS: ${{ matrix.image.tags }}
+          MOVING: ${{ matrix.image.moving }}
+        run: |
+          set -euo pipefail
+          digests=(*)
+          [ "${#digests[@]}" = 2 ] || { echo "expected one digest per architecture, found: ${digests[*]}" >&2; exit 1; }
+          if [ "$GITHUB_REF" = refs/heads/main ]; then TAGS="$TAGS $MOVING"; fi
+          args=()
+          for t in $TAGS; do args+=(-t "$IMAGE:$t"); done
+          refs=(); for d in "${digests[@]}"; do refs+=("$IMAGE@sha256:$d"); done
+          docker buildx imagetools create "${args[@]}" "${refs[@]}"
+      - name: Inspect
+        env:
+          IMAGE: ${{ env.REGISTRY }}/${{ matrix.image.name }}
+          TAG: ${{ matrix.image.tags }}
+        run: docker buildx imagetools inspect "$IMAGE:${TAG%% *}"
