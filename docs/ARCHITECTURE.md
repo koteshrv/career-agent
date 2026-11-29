@@ -1,5 +1,7 @@
 # Architecture
 
+This page covers the self-host layout. The full system design (hosted service and self-host mode, API, web app, extension, seeder, data model, end-to-end flows and architecture decisions) is in [docs/design/](design/README.md).
+
 ```
  your browser ───────┐                                   ┌────────────── your computer (host) ──────────────┐
  the extension ──────┤ http://localhost:8080             │  node bridge/bridge.mjs  (optional, :8765)        │

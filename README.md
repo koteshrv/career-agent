@@ -236,7 +236,7 @@ job and resume text they need), the daily catalog refresh (`CATALOG_URL`), and t
 
 **Can several people share one install?** It is built for one person. Each person should run their own.
 
-**How is it built?** See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and each folder's README and AGENTS.md.
+**How is it built?** See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the self-host layout, the [design documentation](docs/design/README.md) for the full system design (architecture, API, web, extension, seeder, data model, flows, decisions), and each folder's README and AGENTS.md.
 
 **Where did the old Python app go?** The first version (FastAPI + SQLite) is in this repo's early history. It is no
 longer maintained.
