@@ -1,12 +1,12 @@
 # Self-host mode (`SELFHOST=1`)
 
-The same API, run by one person on their own machine (compose lives in the front-door repo,
-https://github.com/koteshrv/career-agent). Everything below is behind `SELFHOST=1`; the hosted API is unchanged.
+The same API, run by one person on their own machine (compose lives at the root of this repo,
+`../docker-compose.yml`). Everything below is behind `SELFHOST=1`; the hosted API is unchanged.
 Code: `src/selfhost/` (env, guards, auth, state, routes, telemetry), the AI layer `src/ai/`.
 
 ## Image
 
-`docker build --target selfhost -t ghcr.io/koteshrv/career-agent-api:selfhost .` (always name the target: the last
+`docker build --target selfhost -t careeragent-api:local .` (always name the target: the last
 stage is the hosted LaTeX worker; `selfhost` sits before it so even the legacy builder skips TeX Live). It sets `SELFHOST=1`, runs as `node`, keeps
 its secrets and uploads in the `/data` volume (created node-owned before `VOLUME`), has a `/health` healthcheck and
 Typst for resume PDFs. The LaTeX sandbox is not included (`POST /v1/resume/render-latex` answers 503).

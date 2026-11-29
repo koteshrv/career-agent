@@ -20,7 +20,7 @@ const LIST_URL = `${SITE}/viewcommon?Slice=RA`;
 const DEFAULT_MAX_NOTICES = 50;
 
 // Browser-like UA to pass CDN/WAF inspection politely
-const BROWSER_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 (compatible; career-agent/1.0; +https://github.com/koteshrv/job-scraper)';
+const BROWSER_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 (compatible; career-agent/1.0; +https://github.com/koteshrv/career-agent)';
 
 const clean = (s) => decodeEntities(String(s ?? '').replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
 

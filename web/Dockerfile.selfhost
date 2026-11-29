@@ -1,5 +1,5 @@
-# Self-hosted CareerAgent web: ghcr.io/koteshrv/career-agent-web:selfhost
-#   docker build -f Dockerfile.selfhost -t ghcr.io/koteshrv/career-agent-web:selfhost .
+# Self-hosted CareerAgent web: careeragent-web:local
+#   docker build -f Dockerfile.selfhost -t careeragent-web:local .
 FROM node:24-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./

@@ -36,24 +36,17 @@
 
 ## Images and source
 
-| Service | Image | Source repo | License |
+| Service | Image (built locally) | Source | License |
 |---|---|---|---|
-| web | `ghcr.io/koteshrv/career-agent-web:selfhost` | career-agent-web (`Dockerfile.selfhost`, `VITE_APP_MODE=selfhosted`) | AGPL-3.0 |
-| api | `ghcr.io/koteshrv/career-agent-api:selfhost` | career-agent-api (Dockerfile target `selfhost`, `SELFHOST=1`) | AGPL-3.0 |
-| crawler | `ghcr.io/koteshrv/career-agent-seeder:selfhost` | career-agent-seeder (Dockerfile target `selfhost`) | AGPL-3.0 |
+| web | `careeragent-web:local` | `web/` (`Dockerfile.selfhost`, `VITE_APP_MODE=selfhosted`) | AGPL-3.0 |
+| api | `careeragent-api:local` | `api/` (Dockerfile target `selfhost`, `SELFHOST=1`) | AGPL-3.0 |
+| crawler | `careeragent-crawler:local` | `seeder/` (Dockerfile target `selfhost`) | AGPL-3.0 |
 | postgres | `pgvector/pgvector:pg16` | upstream | PostgreSQL |
 | redis | `redis:7-alpine` | upstream | |
-| extension | Chrome Web Store | career-agent-extension | MIT |
+| extension | Chrome Web Store, or build `extension/` | `extension/` | MIT |
 
-Building them yourself (what `scripts/smoke.sh` does):
-
-```bash
-docker build --target selfhost -t careeragent-api:local     ../career-agent-api      # always pass --target: without
-docker build -f Dockerfile.selfhost -t careeragent-web:local ../career-agent-web      # buildx the api's default stage
-docker build --target selfhost -t careeragent-crawler:local ../career-agent-seeder   # is the LaTeX worker
-```
-
-Then set `API_IMAGE`, `WEB_IMAGE`, `CRAWLER_IMAGE` in `.env` to those tags.
+`docker compose up -d --build` builds them (needs buildx); `scripts/build.sh` does the same with plain `docker build`.
+Always pass `--target selfhost` for the api: its last stage is the hosted LaTeX worker.
 
 ## Volumes
 

@@ -5,10 +5,10 @@
   "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
-    "url": "https://github.com/koteshrv/career-agent-api.git"
+    "url": "https://github.com/koteshrv/career-agent.git"
   },
   "bugs": {
-    "url": "https://github.com/koteshrv/career-agent-api/issues"
+    "url": "https://github.com/koteshrv/career-agent/issues"
   },
   "homepage": "https://api.careeragent.fyi",
   "engines": {

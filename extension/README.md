@@ -123,9 +123,9 @@ Switching modes never deletes data. Anonymous stats stay on by default in every 
 
 [CONTRIBUTING.md](CONTRIBUTING.md) for the dev loop and the rules that are checked in tests; [SECURITY.md](SECURITY.md) to report a vulnerability.
 
-## Related repositories
+## Related folders
 
-[career-agent](https://github.com/koteshrv/career-agent) (self-host front door, docker compose), [career-agent-web](https://github.com/koteshrv/career-agent-web), [career-agent-api](https://github.com/koteshrv/career-agent-api), [career-agent-seeder](https://github.com/koteshrv/career-agent-seeder).
+The [self-host stack](../README.md) (docker compose), [web](../web), [api](../api), [seeder](../seeder).
 
 ## License
 

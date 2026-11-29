@@ -47,7 +47,7 @@ from scripts.freshness import EMPLOYER_PROVIDERS, epoch_iso, to_row
 VERSION = "0.1.0"
 USER_AGENT = f"CareerAgent-selfhost/{VERSION} (+https://github.com/koteshrv/career-agent)"
 REPO = Path(__file__).resolve().parent
-DEFAULT_CATALOG_URL = "https://raw.githubusercontent.com/koteshrv/career-agent-seeder/main/providers.json"
+DEFAULT_CATALOG_URL = "https://raw.githubusercontent.com/koteshrv/career-agent/main/seeder/providers.json"
 CATALOG_EVERY_S = 24 * 3600
 CATALOG_MAX_BYTES = 30 * 1024 * 1024
 POLL_S = 10

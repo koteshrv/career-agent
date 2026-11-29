@@ -23,4 +23,4 @@ environment variables (for example `CAREERAGENT_FIXTURE_ORIGIN`, a test-only swi
 
 ## Supported versions
 
-The latest commit on `main` and the latest `ghcr.io/koteshrv/career-agent-seeder:selfhost` image.
+The latest commit on `main` and the latest `careeragent-crawler:local` image.

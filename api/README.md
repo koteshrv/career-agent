@@ -1,6 +1,5 @@
 # CareerAgent API
 
-[![CI](https://github.com/koteshrv/career-agent-api/actions/workflows/ci.yml/badge.svg)](https://github.com/koteshrv/career-agent-api/actions/workflows/ci.yml)
 [![API Status](https://img.shields.io/website?url=https%3A%2F%2Fapi.careeragent.fyi%2Fhealth&label=api&up_message=online&down_message=offline)](https://api.careeragent.fyi)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
@@ -42,10 +41,10 @@ The index itself is public and anonymous — nobody signs up to search it or rep
 
 ## Run it yourself
 
-The whole CareerAgent stack (web app, this API, a crawler, Postgres) runs on your own machine with one `docker compose up`, with no account and no billing: start from the front-door repo, **https://github.com/koteshrv/career-agent**. This repo's part is the `selfhost` image:
+The whole CareerAgent stack (web app, this API, a crawler, Postgres) runs on your own machine with one `docker compose up`, with no account and no billing: see the [root README](../README.md). This folder's part is the `selfhost` image:
 
 ```bash
-docker build --target selfhost -t ghcr.io/koteshrv/career-agent-api:selfhost .
+docker build --target selfhost -t careeragent-api:local .
 ```
 
 It runs with `SELFHOST=1`: one local user with every feature, nothing billed, your own AI provider, a Host-header guard, and a generated secret and extension token under the `/data` volume. Env vars, auth model, routes, telemetry (one anonymous weekly heartbeat, `TELEMETRY=off` stops it) and backups: [docs/SELFHOST.md](docs/SELFHOST.md).

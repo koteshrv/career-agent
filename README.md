@@ -1,9 +1,19 @@
-# CareerAgent, self-hosted
+# CareerAgent
 
 CareerAgent finds jobs on the company career sites you choose, ranks them against your resume, and drafts tailored
 resumes and cover letters, with a browser extension that autofills applications for you to review and submit.
-This repo runs the whole thing on your own computer with one `docker compose up`: your data stays on your machine and
-the AI is your own (an API key, a local model, or the AI CLI subscription you already have).
+This repo is the whole product, and it runs on your own computer with one `docker compose up`: your data stays on your
+machine and the AI is your own (an API key, a local model, or the AI CLI subscription you already have).
+
+| Folder | What | Stack | License |
+|---|---|---|---|
+| [`api/`](api) | API, auth, AI layer, ranking, resume tailoring, DB schema and migrations | Node 24, Fastify, Postgres (pgvector), Redis | AGPL-3.0 |
+| [`web/`](web) | the web app (`VITE_APP_MODE=selfhosted` for this build) | React 19, Vite, Tailwind | AGPL-3.0 |
+| [`seeder/`](seeder) | the crawler, board catalog (`providers.json`) and ~240 ATS / career-site adapters | Python, Node | AGPL-3.0 |
+| [`extension/`](extension) | Chrome extension: autofill, fit score, save and track (cloud, local-server and own-key modes) | TypeScript, WXT | MIT |
+| [`bridge/`](bridge), `scripts/`, `docker-compose.yml` | the self-host stack and the CLI bridge | Node, shell | MIT |
+
+The same code also runs the hosted service at [careeragent.fyi](https://careeragent.fyi) (`SELFHOST` unset).
 
 - [Quickstart](#quickstart) · [First run](#first-run) · [AI options](#ai-options) · [Extension](#connect-the-extension)
 - [Crawler](#the-crawler) · [Telemetry](#telemetry) · [Update](#updating) · [Backup](#backing-up-and-restoring)
@@ -11,15 +21,16 @@ the AI is your own (an API key, a local model, or the AI CLI subscription you al
 
 ## Quickstart
 
-Needs Docker (Docker Desktop, or Docker Engine with the compose plugin) and about 2 GB of disk.
+Needs Docker (Docker Desktop, or Docker Engine with the compose and buildx plugins) and about 5 GB of disk.
 
 ```bash
 git clone https://github.com/koteshrv/career-agent.git && cd career-agent
-docker compose up -d
+docker compose up -d --build
 ```
 
-Open <http://localhost:8080>. That is all: no `.env` is needed. The first start pulls the images and creates the
-database, which takes a minute or two.
+Open <http://localhost:8080>. That is all: no `.env` is needed. The first start builds the three images from this repo
+(about 10 minutes) and creates the database. No buildx (`docker: unknown command: docker buildx`)? Run
+`scripts/build.sh && docker compose up -d` instead.
 
 ## First run
 
@@ -118,7 +129,7 @@ The `crawler` container fetches the public job listings of the boards you select
 - The board catalog ships in the image and is refreshed once a day from GitHub (`CATALOG_URL=` empty turns that off).
 
 Run history and errors: Settings → Self-host → Crawl runs. A board that keeps failing usually changed its ATS:
-please open an issue in [career-agent-seeder](https://github.com/koteshrv/career-agent-seeder).
+please [open an issue](https://github.com/koteshrv/career-agent/issues) (adapters live in `seeder/sources/`).
 
 ## Telemetry
 
@@ -153,7 +164,7 @@ echo TELEMETRY=off >> .env && docker compose up -d
 
 No sign-in or profile is attached, but the hosted API sees your IP address and timing, so this is your saved and
 applied job history in a list of anonymous events. Turn it off in the extension: Settings → *Share anonymous stats*.
-Full list: [extension README](https://github.com/koteshrv/career-agent-extension#data-sent). The extension's autofill
+Full list: [extension README](extension/README.md#data-sent). The extension's autofill
 field reports (*Help improve autofill*) are **not** sent in Local server or own-key mode: they need a hosted account.
 The self-hosted web app loads no analytics or third-party scripts.
 
@@ -163,9 +174,8 @@ The self-hosted web app loads no analytics or third-party scripts.
 scripts/update.sh
 ```
 
-It pulls this repo (if the compose file is unchanged), backs up, pulls the newest images and restarts. The database
-migrates itself when the api starts. Pin versions with `WEB_IMAGE`/`API_IMAGE`/`CRAWLER_IMAGE` in `.env`. Release
-notes and breaking changes: [docs/UPGRADING.md](docs/UPGRADING.md).
+It pulls this repo, backs up, rebuilds the images and restarts. The database migrates itself when the api starts.
+Release notes and breaking changes: [docs/UPGRADING.md](docs/UPGRADING.md).
 
 ## Backing up and restoring
 
@@ -226,12 +236,12 @@ job and resume text they need), the daily catalog refresh (`CATALOG_URL`), and t
 
 **Can several people share one install?** It is built for one person. Each person should run their own.
 
-**Which repos make this up?** See [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+**How is it built?** See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and each folder's README and AGENTS.md.
 
-**Where did the old Python app go?** The previous FastAPI + SQLite version lives on the `legacy-python` branch. It is
-no longer maintained.
+**Where did the old Python app go?** The first version (FastAPI + SQLite) is in this repo's early history. It is no
+longer maintained.
 
 ## License
 
-This repo (compose file, scripts, docs, the CLI bridge) is MIT, see [LICENSE](LICENSE). The api, web and crawler
-images are AGPL-3.0, the extension is MIT; each repo has its own license file.
+Each folder has its own license file: `api/`, `web/` and `seeder/` are AGPL-3.0; `extension/` and everything at the
+top level (compose file, scripts, docs, the CLI bridge) are MIT, see [LICENSE](LICENSE).

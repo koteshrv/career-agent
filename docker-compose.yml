@@ -18,8 +18,13 @@ x-hardened: &hardened
 services:
   web:
     <<: *hardened
-    # Building it yourself: `docker build -f Dockerfile.selfhost` in career-agent-web.
-    image: ${WEB_IMAGE:-ghcr.io/koteshrv/career-agent-web:selfhost}
+    # Built from ./web on the first `docker compose up` (rebuild after a pull: `docker compose up -d --build`).
+    image: ${WEB_IMAGE:-careeragent-web:local}
+    build:
+      context: ./web
+      dockerfile: Dockerfile.selfhost
+      args:
+        VITE_APP_MODE: selfhosted
     ports:
       # Loopback only: the app is reachable from this computer and nothing else.
       # To use it from other devices on your LAN, change this to "8080:8080" AND set SELFHOST_PASSWORD in .env
@@ -37,8 +42,11 @@ services:
 
   api:
     <<: *hardened
-    # Building it yourself: `docker build --target selfhost` (the Dockerfile's last stage is the LaTeX worker).
-    image: ${API_IMAGE:-ghcr.io/koteshrv/career-agent-api:selfhost}
+    # Built from ./api (target selfhost; the Dockerfile's last stage is the hosted LaTeX worker).
+    image: ${API_IMAGE:-careeragent-api:local}
+    build:
+      context: ./api
+      target: selfhost
     # Not published to the host: only web (and the crawler, through the database) talk to it.
     environment:
       SELFHOST: "1"
@@ -75,8 +83,11 @@ services:
       - /tmp:rw,noexec,nosuid,nodev,size=256m
       # The description fetcher's learned per-site rules (rebuilt after a restart).
       - /app/.data:rw,noexec,nosuid,nodev,size=16m,uid=1000,gid=1000,mode=0700
-    # Building it yourself: `docker build --target selfhost` in career-agent-seeder.
-    image: ${CRAWLER_IMAGE:-ghcr.io/koteshrv/career-agent-seeder:selfhost}
+    # Built from ./seeder (target selfhost).
+    image: ${CRAWLER_IMAGE:-careeragent-crawler:local}
+    build:
+      context: ./seeder
+      target: selfhost
     # Crawls the job boards you pick, from your own IP, politely. No ports, no VPN.
     environment:
       SELFHOST: "1"
@@ -84,7 +95,7 @@ services:
       DATABASE_URL: postgres://careeragent:${POSTGRES_PASSWORD:-careeragent}@postgres:5432/careeragent
       CRAWL_CONCURRENCY: ${CRAWL_CONCURRENCY:-3}
       # Newer board catalog, fetched once a day. Set CATALOG_URL= (empty) in .env to use only the bundled one.
-      CATALOG_URL: ${CATALOG_URL-https://raw.githubusercontent.com/koteshrv/career-agent-seeder/main/providers.json}
+      CATALOG_URL: ${CATALOG_URL-https://raw.githubusercontent.com/koteshrv/career-agent/main/seeder/providers.json}
     depends_on:
       postgres:
         condition: service_healthy

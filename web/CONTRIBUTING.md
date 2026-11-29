@@ -1,6 +1,6 @@
 # Contributing to CareerAgent web
 
-Thanks for helping. The overview of the whole project, including the self-host stack, is in the front-door repo: https://github.com/koteshrv/career-agent.
+Thanks for helping. The overview of the whole project, including the self-host stack, is in the [root README](../README.md).
 
 ## Where to start
 

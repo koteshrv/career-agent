@@ -4,16 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-  schedule:
-    - cron: "0 3 * * 1"   # weekly, catches drift in the sibling repos
   workflow_dispatch:
-    inputs:
-      images:
-        description: "build (from the sibling repos) or pull (published :selfhost images)"
-        default: build
-      ref:
-        description: "branch of career-agent-api, -web and -seeder to build"
-        default: main
 
 permissions:
   contents: read
@@ -34,22 +25,8 @@ jobs:
   smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    env:
-      SMOKE_IMAGES: ${{ inputs.images || 'build' }}
-      API_DIR: _src/api
-      WEB_DIR: _src/web
-      SEEDER_DIR: _src/seeder
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        if: env.SMOKE_IMAGES == 'build'
-        with: { repository: koteshrv/career-agent-api, ref: "${{ inputs.ref || 'main' }}", path: _src/api }
-      - uses: actions/checkout@v4
-        if: env.SMOKE_IMAGES == 'build'
-        with: { repository: koteshrv/career-agent-web, ref: "${{ inputs.ref || 'main' }}", path: _src/web }
-      - uses: actions/checkout@v4
-        if: env.SMOKE_IMAGES == 'build'
-        with: { repository: koteshrv/career-agent-seeder, ref: "${{ inputs.ref || 'main' }}", path: _src/seeder }
       - uses: actions/setup-node@v4
         with:
           node-version: 24

@@ -1,7 +1,7 @@
 # Two images from this file:
 #   (default, last stage)  the hosted pipeline's seeder: Node + Chromium, runs behind the VPN.  docker build .
 #   --target selfhost      the crawler of a self-hosted CareerAgent (selfhost_runner.py): no VPN, no browser, no AI,
-#                          non-root.  docker build --target selfhost -t ghcr.io/koteshrv/career-agent-seeder:selfhost .
+#                          non-root.  docker build --target selfhost -t careeragent-crawler:local .
 # BuildKit builds only the stages the chosen target needs.
 
 # ---- selfhost ---------------------------------------------------------------------------------------------------

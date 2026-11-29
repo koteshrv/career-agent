@@ -45,7 +45,7 @@ CareerAgent API (`api.careeragent.fyi`): Fastify 5 + Postgres 16 (pgvector) + Re
 
 ## Build and release
 
-Push to `main` -> CI (`ci.yml`: typecheck + tests) -> `docker-publish.yml` on `workflow_run` publishes `ghcr.io/koteshrv/career-agent-api:<sha>` and `:latex-<sha>`. Self-host builds use `docker build --target selfhost` (docs/SELFHOST.md). Web deploys independently and can run ahead of the API: keep API changes backward compatible with older web builds. Releases and deploys are the maintainers' job; do not run them from a contribution.
+Hosted images are built and published outside this repo. Self-host builds use `docker build --target selfhost` (docs/SELFHOST.md). Web deploys independently and can run ahead of the API: keep API changes backward compatible with older web builds. Releases and deploys are the maintainers' job; do not run them from a contribution.
 
 ## Gotchas
 

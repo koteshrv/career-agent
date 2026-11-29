@@ -3,7 +3,7 @@
 The job-board crawler behind [CareerAgent](https://careeragent.fyi): about 4,500 public company boards (Greenhouse, Lever,
 Ashby, Workday, SmartRecruiters, Darwinbox, Oracle Cloud, SuccessFactors, Indian government notices and 230 provider
 adapters in all), full job descriptions through 25 platform detail rules, deterministic metadata (experience, skills,
-salary, workplace, ...) and upserts into the Postgres `jobs` table that [career-agent-api](https://github.com/koteshrv/career-agent-api) serves. The web app is [career-agent-web](https://github.com/koteshrv/career-agent-web).
+salary, workplace, ...) and upserts into the Postgres `jobs` table that [career-agent-api](https://github.com/koteshrv/career-agent/tree/main/api) serves. The web app is [career-agent-web](https://github.com/koteshrv/career-agent/tree/main/web).
 
 It runs in two ways:
 
@@ -20,7 +20,7 @@ Security reports: [SECURITY.md](SECURITY.md).
 ## Run it yourself (selfhost)
 
 You normally do not start this image by hand: the [`career-agent`](https://github.com/koteshrv/career-agent) repository's `docker compose up` runs it next to the API,
-web app, Postgres and Redis. What it does there (`selfhost_runner.py`, image `ghcr.io/koteshrv/career-agent-seeder:selfhost`):
+web app, Postgres and Redis. What it does there (`selfhost_runner.py`, image `careeragent-crawler:local`):
 
 1. Waits until the API has created the schema (`selfhost_state.schema_ready = true`). The API owns every table.
 2. Loads the board catalog into `selfhost_catalog`: the bundled `providers.json` + `providers-enumerated.json`, then a newer
@@ -71,8 +71,8 @@ read-only on `selfhost_state` and `selfhost_boards`). Until then it uses the API
 Run it outside compose (any Postgres where the API has run its self-host migrations):
 
 ```bash
-docker build --target selfhost -t ghcr.io/koteshrv/career-agent-seeder:selfhost .   # DOCKER_BUILDKIT=0 works too
-docker run --rm -e DATABASE_URL=postgresql://... ghcr.io/koteshrv/career-agent-seeder:selfhost
+docker build --target selfhost -t careeragent-crawler:local .   # DOCKER_BUILDKIT=0 works too
+docker run --rm -e DATABASE_URL=postgresql://... careeragent-crawler:local
 # or from a checkout: python3 selfhost_runner.py   (CRAWLER_MODE=selfhost python3 runner.py is the same)
 ```
 
@@ -132,7 +132,7 @@ python3 runner.py --concurrency 4
 
 ### 🐳 Deployment
 
-Scheduling (cron or a compose file), the `.env` file and any VPN sidecar are yours to provide; for a self-hosted stack the `career-agent` front-door repo's compose file runs the self-host crawler for you. This repo builds these images:
+Scheduling (cron or a compose file), the `.env` file and any VPN sidecar are yours to provide; for a self-hosted stack the root `docker-compose.yml` runs the self-host crawler for you. This repo builds these images:
 
 | Image | Runs | Network |
 | :--- | :--- | :--- |
@@ -409,8 +409,8 @@ more than 15 points since its previous run.
 Cron lines (not installed):
 
 ```cron
-30 3 * * * cd /path/to/career-agent-seeder && set -a && . ./.env && set +a && python -m scripts.jd_canary >> .data/logs/jd_canary.log 2>&1
-45 3 * * * cd /path/to/career-agent-seeder && set -a && . ./.env && set +a && python -m scripts.jd_report --since 24h >> .data/logs/jd_report.log 2>&1
+30 3 * * * cd /path/to/career-agent/seeder && set -a && . ./.env && set +a && python -m scripts.jd_canary >> .data/logs/jd_canary.log 2>&1
+45 3 * * * cd /path/to/career-agent/seeder && set -a && . ./.env && set +a && python -m scripts.jd_report --since 24h >> .data/logs/jd_report.log 2>&1
 ```
 
 ### 🧹 JD quality gate

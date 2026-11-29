@@ -13,7 +13,7 @@
 // CAREERAGENT_USER_AGENT replaces it for a whole process: the self-host crawler (selfhost_runner.py) sets
 // CareerAgent-selfhost/<version>, so a board owner can tell a person's own install apart from the hosted pipeline.
 export const DEFAULT_USER_AGENT = process.env.CAREERAGENT_USER_AGENT
-  || 'Mozilla/5.0 (compatible; career-agent/1.0; +https://github.com/koteshrv/job-scraper)';
+  || 'Mozilla/5.0 (compatible; career-agent/1.0; +https://github.com/koteshrv/career-agent)';
 
 // Self-host mode (CAREERAGENT_USER_AGENT set): EVERY request identifies the crawler, including the providers and JD
 // rules that ask for a browser identity below; providers/_http.mjs also overrides any user-agent header a caller sets.

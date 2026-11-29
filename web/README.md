@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://careeragent.fyi">careeragent.fyi</a> ·
-  <a href="https://github.com/koteshrv/career-agent-extension">Browser extension</a> ·
+  <a href="https://github.com/koteshrv/career-agent/tree/main/extension">Browser extension</a> ·
   <a href="docs/ARCHITECTURE.md">Architecture</a> ·
   <a href="#run-it-yourself">Run it yourself</a> ·
   <a href="#contributing">Contributing</a>
@@ -27,7 +27,7 @@
 
 ## Overview
 
-CareerAgent is a set of repositories: this dashboard, the [API](https://github.com/koteshrv/career-agent-api), the [seeder](https://github.com/koteshrv/career-agent-seeder) (the crawler that fills the index), the [browser extension](https://github.com/koteshrv/career-agent-extension) and the [front door](https://github.com/koteshrv/career-agent) (docker compose for self-hosting). This repository is the dashboard; the extension handles form autofill, application tracking, every AI call, and local LaTeX compilation. Browsing jobs needs no account; sign-in is required for AI features and Pro, and account data (profile, pipeline, drafts) syncs through the API (see docs/ARCHITECTURE.md).
+CareerAgent is one repo with several parts: this dashboard, the [API](../api), the [seeder](../seeder) (the crawler that fills the index), the [browser extension](../extension) and the [self-host stack](../README.md) (docker compose). This folder is the dashboard; the extension handles form autofill, application tracking, every AI call, and local LaTeX compilation. Browsing jobs needs no account; sign-in is required for AI features and Pro, and account data (profile, pipeline, drafts) syncs through the API (see docs/ARCHITECTURE.md).
 
 ## Features
 
@@ -47,8 +47,8 @@ The extension is optional for browsing and tracking and required for anything th
 Requirements: Node.js 24 (`.node-version`) and npm.
 
 ```bash
-git clone https://github.com/koteshrv/career-agent-web.git
-cd career-agent-web
+git clone https://github.com/koteshrv/career-agent.git
+cd career-agent/web
 npm install
 npm run dev -- --port 5174
 ```
@@ -88,8 +88,8 @@ The whole stack (this web app, the API, a crawler and Postgres) runs on your own
 This repo builds the web half as one image:
 
 ```bash
-docker build -f Dockerfile.selfhost -t ghcr.io/koteshrv/career-agent-web:selfhost .
-docker run --rm -p 8080:8080 ghcr.io/koteshrv/career-agent-web:selfhost   # expects the API at http://api:3000 on the same Docker network
+docker build -f Dockerfile.selfhost -t careeragent-web:local .
+docker run --rm -p 8080:8080 careeragent-web:local   # expects the API at http://api:3000 on the same Docker network
 ```
 
 nginx serves the app on port 8080 as a non-root user and proxies `/v1` and `/health` to `http://api:3000`. Open http://localhost:8080: the first visit runs a four-step setup (AI provider, resume, job boards, first crawl); every step can be skipped and says what stops working if you do. Settings → Self-host has the same forms plus the crawl schedule and the token for the browser extension. `npm run build:selfhost` makes the same build without Docker; `VITE_SAAS_MOCK=1 VITE_APP_MODE=selfhosted npm run dev` runs it with no API at all.

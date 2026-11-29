@@ -24,7 +24,7 @@ Match what's already there: comments explain *why* a decision was made (especial
 
 ## Reporting bugs / proposing features
 
-Open a [GitHub Issue](https://github.com/koteshrv/career-agent-api/issues). For a security issue, please don't open a public issue — see below.
+Open a [GitHub Issue](https://github.com/koteshrv/career-agent/issues). For a security issue, please don't open a public issue — see below.
 
 ## Reporting a security issue
 

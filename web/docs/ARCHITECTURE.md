@@ -6,8 +6,8 @@ Five repositories, one product. This page is the map; each repository's README c
 |---|---|---|
 | `career-agent-web` (this) | The dashboard: Jobs, For you, Pipeline, Drafts, Profile, Settings | Browser, static site at careeragent.fyi (hosted) or behind nginx (self-hosted) |
 | `career-agent-extension` | Chrome extension (WXT, Manifest V3): autofill, tracking | Browser |
-| [`career-agent-api`](https://github.com/koteshrv/career-agent-api) | The job index and account API | api.careeragent.fyi, or your own machine |
-| [`career-agent-seeder`](https://github.com/koteshrv/career-agent-seeder) | Crawler: postings pulled from Greenhouse, Lever, Ashby, Workday and other boards | The hosted service, or your own machine |
+| [`career-agent-api`](https://github.com/koteshrv/career-agent/tree/main/api) | The job index and account API | api.careeragent.fyi, or your own machine |
+| [`career-agent-seeder`](https://github.com/koteshrv/career-agent/tree/main/seeder) | Crawler: postings pulled from Greenhouse, Lever, Ashby, Workday and other boards | The hosted service, or your own machine |
 | [`career-agent`](https://github.com/koteshrv/career-agent) | Front door: docker compose for self-hosting | Your own machine |
 
 Design rule: personal data lives in the user's account (career-agent-api `src/saas/sync.ts`), so every device shows the same: the full profile with search defaults and pins, the pipeline, match scores, drafts and saved answers. Free text is encrypted at rest. Browsing and searching jobs needs no account. The dashboard keeps only display preferences in `localStorage`; the extension still keeps its own copy in `chrome.storage.local` until its next version reads the account.

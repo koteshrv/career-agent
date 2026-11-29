@@ -23,7 +23,7 @@ Each extracted notice maps directly into the standard `Job` currency:
 All notice providers adhere to strict automated scraping courtesy standards:
 * **Robots.txt & Terms Pre-Check**: Every site is surveyed for `robots.txt` and Terms of Use. Where automated access is challenged by CAPTCHA, WAF (Akamai, Cloudflare, F5 BIG-IP ASM), or IP/session gating, the crawler **stops immediately** and marks the source **blocked, respected** with zero evasion attempts.
 * **Descriptive User-Agent**: Every request carries the shared bot signature:
-  `Mozilla/5.0 (compatible; career-agent/1.0; +https://github.com/koteshrv/job-scraper)`
+  `Mozilla/5.0 (compatible; career-agent/1.0; +https://github.com/koteshrv/career-agent)`
 * **Polite Pacing**: Inter-request delay between 3,000 ms and 5,000 ms enforced via `pace(ctx)` before every external request and PDF fetch.
 * **PDF Size Capping**: Hard ceiling of **15 MB** (`15 * 1024 * 1024` bytes). Requests inspect `content-length` and stream sizes, aborting immediately if a file exceeds the ceiling.
 * **Persistent URL Hash Disk Caching**: Full notice text and metadata are cached by `sha256(canonicalUrl)` in `.data/pdf_cache/`. Unchanged notices are never re-downloaded or re-parsed.
