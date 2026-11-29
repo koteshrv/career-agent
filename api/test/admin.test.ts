@@ -117,7 +117,7 @@ describe('overview and users', () => {
     let o = (await as('GET', '/v1/admin/overview')).json();
     expect(o.users).toMatchObject({ total: 3, signups_24h: 3, signups_7d: 3, by_plan: { free: 2, basic: 0, pro: 1 } }); // basic: always 0, for older admin webs
     expect(o.active_passes).toBe(1);
-    expect(o.early_joiner).toEqual({ limit: 200, taken: 0 });
+    expect(o).not.toHaveProperty('early_joiner'); // the early-joiner offer is gone
     expect(o.jobs).toEqual({ total: 1, active: 1, visible: 1 });
     // CI's Postgres has no pgvector; the counts only exist where the extension does.
     expect(typeof o.embeddings.enabled).toBe('boolean');
@@ -170,7 +170,7 @@ describe('user actions', () => {
     expect(new Date(second.json().subscription.currentPeriodEnd).getTime() - end1).toBe(5 * 86_400_000);
     expect((await pool.query('SELECT COUNT(*)::int AS n FROM subscriptions WHERE user_id = $1', [a.id])).rows[0].n).toBe(1);
     const d = (await as('GET', `/v1/admin/users/${a.id}`)).json();
-    expect(d.usage.credits.limit).toBe(400);
+    expect(d.usage.credits.limit).toBe(200); // a new pass is sold with CREDITS_PRO
     const third = (await as('POST', `/v1/admin/users/${a.id}/pass`, { days: 3 })).json().subscription;
     expect(third).toMatchObject({ plan: 'pro' });
     expect(new Date(third.currentPeriodEnd).getTime() - end1).toBe(8 * 86_400_000); // one pass, extended again

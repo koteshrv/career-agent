@@ -21,11 +21,12 @@ export const usePlanCatalogue = () => {
 };
 /**
  * Each plan's AI credits a month, from the API; while it loads, or from an older API without them, the plan defaults
- * (Free from its `free_credits` when it sends that).
+ * (Free from its `free_credits` when it sends that). The Pro pass's number is the API's.
  */
 export const usePlanCredits = (): Record<PlanId, number> => {
   const d = usePlansResponse().data;
-  return d?.credits ?? { ...PLAN_CREDITS, free: d?.free_credits ?? PLAN_CREDITS.free };
+  // The API now lists free and pro only; Plus and legacy Basic passes bought earlier have their own pool, which the session's usage carries.
+  return { ...PLAN_CREDITS, free: d?.free_credits ?? PLAN_CREDITS.free, ...d?.credits, basic: d?.credits?.pro ?? PLAN_CREDITS.basic };
 };
 /** What one call of each kind spends. */
 export const useCreditWeights = () => usePlansResponse().data?.weights ?? CREDIT_WEIGHTS;

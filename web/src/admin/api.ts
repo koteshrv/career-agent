@@ -34,7 +34,7 @@ export interface AdminOverview {
   reports: ReportCounts;
   announcement: { text: string; severity: 'info' | 'warning'; active: boolean; live: boolean; starts_at: string | null; ends_at: string | null } | null;
 }
-export interface AdminUserRow { plan?: 'free' | 'basic' | 'pro'; id: string; email: string; name: string | null; email_verified: boolean; sign_in_method: string | null; created_at: string }
+export interface AdminUserRow { plan?: 'free' | 'basic' | 'pro'; id: string; email: string; name: string | null; email_verified: boolean; sign_in_method: string | null; created_at: string; last_seen?: string | null; sessions_1d?: number; sessions_7d?: number }
 export interface AdminUserDetail {
   user: AdminUserRow & { deleted_at: string | null; is_admin: boolean };
   subscription: Subscription;
@@ -89,8 +89,8 @@ export interface AdminAuditRow { id: string; admin_email: string; action: string
 export type AdminTask = 'embed' | 'match' | 'digest';
 
 export const adminOverview = () => call<AdminOverview>('/v1/admin/overview');
-export const adminUsers = (q: string, before?: string, plan = '') =>
-  call<{ items: AdminUserRow[] }>(`/v1/admin/users?limit=30&q=${enc(q)}${plan ? `&plan=${plan}` : ''}${before ? `&before=${enc(before)}` : ''}`);
+export const adminUsers = (q: string, offset = 0, plan = '', sort = '', dir = '') =>
+  call<{ items: AdminUserRow[] }>(`/v1/admin/users?limit=30&q=${enc(q)}&offset=${offset}${plan ? `&plan=${plan}` : ''}${sort ? `&sort=${sort}&dir=${dir}` : ''}`);
 export const adminRevokePass = (id: string, subId: string) => call<void>(`/v1/admin/users/${id}/pass/${subId}`, { method: 'DELETE' });
 export interface AdminGrowth {
   signups_by_day: { day: string; signups: number }[]; active_7d: number; active_30d: number; users: number; ever_paid: number;
@@ -98,6 +98,7 @@ export interface AdminGrowth {
 }
 export const adminGrowth = () => call<AdminGrowth>('/v1/admin/growth');
 /** CSV downloads are plain links: same origin, the session cookie rides along. */
+export const adminFileUrl = (userId: string, kind: 'resume' | 'document', id: string) => `${BASE}/users/${encodeURIComponent(userId)}/files/${kind}/${encodeURIComponent(id)}`;
 export const adminCsvUrl = (what: 'users' | 'payments') => `${BASE}/export/${what}.csv`;
 
 export interface AdminReferral {
@@ -161,6 +162,7 @@ export interface AdminReport {
   source: 'feedback' | 'job_report'; id: string; created_at: string; type: string; kind_or_reason: string; message: string | null;
   page_url: string | null; job: { id: string; title: string; company: string; url: string; hidden: boolean } | null;
   user_id: string | null; user_email: string | null; status: ReportStatus; admin_note: string | null; handled_by: string | null; handled_at: string | null;
+  reporter_ip?: string | null; visitor_id?: string | null; // job reports: ip-hash prefix and visitor id, to tell anonymous reporters apart
 }
 export interface ReportFilter { status?: string; type?: string; from?: string; to?: string }
 /** GET /v1/admin/reports, newest first; `before` is the last item's created_at. */
@@ -195,7 +197,7 @@ export interface AdminFeatures {
 export const adminFeatures = () => call<AdminFeatures>('/v1/admin/features');
 export const adminSetFeatures = (b: Partial<AdminFeatures>) => call<AdminFeatures>('/v1/admin/features', { method: 'PUT', body: JSON.stringify(b) });
 
-export const ACTIVITY_TYPES = ['signin', 'resume', 'ai', 'draft', 'pipeline', 'payment', 'referral', 'report', 'admin'] as const;
+export const ACTIVITY_TYPES = ['signin', 'resume', 'ai', 'draft', 'pipeline', 'payment', 'referral', 'email', 'report', 'admin', 'event'] as const;
 export interface ActivityItem { at: string; k: string; type: string; title: string; meta: Record<string, unknown> }
 export interface AdminActivity { items: ActivityItem[]; next: string | null; pipeline?: Record<string, { count: number; extension: number }> }
 export const adminActivity = (id: string, types: string[], before?: string) =>
@@ -226,6 +228,7 @@ export interface AdminActivityFeedItem {
   type: string;
   summary: string;
   status: string | number | null;
+  job_id?: string;
 }
 export interface AdminActivityFeed {
   items: AdminActivityFeedItem[];
@@ -351,7 +354,14 @@ export const adminAiPerUser = (days: number) => call<AiPerUser[]>(`/v1/admin/ai-
 
 export interface AdminExtension {
   installed_users: number; active_7d: number; active_1d: number; versions: { version: string; users: number }[]; daily: { day: string; users: number }[];
+  users: { id: string; email: string; last_seen: string; version: string | null; applies: number; autofills: number }[];
 }
+export interface AdminUploads {
+  resumes: { id: string; name: string; filename: string; content_type: string; size: number; sha256: string; is_primary: boolean; created_at: string; text: string | null; text_len: number | null; flags: string[] }[];
+  documents: { id: string; kind: string; filename: string; content_type: string; size: number; sha256: string; created_at: string }[];
+  feedback: { id: string; kind: string; status: string; created_at: string; message: string | null; flags: string[] }[];
+}
+export const adminUploads = (id: string) => call<AdminUploads>(`/v1/admin/users/${encodeURIComponent(id)}/uploads`);
 export const adminExtension = (days = 30) => call<AdminExtension>(`/v1/admin/extension?days=${days}`);
 
 /** Editable cost settings + the full cost summary (contract v2 addendum). Every figure is an ESTIMATE; a null price means "not set" and its cost is left out, never counted as 0. */
@@ -376,6 +386,60 @@ export interface CostSummary {
   unpriced: { model: string; requests: number }[];
 }
 export const adminCostSummary = (days: number) => call<CostSummary>(`/v1/admin/cost-summary?days=${days}`);
+
+/** Public job page (the admin site is on another host, so absolute). */
+export const jobUrl = (id: string) => `https://careeragent.fyi/jobs/${id}`;
+
+export interface EmailSettings {
+  pass_enabled: boolean; expiry_enabled: boolean; expiry_days: number;
+  welcome_enabled: boolean; winback_enabled: boolean; winback_dry_run: boolean;
+  first_after_days: number; second_after_days: number; min_gap_days: number; send_hour_ist: number; daily_cap: number;
+}
+export interface EmailCampaignStat { campaign: string; sent: number; opened: number; clicked: number; returned: number; bounced_or_out: number; last_sent: string | null }
+export interface AdminEmail { settings: EmailSettings; stats: EmailCampaignStat[]; configured: boolean; webhook_url: string }
+export const adminEmail = () => call<AdminEmail>('/v1/admin/email');
+export const adminSaveEmail = (b: Partial<EmailSettings>) => call<EmailSettings>('/v1/admin/email/settings', { method: 'PUT', body: JSON.stringify(b) });
+export const adminEmailPreview = () => post<{ dry?: boolean; room?: number; would_send?: number; sample?: { to: string; stage: number }[]; status?: string }>('/v1/admin/email/preview');
+export const adminEmailRun = () => post<{ sent?: number; failed?: number; room?: number; status?: string }>('/v1/admin/email/run');
+export const adminEmailTest = (kind: string) => post<{ sent_to: string }>('/v1/admin/email/test', { kind });
+
+export const adminEmailRotateWebhook = () => post<{ webhook_url: string }>('/v1/admin/email/webhook/rotate');
+
+export type VisitorFunnelStep = 'visit' | 'search' | 'job_view' | 'upgrade_view' | 'signup';
+
+export interface AdminVisitorsResponse {
+  days: number;
+  visitors: {
+    today: number;
+    d7: number;
+    d30: number;
+  };
+  funnel: {
+    step: VisitorFunnelStep;
+    visitors: number;
+  }[];
+  by_country: {
+    country: string;
+    visitors: number;
+    events: number;
+  }[];
+  by_region: {
+    country: string;
+    region: string;
+    visitors: number;
+  }[];
+  by_city: {
+    country: string;
+    region: string;
+    city: string;
+    visitors: number;
+  }[];
+  /** First visit per visitor, by utm_source (else referring host, else 'direct'); optional: an older API omits it. */
+  by_source?: { source: string; medium: string; campaign: string; visitors: number; signups: number }[];
+}
+
+export const adminVisitors = (days = 7) => call<AdminVisitorsResponse>(`/v1/admin/visitors?days=${days}`);
+
 
 /** GET /v1/admin/meili: Meilisearch sync health. Any value may be null (never synced, Meilisearch unreachable). */
 export interface AdminMeili {

@@ -282,6 +282,8 @@ CREATE TABLE IF NOT EXISTS subscriptions (
     once BOOLEAN NOT NULL DEFAULT FALSE,
     -- 0023: the plan a scheduled switch moved to at current_period_end (older rows only; one paid plan since 0067).
     next_plan TEXT,
+    -- 0095: AI credits a month the pass was sold with (credits.ts CREDITS_PRO); NULL = bought before, its plan's legacy value.
+    credits INT,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -1091,6 +1093,9 @@ CREATE INDEX IF NOT EXISTS idx_user_rank_state_run ON user_rank_state (run_after
 -- 0082: listed jobs without cities (the city filter's "No city listed" arm)
 CREATE INDEX IF NOT EXISTS idx_jobs_visible_nocity ON jobs (country_code)
   WHERE cities IS NULL AND status = 'active' AND is_flagged = false AND hidden_reason IS NULL;
+
+-- 0092: jobs that are not active (the admin overview counts these and subtracts them from the total)
+CREATE INDEX IF NOT EXISTS idx_jobs_not_active ON jobs (status) WHERE status IS DISTINCT FROM 'active';
 
 -- 0084_product_events: first-party product analytics (src/events.ts).
 CREATE TABLE IF NOT EXISTS product_events (

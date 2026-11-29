@@ -24,9 +24,10 @@ export function AdminSearch() {
         {!m.enabled && <p className="text-sm text-muted-foreground">Meilisearch is not enabled on the API.</p>}
         {m.last_error && <Err>{m.last_error}</Err>}
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          <Stat label="Jobs in Postgres" value={num(m.postgres_docs)} />
-          <Stat label="Jobs in Meilisearch" value={num(m.doc_count)} />
-          <Stat label="Difference" value={formatDrift(m.drift)} sub="Postgres minus Meilisearch" />
+          <Stat label="Visible jobs in Postgres" value={num(m.postgres_docs)} sub="all countries" />
+          <Stat label="Jobs in Meilisearch" value={num(m.doc_count)} sub={m.index ? `index ${m.index}` : undefined} />
+          {/* postgres_docs counts every country; an index that holds one country (jobs_in = India) is not a sync gap. */}
+          <Stat label="Difference" value={formatDrift(m.drift)} sub={m.index && m.index !== 'jobs' ? 'all countries minus this index (not a sync gap)' : 'Postgres minus Meilisearch'} />
           <Stat label="Lag" value={formatLag(m.lag_seconds)} sub={m.last_sync_at ? `last sync ${when(m.last_sync_at)}` : undefined} />
           <Stat label="Pending changes" value={num(m.pending_changes)} sub="changed in Postgres, not yet copied" />
           <Stat label="Queue" value={num(m.enqueued_tasks)} sub="tasks waiting in Meilisearch" />

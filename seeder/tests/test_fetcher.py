@@ -483,3 +483,54 @@ if __name__ == "__main__":
         if name.startswith("test_") and callable(fn):
             fn()
             print("ok", name)
+
+
+def test_http_405_retries_with_plain_user_agent(monkeypatch):
+    """iCIMS answers 405 to a browser-like UA; the retry with a plain UA must be used."""
+    import httpx
+    seen = []
+
+    def handler(req):
+        seen.append(req.headers["user-agent"])
+        if "Mozilla" in req.headers["user-agent"]:
+            return httpx.Response(405, text="nope")
+        return httpx.Response(200, text="<html><body><main>" + JD + "</main></body></html>")
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(jf.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    text, status = asyncio.run(jf.fetch_jd_http("https://x.icims.com/jobs/1/job"))
+    assert status == "active" and len(seen) == 2
+
+
+def test_http_503_icims_retries_once(monkeypatch):
+    import httpx
+    calls = []
+
+    def handler(req):
+        calls.append(1)
+        if len(calls) == 1:
+            return httpx.Response(503, text="busy")
+        return httpx.Response(200, text="<html><body><main>" + JD + "</main></body></html>")
+
+    async def no_sleep(_):
+        pass
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(jf.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    monkeypatch.setattr(jf.asyncio, "sleep", no_sleep)
+    text, status = asyncio.run(jf.fetch_jd_http("https://x.icims.com/jobs/1/job"))
+    assert status == "active" and len(calls) == 2
+
+
+def test_http_202_is_never_a_description(monkeypatch):
+    import httpx
+    real = httpx.AsyncClient
+    monkeypatch.setattr(jf.httpx, "AsyncClient",
+                        lambda **kw: real(transport=httpx.MockTransport(lambda r: httpx.Response(202, text=JD)), **kw))
+    text, status = asyncio.run(jf.fetch_jd_http("https://careers.ibm.com/careers/JobDetail?jobId=1"))
+    assert text is None and status == "uncertain:http_202"
+
+
+def test_browser_202_is_retry_later_not_stored():
+    text, status = jf._browser_result({"text": JD, "statusCode": 202})
+    assert text is None and status.startswith("throttled:")

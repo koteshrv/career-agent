@@ -34,7 +34,7 @@ export interface SaasClient {
   signOut(): Promise<void>;
   /** Public. An older API answers 404: callers then offer monthly only (see offeredPrices). */
   /** `credits`: each plan's AI credits a month and `weights` what a call spends (absent on an older API). */
-  listPlans(): Promise<{ plans: CataloguePlan[]; free_credits?: number; credits?: Record<PlanId, number>; weights?: CreditWeights }>;
+  listPlans(): Promise<{ plans: CataloguePlan[]; free_credits?: number; credits?: Partial<Record<PlanId, number>>; weights?: CreditWeights }>;
   /** Public. The Pro pass price, the early-joiner counter and what each AI action costs. */
   getPricing(): Promise<Pricing>;
   /** A 7-day bearer for the extension (cae_…). An API without it answers 404; the page says connecting is coming soon. */
@@ -348,8 +348,7 @@ export interface CheckoutOrder {
 
 /** `status` may be one this build does not know yet: render it, never assume the list is closed. */
 export interface Invoice { id: string; date: string; amount: number; currency: Currency; status: 'paid' | 'open' | 'failed' | 'refunded' | (string & {}); url: string | null;
-  /** Pro pass receipts: the list price and the early-joiner discount; `amount` is what was paid. */
-  list_price?: number; discount?: number }
+ }
 
 export class ApiError extends Error {
   status: number;

@@ -197,3 +197,16 @@ test('a 403 on plain HTTP names the fix; a failure on a later page keeps the pag
   assert.equal(jobs.truncated, true);
   assert.equal(jobs.total_reported, 900);
 });
+
+test('dead tenant (500 "Invalid subdomain") fails fast with a clear message, no retries', async () => {
+  let calls = 0;
+  const ctx = {
+    sleep: async () => {},
+    fetchResponse: async () => new Response('', { status: 200 }),
+    fetchJson: async () => { calls++; throw Object.assign(new Error('HTTP 500'), { status: 500, body: '{"status":"error","data":{"message":"Internal Server Error - Invalid subdomain: nope"}}' }); },
+  };
+  await assert.rejects(
+    darwinbox.fetch({ name: 'Nope', careers_url: 'https://nope.darwinbox.in/ms/candidatev2/main/careers/allJobs' }, ctx),
+    /does not exist.*Invalid subdomain/);
+  assert.equal(calls, 1);
+});

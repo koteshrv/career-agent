@@ -64,11 +64,13 @@ export function resolvePortal(entry) {
 
 
 /** Runs in the page: one call on the page's own DWR proxy. Plain data out. */
-async function dwrCall([method, arg, timeoutMs]) {
+export async function dwrCall([method, arg, timeoutMs]) {
   const w = /** @type {any} */ (globalThis);
   const proxy = w.careerJobSearchControllerASProxy;
   if (!proxy || typeof proxy[method] !== 'function') {
-    return { error: `no careerJobSearchControllerASProxy.${method} on the page (title "${w.document?.title ?? ''}")`, noProxy: true };
+    // A company id SuccessFactors does not know answers 200 with a bare "An error occurred" page.
+    const sys = String(w.document?.querySelector?.('.sysmsg.error')?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    return { error: `no careerJobSearchControllerASProxy.${method} on the page (title "${w.document?.title ?? ''}"${sys ? `, tenant error "${sys}"` : ''})`, noProxy: true };
   }
   return new Promise(resolve => {
     const timer = setTimeout(() => resolve({ error: `DWR ${method} timed out` }), timeoutMs);

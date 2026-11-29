@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Button } from '../components/ui/button';
+import { confirmDialog } from '../components/ui/confirm';
 import { Field, Input } from '../components/ui/field';
 import { useToast } from '../components/ui/toast';
 import {
@@ -66,8 +67,8 @@ function JobLookup() {
               <Button type="submit" loading={busy === 'hide'}>Hide</Button>
             </form>
           )}
-          <Button size="sm" variant="danger" loading={busy === 'delete'} onClick={() => {
-            if (!window.confirm(`Delete "${job.title}" permanently?`)) return;
+          <Button size="sm" variant="danger" loading={busy === 'delete'} onClick={async () => {
+            if (!await confirmDialog(`Delete "${job.title}" permanently?`, 'Delete')) return;
             void act('delete', async () => { await adminDeleteJob(job.id); setJob(null); toast('Job deleted', 'success'); });
           }}>Delete job</Button>
         </div>

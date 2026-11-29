@@ -1582,7 +1582,7 @@ paths:
       summary: Start On-Demand Full-Set Exact or Skill-Overlap Ranking
       description: >
         Kicks off a background build of the exact matchScore ranking (for Pro users) or cheap exact skill-overlap
-        ranking (for free and plus users) across all jobs passing hard filters for the signed-in user.
+        ranking (for Free users and old Plus passes) across all jobs passing hard filters for the signed-in user.
         Gated by a per-user single build lock, and a per-user daily cooldown (default 50 per 24 hours for Pro, 10 for Free).
       security:
         - sessionCookie: []
@@ -2322,9 +2322,9 @@ paths:
         auto-renew (for cards and UPI that cannot hold a recurring mandate), and returns what
         Checkout.js needs to open (`subscription_id` or `order_id`). A subscription checkout the same
         account started for the same plan in the last 20 minutes is handed back instead of a new one.
-        Pro is the one paid plan, monthly only; the one-time pass is priced at today's early-joiner or
-        list price. A paid account cannot buy again (`409 already_subscribed`). USD answers `501`
-        until Stripe ships.
+        Pro is the one paid plan (30 days, ₹149, 200 AI credits). `plus` and `basic` are still accepted
+        from older web builds and are bought as Pro. A paid account cannot buy again (`409 already_subscribed`),
+        except one on an old Plus pass, which Pro replaces with no refund. USD answers `501` until Stripe ships.
       security:
         - sessionCookie: []
       requestBody:
@@ -2339,7 +2339,7 @@ paths:
                   type: string
                   enum: [plus, pro, basic]
                   default: pro
-                  description: "Paid plan: `plus` or `pro`. `basic` (web builds before migration 0067) is read as `pro`."
+                  description: "Paid plan: `pro`. `plus` (web builds before the single plan) and `basic` (before migration 0067) are read as `pro`."
                 interval:
                   type: string
                   enum: [month, quarter]
@@ -2555,11 +2555,9 @@ paths:
     get:
       summary: Pro Pass Price And What Credits Buy
       description: >
-        Public, no auth, cached 30 s (`Cache-Control: public, max-age=30`). The price is decided server side:
-        the first `early.limit` (EARLY_JOINER_LIMIT, 200) captured paid Pro purchases pay `price` = the early
-        price (EARLY_PRICE_PAISE, 149), later ones the `list` price (LIST_PRICE_PAISE, 199). Admin grants,
-        referral credits, trials and refunded payments do not count (a refund reopens its spot). An order created
-        at the early price keeps it when paid after the cap fills. `per_action` is the credit charge table
+        Public, no auth, cached 30 s (`Cache-Control: public, max-age=30`). The price is decided server side
+        (src/saas/pricing.ts PASS: ₹149, 30 days; no offer, list price or early-joiner tier) and the credits are
+        CREDITS_PRO (200). `per_action` is the credit charge table
         (src/saas/credits.ts), the single source of truth for what one action costs. One-time pass, no GST.
       security: []
       responses:
@@ -2569,37 +2567,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [currency, list, price, early, credits, validity_days, per_action, tiers]
+                required: [currency, price, credits, validity_days, per_action]
                 properties:
                   currency: { type: string, enum: [INR] }
-                  list: { type: number, example: 299 }
-                  price: { type: number, description: What a checkout started now charges for Pro., example: 249 }
-                  early:
-                    type: object
-                    properties:
-                      active: { type: boolean }
-                      limit: { type: integer, example: 200 }
-                      taken: { type: integer, description: Spots taken, at most `limit`., example: 37 }
-                      left: { type: integer, example: 163 }
-                  credits: { type: integer, description: AI credits one pass includes., example: 400 }
+                  price: { type: number, description: What a checkout started now charges for Pro., example: 149 }
+                  credits: { type: integer, description: AI credits one pass includes. Passes bought earlier keep what they came with., example: 200 }
+                  instant_alerts: { type: boolean, example: true }
                   validity_days: { type: integer, example: 30 }
-                  tiers:
-                    type: array
-                    items:
-                      type: object
-                      required: [id, name, list, price, credits, instant_alerts, offer]
-                      properties:
-                        id: { type: string, enum: [plus, pro] }
-                        name: { type: string, example: Plus }
-                        list: { type: number, example: 199 }
-                        price: { type: number, example: 149 }
-                        credits: { type: integer, example: 200 }
-                        instant_alerts: { type: boolean, example: false }
-                        offer:
-                          type: object
-                          required: [active]
-                          properties:
-                            active: { type: boolean }
                   per_action:
                     type: array
                     items:
@@ -2615,8 +2589,7 @@ paths:
       summary: Plans On Sale
       description: >
         Public. The plans checkout accepts, at the current price (major units; the whole amount, no
-        GST is charged; Plus and Pro passes at current prices, see /v1/pricing), Pro first. Only plans with a Razorpay plan id are listed. `credits` is each
-        plan's AI credits a month and `weights` what one call of each kind spends; an older API omits
+        GST is charged), Pro only (see /v1/pricing). `credits` is the AI credits a pass includes (`free`, `pro`) and `weights` what one call of each kind spends; an older API omits
         them. `free_credits` is Free's credits again, for older web builds.
       security: []
       responses:
@@ -2634,8 +2607,7 @@ paths:
                       properties:
                         plan:
                           type: string
-                          enum: [pro, plus, basic]
-                          description: "Pro or Plus; each Pro entry is listed again as `basic` for web builds before 0067."
+                          enum: [pro]
                         interval:
                           type: string
                           enum: [month]
@@ -2644,14 +2616,12 @@ paths:
                           enum: [INR]
                         amount:
                           type: integer
-                          example: 249
+                          example: 149
                   credits:
                     type: object
                     properties:
                       free: { type: integer, example: 10 }
-                      plus: { type: integer, example: 200 }
-                      pro: { type: integer, example: 400 }
-                      basic: { type: integer, example: 400, description: Mirrors pro, for web builds before 0067. }
+                      pro: { type: integer, example: 200 }
                   weights:
                     $ref: '#/components/schemas/CreditWeights'
                   free_credits:
@@ -4145,14 +4115,6 @@ components:
           type: number
           description: The amount paid, major units.
           example: 149
-        list_price:
-          type: number
-          description: Pro pass receipts only. The list price (today's LIST_PRICE_PAISE / 100).
-          example: 199
-        discount:
-          type: number
-          description: Pro pass receipts only. The early-joiner discount, list_price minus amount (0 at the list price).
-          example: 50
         currency:
           type: string
           example: INR

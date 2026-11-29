@@ -7,7 +7,7 @@ Product rule this enforces: everything that does not call an AI model stays free
 ## 1. Conventions
 
 - Base URL: `https://api.careeragent.fyi` in production (`VITE_API_BASE_URL` overrides; the dev server proxies `/v1` same-origin). All paths below are under `/v1`.
-- Bodies are JSON (`content-type: application/json`) both ways. Times are ISO 8601 UTC strings. Money is in major units (`299` = ₹299) in responses, matching `PlanPrice.amount`; the server converts to paise/cents for providers.
+- Bodies are JSON (`content-type: application/json`) both ways. Times are ISO 8601 UTC strings. Money is in major units (`149` = ₹149) in responses, matching `PlanPrice.amount`; the server converts to paise/cents for providers.
 - Every request from the web app is `fetch(..., { credentials: 'include' })`.
 - Errors: non-2xx with body `{ "error": "<human sentence>", "code": "<machine_code>" }`. The client shows `error` verbatim, so write it for end users. `code` is optional for the client today but required from the server so the UI can branch later. `204` has no body.
 - Common codes:
@@ -115,7 +115,7 @@ Response `204`, deletes the session row, clears the cookie. Returns `204` even w
 Request `{ "interval": "month" | "quarter", "currency": "INR" | "USD" }` (`quarter` = billed every 3 months; `year` is no longer sold, though `Subscription.interval` can still be `year` for a subscription that started on it). `GET /v1/billing/plans` (public) lists what is on sale: `{ "plans": [{ "interval", "currency", "amount" }] }`; the web offers the 3-month plan only when it is listed, and monthly only when the route 404s. Response `200 CheckoutOrder`:
 
 ```json
-{ "provider": "razorpay", "orderId": "sub_…", "keyId": "<public key id>", "amount": 299, "currency": "INR" }
+{ "provider": "razorpay", "orderId": "sub_…", "keyId": "<public key id>", "amount": 149, "currency": "INR" }
 ```
 
 For Stripe later: `{ "provider": "stripe", "orderId": "cs_…", "checkoutUrl": "https://checkout.stripe.com/…", … }`. Errors: `400` (unknown price), `401`, `409 already_subscribed`, `429` (5 per user per 10 min). See section 5.
@@ -137,7 +137,7 @@ Razorpay cannot undo a cancellation (`cancel_scheduled_changes` only cancels a p
 Response `200 Invoice[]`, newest first:
 
 ```json
-[{ "id": "inv_…", "date": "…", "amount": 299, "currency": "INR", "status": "paid", "url": "https://…/invoice.pdf" }]
+[{ "id": "inv_…", "date": "…", "amount": 149, "currency": "INR", "status": "paid", "url": "https://…/invoice.pdf" }]
 ```
 
 `status` is `paid` or `refunded` (after a full refund); render any other value as is. `url` is a provider-hosted invoice/receipt link (Razorpay's `short_url`) or `null` until it is known. The rows are payment receipts; no GST is charged, so there is no GST invoice.
@@ -266,8 +266,8 @@ The client merges `profile` into the stored profile; nothing about the resume is
 | Plan | Entitlements | Credits / period | Price (display) |
 |---|---|---|---|
 | Free | all four below, while the plan has credits | 10 a calendar month (UTC) | ₹0 |
-| Basic | `ai_evaluate`, `ai_drafts`, `ai_resume_import`, `ai_tailor` | 400 a billing month | ₹149/month |
-| Pro | the same, plus background matching and match alerts | 1,000 a billing month (3-month and one-time periods reset monthly) | ₹299/month, ₹799/3 months; $9/month (Stripe, later) |
+| Pro (the one paid plan) | the same four, plus background matching and match alerts | 200 per 30-day pass (`CREDITS_PRO`); a pass bought earlier keeps the credits it came with (Pro 400, Plus 200, stored per pass) | ₹149 for 30 days, one payment; USD later with Stripe |
+| Plus (no longer sold) | the same four, no alerts | 200 until its pass ends | none |
 
 Prices are the whole amount: no GST is charged. Credits are one weighted pool (`AI_CREDIT_WEIGHTS`); a call short of credits answers `402 out_of_credits { needed, left, resetsAt }`. The API's `openapi.yaml` is the reference for the session `usage.credits`, `GET /v1/billing/plans` (`plans[].plan`, `credits`, `weights`), checkout `mode: 'once'` and `POST /v1/billing/change-plan`.
 

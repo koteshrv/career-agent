@@ -792,6 +792,8 @@ interface CandShortCacheEntry {
 }
 const candShortCache = new Map<string, CandShortCacheEntry>();
 const CAND_SHORT_CACHE_TTL_MS = 60_000;
+/** Tests that change jobs, scores or the profile between two reads of the same list drop the in-process copy. */
+export const clearCandidatesMemoryCache = () => candShortCache.clear();
 /**
  * One page of the stored Rank all list: user_rank_scores (this version) joined to jobs under the request's filters, plus
  * the jobs the AI scored that the store does not hold. Read gate as the old build: an AI score needs min_score, an estimate

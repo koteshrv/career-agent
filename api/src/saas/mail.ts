@@ -154,12 +154,12 @@ ${html}
   return { subject, html: page, text };
 }
 
-export interface PassInfo { plan: 'plus' | 'pro'; ends: Date; paid: boolean }
+export interface PassInfo { plan: 'plus' | 'pro'; ends: Date; paid: boolean; credits?: number | null }
 const day = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 const planName = (p: PassInfo['plan']) => (p === 'plus' ? 'Plus' : 'Pro');
 /** What a pass unlocks, from the same plan tables the app uses. */
 const unlocks = (pass: PassInfo): [string, string][] => [
-  [`${planCredits(pass.plan)} AI credits`, 'Spend them on job evaluations, cover letter and answer drafts, tailored resumes and the extension’s answers.'],
+  [`${planCredits(pass.plan, pass.credits)} AI credits`, 'Spend them on job evaluations, cover letter and answer drafts, tailored resumes and the extension’s answers.'],
   ...(pass.plan === 'pro' ? [['Instant job alerts on Telegram', 'New matches reach you as they appear. An AI model reads your profile and each job to write the score and reason.'] as [string, string]] : []),
   ['No renewal', `The pass runs ${VALIDITY_DAYS} days from the day it started and ends on ${day(pass.ends)}. Nothing renews by itself.`],
 ];
@@ -277,10 +277,10 @@ export async function runLifecycle(log: { warn: (o: object, m: string) => void }
   const out = { welcome: 0, pass: 0, expiry: 0, failed: 0 };
   if (!config.brevoApiKey) return out;
   const s = await getEmailSettings();
-  const passOf = (r: any): PassInfo | undefined => (r.sub_plan ? { plan: PASS(r.sub_plan), ends: new Date(r.sub_end), paid: r.sub_provider !== 'admin' } : undefined);
+  const passOf = (r: any): PassInfo | undefined => (r.sub_plan ? { plan: PASS(r.sub_plan), ends: new Date(r.sub_end), paid: r.sub_provider !== 'admin', credits: r.sub_credits } : undefined);
   const go = async (what: keyof typeof out, fn: () => Promise<void>) => { try { await fn(); out[what]++; } catch (err) { out.failed++; log.warn({ err }, 'Lifecycle email failed'); } };
   // The user's longest live pass, with when it started.
-  const SUB = `LEFT JOIN LATERAL (SELECT plan AS sub_plan, current_period_end AS sub_end, provider AS sub_provider, current_period_start AS sub_start FROM subscriptions
+  const SUB = `LEFT JOIN LATERAL (SELECT plan AS sub_plan, current_period_end AS sub_end, provider AS sub_provider, current_period_start AS sub_start, credits AS sub_credits FROM subscriptions
       WHERE user_id = u.id AND status = 'active' AND current_period_end > now() AND plan IN ('plus','pro','basic') ORDER BY current_period_end DESC LIMIT 1) sb ON true`;
   const BASE = `FROM users u LEFT JOIN user_profiles p ON p.user_id = u.id ${SUB}`;
   const row = (r: any) => ({ id: r.id as string, email: r.email as string });

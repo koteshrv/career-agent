@@ -40,12 +40,11 @@ export function System() {
   useEffect(() => { void load(); }, []);
   useOnTick(() => { void load(); });
 
-  if (!data) return error ? <Err>{error}</Err> : <PageSkeleton label="Loading system" />;
-  if (!data.configured) return <div className="space-y-8"><p className="text-sm text-muted-foreground">Set OPS_URL and OPS_TOKEN on the API to show the host, AI usage and pipeline here.</p><CronRuns /><Retention /></div>;
+  // API health, cron runs and retention come from the API itself: they render at once instead of waiting on the host sample (~0.4 s).
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-        <span role="status">Updated {at ? at.toLocaleTimeString() : '-'} · refresh interval is set in the header</span>
+        <span role="status">Host data updated {at ? at.toLocaleTimeString() : '-'} · refresh interval is set in the header</span>
         <Button size="sm" onClick={load} loading={busy}>Refresh</Button>
         {error && <Err>{error}</Err>}
         <a href="https://dash.careeragent.fyi" target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">Full ops dashboard</a>
@@ -53,10 +52,9 @@ export function System() {
       <ApiHealth />
       <CronRuns />
       <Retention />
-      <Host h={data.host} />
-      <Ai ai={data.ai} />
-      <Pipeline p={data.pipeline} />
-      <Supervisor s={data.supervisor} />
+      {!data ? (!error && <PageSkeleton label="Loading host" />)
+        : !data.configured ? <p className="text-sm text-muted-foreground">Set OPS_URL and OPS_TOKEN on the API to show the host, AI usage and pipeline here.</p>
+        : <><Host h={data.host} /><Ai ai={data.ai} /><Pipeline p={data.pipeline} /><Supervisor s={data.supervisor} /></>}
     </div>
   );
 }

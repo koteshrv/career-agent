@@ -10592,12 +10592,6 @@
     "notes": "lang=en_GB is required: the default en_US list is empty."
   },
   {
-    "company": "Jyothy Labs",
-    "provider": "successfactors-classic",
-    "careers_url": "https://career44.sapsf.com/career?company=jyothylabs",
-    "domain": "fmcg"
-  },
-  {
     "company": "Liebherr",
     "provider": "successfactors",
     "careers_url": "https://careers.liebherr.com",
@@ -11330,12 +11324,6 @@
     "notes": "Verified Hirist tech job platform; tech and engineering careers across India (>3500 active jobs)."
   },
   {
-    "company": "Mankind Pharma",
-    "provider": "successfactors-classic",
-    "careers_url": "https://career10.successfactors.com/career?company=mankindpha",
-    "domain": "pharma"
-  },
-  {
     "company": "JB Pharma",
     "provider": "darwinbox",
     "careers_url": "https://jbpharma.darwinbox.in/ms/candidatev2/main/careers/allJobs",
@@ -11572,14 +11560,24 @@
   },
   {
     "company": "Godrej Properties",
-    "provider": "successfactors-classic",
-    "careers_url": "https://career10.successfactors.com/career?company=godrejprop",
+    "provider": "phenom",
+    "careers_url": "https://careers.godrejindustries.com",
+    "phenom": {
+      "urlPrefix": "in/en",
+      "lang": "en_global",
+      "country": "global",
+      "selectedFields": {
+        "legalEntity": [
+          "GODREJ PROPERTIES LIMITED (LE007)"
+        ]
+      }
+    },
     "domain": "real-estate"
   },
   {
     "company": "GMR Group",
     "provider": "successfactors-classic",
-    "careers_url": "https://career10.successfactors.com/career?company=gmrgroup",
+    "careers_url": "https://career2.successfactors.eu/career?company=gmrenterpr",
     "domain": "real-estate"
   },
   {
@@ -11614,18 +11612,6 @@
     "company": "Bosch India",
     "provider": "smartrecruiters",
     "careers_url": "https://jobs.smartrecruiters.com/BoschGroup",
-    "domain": "manufacturing-auto"
-  },
-  {
-    "company": "Samvardhana Motherson Group",
-    "provider": "successfactors-classic",
-    "careers_url": "https://career10.successfactors.com/career?company=motherson",
-    "domain": "manufacturing-auto"
-  },
-  {
-    "company": "Mahindra and Mahindra Automotive",
-    "provider": "successfactors-classic",
-    "careers_url": "https://career10.successfactors.com/career?company=mahindra",
     "domain": "manufacturing-auto"
   },
   {
@@ -11671,15 +11657,19 @@
     "transport": "browser"
   },
   {
-    "company": "Dabur India",
-    "provider": "successfactors-classic",
-    "careers_url": "https://career10.successfactors.com/career?company=daburindia",
-    "domain": "fmcg"
-  },
-  {
     "company": "Godrej Consumer Products",
-    "provider": "successfactors-classic",
-    "careers_url": "https://career10.successfactors.com/career?company=godrejcons",
+    "provider": "phenom",
+    "careers_url": "https://careers.godrejindustries.com",
+    "phenom": {
+      "urlPrefix": "in/en",
+      "lang": "en_global",
+      "country": "global",
+      "selectedFields": {
+        "legalEntity": [
+          "GODREJ CONSUMER PRODUCTS LIMITED (LE003)"
+        ]
+      }
+    },
     "domain": "fmcg"
   },
   {
@@ -11718,27 +11708,9 @@
     "transport": "browser"
   },
   {
-    "company": "Welspun Living",
-    "provider": "successfactors-classic",
-    "careers_url": "https://career10.successfactors.com/career?company=welspunind",
-    "domain": "manufacturing"
-  },
-  {
-    "company": "Page Industries",
-    "provider": "successfactors-classic",
-    "careers_url": "https://career10.successfactors.com/career?company=pageindust",
-    "domain": "manufacturing"
-  },
-  {
     "company": "Raymond Limited Textiles",
-    "provider": "successfactors-classic",
-    "careers_url": "https://career10.successfactors.com/career?company=raymondlim",
-    "domain": "manufacturing"
-  },
-  {
-    "company": "Arvind Limited",
-    "provider": "successfactors-classic",
-    "careers_url": "https://career10.successfactors.com/career?company=arvindlimi",
+    "provider": "peoplestrong",
+    "careers_url": "https://raymondcareers.peoplestrong.com/home",
     "domain": "manufacturing"
   },
   {
@@ -11802,75 +11774,63 @@
     "domain": "pharma"
   },
   {
-    "company": "Deutsche Telekom",
-    "provider": "successfactors-classic",
-    "careers_url": "https://career10.successfactors.com/career?company=telekom",
-    "domain": "telecom"
-  },
-  {
     "company": "Continental AG",
-    "provider": "successfactors-classic",
-    "careers_url": "https://career10.successfactors.com/career?company=continental",
+    "provider": "smartrecruiters",
+    "careers_url": "https://careers.smartrecruiters.com/Continental",
     "domain": "manufacturing-auto"
   },
   {
     "company": "E.ON",
     "provider": "successfactors-classic",
-    "careers_url": "https://career10.successfactors.com/career?company=eon",
+    "careers_url": "https://career5.successfactors.eu/career?company=EonProd",
     "domain": "energy"
   },
   {
-    "company": "Fresenius",
-    "provider": "successfactors-classic",
-    "careers_url": "https://career10.successfactors.com/career?company=fresenius",
-    "domain": "healthcare"
-  },
-  {
     "company": "Heineken",
-    "provider": "successfactors-classic",
-    "careers_url": "https://career10.successfactors.com/career?company=heineken",
+    "provider": "successfactors",
+    "careers_url": "https://theheinekencompany-rmk.jobs.hr.cloud.sap",
     "domain": "fmcg"
   },
   {
     "company": "AkzoNobel",
-    "provider": "successfactors-classic",
-    "careers_url": "https://career10.successfactors.com/career?company=akzonobel",
+    "provider": "phenom",
+    "careers_url": "https://careers.akzonobel.com",
+    "phenom": {
+      "urlPrefix": "gb/en",
+      "lang": "en_gb",
+      "country": "gb"
+    },
     "domain": "manufacturing"
   },
   {
     "company": "Vale",
-    "provider": "successfactors-classic",
-    "careers_url": "https://career10.successfactors.com/career?company=vale",
+    "provider": "eightfold",
+    "careers_url": "https://vale.eightfold.ai/careers",
     "domain": "manufacturing"
   },
   {
     "company": "Grupo Bimbo",
-    "provider": "successfactors-classic",
-    "careers_url": "https://career10.successfactors.com/career?company=bimbo",
+    "provider": "csod",
+    "careers_url": "https://grupobimbo.csod.com/ux/ats/careersite/1/home?c=grupobimbo",
     "domain": "fmcg"
   },
   {
     "company": "Saudi Aramco",
-    "provider": "successfactors-classic",
-    "careers_url": "https://career10.successfactors.com/career?company=aramco",
-    "domain": "energy"
-  },
-  {
-    "company": "DP World",
-    "provider": "successfactors-classic",
-    "careers_url": "https://career10.successfactors.com/career?company=dpworld",
-    "domain": "logistics"
+    "provider": "successfactors",
+    "careers_url": "https://careers.aramco.com",
+    "domain": "energy",
+    "transport": "browser"
   },
   {
     "company": "Singapore Airlines",
-    "provider": "successfactors-classic",
-    "careers_url": "https://career10.successfactors.com/career?company=singaporea",
+    "provider": "successfactors",
+    "careers_url": "https://careers.singaporeair.com",
     "domain": "travel-hospitality"
   },
   {
     "company": "San Miguel Corporation",
-    "provider": "successfactors-classic",
-    "careers_url": "https://career10.successfactors.com/career?company=sanmiguel",
+    "provider": "successfactors",
+    "careers_url": "https://careers.sanmiguel.com.ph/",
     "domain": "fmcg"
   },
   {
@@ -11887,20 +11847,20 @@
   },
   {
     "company": "World Food Programme",
-    "provider": "successfactors-classic",
-    "careers_url": "https://career10.successfactors.com/career?company=wfp",
+    "provider": "workday",
+    "careers_url": "https://wfp.wd3.myworkdayjobs.com/job_openings",
     "domain": "government"
   },
   {
     "company": "International Committee of the Red Cross",
-    "provider": "successfactors-classic",
-    "careers_url": "https://career10.successfactors.com/career?company=icrc",
+    "provider": "successfactors",
+    "careers_url": "https://careers.icrc.org",
     "domain": "government"
   },
   {
     "company": "International Labour Organization",
-    "provider": "successfactors-classic",
-    "careers_url": "https://career10.successfactors.com/career?company=ilo",
+    "provider": "successfactors",
+    "careers_url": "https://jobs.ilo.org",
     "domain": "government"
   },
   {
@@ -12395,17 +12355,6 @@
     "sector": "Sector 3: Indian Education (Universities, IIT/IIM/IISER, Ed-tech, School Chains)",
     "jobs_seen": 1,
     "notes": "Verified Oracle Cloud HCM portal with 1 job seen"
-  },
-  {
-    "company": "Tata Consultancy Services",
-    "provider": "tcs",
-    "careers_url": "https://ibegin.tcsapps.com",
-    "tcs": {
-      "region": "en-IN"
-    },
-    "domain": "it-services",
-    "jobs_seen": 1450,
-    "notes": "Verified TCS iBegin candidate API endpoint returning 1,450 jobs seen in bridge test pull"
   },
   {
     "company": "Ford Motor",

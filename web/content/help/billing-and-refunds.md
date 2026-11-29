@@ -1,19 +1,19 @@
 ---
 title: Billing, refunds and cancelling
-description: How Plus and Pro passes are paid for, what happens when the 30 days end, how to cancel, why payments are not refunded, and what happens when a plan ends.
+description: How the Pro pass is paid for, what happens when the 30 days end, how to cancel, why payments are not refunded, and what happens when a plan ends.
 date: 2026-10-19
 updated: 2026-11-08
 hidden: true
 order: 8
 ---
 
-Plus and Pro are 30-day passes. The prices are on the [Pricing](/pricing) page, and the price you see is the whole amount you pay. Payments are taken in Indian rupees through Razorpay, which handles your payment details.
+Pro is a 30-day pass, one payment of ₹149 with 200 AI credits. Plus is no longer sold; a Plus pass or an earlier Pro pass bought before keeps working until it ends, and nothing is refunded or changed. The price is on the [Pricing](/pricing) page, and the price you see is the whole amount you pay. Payments are taken in Indian rupees through Razorpay, which handles your payment details.
 
 Your pass starts as soon as Razorpay confirms the payment, and a receipt is emailed to you and listed in [Account › Billing](/account/billing).
 
 ## No automatic renewal
 
-Passes do not renew by themselves. When the 30 days end, your account moves to Free. To keep your plan or upgrade, pay again from the [Pricing](/pricing) page; your credits reset at each payment.
+Passes do not renew by themselves. When the 30 days end, your account moves to Free. To keep Pro, pay again from the [Pricing](/pricing) page; your 200 credits start again with each payment.
 
 ## Cancelling
 

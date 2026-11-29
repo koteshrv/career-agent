@@ -182,6 +182,9 @@ export default {
       } catch (err) {
         // A probe must see the original rejection; a real scan keeps what it has.
         if (probing || page === 1) {
+          if (err?.status === 500 && /Invalid subdomain/i.test(err?.body ?? '')) {
+            err.message = `darwinbox: tenant "${tenant.origin}" does not exist (API says "Invalid subdomain"); the careers_url subdomain is wrong or retired`;
+          }
           if (!probing && !inBrowser && err?.status === 403) err.message += ' (Cloudflare refused plain HTTP: set "transport": "browser" on this entry)';
           throw err;
         }

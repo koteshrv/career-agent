@@ -5,7 +5,8 @@ import app, { computeJobFingerprint } from '../src/app';
 import { config } from '../src/config';
 import { pool } from '../src/db';
 import { redis } from '../src/redis';
-import { lastMatchRun } from '../src/saas/matching';
+import { clearCandidatesMemoryCache, lastMatchRun } from '../src/saas/matching';
+import { runRankTick } from '../src/saas/rank-build';
 
 /**
  * Two-stage ranking: POST /v1/cron/embed, stage 1 (GET /v1/matches/candidates) and stage 2 (POST /v1/cron/match).
@@ -103,6 +104,7 @@ const candidates = async (cookie: string, limit = 50) => {
   // These tests ask again after changing jobs and vectors, so each call starts with an empty candidates cache.
   const cached = await redis.keys('cand:*');
   if (cached.length) await redis.del(...cached);
+  clearCandidatesMemoryCache();
   const res = await app.inject({ method: 'GET', url: `/v1/matches/candidates?limit=${limit}`, headers: { cookie } });
   expect(res.statusCode).toBe(200);
   return res.json() as { mode: string; candidates: { job: { id: string; title: string }; similarity: number | null; score: number | null }[] };
@@ -147,7 +149,7 @@ describe.runIf(HAS_VECTOR)('POST /v1/cron/embed', () => {
     // One profile call, then the jobs in 100 + 51.
     expect(embedCalls.map((c) => c.length)).toEqual([1, 100, 51]);
     expect(embedCalls[0][0]).toBe('task: search result | query: Roles: Rust Engineer\nSkills: Rust');
-    expect(embedCalls.flat()).toContain('title: Kotlin Developer | text: Seed Co'); // no JD: title (and company) only
+    expect(embedCalls.flat().some((t) => t.startsWith('title: Kotlin Developer | text: Seed Co'))).toBe(true); // no JD: title, company and the facts line only
     expect(await count(`SELECT COUNT(*) AS n FROM job_embeddings WHERE dims = 768 AND model = 'gemini-embedding-2'`)).toBe(151);
 
     // Cached: nothing new, no call.
@@ -229,7 +231,7 @@ describe.runIf(HAS_VECTOR)('stage 1 with pgvector', () => {
     const mixed = await seedJob({ title: 'Backend Engineer', raw_description: 'Python and Rust', country_code: 'IN', workplace_type: 'hybrid' });
     const far = await seedJob({ title: 'Sales Lead', workplace_type: 'remote' }); // not a role match, still ranked (last)
     const okYoe = await seedJob({ title: 'Rust Dev', country_code: 'IN', workplace_type: 'hybrid', structured_metadata: { yoe_min: 6 } });
-    // Each fails one filter:
+    // Each fails one filter (experience is a soft preference now: over- and under-experienced jobs stay, ranked lower):
     await seedJob({ title: 'Rust Engineer', company: 'BadCorp', country_code: 'IN', workplace_type: 'hybrid' });
     await seedJob({ title: 'Rust Engineer', country_code: 'IN', workplace_type: 'onsite' });
     await seedJob({ title: 'Rust Engineer', country_code: 'US', workplace_type: 'hybrid' });
@@ -237,8 +239,8 @@ describe.runIf(HAS_VECTOR)('stage 1 with pgvector', () => {
     await seedJob({ title: 'Rust Engineer', country_code: 'IN', workplace_type: 'hybrid', is_flagged: true });
     await seedJob({ title: 'Rust Engineer', country_code: 'IN', workplace_type: 'hybrid', structured_metadata: { yoe_min: 7 } });
     // The seeder's rule-based years count when the AI gave none, and the AI's win over them.
-    await seedJob({ title: 'Rust Lead', country_code: 'IN', workplace_type: 'hybrid', structured_metadata: { yoe_min: 10, rules: { yoe_min: 10 } } });
-    await seedJob({ title: 'Rust Intern', country_code: 'IN', workplace_type: 'hybrid', structured_metadata: { yoe_min: 0, yoe_max: 1, rules: { yoe_min: 0, yoe_max: 1 } } });
+    const lead = await seedJob({ title: 'Rust Lead', country_code: 'IN', workplace_type: 'hybrid', structured_metadata: { yoe_min: 10, rules: { yoe_min: 10 } } });
+    const intern = await seedJob({ title: 'Rust Intern', country_code: 'IN', workplace_type: 'hybrid', structured_metadata: { yoe_min: 0, yoe_max: 1, rules: { yoe_min: 0, yoe_max: 1 } } });
     const aiWins = await seedJob({
       title: 'Rust SRE', country_code: 'IN', workplace_type: 'hybrid', structured_metadata: { yoe_min: 3, rules: { yoe_min: 12 } },
     });
@@ -251,8 +253,8 @@ describe.runIf(HAS_VECTOR)('stage 1 with pgvector', () => {
     const out = await candidates(u.cookie);
     expect(['hybrid', 'exact']).toContain(out.mode); // both retrievals ran; the first request's background exact build may already be done
     const ids = out.candidates.map((c) => c.job.id);
-    expect(new Set(ids)).toEqual(new Set([best, mixed, far, okYoe, aiWins, junk]));
-    expect(ids.slice(-2)).toEqual([mixed, far]);
+    expect(new Set(ids)).toEqual(new Set([best, mixed, far, okYoe, aiWins, junk, lead, intern])); // the 7-year duplicate of `best` collapses into it
+    expect(ids.at(-1)).toBe(far);
     expect(out.candidates[0].similarity).toBeGreaterThan(0.99);
     expect(out.candidates.find((c) => c.job.id === mixed)!.similarity).toBeCloseTo(Math.SQRT1_2, 2);
     expect(out.candidates.every((c) => c.score === null)).toBe(true);
@@ -314,7 +316,7 @@ describe('fallback', () => {
     const kotlin = await seedJob({ title: 'Android Engineer', raw_description: 'Kotlin, Kotlin and more Kotlin.' });
     await seedJob({ title: 'Designer' });
     const old = await seedJob({ title: 'Engineer', created_at: new Date(Date.now() - 5 * 86_400_000) }); // no date lookback any more
-    await seedJob({ title: 'Staff Engineer', structured_metadata: { yoe_min: 8, rules: { yoe_min: 8 } } }); // experience band
+    const staff = await seedJob({ title: 'Staff Engineer', structured_metadata: { yoe_min: 8, rules: { yoe_min: 8 } } }); // experience is a soft preference: kept, ranked lower
 
     if (!HAS_VECTOR) {
       expect((await cron('embed')).json()).toEqual({ vector: false, profiles: 0, jobs: 0, pruned: 0 });
@@ -324,12 +326,12 @@ describe('fallback', () => {
     }
     const out = await candidates(u.cookie);
     expect(out.mode).toBe('keyword');
-    // Best estimated match first (Kotlin in the text and a role match), then the two role-only matches; the 5-day-old job is no longer dropped.
+    // Best estimated match first (Kotlin in the text and a role match), then the role-only matches; neither the 5-day-old job nor the 8-year one is dropped.
     const ids = out.candidates.map((c) => c.job.id);
     expect(ids[0]).toBe(kotlin);
-    expect(new Set(ids)).toEqual(new Set([kotlin, plain, old]));
+    expect(new Set(ids)).toEqual(new Set([kotlin, plain, old, staff]));
     expect(out.candidates[0].similarity).toBeNull();
-    expect((await cron('match')).json()).toEqual({ users: 1, scored: 3, skipped: 0 });
+    expect((await cron('match')).json()).toEqual({ users: 1, scored: 4, skipped: 0 });
   });
 
   it('a profile without target roles still finds jobs by its skills; one with neither has no keyword candidates', async () => {
@@ -360,7 +362,13 @@ describe('fallback', () => {
               'active', false, '{"required_skills": ["Rust"]}'::jsonb, NOW() - INTERVAL '1 day' + (i * INTERVAL '1 second')
        FROM generate_series(1, 4005) AS i`
     );
+    await candidates(u.cookie, 50); // queues the stored build; until it ran the answer is the keyword pool
+    expect(await runRankTick(null, { inline: true })).toBe('build');
     const out = await candidates(u.cookie, 50);
-    expect(out.candidates[0].job.id).toBe(strong);
+    expect(out.mode).toBe('exact');
+    // The score curve tops out near 85, so the 4005 one-skill jobs tie with it and newer wins the tie: what matters is that the
+    // full-set build scored the 60-day-old job at all (the keyword pool of the 4000 newest never held it).
+    const stored = await pool.query(`SELECT 1 FROM user_rank_scores s JOIN user_rank_state r USING (user_id) WHERE s.user_id = $1 AND s.job_id = $2 AND s.version = r.version`, [u.id, strong]);
+    expect(stored.rowCount).toBe(1);
   });
 });

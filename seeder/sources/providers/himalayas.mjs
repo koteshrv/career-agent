@@ -18,11 +18,14 @@
 // Wire in via a `job_boards:` entry with `provider: himalayas`.
 
 import { htmlToText } from './_html-to-text.mjs';
+import { fetchJsonWithRetry, sleep } from './_http.mjs';
 
 const FEED_URL = 'https://himalayas.app/jobs/api?limit=50';
 const TRUSTED_HOST = 'himalayas.app';
 const DEFAULT_MAX_PAGES = 3;
 const MAX_PAGES_CAP = 25;
+const PAGE_DELAY_MS = 1500; // polite pacing between cursor pages
+const RETRY_POLICY = { retries: 4, baseDelayMs: 2000, maxDelayMs: 30_000 };
 
 /** @param {string} url */
 function assertHimalayasUrl(url) {
@@ -102,7 +105,9 @@ export default {
       const feedUrl = assertHimalayasUrl(cursor ? `${FEED_URL}&cursor=${encodeURIComponent(cursor)}` : FEED_URL);
       // redirect:'error' prevents SSRF via server-side redirects; combined with
       // assertHimalayasUrl above it keeps the request pinned to himalayas.app.
-      const json = await ctx.fetchJson(feedUrl, { redirect: 'error' });
+      if (page > 1) await sleep(PAGE_DELAY_MS, ctx);
+      // 429s seen in the 2026-11-20 run: backoff 2 s -> 4 s -> ... capped at 30 s, Retry-After honoured.
+      const json = await fetchJsonWithRetry(ctx, feedUrl, { redirect: 'error' }, RETRY_POLICY);
       if (!json || !Array.isArray(json.jobs)) {
         throw new Error(`himalayas: unexpected API response - expected { jobs: [...] }, got keys: [${json ? Object.keys(json).join(', ') : 'null'}]`);
       }

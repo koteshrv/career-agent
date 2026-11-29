@@ -486,11 +486,16 @@ async function fetchRmk(entry, cfg, ctx, keyword, deadline = Infinity) {
       await sleep(250, ctx);
     }
     // Retried: one timed-out page must not discard a hundred good ones.
-    const htmlText = await fetchTextWithRetry(ctx, `${cfg.tileApi}?startrow=${startrow}${keyword ? "&q=" + encodeURIComponent(keyword) : ""}${scope}`, {
-      redirect: 'error',
-      headers: { accept: 'text/html' },
-    });
-    const tiles = parseTiles(htmlText, cfg.jobBase);
+    const tileUrl = `${cfg.tileApi}?startrow=${startrow}${keyword ? "&q=" + encodeURIComponent(keyword) : ""}${scope}`;
+    let tiles = [];
+    // An empty page after good ones is usually throttling, not the end of the list
+    // (it made whole boards look shrunk and tripped the freshness brake): retry twice.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt > 0) await sleep(2000 * attempt, ctx);
+      const htmlText = await fetchTextWithRetry(ctx, tileUrl, { redirect: 'error', headers: { accept: 'text/html' } });
+      tiles = parseTiles(htmlText, cfg.jobBase);
+      if (tiles.length > 0 || page === 0) break;
+    }
     if (tiles.length === 0) break;
 
     let fresh = 0;

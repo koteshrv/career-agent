@@ -82,6 +82,7 @@ describe('stored Rank all: POST /v1/matches/rank-all, GET .../status, GET /v1/ma
     await redis.flushdb().catch(() => undefined);
     process.env.RANK_DEBOUNCE_S = '0';
     process.env.RANK_LAG_S = '0';
+    process.env.RANK_MIN_GAP_S = '0'; // a profile edit rebuilds at once; the 10-minute gap has its own place in selfhost-rank.test.ts
     process.env.RANK_INCR_EVERY_S = '0';
     await pool.query('DELETE FROM user_rank_state');
     await pool.query('DELETE FROM jobs'); // each test ranks its own corpus

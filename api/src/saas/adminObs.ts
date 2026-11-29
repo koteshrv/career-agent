@@ -5,6 +5,17 @@ import { retentionReport } from '../retention';
 import { requireAdmin } from './admin';
 import { SaasError } from './session';
 
+// Counting visible jobs scans ~1.2M rows (3-10 s on a big database) and the Search tab polls it, so keep it 5 min.
+let visibleCache: { at: number; v: Promise<{ rows: { n: number }[] } | null> } | null = null;
+function visibleJobCount() {
+  if (!visibleCache || Date.now() - visibleCache.at > 300_000) {
+    const v = pool.query(`SELECT count(*)::int AS n FROM jobs WHERE status = 'active' AND is_flagged = false AND hidden_reason IS NULL`).catch(() => null);
+    visibleCache = { at: Date.now(), v };
+    void v.then((r) => { if (!r) visibleCache = null; }); // a failed count is retried on the next poll
+  }
+  return visibleCache.v;
+}
+
 /**
  * Admin observability reads (migration 0085, src/errorLog.ts, src/cronRuns.ts, src/retention.ts):
  *   GET /v1/admin/errors, GET /v1/admin/errors/:id, GET /v1/admin/cron-runs, GET /v1/admin/retention,
@@ -89,7 +100,7 @@ export async function adminObsRoutes(app: FastifyInstance) {
     // The in-memory status is per process and empty right after a restart, so read the live numbers here.
     const cursor = await getSyncCursor(client).catch(() => null);
     const [pg, pending, stats, enqueued, runs, liveSettings] = await Promise.all([
-      pool.query(`SELECT count(*)::int AS n FROM jobs WHERE status = 'active' AND is_flagged = false AND hidden_reason IS NULL`).catch(() => null),
+      visibleJobCount(),
       cursor
         ? pool.query(`SELECT count(*)::int AS n FROM jobs WHERE updated_at > $1`, [cursor]).catch(() => null)
         : Promise.resolve(null),

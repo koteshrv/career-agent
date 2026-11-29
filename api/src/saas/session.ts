@@ -38,6 +38,8 @@ export interface Subscription {
   once: boolean;
   /** A plan switch recorded on the row before there was one paid plan; only older rows have it. */
   nextPlan: PlanId | null;
+  /** AI credits a month this pass was sold with (200 since the single plan); absent on a pass bought before (its plan's legacy value). */
+  credits?: number | null;
 }
 /**
  * The monthly AI credit pool (src/saas/credits.ts); `used` may be fractional (an answer is 0.25). creditsIncluded /

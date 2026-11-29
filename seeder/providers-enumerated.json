@@ -16165,18 +16165,6 @@
     "name_guessed_from_slug": true
   },
   {
-    "company": "Xflowpay",
-    "provider": "freshteam",
-    "careers_url": "https://xflowpay.freshteam.com/jobs",
-    "tier": "enumerated",
-    "jobs_found": 12,
-    "india_jobs": 12,
-    "source": [
-      "passive-dns"
-    ],
-    "name_guessed_from_slug": true
-  },
-  {
     "company": "Zer0paper",
     "provider": "freshteam",
     "careers_url": "https://zer0paper.freshteam.com/jobs",

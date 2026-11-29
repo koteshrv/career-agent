@@ -67,7 +67,7 @@ export const PLANS: Plan[] = [
   {
     id: 'plus',
     name: 'Plus',
-    tagline: 'The whole workflow: find, apply, track, tailor and autofill, with 200 AI credits.',
+    tagline: 'A Plus pass bought earlier. It is no longer sold; it stays on until it ends.',
     credits: PLAN_CREDITS.plus,
     entitlements: AI,
     features: [
@@ -84,7 +84,7 @@ export const PLANS: Plan[] = [
   {
     id: 'pro',
     name: 'Pro',
-    tagline: 'The whole workflow: find, apply, track, tailor and autofill, with 400 AI credits and instant alerts.',
+    tagline: 'The whole workflow: find, apply, track, tailor and autofill, with AI credits and instant alerts.',
     credits: PLAN_CREDITS.pro,
     entitlements: [...AI, 'instant_alerts'],
     features: [
@@ -161,14 +161,7 @@ export const PER: Record<NonNullable<Subscription['interval']>, string> = { mont
 /** "month", "3 months": what one payment covers. */
 export const PERIOD: Record<NonNullable<Subscription['interval']>, string> = { month: 'month', quarter: '3 months', year: 'year' };
 
-/** Percent saved by paying for 3 months at once instead of three monthly payments. */
-export function quarterlySaving(prices: PlanPrice[]): number {
-  const m = prices.find((p) => p.interval === 'month');
-  const q = prices.find((p) => p.interval === 'quarter');
-  return m && q ? Math.round((1 - q.amount / (m.amount * 3)) * 100) : 0;
-}
-
-/** Whole amounts print without decimals (₹299), anything else to the paise (₹12.50). */
+/** Whole amounts print without decimals (₹149), anything else to the paise (₹12.50). */
 export function formatPrice(p: PlanPrice): string {
   return new Intl.NumberFormat(p.currency === 'INR' ? 'en-IN' : 'en-US', {
     style: 'currency', currency: p.currency, minimumFractionDigits: Number.isInteger(p.amount) ? 0 : 2, maximumFractionDigits: 2,

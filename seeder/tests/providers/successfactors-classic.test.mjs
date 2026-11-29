@@ -175,3 +175,13 @@ test('fetch: a blocked, redirected or proxy-less page is not a board; no portal 
   await assert.rejects(classic.fetch({ name: 'X', careers_url: 'https://evil.example/career?company=x' }, none), /careers_url/);
   assert.equal(none.calls.length, 0);
 });
+
+test('dwrCall: an unknown-tenant error page is named in the error', async () => {
+  const { dwrCall } = await import('../../sources/providers/successfactors-classic.mjs');
+  globalThis.document = { title: '', querySelector: () => ({ textContent: '  An error occurred while\n processing your request.  ' }) };
+  try {
+    const r = await dwrCall(['getInitialJobSearchData', {}, 1000]);
+    assert.equal(r.noProxy, true);
+    assert.match(r.error, /tenant error "An error occurred while processing your request\."/);
+  } finally { delete globalThis.document; }
+});

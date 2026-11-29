@@ -65,7 +65,7 @@ export function UpgradeDialog({ open, onClose: close, reason }: { open: boolean;
         </p>
       )}
       <ul className="space-y-2 text-sm text-foreground">
-        {planFeatures(plan, credits.basic).map((f) => (
+        {planFeatures(plan, credits.pro).map((f) => (
           <li key={f} className="flex items-start gap-2">
             <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />
             {f}

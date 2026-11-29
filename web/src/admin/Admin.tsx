@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, Navigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { confirmDialog } from '../components/ui/confirm';
 import { Page, PageHeader } from '../components/ui/page';
 import { Logo } from '../components/Logo';
 import { Button } from '../components/ui/button';
@@ -24,11 +25,12 @@ import { NotFound } from './NotFound';
 import { AdminLiveStrip } from './AdminLiveStrip';
 import { AdminActivityFeed } from './AdminActivityFeed';
 import { AdminProduct } from './AdminProduct';
+import { AdminEmail } from './AdminEmail';
 import { AdminSearch } from './AdminSearch';
 
 const TABS = [
   ['overview', 'Overview'], ['activity', 'Activity'], ['product', 'Product'], ['users', 'Users'], ['ai-usage', 'AI usage'], ['costs', 'Costs'], ['errors', 'Errors'], ['jobs', 'Jobs'], ['payments', 'Payments'], ['referrals', 'Referrals'],
-  ['reports', 'Reports'], ['announcement', 'Announcement'], ['features', 'Features'], ['tasks', 'Tasks'], ['system', 'System'], ['search', 'Search'], ['audit', 'Audit log'],
+  ['reports', 'Reports'], ['announcement', 'Announcement'], ['features', 'Features'], ['email', 'Email'], ['tasks', 'Tasks'], ['system', 'System'], ['search', 'Search'], ['audit', 'Audit log'],
 ] as const;
 
 /**
@@ -38,9 +40,10 @@ const TABS = [
 export function Admin() {
   const [tick, setTick] = useState(0);
   const [updated, setUpdated] = useState<Date | null>(null);
+  const [failed, setFailed] = useState(false);
   const [every, setEvery] = useState(readRefresh);
   const [visible, setVisible] = useState(() => document.visibilityState === 'visible');
-  const touch = useCallback(() => setUpdated(new Date()), []);
+  const touch = useCallback((ok = true) => { setFailed(!ok); if (ok) setUpdated(new Date()); }, []);
   useEffect(() => {
     const onVis = () => {
       const v = document.visibilityState === 'visible';
@@ -58,14 +61,14 @@ export function Admin() {
   const ctx = useMemo(() => ({ tick, touch }), [tick, touch]);
   return (
     <RefreshCtx.Provider value={ctx}>
-      <AdminHeader updated={updated} every={every} visible={visible} onEvery={(n) => { setEvery(n); saveRefresh(n); }} />
+      <AdminHeader updated={updated} failed={failed} every={every} visible={visible} onEvery={(n) => { setEvery(n); saveRefresh(n); }} />
       <AdminBody />
     </RefreshCtx.Provider>
   );
 }
 
 /** Same bar as the ops dashboard (web/src/App.tsx header): logo left, then links, who is signed in, "updated" and the refresh interval on the right. */
-function AdminHeader({ updated, every, visible, onEvery }: { updated: Date | null; every: number; visible: boolean; onEvery: (n: number) => void }) {
+function AdminHeader({ updated, failed, every, visible, onEvery }: { updated: Date | null; failed: boolean; every: number; visible: boolean; onEvery: (n: number) => void }) {
   const [email, setEmail] = useState('');
   useEffect(() => {
     fetch('/v1/whoami', { credentials: 'include' }).then((r) => (r.ok ? r.json() : null)).then((j) => setEmail(typeof j?.email === 'string' ? j.email : '')).catch(() => {});
@@ -77,7 +80,7 @@ function AdminHeader({ updated, every, visible, onEvery }: { updated: Date | nul
         <a href="/" className="underline">Dashboard</a>
         <a href="/cdn-cgi/access/logout" className="underline">Sign out</a>
         <span>{email}</span>
-        <span className="text-muted-foreground" role="status">updated {hms(updated)}{every > 0 && !visible ? ', paused' : ''}</span>
+        <span className="text-muted-foreground" role="status">updated {hms(updated)}{every > 0 && !visible ? ', paused' : ''}{failed && <span className="text-destructive">, last refresh failed</span>}</span>
         <label className="flex items-center gap-1.5">refresh every
           <select aria-label="Auto-refresh" value={every} onChange={(e) => onEvery(Number(e.target.value))} className="h-8 rounded-[8px] border border-border-strong bg-background px-2">
             {REFRESH_CHOICES.map((n) => <option key={n} value={n}>{n ? `${n} s` : 'Off'}</option>)}
@@ -90,6 +93,7 @@ function AdminHeader({ updated, every, visible, onEvery }: { updated: Date | nul
 
 function AdminBody() {
   const { tab } = useParams();
+  const nav = useNavigate();
   const overview = useLoad(adminOverview);
   const [live, setLive] = useState<ReportCounts | null>(null); // counts from the Reports tab, fresher than the overview
   if (overview.error && !overview.data) {
@@ -98,10 +102,11 @@ function AdminBody() {
     }
     return /not found|404/i.test(overview.error) ? <NotFound /> : <Page width="wide" footer={false}><Err>{overview.error}</Err></Page>;
   }
-  if (!overview.data) return <PageSkeleton label="Loading admin" />;
+  // The tabs load in parallel with the overview (it only decides 404 and the Reports badge), not after it.
   if (!tab) return <Navigate to="/overview" replace />;
   const current = TABS.find(([id]) => id === tab)?.[0];
   if (!current) return <NotFound />;
+  const reports = live ?? overview.data?.reports;
 
   return (
     <Page width="wide" footer={false}>
@@ -109,25 +114,31 @@ function AdminBody() {
         title="Admin"
         description="Owner tools. Every change here is written to the audit log."
         tabs={
-          <nav aria-label="Admin sections" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none]">
+          <>
+          {/* Phones: one menu (a scrolled row hid most of the 17 tabs). Wider: every tab visible, wrapping. */}
+          <select aria-label="Admin section" value={current} onChange={(e) => nav(`/${e.target.value}`)} className="h-10 w-full rounded-[8px] border border-border-strong bg-background px-3 text-sm sm:hidden">
+            {TABS.map(([id, label]) => <option key={id} value={id}>{label}{id === 'reports' && reports?.new ? ` (${reports.new} new)` : ''}</option>)}
+          </select>
+          <nav aria-label="Admin sections" className="hidden flex-wrap gap-1 sm:flex">
             {TABS.map(([id, label]) => (
               <Link
                 key={id} to={`/${id}`} aria-current={id === current ? 'page' : undefined}
                 className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xs px-3 text-sm font-medium transition-colors ${id === current ? 'bg-foreground text-background' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
               >
                 {label}
-                {id === 'reports' && (live ?? overview.data!.reports).new > 0 && (
+                {id === 'reports' && reports && reports.new > 0 && (
                   <span
                     className="rounded-full bg-foreground px-1.5 text-xs text-background tabular-nums"
-                    title={Object.entries(live ?? overview.data!.reports).map(([s, n]) => `${n} ${s}`).join(' · ')}
-                  ><span className="sr-only">New: </span>{(live ?? overview.data!.reports).new}</span>
+                    title={Object.entries(reports).map(([s, n]) => `${n} ${s}`).join(' · ')}
+                  ><span className="sr-only">New: </span>{reports.new}</span>
                 )}
               </Link>
             ))}
           </nav>
+          </>
         }
       />
-      {current === 'overview' && <Overview o={overview.data} reload={overview.reload} />}
+      {current === 'overview' && (overview.data ? <Overview o={overview.data} reload={overview.reload} /> : <PageSkeleton label="Loading overview" />)}
       {current === 'activity' && <AdminActivityFeed />}
       {current === 'product' && <AdminProduct />}
       {current === 'users' && <AdminUsers />}
@@ -140,6 +151,7 @@ function AdminBody() {
       {current === 'reports' && <AdminReports onCounts={setLive} />}
       {current === 'features' && <AdminFeatures />}
       {current === 'announcement' && <AdminAnnouncement onChange={overview.reload} />}
+      {current === 'email' && <AdminEmail />}
       {current === 'tasks' && <Tasks onDone={overview.reload} />}
       {current === 'system' && <System />}
       {current === 'search' && <AdminSearch />}
@@ -156,7 +168,7 @@ function Overview({ o, reload }: { o: AdminOverview; reload: () => void }) {
       <AdminLiveStrip />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
         <Stat label="Users" value={num(o.users.total)} sub={`+${o.users.signups_24h} in 24h · +${o.users.signups_7d} in 7d`} />
-        <Stat label="By plan" value={`${num(o.users.by_plan.free)} free`} sub={`Pro 149 pass ${num(o.users.by_plan.basic)} · Pro full ${num(o.users.by_plan.pro)}`} />
+        <Stat label="By plan" value={`${num(o.users.by_plan.free)} free`} sub={`${num(o.users.by_plan.pro)} on a paid plan or pass`} />
         <Stat label="Active paid passes" value={num(o.active_passes)} />
         <Stat label="Credits used this month" value={num(o.credits_used_this_month)} />
         <Stat label="AI requests today" value={num(o.ai_requests_today.total)} sub={`${num(o.ai_requests_today.ok)} ok · $${o.ai_requests_today.cost_usd.toFixed(2)}`} />
@@ -253,7 +265,7 @@ function Tasks({ onDone }: { onDone: () => void }) {
   const [running, setRunning] = useState<AdminTask | null>(null);
   const [out, setOut] = useState<Record<string, { ok: boolean; text: string }>>({});
   const run = async (t: AdminTask) => {
-    if (!window.confirm(`Run "${t}" now on production data?`)) return;
+    if (!await confirmDialog(`Run "${t}" now on production data?`, 'Run')) return;
     setRunning(t);
     try {
       const r = await adminRun(t);

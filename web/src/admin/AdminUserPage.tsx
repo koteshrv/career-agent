@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { confirmDialog } from '../components/ui/confirm';
 import { Page } from '../components/ui/page';
 import { Button } from '../components/ui/button';
 import { Field, Input, Select } from '../components/ui/field';
@@ -7,12 +8,13 @@ import { PageSkeleton } from '../components/ui/skeleton';
 import { useToast } from '../components/ui/toast';
 import {
   adminDeleteUser, adminGrantCredits, adminGrantPass, adminRevokePass, adminUser, adminUserAiRequests, type AdminUserDetail, type AiRequestRow,
+  adminUploads, adminFileUrl,
 } from './api';
 import { Activity } from './AdminActivity';
 import { Err, Pill, Table, Td, errText, num, useLoad, when } from './AdminKit';
 import { NotFound } from './NotFound';
 
-const TABS = [['activity', 'Activity'], ['ai', 'AI requests'], ['payments', 'Payments'], ['referrals', 'Referrals']] as const;
+const TABS = [['activity', 'Activity'], ['ai', 'AI requests'], ['payments', 'Payments'], ['referrals', 'Referrals'], ['uploads', 'Uploads']] as const;
 type Tab = (typeof TABS)[number][0];
 
 /** /users/:id under /admin/: one user, a full page (the Users list keeps its filters in its URL, so Back restores them). */
@@ -127,7 +129,7 @@ function Detail({ d, reload, onDeleted }: { d: AdminUserDetail; reload: () => vo
             void act('pass', () => adminGrantPass(user.id, plan, Number(days)), `Granted ${days} days of ${plan}`);
           }}>
             <h2 className="font-semibold">Grant or extend a pass</h2>
-            <Field label="Plan"><Select value={plan} onChange={(e) => setPlan(e.target.value as 'basic' | 'pro')}><option value="pro">Pro</option><option value="basic">Pro (149 pass)</option></Select></Field>
+            <Field label="Plan"><Select value={plan} onChange={(e) => setPlan(e.target.value as 'basic' | 'pro')}><option value="pro">Pro (₹149 pass, 200 credits)</option></Select></Field>
             <Field label="Days"><Input type="number" min="1" max="3650" step="1" required value={days} onChange={(e) => setDays(e.target.value)} /></Field>
             <Button type="submit" size="sm" variant="primary" loading={busy === 'pass'}>Grant pass</Button>
           </form>
@@ -140,7 +142,7 @@ function Detail({ d, reload, onDeleted }: { d: AdminUserDetail; reload: () => vo
               {d.admin_passes!.map((p) => (
                 <tr key={p.id}>
                   <Td>{p.plan}</Td><Td>{when(p.current_period_end)}</Td>
-                  <Td><Button size="sm" variant="danger" loading={busy === p.id} onClick={() => { if (window.confirm(`End this ${p.plan} pass now?`)) void act(p.id, () => adminRevokePass(user.id, p.id), 'Pass ended'); }}>Revoke</Button></Td>
+                  <Td><Button size="sm" variant="danger" loading={busy === p.id} onClick={async () => { if (await confirmDialog(`End this ${p.plan} pass now?`, 'End pass')) void act(p.id, () => adminRevokePass(user.id, p.id), 'Pass ended'); }}>Revoke</Button></Td>
                 </tr>
               ))}
             </Table>
@@ -158,6 +160,7 @@ function Detail({ d, reload, onDeleted }: { d: AdminUserDetail; reload: () => vo
 
         {tab === 'activity' && <Activity userId={user.id} />}
         {tab === 'referrals' && <Activity userId={user.id} initialTypes={['referral']} />}
+        {tab === 'uploads' && <Uploads userId={user.id} />}
         {tab === 'ai' && <AiRequests userId={user.id} />}
         {tab === 'payments' && (
           <section className="space-y-4">
@@ -241,6 +244,48 @@ function AiRequests({ userId }: { userId: string }) {
       </Table>
       {!busy && !error && rows.length === 0 && <p className="text-muted-foreground">None.</p>}
       {more && <Button size="sm" loading={busy} onClick={() => load(rows.length)}>Load more</Button>}
+    </section>
+  );
+}
+
+/** Everything the user put in, as plain text (React escapes it), flagged when it looks like script, prompt injection or shell. */
+function Uploads({ userId }: { userId: string }) {
+  const { data, error } = useLoad(() => adminUploads(userId));
+  if (error) return <Err>{error}</Err>;
+  if (!data) return <p className="text-muted-foreground">Loading...</p>;
+  const flags = (f: string[]) => f.map((x) => <Pill key={x} tone="bad">{x}</Pill>);
+  return (
+    <section className="space-y-5">
+      <div>
+        <h2 className="mb-1.5 font-semibold">Resumes ({data.resumes.length})</h2>
+        {data.resumes.length === 0 && <p className="text-muted-foreground">None.</p>}
+        {data.resumes.map((r) => (
+          <details key={r.id} className="mb-2 rounded-md border border-border p-2" open={r.flags.length > 0}>
+            <summary className="cursor-pointer text-sm">
+              {r.filename} <span className="text-muted-foreground">· {r.content_type} · {num(r.size)} B · {when(r.created_at)}{r.is_primary ? ' · primary' : ''}</span> {flags(r.flags)}
+            </summary>
+            <p className="mt-1 text-xs"><a className="underline underline-offset-4" href={adminFileUrl(userId, 'resume', r.id)} download>Download original file</a> <span className="font-mono text-muted-foreground">sha256 {r.sha256}</span></p>
+            <pre className="mt-1 max-h-80 overflow-auto whitespace-pre-wrap break-words text-xs">{r.text ?? '(no extracted text)'}</pre>
+            {(r.text_len ?? 0) > 6000 && <p className="text-xs text-muted-foreground">Showing the first 6000 of {num(r.text_len ?? 0)} characters.</p>}
+          </details>
+        ))}
+      </div>
+      <div>
+        <h2 className="mb-1.5 font-semibold">Generated documents ({data.documents.length})</h2>
+        <Table head={['When', 'Kind', 'File', 'Type', 'Size']}>
+          {data.documents.map((d) => <tr key={d.id}><Td>{when(d.created_at)}</Td><Td>{d.kind}</Td><Td className="break-all"><a className="underline underline-offset-4" href={adminFileUrl(userId, 'document', d.id)} download>{d.filename}</a></Td><Td>{d.content_type}</Td><Td className="tabular-nums">{num(d.size)}</Td></tr>)}
+        </Table>
+      </div>
+      <div>
+        <h2 className="mb-1.5 font-semibold">Feedback and reports ({data.feedback.length})</h2>
+        {data.feedback.map((f) => (
+          <div key={f.id} className="mb-2 rounded-md border border-border p-2 text-sm">
+            <div className="text-xs text-muted-foreground">{when(f.created_at)} · {f.kind} · {f.status} {flags(f.flags)}</div>
+            <pre className="mt-1 whitespace-pre-wrap break-words text-xs">{f.message}</pre>
+          </div>
+        ))}
+        {data.feedback.length === 0 && <p className="text-muted-foreground">None.</p>}
+      </div>
     </section>
   );
 }

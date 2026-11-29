@@ -66,9 +66,9 @@ function periodEnd(interval: BillingInterval) {
 }
 
 /**
- * Order summary and payment for Plus and Pro passes (legacy 'basic' = pro): a subscription through Razorpay Checkout.js (subscription_id), or one
- * payment with no auto-renew (order_id) for cards and UPI apps that cannot hold a mandate. A Plus account buying Pro
- * is the upgrade.
+ * Order summary and payment for the one paid plan, the Pro pass (?plan=plus or basic from an old link means the same): one
+ * payment with no auto-renew (order_id), or a subscription through Razorpay Checkout.js (subscription_id) if the API offers it.
+ * An account on an old Plus pass may buy Pro; the new pass replaces it.
  */
 export function Checkout() {
   const { session, loading, setSession, refresh } = useAuth();
@@ -76,8 +76,7 @@ export function Checkout() {
   const location = useLocation();
   const [step, setStep] = useState<Step>({ kind: 'idle' });
   const credits = usePlanCredits();
-  const planParam = params.get('plan');
-  const plan: PaidPlan = planParam === 'plus' ? 'plus' : 'pro'; // legacy 'basic' maps to 'pro'
+  const plan: PaidPlan = 'pro'; // the only plan on sale; old ?plan=plus and ?plan=basic links land here too
   const sub = session?.subscription;
   // Pro choosing Basic: a switch at renewal, not a purchase now.
   const downgrade = false; // ponytail: one paid plan now (API stores 'pro'); the Basic switch-at-renewal flow is gone, delete its branches when convenient
@@ -249,7 +248,7 @@ export function Checkout() {
   // Already on this plan, or above it without a switch to make, or the switch is already scheduled.
   const scheduled = downgrade && sub.nextPlan === plan;
   const currentNorm = normalizePlan(sub.plan);
-  const alreadyOn = live(sub) && (currentNorm === plan || (currentNorm === 'pro' && plan === 'plus'));
+  const alreadyOn = live(sub) && currentNorm === plan;
   if (alreadyOn || scheduled) {
     return (
       <Page>
@@ -276,13 +275,13 @@ export function Checkout() {
   }
 
   const busy = step.kind === 'working';
-  const upgrade = currentNorm === 'plus' && plan === 'pro';
+  const replacesPlus = currentNorm === 'plus' && live(sub);
   const otherInterval: BillingInterval = interval === 'quarter' ? 'month' : 'quarter';
   const canSwitch = !downgrade && offered.some((p) => p.interval === otherInterval);
   const switchHref = `/checkout?${new URLSearchParams({ ...Object.fromEntries(params), interval: otherInterval, currency })}`;
   const period = PERIOD[interval];
-  const payOnceLabel = `Pay once for ${period === 'month' ? '1 month' : period}`;
-  const title = downgrade ? 'Switch to Pro at renewal' : upgrade ? 'Upgrade to Pro' : `Get ${name}`;
+  const payOnceLabel = `Pay once for ${period === 'month' ? '30 days' : period}`;
+  const title = downgrade ? 'Switch to Pro at renewal' : `Get ${name}`;
 
   return (
     <Page>
@@ -293,12 +292,12 @@ export function Checkout() {
         <dl className="mt-4 divide-y divide-border text-sm">
           <div className="flex justify-between gap-4 py-2.5">
             <dt className="text-muted-foreground">Plan</dt>
-            <dd className="text-right text-foreground">CareerAgent {name} · {credits[plan].toLocaleString('en-IN')} AI credits a month</dd>
+            <dd className="text-right text-foreground">CareerAgent {name} · {credits[plan].toLocaleString('en-IN')} AI credits{once ? ' for 30 days' : ' a month'}</dd>
           </div>
           <div className="flex justify-between gap-4 py-2.5">
             <dt className="text-muted-foreground">Billing</dt>
             <dd className="text-right text-foreground">
-              {once ? `One payment for ${period === 'month' ? '1 month' : period}, no auto-renew` : LABEL[interval]}{' '}
+              {once ? `One payment for ${period === 'month' ? '30 days' : period}, no auto-renew` : LABEL[interval]}{' '}
               {!busy && canSwitch && (
                 <Link to={switchHref} replace className="ml-1 text-muted-foreground underline underline-offset-4 decoration-border-strong hover:text-foreground">
                   Switch to {once ? (otherInterval === 'month' ? '1 month' : '3 months') : LABEL[otherInterval].toLowerCase()}
@@ -323,8 +322,8 @@ export function Checkout() {
               : 'Renews automatically at the same price until you cancel; cancel any time from Account › Billing.'}{' '}
           {!downgrade && 'A receipt is emailed after payment.'}
         </p>
-        {upgrade && (
-          <p className="mt-2 text-sm text-foreground">Your current plan stops when the higher plan starts, and its unused days are credited back to your payment method.</p>
+        {replacesPlus && (
+          <p className="mt-2 text-sm text-foreground">Your Plus pass stops when Pro starts. Its unused days are not refunded.</p>
         )}
 
         <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -349,7 +348,7 @@ export function Checkout() {
           )}
           {step.kind === 'noRecurring' && (
             <div role="alert" className="rounded-xs border border-warning/40 bg-warning-soft p-4 text-sm">
-              <p className="font-medium text-foreground">This card can’t auto-renew. Pay once for {period === 'month' ? '1 month' : period} instead?</p>
+              <p className="font-medium text-foreground">This card can’t auto-renew. Pay once for {period === 'month' ? '30 days' : period} instead?</p>
               <p className="mt-1 text-muted-foreground">
                 You have not been charged. One payment of {formatPrice(price)} gives you {name} until {fmtDate(periodEnd(interval))}, with no auto-renew.
               </p>
