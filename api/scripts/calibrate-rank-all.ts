@@ -1,6 +1,6 @@
 /**
  * Measure Rank all against the product's own AI evaluation for ONE real profile, then calibrate the scoring.
- * Reproduces docs/ESTIMATE_VALIDATION.md "Calibration on a real profile". Read-only on the database; the profile and every
+ * Calibrates the rank-all scorer against AI labels for a profile you supply. Read-only on the database; the profile and every
  * per-job table stay in $OUT (a private temp dir), never in the repo. Only aggregates are meant to leave it.
  *
  *   USER_ID=<uuid> DATABASE_URL=... OUT=/private/dir node calibrate-rank-all.mjs scan      stream the scope, write $OUT/table.jsonl + scan.json
@@ -105,7 +105,7 @@ async function scan() {
       out.write(JSON.stringify(row) + '\n');
       n++;
     }
-    await new Promise((r) => setTimeout(r, 25)); // yield: the Pi runs prod
+    await new Promise((r) => setTimeout(r, 25)); // yield: keep a shared database responsive
   }
   await c.query('COMMIT');
   await new Promise((r) => out.end(r));

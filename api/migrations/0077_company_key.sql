@@ -4,7 +4,7 @@
 -- (test/company-key.test.ts runs both over one table of cases): change them together.
 --
 -- The index serves the default feed and /v1/companies, which group by company_key(company). Like 0039 it cannot be
--- CONCURRENTLY inside the runner's transaction: on prod build it by hand first with the same statement plus
+-- CONCURRENTLY inside the runner's transaction: on a large deployment build it by hand first with the same statement plus
 -- CONCURRENTLY, and IF NOT EXISTS makes this a no-op.
 
 SET LOCAL lock_timeout = '10s';

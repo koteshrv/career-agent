@@ -47,14 +47,7 @@ The 'Best match' order is `shown + freshness + tier DESC`. `tier` comes from `co
 
 ## Measured
 
-Pi, one CPU, owner profile (country IN):
-
-| | wall | CPU | rows scanned |
-|---|---|---|---|
-| `candidates` (Free/Plus, measured as `skill_overlap`) | ~10 s | ~3 s | ~5.4k |
-| `full` (Pro) | ~89 s | ~69 s | ~147k (after the provable SQL prune) |
-
-The first real full build in production took 3 m 49 s wall, scanned 344,682 jobs, stored 10,000 rows (683 kB). Timings of the candidates mode after this change were not re-measured on the Pi; the figure above is the earlier `skill_overlap` measurement (see [ESTIMATE_VALIDATION.md](ESTIMATE_VALIDATION.md)). `scripts/measure-rank-store.ts` measures on a throwaway database.
+Cost depends on the hardware and the catalog size. A full (Pro) build scans every job in scope in a worker thread, the candidates mode reads a bounded pool, so the candidates mode is the cheap one. `scripts/measure-rank-store.ts` measures a build on a throwaway database with a synthetic corpus (its output is the shape: scan cost, survivors, stored bytes); run it on your own hardware before changing the build.
 
 ## Tuning env
 

@@ -2,7 +2,7 @@
 -- stays its own row (own URL, apply link, expiry); the seeder sets group_id = a hash of company + title without city
 -- words + description text (docs: career-agent-seeder/docs/ENRICHMENT_V2.md). Search shows one result per group.
 --
--- No backfill: ~200k rows on a Pi. ADD COLUMN without a default is catalog-only. A row without group_id is its own
+-- No backfill: ~200k rows. ADD COLUMN without a default is catalog-only. A row without group_id is its own
 -- group: queries use COALESCE(group_id, id::text) as the group key.
 
 SET LOCAL lock_timeout = '10s';

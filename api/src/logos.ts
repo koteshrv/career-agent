@@ -1444,7 +1444,7 @@ export async function logoRoutes(app: FastifyInstance, opts: { fetchFn?: typeof 
     }
 
     // 1. Check DB cache
-    // Primary, not the read replica: the cache table is written to the primary and is not replicated to the Pi.
+    // Primary, not the read replica: the cache table is written to the primary and is not replicated.
     const allowLow = (request.query as { allow_low?: string }).allow_low === '1';
     const notFound = () => reply.status(404).header('Cache-Control', 'public, max-age=86400').send({ error: 'Not found' });
     const cached = await DB.prepare(

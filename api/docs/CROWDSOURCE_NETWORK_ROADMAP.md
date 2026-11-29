@@ -130,7 +130,7 @@ The API is **100% public with zero sign-in** (no user accounts, passwords, JWTs,
 ### Shield 1: Predefined Curated Diverse Feed (Edge Cached)
 - Any visitor requesting `GET /v1/jobs` with no search filters receives the **exact same deterministic 100 jobs**.
 - **Company Diversity Cap (Max 1 Job Per Company):** Analytical windowing (`PARTITION BY company ORDER BY posted_at DESC`) ensures no single enterprise (e.g. Capgemini) monopolizes the feed.
-- **Edge Cache (`Cache-Control: public, max-age=300`):** the API marks this response cacheable, but Cloudflare only caches it once a Cache Rule is configured for `/v1/jobs` and `/v1/countries` (measured October 2026: `cf-cache-status: DYNAMIC`, i.e. not cached yet).
+- **Edge Cache (`Cache-Control: public, max-age=300`):** the API marks this response cacheable, but a CDN only caches it once a cache rule covers `/v1/jobs` and `/v1/countries`.
 
 ### Shield 2: The Search Depth Ceiling (500 Results Max)
 - Any search query enforces a maximum depth: `offset + limit <= 500`.

@@ -893,7 +893,7 @@ CREATE TABLE IF NOT EXISTS announcements (
 );
 
 -- 3. Activity timeline (GET /v1/admin/users/:id/activity): the two sources with no per-user index.
--- On the production replica (Pi) these two must also be created by hand, indexes do not replicate.
+-- On a logical replica these two must also be created by hand, indexes do not replicate.
 CREATE INDEX IF NOT EXISTS idx_app_feedback_user ON app_feedback(user_id, created_at DESC) WHERE user_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_admin_audit_target ON admin_audit(target, id DESC);
 

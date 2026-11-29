@@ -1,4 +1,4 @@
--- 0081: stored per-user match scores (Rank all is a read, not a scan; see docs/ESTIMATE_VALIDATION.md "Stored scoring").
+-- 0081: stored per-user match scores (Rank all is a read, not a scan; see docs/RANKING.md).
 -- user_rank_scores: only rows whose base (similarity-free) score clears RANK_STORE_FLOOR, capped to RANK_STORE_MAX per user.
 -- `version` lets a rebuild write beside the served rows and swap atomically (user_rank_state.version), so the PK has it.
 -- user_rank_state: one row per user: the profile hash the rows were built for, build progress and the incremental cursor.

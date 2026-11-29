@@ -8,9 +8,9 @@
 -- The key is the sort expression of idx_jobs_visible_sort, so the posted_within_days range still bounds the scan.
 --
 -- The migration runner wraps each file in a transaction, so this cannot be CONCURRENTLY: the build holds a SHARE lock
--- (reads go on, writes to jobs wait) for the build, tens of seconds at 900k rows. On prod build it by hand first with
+-- (reads go on, writes to jobs wait) for the build, tens of seconds at 900k rows. On a large deployment build it by hand first with
 -- the same statement plus CONCURRENTLY (FEED_IO_INDEXES.sql); IF NOT EXISTS then makes this a no-op.
--- The Pi replica needs the same index by hand: logical replication does not copy DDL.
+-- A logical replica needs the same index by hand: logical replication does not copy DDL.
 
 SET LOCAL lock_timeout = '10s';
 

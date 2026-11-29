@@ -8,7 +8,7 @@
  *     npx tsx scripts/measure-rank-store.ts [jobs=60000]
  *
  * Synthetic corpus: 30 titles, a 60-skill pool, 3-8 skills a job, random 768-d embeddings, India, 60 days. It shows the
- * shape (scan cost, survivors, bytes), not the Pi's absolute seconds: scale by the Pi's ratio (docs/ESTIMATE_VALIDATION.md).
+ * shape (scan cost, survivors, bytes), not absolute seconds: scale by your hardware's ratio.
  */
 import { pool } from '../src/db';
 import { migrate } from '../src/migrate';
@@ -50,7 +50,7 @@ async function main() {
   const vec = `[${Array.from({ length: 768 }, () => Math.random().toFixed(4)).join(',')}]`;
   const floor = floorFor(profile.min_score);
 
-  // Old shape: every scanned row joined to job_embeddings, scored in JS (Pro's 242 s on the Pi).
+  // Old shape: every scanned row joined to job_embeddings, scored in JS (the slow case this replaced).
   const params: unknown[] = [vec]; const next = (v: unknown) => `$${params.push(v)}`;
   t = Date.now();
   const old = await pool.query(

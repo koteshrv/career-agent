@@ -19,7 +19,7 @@ async function main() {
     const ran = await migrate();
     if (ran.length > 0) app.log.info({ migrations: ran }, 'Applied database migrations');
   } catch (err) {
-    // Two-host mode: a Pi booting while the laptop (primary) is down must still serve reads from its local copy.
+    // Two-host mode: a replica booting while the primary is down must still serve reads from its local copy.
     if (!config.readDatabaseUrl) throw err;
     app.log.error({ err }, 'Primary database unreachable at boot; starting read-only, retrying migrations every 60 s');
     const retry = setInterval(() => {

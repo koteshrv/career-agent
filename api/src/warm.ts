@@ -8,7 +8,7 @@ import { mark } from './timing';
  * it. A sweep (startKeepWarm, production only) also refreshes what readers are using before they ask, so an idle spell
  * does not leave them a stale list either.
  *
- * Background work runs strictly one job at a time, so on the Pi it holds at most one pool connection however many
+ * Background work runs strictly one job at a time, so on a small server it holds at most one pool connection however many
  * lists come due together, and a slow refresh delays the next one rather than stacking on it.
  *
  * L1 in-process Map for instant sub-millisecond hot reads; shared L2 Redis for cross-replica sharing,

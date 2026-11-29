@@ -11,7 +11,7 @@ import { warmCached } from './warm';
  * per-company window, a sort: seconds of CPU for country=IN at 300k jobs) just to hand back 50 of them. For the few
  * low-cardinality keys the web actually uses (country x workplace x age x the default "diverse" order) the first
  * SNAP_DEPTH ranked job ids are stored here, rebuilt by POST /v1/cron/feed-snapshots on the PRIMARY and replicated to the
- * Pi like any table. A page is then a primary-key range of 51 rows joined to jobs. Anything else (other cities, q, company, nl,
+ * replica like any table. A page is then a primary-key range of 51 rows joined to jobs. Anything else (other cities, q, company, nl,
  * other countries/ages, offset past the depth) or a snapshot older than SNAP_MAX_AGE_MS runs the live query unchanged.
  * Tables: feed_snapshot_meta (one row per key: built_at, n, digest) and feed_snapshot_rows (key, pos, job_id, posted_at), no FK to jobs.
  */

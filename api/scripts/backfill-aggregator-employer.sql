@@ -1,5 +1,5 @@
 -- One-off: replace the BOARD name stored in jobs.company by aggregator/VC boards ('Sequoia Capital (portfolio)',
--- getro / consider jobs) with the real employer. NOT run on prod yet.
+-- getro / consider jobs) with the real employer. Not run automatically.
 --
 -- Input: a CSV `url,company` of real employers per job URL, from career-agent-seeder/scripts/employer_map.py
 -- (re-reads the getro/consider boards; the DB itself does not hold the employer).
@@ -9,7 +9,7 @@
 -- Idempotent: only rows whose company still differs from the mapped name are touched, and the first old value is kept
 -- in jobs_company_backfill_bak (never overwritten). Reversible: scripts/backfill-aggregator-employer-revert.sql.
 -- Only rows on an aggregator board (ats_provider getro/consider AND a '(portfolio' name) are eligible.
--- Triggers refresh search_tsv per row, so on prod run it in slices (-v lim=5000, repeat until UPDATE 0).
+-- Triggers refresh search_tsv per row, so on a large table run it in slices (-v lim=5000, repeat until UPDATE 0).
 
 \set ON_ERROR_STOP on
 \if :{?lim}

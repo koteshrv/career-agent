@@ -10,7 +10,7 @@ import { LatexError, latexProblem, MAX_TEX, RenderUnavailable, runPdflatex } fro
 const json = (res: import('node:http').ServerResponse, status: number, body: object) =>
   res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
 
-// One compile at a time per CPU: pdflatex spins a core for up to its timeout, so a burst would thrash the Pi.
+// One compile at a time per CPU: pdflatex spins a core for up to its timeout, so a burst would thrash a small server.
 // Extra requests wait in a FIFO (bounded by length and time) instead of failing; 503 only when the queue is full or the wait runs out.
 const MAX_ACTIVE = Number(process.env.LATEX_CONCURRENCY) || 1;
 const MAX_QUEUE = Number(process.env.LATEX_QUEUE) || 20;

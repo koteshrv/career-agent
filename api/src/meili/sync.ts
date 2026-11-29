@@ -195,7 +195,7 @@ export async function waitForMeiliBackpressure(
   return false; // still backed up: the caller decides (the incremental sync skips this run instead of piling on more tasks)
 }
 
-/** The sync batch reads big descriptions from disk; on a busy Pi that outruns the pool's 10 s limit meant for user requests. */
+/** The sync batch reads big descriptions from disk; on a busy small server that outruns the pool's 10 s limit meant for user requests. */
 async function queryUpTo(db: typeof pool, sql: string, params: unknown[], ms: number) {
   if (typeof (db as any).connect !== 'function') return db.query(sql, params as any[]);
   const c = await db.connect();

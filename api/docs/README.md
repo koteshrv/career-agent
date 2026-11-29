@@ -5,8 +5,7 @@
 - [AI_PROVIDERS.md](AI_PROVIDERS.md) self-host AI layer (`src/ai`): providers, the SELFHOST seam in `geminiClient`, config hooks, how to add a provider.
 - [LOGOS.md](LOGOS.md) company logo waterfall (override, Wikidata, site assets, Google), low_res rule, webp normalisation.
 - [SELFHOST.md](SELFHOST.md) self-host mode (`SELFHOST=1`): image, env, auth, `/v1/selfhost/*` routes, schema baseline, telemetry.
-- [CLOUDFLARE_RATE_LIMIT.md](CLOUDFLARE_RATE_LIMIT.md) edge rate-limit rule.
-- [DATABASE_QUERIES.md](DATABASE_QUERIES.md) admin SQL snippets.
+- [DATABASE_QUERIES.md](DATABASE_QUERIES.md) SQL snippets for administering a deployment.
 - [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md) design intent; partly stale (banner at top lists differences).
 - [CROWDSOURCE_NETWORK_ROADMAP.md](CROWDSOURCE_NETWORK_ROADMAP.md) stale original roadmap, kept as history.
 

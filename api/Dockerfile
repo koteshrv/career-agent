@@ -16,7 +16,7 @@ ENV NODE_ENV=production
 COPY package*.json ./
 RUN npm ci --omit=dev
 # Typst typesets tailored resumes (POST /v1/resume/render, src/saas/resume.ts): one static musl binary with its
-# fonts built in. Pinned release, checksum-verified, for the platform being built (amd64, or arm64 for the Pi).
+# fonts built in. Pinned release, checksum-verified, for the platform being built (amd64, or arm64 for ARM boards).
 # A version bump updates both checksums (GitHub lists them as each asset's digest).
 ARG TARGETARCH
 RUN set -eu; \

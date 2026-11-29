@@ -13,7 +13,7 @@ const poolOptions = {
   // this is a shared crowdsourced API, so no single request's query should
   // be able to starve the pool for everyone else.
   statement_timeout: config.dbStatementTimeoutMs,
-  // Short queries only: compiling a plan costs more than it saves here, most of all on the Pi's cores.
+  // Short queries only: compiling a plan costs more than it saves here, most of all on small servers.
   options: '-c jit=off',
 };
 

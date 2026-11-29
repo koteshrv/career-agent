@@ -1,7 +1,7 @@
 -- 0064: feed snapshots (src/feedSnapshots.ts). The first 2001 ranked job ids of each broad feed key (country x workplace x
 -- posted-within x the default "diverse" order), rebuilt by POST /v1/cron/feed-snapshots on the primary and replicated to
--- the Pi, so a feed page is a 51-row primary-key range instead of ranking every matching job.
--- New tables only: no lock on jobs, and no foreign key to it (a closed job is filtered at read time). The Pi replica
+-- a small server, so a feed page is a 51-row primary-key range instead of ranking every matching job.
+-- New tables only: no lock on jobs, and no foreign key to it (a closed job is filtered at read time). A logical replica
 -- needs the same DDL by hand (PI_DDL_SNAP.sql): logical replication does not copy DDL. Idempotent.
 SET LOCAL lock_timeout = '15s';
 

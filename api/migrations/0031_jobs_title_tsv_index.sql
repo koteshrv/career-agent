@@ -4,7 +4,7 @@
 --
 -- An expression index, not a column: no table rewrite and no trigger change; the query repeats the expression exactly.
 -- The migration runner wraps each file in a transaction, so this cannot be CONCURRENTLY: the build holds a SHARE lock
--- (reads go on, writes to jobs wait) for as long as it takes to tokenise ~200k short titles. To skip that wait on prod,
+-- (reads go on, writes to jobs wait) for as long as it takes to tokenise ~200k short titles. To skip that wait on a large deployment,
 -- build it by hand first with the same statement plus CONCURRENTLY; IF NOT EXISTS then makes this a no-op.
 
 SET LOCAL lock_timeout = '10s';

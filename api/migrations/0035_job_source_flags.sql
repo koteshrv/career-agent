@@ -6,7 +6,7 @@
 --   source         'himalayas' | 'weworkremotely' | 'remotive' | 'workatastartup', absent for a direct ATS/career site.
 --   source_url     the posting's page at that aggregator (the apply link their terms ask for).
 -- STORED generated columns, so they can never disagree with the metadata and need no trigger. Adding them rewrites
--- the table under an ACCESS EXCLUSIVE lock: run on an empty (or small) jobs table; prod truncates jobs before this.
+-- the table under an ACCESS EXCLUSIVE lock: run on an empty (or small) jobs table; a deployment with data truncates jobs before this.
 -- BEFORE triggers (jobs_before_write, jobs_promote_cols) must not read these columns (Postgres forbids it).
 
 SET LOCAL lock_timeout = '10s';

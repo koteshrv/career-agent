@@ -1,7 +1,7 @@
 -- 0030: promote hot structured_metadata keys (docs: career-agent-seeder/docs/ENRICHMENT_V2.md) to indexed
 -- jobs columns, derived by a trigger so the seeder's INSERT SQL does not change.
 --
--- No backfill here: prod has ~200k rows on a Pi. ADD COLUMN without a default is catalog-only; the
+-- No backfill here: a large deployment may have ~200k rows. ADD COLUMN without a default is catalog-only; the
 -- indexes build over all-NULL columns (cheap). Existing rows are filled by scripts/backfill_promoted_cols.sql.
 --
 -- Trigger order: Postgres fires same-timing row triggers alphabetically. jobs_before_write (0020, owns

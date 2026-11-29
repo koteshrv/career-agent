@@ -1,4 +1,4 @@
-// Fetch homepage + icon candidates for {key, domain} pairs. Run inside the VPN network (scripts/logos-page-vpn.sh).
+// Fetch homepage + icon candidates for {key, domain} pairs.
 // usage: node scripts/seed-logos-fetch.mjs <pairs.json> <outDir>
 // Writes <outDir>/<slug>/meta.json plus raw candidate files; selection/filtering happens offline (scripts/seed_logos_pick.py).
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';

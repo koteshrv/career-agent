@@ -3,7 +3,7 @@
 -- Problem: `q` was matched with leading-wildcard ILIKE against title, company,
 -- the full description and structured_metadata::text. No index can serve
 -- that, so every search read and decompressed every active job (1.5-3 s per
--- search in production with no other load).
+-- search with no other load).
 --
 -- Fix: a stored tsvector over the same fields, with a GIN index. Search
 -- becomes whole-word matching with English stemming ("engineers" matches

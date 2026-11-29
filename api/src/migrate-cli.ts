@@ -1,6 +1,6 @@
 import { migrate } from './migrate';
 
-// Runs the boot migrations against another database, e.g. the Pi's logical-replication subscriber, which must get
+// Runs the boot migrations against another database, e.g. a logical-replication subscriber, which must get
 // each DDL before the primary does. Usage: npm run migrate:cli -- <url>   (or MIGRATE_DATABASE_URL=<url>)
 const url = process.argv[2] || process.env.MIGRATE_DATABASE_URL;
 if (!url) {

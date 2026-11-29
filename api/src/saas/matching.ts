@@ -280,7 +280,7 @@ export async function stage1(
     else where += ` AND (j.title ILIKE ${next(`%${escapeLike(q)}%`)} OR j.company ILIKE $${params.length})`;
   }
   // The list (minScore set) never returns descriptions and scores on skills when a job has them: reading ~600 whole
-  // descriptions and metadata blobs out of TOAST was most of For you's seconds on the Pi. The cron still needs the text.
+  // descriptions and metadata blobs out of TOAST was most of For you's seconds on a small server. The cron still needs the text.
   const forList = opts.minScore !== undefined;
   const metaCol = forList
     ? `jsonb_build_object(${LIST_META_KEYS.map((k) => `'${k}', j.structured_metadata->'${k}'`).join(', ')})`
@@ -601,7 +601,7 @@ const CANDIDATES_TTL_S = 15 * 60;
 const CANDIDATES_KEEP_S = 12 * 60 * 60; // past the TTL, up to this: served at once while a background job recomputes it (an hour left most first visits of the day cold, about 3 s on prod)
 /**
  * How far under the profile's min_score a Rank all list still reaches for jobs that only have the estimate (an AI score under the
- * bar still hides the job). Measured on a real profile (docs/ESTIMATE_VALIDATION.md, "Calibration on a real profile"): a gate of
+ * bar still hides the job). Measured on a real profile (scripts/calibrate-rank-all.ts): a gate of
  * 70 hid most of the jobs the AI rates 80+; 60 lists about 2.7x as many Pro jobs (the AI rates about 3 in 5 of the extra ones 70+, from a small sample).
  * They sort after the jobs that clear the bar (same score order), so the top of the list does not change.
  */

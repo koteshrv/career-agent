@@ -1,7 +1,7 @@
 /**
  * Offline: how do the default feed (stage 1), free Rank all (skill_overlap) and Pro Rank all (exact) order jobs, against AI scores?
  *   npx tsx scripts/validate-rank-all.ts emit  <dir>   write the read-only SQL (feed-<p>.sql, free-<p>.sql) to run on a replica
- *   npx tsx scripts/validate-rank-all.ts run   <dir>   score + report; <dir> holds the query results (see docs/ESTIMATE_VALIDATION.md)
+ *   npx tsx scripts/validate-rank-all.ts run   <dir>   score + report; <dir> holds the query results (see the usage notes in this file)
  * No DB or network access from this script. The scoring functions are the real ones (matchscore.ts, diversify.ts); the worker's
  * scoreRow/compareCandidates and the stage 1 / worker pool SQL are copied here because importing matching.ts opens Redis/PG.
  * ponytail: copies drift from rank-store.ts (finalScore) / matching.ts; if those change, re-sync (a test would need the DB).

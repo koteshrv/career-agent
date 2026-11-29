@@ -31,13 +31,13 @@
    - [Flow 3: Search & Candidate Feed (`GET /v1/jobs`)](#flow-3-search--candidate-feed-get-v1jobs)
    - [Flow 4: Community Moderation & Auto-Quarantine (`POST /v1/jobs/report`)](#flow-4-community-moderation--auto-quarantine-post-v1jobsreport)
    - [Flow 5: Node Health & Scraper Telemetry (`POST /v1/telemetry/heartbeat`)](#flow-5-node-health--scraper-telemetry-post-v1telemetryheartbeat)
-8. [Hardware Safeguards & Retention Policy (Raspberry Pi 5)](#8-hardware-safeguards--retention-policy-raspberry-pi-5)
+8. [Hardware Safeguards & Retention Policy (small servers)](#8-hardware-safeguards--retention-policy-small-servers)
 
 ---
 
 ## 1. Executive Summary & System Vision
 
-`career-agent-api` is the high-throughput, crowdsourced job intelligence backbone for the CareerAgent ecosystem. Running on self-hosted lightweight hardware (Raspberry Pi 5 fronted by Cloudflare), it ingests, canonicalizes, deduplicates, and serves live job postings reverse-engineered directly from upstream Applicant Tracking Systems (ATS) such as Greenhouse, Lever, Workday, Ashby, SmartRecruiters, and enterprise career portals.
+`career-agent-api` is the high-throughput, crowdsourced job intelligence backbone for the CareerAgent ecosystem. Designed to run on lightweight hardware behind an edge proxy / CDN, it ingests, canonicalizes, deduplicates, and serves live job postings reverse-engineered directly from upstream Applicant Tracking Systems (ATS) such as Greenhouse, Lever, Workday, Ashby, SmartRecruiters, and enterprise career portals.
 
 ### The Core Shift: Processed Intelligence Over Raw URLs
 Scraping raw DOM HTML is fragile and unscalable. Today, distributed client nodes directly interface with upstream ATS network endpoints. The central API acts as:
@@ -53,7 +53,7 @@ A major architectural insight was clearly segmenting our two core user types:
 
 ```
                                   ┌─────────────────────────────────────────────────────────────┐
-                                  │                     Cloudflare Edge WAF                     │
+                                  │                       Edge WAF / CDN                        │
                                   │         Rate Limiting: 20 req / 10s per IP (Unmetered)      │
                                   └──────────────────────────────┬──────────────────────────────┘
                                                                  │ HTTPS
@@ -97,7 +97,7 @@ A major architectural insight was clearly segmenting our two core user types:
 
 ### Key Learnings:
 1. **The Economy Became an Obstacle**: When scrapers reverse-engineered ATS APIs directly (e.g. pulling 1,000 jobs in 2 seconds), awarding 1 credit per job made the "Give-to-Get" credit economy meaningless. Removing user accounts eliminated 1,400+ lines of JWT/SSO middleware and unlocked high-velocity node sync.
-2. **Client Hardware Constraints**: Running on a Raspberry Pi 5 with NVMe/microSD means unbounded text dumps (`raw_description`) or arbitrary JSON structures will crash PostgreSQL via disk saturation and OOM errors. Strict size boundaries (64KB JD, 16KB JSONB) are non-negotiable.
+2. **Client Hardware Constraints**: Running on a small server with modest storage means unbounded text dumps (`raw_description`) or arbitrary JSON structures will crash PostgreSQL via disk saturation and OOM errors. Strict size boundaries (64KB JD, 16KB JSONB) are non-negotiable.
 3. **Open-Source Client Dilemma**: In an open-source project, you can never rely on hidden secrets or embedded client tokens. Data validation rules and computational checks must enforce integrity.
 
 ---
@@ -110,7 +110,7 @@ A major architectural insight was clearly segmenting our two core user types:
 | :--- | :--- | :--- | :--- |
 | **User Friction** | Extreme (Login required to browse/search) | Zero (Instant search on web & extension) | Public job boards need top-of-funnel viral growth. Login prompts drop conversion by 80%. |
 | **Node Automation** | High complexity (OAuth token refreshes) | Simple HTTP requests from Docker | Scraper daemons run reliably 24/7 without token expiration failures. |
-| **Server Overhead** | High (User tables, session state, JWT verify) | Ultra-low (Stateless, sub-millisecond routing) | Fits within the low-memory footprint of Raspberry Pi 5. |
+| **Server Overhead** | High (User tables, session state, JWT verify) | Ultra-low (Stateless, sub-millisecond routing) | Fits within the low-memory footprint of a small server. |
 | **Data Liability** | High (Storing user emails, profiles, PII) | Zero PII stored anywhere | Full GDPR/CCPA immunity. |
 
 ---
@@ -121,7 +121,7 @@ We evaluated whether a Machine Learning (ML) or Reinforcement Learning (RL) mode
 
 | Evaluation Metric | Semi-Supervised ML / RL | Mathematical Heuristic (Our Decision) |
 | :--- | :--- | :--- |
-| **Hardware Suitability** | Poor: PyTorch/ONNX inference adds 50–200ms latency and 500MB+ RAM on Pi 5. | Excellent: O(1) mathematical ratio calculated in SQL in $< 1\text{ms}$. |
+| **Hardware Suitability** | Poor: PyTorch/ONNX inference adds 50–200ms latency and 500MB+ RAM on a small server. | Excellent: O(1) mathematical ratio calculated in SQL in $< 1\text{ms}$. |
 | **Training Data Requirement** | High: Requires tens of thousands of labeled "malicious" vs "legitimate" scraping payloads. | Zero: Operates purely on actual community report ratios. |
 | **Explainability** | Black box: Difficult to debug false positives or explain bans to open-source contributors. | 100% transparent: Direct mathematical formula based on verified bad links. |
 | **Verdict** | **Rejected** (Premature over-engineering) | **Adopted**: $\text{Trust} = \frac{\text{Accepted}}{\text{Accepted} + 5 \times \text{Reports}}$ |
@@ -134,7 +134,7 @@ We evaluated whether a Machine Learning (ML) or Reinforcement Learning (RL) mode
 | :--- | :--- | :--- | :--- |
 | **Hardcoded Secret** | Client sends hardcoded API key in header | Anyone reading GitHub copies the key in 5 seconds. | **Rejected** (Security through obscurity). |
 | **Proof-of-Work (Hashcash)** | Client solves CPU hash puzzle before push | Excellent (requires 0 secrets), but adds 50ms latency and CPU burn on low-power devices. | **Held for Phase 2** if distributed botnets emerge. |
-| **HMAC with Replay Timestamp + Edge WAF** | Client signs payload + timestamp; Cloudflare rate limits volume | Even if key is copied, replay attacks fail after 60s, and Cloudflare drops 50k floods before reaching Pi. | **Adopted**: Rejects 99.9% of random scanners and bots without database queries. |
+| **HMAC with Replay Timestamp + Edge WAF** | Client signs payload + timestamp; the edge rate limits volume | Even if key is copied, replay attacks fail after 60s, and the edge drops 50k floods before they reach the origin. | **Adopted**: Rejects 99.9% of random scanners and bots without database queries. |
 
 ---
 
@@ -155,9 +155,9 @@ Under GDPR and CCPA, raw IP addresses are Personally Identifiable Information (P
                                                           │
                                                           ▼
 ┌─────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ TIER 1: CLOUDFLARE GLOBAL EDGE WAF                                                                              │
+│ TIER 1: EDGE WAF / CDN                                                                                          │
 │ • Volumetric Shield: Free-tier unmetered rate limiting drops bursts > 20 req / 10s per IP with HTTP 429.        │
-│ • Zero CPU/Bandwidth Impact: Dropped at Cloudflare edge data centers; 0 bytes reach the Raspberry Pi.           │
+│ • Zero CPU/Bandwidth Impact: Dropped at the edge; 0 bytes reach the origin server.                              │
 └─────────────────────────────────────────────────────────┬───────────────────────────────────────────────────────┘
                                                           │ Passes Edge (Legitimate Traffic)
                                                           ▼
@@ -307,7 +307,7 @@ CREATE INDEX idx_job_reports_job ON job_reports(job_id);
 sequenceDiagram
     autonumber
     participant Node as Scraper Node (Docker)
-    participant Edge as Cloudflare Edge
+    participant Edge as Edge proxy
     participant API as Fastify API
     participant DB as PostgreSQL 16
 
@@ -419,9 +419,9 @@ sequenceDiagram
 
 ---
 
-## 8. Hardware Safeguards & Retention Policy (Raspberry Pi 5)
+## 8. Hardware Safeguards & Retention Policy (small servers)
 
-To guarantee that a self-hosted Raspberry Pi 5 runs smoothly for years without database degradation or disk exhaustion:
+To guarantee that a small self-hosted server runs smoothly for years without database degradation or disk exhaustion:
 
 1. **Payload Strict Upper Bounds**:
    - `raw_description`: $\le 64\text{ KB}$ per posting.
@@ -431,7 +431,7 @@ To guarantee that a self-hosted Raspberry Pi 5 runs smoothly for years without d
    - Postings where `last_verified_at < NOW() - INTERVAL '90 days'` transition automatically to `status = 'archived'`.
    - `GET /v1/jobs` index filters on `WHERE status = 'active'`, keeping search queries sub-10ms even as the historical archive grows to hundreds of thousands of rows.
 3. **Hardcoded Maximum Pull Cap**:
-   - `limit` is strictly clamped to `Math.min(limit, 20)`. No client can pull 10,000 jobs in one request to memory-exhaust the Pi's Node.js event loop.
+   - `limit` is strictly clamped to `Math.min(limit, 20)`. No client can pull 10,000 jobs in one request to memory-exhaust the Node.js event loop.
 4. **Connection Pool Bounds**:
    - PostgreSQL connection pool configured to `max: 10` connections with a strict `statement_timeout: 10_000` (10 seconds) to prevent any hung query from starving server threads.
 

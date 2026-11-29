@@ -50,7 +50,7 @@ export function cityIndex(rows: CityRow[]): Map<string, CityCount[]> {
   return out;
 }
 
-/** A background aggregate on the read replica with its own statement timeout: scanning every job's cities takes 5 to 10 s on a busy Pi, past the pool's 10 s. */
+/** A background aggregate on the read replica with its own statement timeout: scanning every job's cities takes 5 to 10 s on a busy small server, past the pool's 10 s. */
 async function aggregate<T>(sql: string): Promise<T[]> {
   const client = await readPool.connect();
   try {

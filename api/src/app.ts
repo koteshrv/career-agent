@@ -378,7 +378,7 @@ app.addHook('onResponse', async (request, reply) => {
   if (reply.statusCode >= 500 && route !== '/health' && !reply.getHeader('retry-after')) logRequestError(request, reply.statusCode, null, peekUser);
 });
 
-// Load shedding: the Pi serves about 15 requests a second. Past SHED_MAX requests in flight, signed-out visitors get a quick
+// Load shedding: a small server serves only a few requests a second. Past SHED_MAX requests in flight, signed-out visitors get a quick
 // 503 + Retry-After instead of a slow timeout; a session cookie (signed in) gets twice the room; health and webhooks never shed.
 let inFlight = 0, lastShedAlert = 0;
 app.addHook('onRequest', async (request, reply) => {
@@ -1484,7 +1484,7 @@ export function loadCompanyIndex(): Promise<CompanyIndex> {
      HAVING ${COMPANY_SLUG} <> ''
      ORDER BY job_count DESC, name`
   )
-    .allSlow<{ name: string; job_count: number; visible_count: number; industry: string | null }>(60_000) // ~10 s on the Pi: over the pool's limit, so it never cached
+    .allSlow<{ name: string; job_count: number; visible_count: number; industry: string | null }>(60_000) // ~10 s on a small server: over the pool's limit, so it never cached
     .then(({ results }) => ({ companies: results, activeJobs: results.reduce((sum, c) => sum + c.job_count, 0) }))), true);
 }
 
