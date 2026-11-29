@@ -158,7 +158,9 @@ export async function readRankState(q: Queryable, userId: string): Promise<RankS
   if (!r) return null;
   return {
     state: r.state, version: r.version, scanned: r.scanned, total_estimate: r.total_estimate, started_at: r.started_at, finished_at: r.finished_at,
-    depth: await rankDepth(userId), refreshing: r.version > 0 && r.profile_hash !== r.built_hash, error: r.error,
+    // Self-host also rebuilds a same-profile list when its jobs changed (src/selfhost/rankFresh.ts): that is a refresh too.
+    depth: await rankDepth(userId), error: r.error,
+    refreshing: r.version > 0 && (r.profile_hash !== r.built_hash || (process.env.SELFHOST === '1' && (r.state === 'queued' || r.state === 'building'))),
   };
 }
 

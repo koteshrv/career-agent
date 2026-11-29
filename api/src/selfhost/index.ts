@@ -11,6 +11,7 @@ import { aiConfigHooks, getState, setState } from './state';
 import { startSelfhostTelemetry } from './telemetry';
 import { liveProgress } from './progress';
 import { probeBridge, savedBridgeKey } from './bridge';
+import { startRankFreshness } from './rankFresh';
 import { embedPending, enrichCounts, enrichmentView, enrichPausedReason, enrichProgress, getEnrichConfig, kickEnrichment,
   refreshEmbedder, resumeEnrichment, saveEnrichment, startSelfhostEnrichment, testEmbeddings, type EnrichInput } from './enrich';
 
@@ -60,6 +61,7 @@ export async function bootSelfhost(log: FastifyBaseLogger): Promise<void> {
   await setState('schema_ready', true);
   startSelfhostTelemetry(log);
   startSelfhostEnrichment(log);
+  startRankFreshness(log);
 }
 
 // ---------------------------------------------------------------- input checks

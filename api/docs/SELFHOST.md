@@ -80,6 +80,17 @@ scope}`), `embed` (`{enabled, kind, base_url, model, key_enc}`). A job's board i
 `selfhost_state` keys, the enrichment marker is `structured_metadata.enriched_at`, and vectors use `job_embeddings` /
 `profile_embeddings` (the next free self-host migration number is still 0096).
 
+## For you stays current (`src/selfhost/rankFresh.ts`)
+
+The hosted API rebuilds a user's stored For you list on profile edits; its incremental pass only adds jobs newer than
+its cursor. A self-host install has no cron, its catalog grows from nothing to thousands of jobs in its first crawls,
+and enrichment changes the skills and category of jobs already scored. So at boot, every 60 s (which notices a
+finished crawl run) and after each enrichment batch, the API counts active jobs whose `updated_at` (bumped by the jobs
+trigger only on a real change) is newer than the served build's start, and queues the build again: at once when 20 or
+more jobs (`RANK_REBUILD_JOBS`) or 10% of the last scan changed, else no sooner than `RANK_MIN_GAP_S` (600 s) after the
+last build started. The old list is served meanwhile and the rank status says `refreshing` (in self-host a same-profile
+rebuild counts as a refresh), so the web shows "Updating your ranking" instead of an empty list.
+
 ## Enrichment and embeddings (optional, both off by default)
 
 `src/selfhost/enrich.ts`, one background loop in the API (every 60 s, after a settings change, and on

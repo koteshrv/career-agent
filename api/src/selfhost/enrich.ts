@@ -7,6 +7,7 @@ import { redactPii } from '../saas/pii-redact';
 import { LOCAL_USER } from './auth';
 import { selfhost } from './env';
 import { aiConfigHooks, getState, seal, setState, unseal } from './state';
+import { refreshRankIfStale } from './rankFresh';
 
 /**
  * Optional enrichment and embeddings of a self-host install (Settings > Enrichment & embeddings), both OFF by default.
@@ -498,7 +499,10 @@ export async function runEnrichment(log: FastifyBaseLogger): Promise<number> {
     await Promise.all(Array.from({ length: Math.max(1, Math.min(Number(process.env.AI_CONCURRENCY) || 2, rows.length)) }, worker));
     if (stop) break;
   }
-  if (enriched) log.info({ enriched }, 'Self-host enrichment batch run finished');
+  if (enriched) {
+    log.info({ enriched }, 'Self-host enrichment batch run finished');
+    await refreshRankIfStale().catch(() => undefined); // the promoted columns For you ranks on just changed
+  }
   return enriched;
 }
 
