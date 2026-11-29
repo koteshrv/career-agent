@@ -162,8 +162,8 @@ The write is `upsert_jobs` (`seeder/database/pg.py`). The Gemini model the enric
 | Account surface | Web or extension to API | `ca_session` cookie with hashed token lookup, or `cae_` bearer (`api/src/saas/session.ts`) | AES-256-GCM at rest with `FILE_ENC_KEY` (`api/src/saas/sync.ts`) |
 | Operator door | Operator, access gateway, ops service | Access JWT checked against the identity provider's keys; email against `ADMIN_EMAILS` | Logs are redacted |
 | Admin proxy | ops to `/v1/admin/*` | Private socket only, no `cf-connecting-ip`, `x-admin-proxy-token` against `ADMIN_PROXY_TOKEN` (`api/src/saas/session.ts`) | Private network only; actions audited to `audit_log` |
-| Host peering | main host to worker host | Shared token, constant-time digest | Plain HTTP on the private network |
-| Seeder to DB | Worker host to Postgres | `DATABASE_URL`, role `seeder_writer` (`seeder/database/pg.py`) | Plain Postgres on the private network |
+| Host peering | main host to worker host | Shared token, constant-time digest | Private network only |
+| Seeder to DB | Worker host to Postgres | `DATABASE_URL`, role `seeder_writer` (`seeder/database/pg.py`) | Private network only |
 | Extension bridge | Web to extension | `externally_connectable` for `careeragent.fyi`, sender check, 30 requests per minute (`extension/entrypoints/background.ts`) | Browser process isolation |
 | Self-host | Browser to local web | Loopback only; optional `SELFHOST_PASSWORD`; install token in the `/data` volume | Plain HTTP on localhost; AI key encrypted in the database |
 
