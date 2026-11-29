@@ -1,0 +1,55 @@
+name: extension-release
+
+# Push a tag `ext-vX.Y.Z` (it must match extension/package.json's version) to build the extension zips and attach them to a
+# GitHub release. Nothing is uploaded to a browser store: submit the store zip by hand from the dashboard.
+on:
+  push:
+    tags: ["ext-v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: extension-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: extension
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: extension/package-lock.json
+      - run: npm ci
+      - run: npm run compile
+      - run: npm test
+      - name: Tag matches package.json
+        run: |
+          v=$(node -p "require('./package.json').version")
+          [ "$GITHUB_REF_NAME" = "ext-v$v" ] || { echo "tag $GITHUB_REF_NAME does not match package.json version $v" >&2; exit 1; }
+      # Unpacked/sideload zip keeps the pinned `key` (stable extension id); the store zip leaves it out (STORE_BUILD=1).
+      - name: Build zips and checksums
+        run: |
+          npm run zip
+          mkdir -p ../out && cp .output/*-chrome.zip ../out/
+          STORE_BUILD=1 npx wxt zip
+          for f in .output/*-chrome.zip; do cp "$f" "../out/$(basename "$f" -chrome.zip)-chrome-store.zip"; done
+          (cd ../out && sha256sum ./*.zip > SHA256SUMS)
+          ls -la ../out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: extension-${{ github.ref_name }}
+          path: out/*
+          if-no-files-found: error
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: ${{ github.workspace }}
+        run: gh release create "$GITHUB_REF_NAME" out/* --title "$GITHUB_REF_NAME" --generate-notes
