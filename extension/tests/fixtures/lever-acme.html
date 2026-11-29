@@ -1,0 +1,16 @@
+<!doctype html><html><head><title>Acme - Backend Engineer</title></head><body>
+<div class="postings-wrapper"><div class="posting-headline"><h2>Backend Engineer</h2><div class="posting-categories"><div class="sort-by-time posting-category medium-category-label location">Bengaluru</div></div></div></div>
+<form id="application-form" action="/apply" method="POST"><div class="application-page">
+<ul>
+ <li class="application-question resume"><label><div class="application-label">Resume/CV <span class="required">✱</span></div><div class="application-field"><div class="resume-upload"><span class="resume-upload-label">ATTACH RESUME/CV</span><input type="file" name="resume" id="resume-upload-input" data-qa="resume-upload-input" class="application-file-input"></div></div></label></li>
+ <li class="application-question"><label><div class="application-label">Full name <span class="required">✱</span></div><div class="application-field"><input type="text" name="name" data-qa="name-input" required></div></label></li>
+ <li class="application-question"><label><div class="application-label">Email <span class="required">✱</span></div><div class="application-field"><input type="text" name="email" required></div></label></li>
+ <li class="application-question"><label><div class="application-label">Phone</div><div class="application-field"><input type="text" name="phone"></div></label></li>
+ <li class="application-question"><label><div class="application-label">Current location <span class="required">✱</span></div><div class="application-field"><input type="text" name="location" id="location-input" required></div></label></li>
+ <li class="application-question"><label><div class="application-label">Current company</div><div class="application-field"><input type="text" name="org"></div></label></li>
+ <li class="application-question"><label><div class="application-label">LinkedIn URL</div><div class="application-field"><input type="text" name="urls[LinkedIn]"></div></label></li>
+</ul>
+<ul>
+ <li class="application-question custom-question"><label><div class="application-label">Are you legally authorized to work in India? <span class="required">✱</span></div><div class="application-field"><ul data-qa="multiple-choice"><li><label><input type="radio" name="cards[a1][field0]" value="Yes" required><span class="application-answer-alternative">Yes</span></label></li><li><label><input type="radio" name="cards[a1][field0]" value="No" required><span class="application-answer-alternative">No</span></label></li></ul></div></label></li>
+ <li class="application-question custom-question"><label><div class="application-label">Why do you want to work at Acme? <span class="required">✱</span></div><div class="application-field"><textarea name="cards[a1][field1]" class="card-field-input" required></textarea></div></label></li>
+</ul></div><button type="submit" id="btn-submit">Submit application</button></form></body></html>

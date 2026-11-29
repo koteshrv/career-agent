@@ -1,0 +1,15 @@
+<!-- Approximation of a Workday (myworkdayjobs.com) "My Information" step: data-automation-id hooks, label[for], button+listbox dropdowns. -->
+<html><head><title>Apply - Senior Engineer</title></head><body><div data-automation-id="applyFlowPage"><h2>My Information</h2>
+<div data-automation-id="formField-source"><label for="source--source" id="source-label">How Did You Hear About Us?<abbr title="required">*</abbr></label>
+ <button type="button" aria-haspopup="listbox" id="source--source" data-automation-id="source" aria-required="true" data-options="LinkedIn|Employee Referral|Job Board|Other">Select One</button></div>
+<fieldset><legend>Have you previously worked for Acme?<abbr>*</abbr></legend><label><input type="radio" name="prevWorker" value="true">Yes</label><label><input type="radio" name="prevWorker" value="false">No</label></fieldset>
+<div data-automation-id="formField-country"><label for="countryDropdown" id="country-label">Country<abbr>*</abbr></label><button type="button" aria-haspopup="listbox" id="countryDropdown" data-automation-id="countryDropdown" aria-required="true" data-options="India|United States of America|United Kingdom">Select One</button></div>
+<div data-automation-id="formField-legalName--firstName"><label for="name--legalName--firstName">Given Name(s)<abbr>*</abbr></label><input id="name--legalName--firstName" data-automation-id="legalName--firstName" type="text" aria-required="true" value=""></div>
+<div data-automation-id="formField-legalName--lastName"><label for="name--legalName--lastName">Family Name<abbr>*</abbr></label><input id="name--legalName--lastName" data-automation-id="legalName--lastName" type="text" aria-required="true" value=""></div>
+<div data-automation-id="formField-city"><label for="address--city">City<abbr>*</abbr></label><input id="address--city" data-automation-id="addressSection_city" type="text" aria-required="true" value=""></div>
+<div data-automation-id="formField-email"><label for="email--emailAddress">Email Address<abbr>*</abbr></label><input id="email--emailAddress" type="text" aria-required="true" value=""></div>
+<div data-automation-id="formField-phoneType"><label for="phone--phoneType">Phone Device Type<abbr>*</abbr></label><button type="button" aria-haspopup="listbox" id="phone--phoneType" aria-required="true" data-options="Mobile|Home|Work">Select One</button></div>
+<div data-automation-id="formField-phoneNumber"><label for="phone--phoneNumber">Phone Number<abbr>*</abbr></label><input id="phone--phoneNumber" type="text" aria-required="true" value=""></div>
+<div data-automation-id="formField-acknowledge"><label for="ack"><input id="ack" type="checkbox" aria-required="true"> I have read and acknowledge the Privacy Notice.</label></div>
+<div data-automation-id="resumeSection"><h3 id="resume-h">Resume/CV</h3><div data-automation-id="file-upload-drop-zone"><button type="button" data-automation-id="select-files">Select files</button><input type="file" id="resume-in" data-automation-id="file-upload-input-ref" hidden></div></div>
+</div></body></html>

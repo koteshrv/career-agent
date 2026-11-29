@@ -1,0 +1,221 @@
+/**
+ * External bridge: messages from careeragent.fyi via chrome.runtime.sendMessage(extensionId, ...)
+ * (externally_connectable). Background worker only. Never returns settings, the backend login, the local server token or a provider key.
+ */
+import {
+  getProfile,
+  saveProfile,
+  getApplications,
+  upsertApplication,
+  deleteApplication,
+  getDeletedApplications,
+  saveResume,
+  getResume,
+  listResumes,
+  listResumeMetas,
+  addResume,
+  removeResume,
+  setUploadResume,
+  exportAll,
+  importAll,
+  getModeConfig,
+  type ExportBundle,
+} from './storage';
+import { sanitizeProfile, sanitizeApplication, str } from './sanitize';
+export { sanitizeProfile, sanitizeApplication } from './sanitize';
+import { BridgeError } from './messages';
+import { setHostedToken, clearHostedToken, hostedTokenState } from './backend';
+
+const MAX_PDF_B64 = 7 * 1024 * 1024; // ~5 MB PDF
+const RATE_LIMIT_PER_MIN = 30;
+
+export type ExternalRequest =
+  | { action: 'ping' }
+  | { action: 'set_hosted_token'; payload: { token?: unknown; expiresAt?: unknown; email?: unknown } }
+  | { action: 'clear_hosted_token' }
+  | { action: 'get_state' }
+  | { action: 'save_profile'; payload: unknown }
+  | { action: 'upsert_application'; payload: unknown }
+  | { action: 'delete_application'; payload: { id?: unknown } }
+  | { action: 'parse_resume_for_filters'; payload: { fileName?: unknown; fileData?: unknown } }
+  | { action: 'parse_resume'; payload: { fileName?: unknown; fileData?: unknown } }
+  | { action: 'save_resume'; payload: { name?: unknown; type?: unknown; data?: unknown } }
+  | { action: 'get_resume_meta' }
+  | { action: 'generate_material'; payload: { kind?: unknown; baseResumeId?: unknown; job?: { title?: unknown; company?: unknown; description?: unknown } } }
+  | { action: 'list_resumes' }
+  | { action: 'add_resume'; payload: { name?: unknown; kind?: unknown; data?: unknown; text?: unknown } }
+  | { action: 'get_resume'; payload: { id?: unknown } }
+  | { action: 'delete_resume'; payload: { id?: unknown } }
+  | { action: 'set_upload_resume'; payload: { id?: unknown } }
+  | { action: 'evaluate_jobs'; payload: { jobs?: unknown } }
+  | { action: 'export_data' }
+  | { action: 'import_data'; payload: { bundle?: unknown; mode?: unknown } };
+
+/** Exact origins of the dashboard; keep in sync with externally_connectable in wxt.config.ts. */
+export const DASHBOARD_ORIGINS = ['https://careeragent.fyi', 'https://jobs.careeragent.fyi'];
+
+/** The manifest's externally_connectable.matches is the source of truth (dev builds add http://localhost/*). */
+function manifestPatterns(): string[] {
+  try {
+    return chrome.runtime.getManifest().externally_connectable?.matches ?? DASHBOARD_ORIGINS.map((o) => `${o}/*`);
+  } catch {
+    return DASHBOARD_ORIGINS.map((o) => `${o}/*`);
+  }
+}
+
+/**
+ * Chrome already filters onMessageExternal by the manifest; this re-checks in code as defence in depth. Only exact
+ * origins pass (scheme, host and port): no wildcard subdomains. `http://localhost/*` (dev builds) allows any port.
+ */
+export function isAllowedOrigin(origin: string | undefined, patterns: string[] = manifestPatterns()): boolean {
+  if (!origin) return false;
+  let url: URL;
+  try {
+    url = new URL(origin);
+  } catch {
+    return false;
+  }
+  return patterns.some((pattern) => {
+    const m = /^(https?:\/\/[^/*]+)\/\*$/.exec(pattern);
+    if (!m) return false; // wildcard hosts are not trusted
+    if (m[1] === 'http://localhost') return url.protocol === 'http:' && url.hostname === 'localhost';
+    return url.origin === m[1];
+  });
+}
+
+// ponytail: one global bucket; per-action buckets if the web app ever needs more than 30 calls/min
+const bucket = { count: 0, windowStart: 0 };
+function takeToken(now = Date.now()): boolean {
+  if (now - bucket.windowStart > 60_000) {
+    bucket.windowStart = now;
+    bucket.count = 0;
+  }
+  return ++bucket.count <= RATE_LIMIT_PER_MIN;
+}
+
+export async function handleExternal(msg: ExternalRequest): Promise<unknown> {
+  switch (msg?.action) {
+    case 'ping':
+      return {
+        status: 'ok',
+        version: typeof chrome !== 'undefined' && chrome.runtime?.getManifest ? chrome.runtime.getManifest().version : 'dev',
+        // The dashboard re-mints with set_hosted_token when expiresAt is null (none, expired) or close.
+        hosted: await hostedTokenState(),
+        // cloud | local | byok. A name only: no URL, token or key.
+        mode: (await getModeConfig()).mode,
+      };
+    // The signed-in dashboard's POST /v1/auth/extension-token result; the extension's only hosted credential.
+    case 'set_hosted_token':
+      return setHostedToken(str(msg.payload?.token, 600), str(msg.payload?.expiresAt, 40), str(msg.payload?.email, 320) || undefined);
+    case 'clear_hosted_token':
+      return clearHostedToken();
+    case 'get_state':
+      return { profile: await getProfile(), applications: await getApplications(), deleted: await getDeletedApplications() };
+    case 'get_resume_meta': {
+      const r = await getResume();
+      return r ? { name: r.name, size: r.size, updatedAt: r.updatedAt } : null;
+    }
+    case 'save_resume': {
+      const name = str(msg.payload?.name, 256) || 'resume.pdf';
+      const data = msg.payload?.data;
+      if (typeof data !== 'string' || !data || data.length > MAX_PDF_B64 || !/^[A-Za-z0-9+/=\s]+$/.test(data.slice(0, 2048))) {
+        throw new BridgeError('BAD_PAYLOAD', 'data must be a base64 PDF under 5 MB');
+      }
+      await saveResume({ name, type: 'application/pdf', size: Math.floor((data.length * 3) / 4), data, updatedAt: new Date().toISOString() });
+      return { saved: true };
+    }
+    case 'list_resumes':
+      return listResumeMetas();
+    case 'add_resume': {
+      const name = str(msg.payload?.name, 256) || 'resume';
+      const kind = str(msg.payload?.kind, 4);
+      if (kind === 'pdf') {
+        const data = msg.payload?.data;
+        if (typeof data !== 'string' || !data || data.length > MAX_PDF_B64 || !/^[A-Za-z0-9+/=\s]+$/.test(data.slice(0, 2048))) {
+          throw new BridgeError('BAD_PAYLOAD', 'data must be a base64 PDF under 5 MB');
+        }
+        return addResume({ name, type: 'application/pdf', kind, size: Math.floor((data.length * 3) / 4), data, updatedAt: new Date().toISOString() });
+      }
+      if (kind !== 'tex' && kind !== 'md' && kind !== 'txt') throw new BridgeError('BAD_PAYLOAD', 'kind must be pdf, tex, md or txt');
+      const text = str(msg.payload?.text, 400_000);
+      if (!text) throw new BridgeError('BAD_PAYLOAD', 'text is required for a text resume');
+      return addResume({ name, type: 'text/plain', kind, size: text.length, data: '', text, updatedAt: new Date().toISOString() });
+    }
+    case 'get_resume': {
+      const id = str(msg.payload?.id, 64);
+      const r = (await listResumes()).find((x) => x.id === id);
+      if (!r) throw new BridgeError('BAD_PAYLOAD', 'No resume with that id');
+      // Text sources only; the PDF bytes stay in the extension.
+      return { id: r.id, name: r.name, kind: r.kind ?? 'pdf', text: r.kind && r.kind !== 'pdf' ? r.text ?? '' : undefined };
+    }
+    case 'delete_resume': {
+      const id = str(msg.payload?.id, 64);
+      if (!id) throw new BridgeError('BAD_PAYLOAD', 'id is required');
+      return removeResume(id);
+    }
+    case 'set_upload_resume': {
+      const id = str(msg.payload?.id, 64);
+      if (!id) throw new BridgeError('BAD_PAYLOAD', 'id is required');
+      return setUploadResume(id);
+    }
+    // AI runs on the user's CareerAgent account now, never in the extension with a vendor key.
+    // The dashboard calls the hosted /v1/ai/* routes itself.
+    case 'evaluate_jobs':
+    case 'parse_resume_for_filters':
+    case 'parse_resume':
+    case 'generate_material':
+      throw new BridgeError('NOT_SUPPORTED', 'AI is no longer run inside the extension. Use AI from your CareerAgent account.');
+    case 'export_data':
+      return exportAll();
+    case 'import_data': {
+      const mode = str(msg.payload?.mode, 10) === 'merge' ? 'merge' : 'replace';
+      const bundle = msg.payload?.bundle as ExportBundle | undefined;
+      if (!bundle || typeof bundle !== 'object') throw new BridgeError('BAD_PAYLOAD', 'bundle is required');
+      if (bundle.profile) bundle.profile = sanitizeProfile(bundle.profile);
+      if (Array.isArray(bundle.applications)) bundle.applications = bundle.applications.map((a) => sanitizeApplication(a));
+      return importAll(bundle, mode);
+    }
+    case 'save_profile':
+      await saveProfile(sanitizeProfile(msg.payload));
+      return { saved: true };
+    case 'upsert_application':
+      await upsertApplication(sanitizeApplication(msg.payload));
+      return { saved: true };
+    case 'delete_application': {
+      const id = str(msg.payload?.id, 64);
+      if (!id) throw new BridgeError('BAD_PAYLOAD', 'id is required');
+      await deleteApplication(id);
+      return { deleted: true };
+    }
+    default:
+      throw new BridgeError('UNKNOWN_ACTION', `Unknown action: ${String((msg as { action?: unknown })?.action)}`);
+  }
+}
+
+/** Keeps the MV3 service worker alive during long awaits (backend AI calls can take 30–60 s). */
+export function withKeepalive<T>(p: Promise<T>): Promise<T> {
+  const timer = setInterval(() => {
+    chrome.runtime.getPlatformInfo().catch(() => {});
+  }, 20_000);
+  return p.finally(() => clearInterval(timer));
+}
+
+export function listenExternal(): void {
+  chrome.runtime.onMessageExternal.addListener((msg: ExternalRequest, sender, sendResponse) => {
+    const origin = sender.origin ?? (sender.url ? new URL(sender.url).origin : undefined);
+    if (!isAllowedOrigin(origin)) return false; // drop silently
+    if (!takeToken()) {
+      sendResponse({ error: 'Too many requests to the extension. Try again in a minute.', code: 'RATE_LIMITED' });
+      return false;
+    }
+    withKeepalive(handleExternal(msg)).then(
+      (data) => sendResponse({ data }),
+      (e: unknown) =>
+        sendResponse({
+          error: e instanceof Error ? e.message : String(e),
+          code: e instanceof BridgeError ? e.code : 'PROVIDER_ERROR',
+        })
+    );
+    return true;
+  });
+}

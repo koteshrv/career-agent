@@ -1,0 +1,13 @@
+<!-- Approximation of a Keka careers apply form (*.keka.com/careers): Angular, formcontrolname inputs with sibling <label>, ng-select dropdowns (role=combobox), file input. -->
+<html><body><form class="ng-pristine"><div class="row">
+<div class="col"><div class="form-group"><label class="control-label">First Name <span class="text-danger">*</span></label><input formcontrolname="firstName" class="form-control ng-untouched" type="text" required></div></div>
+<div class="col"><div class="form-group"><label class="control-label">Last Name <span class="text-danger">*</span></label><input formcontrolname="lastName" class="form-control" type="text" required></div></div></div>
+<div class="form-group"><label class="control-label">Email <span class="text-danger">*</span></label><input formcontrolname="email" class="form-control" type="email" required></div>
+<div class="form-group"><label class="control-label">Phone <span class="text-danger">*</span></label><input formcontrolname="phone" class="form-control" type="tel" required></div>
+<div class="form-group"><label class="control-label">Current Location</label><input formcontrolname="currentLocation" class="form-control" type="text"></div>
+<div class="form-group"><label class="control-label">Total Experience in Years <span class="text-danger">*</span></label><input formcontrolname="exp" class="form-control" type="number" required></div>
+<div class="form-group"><label class="control-label">Current CTC (in Lakhs)</label><input formcontrolname="cctc" class="form-control" type="number"></div>
+<div class="form-group"><label class="control-label">Expected CTC (in Lakhs)</label><input formcontrolname="ectc" class="form-control" type="number"></div>
+<div class="form-group"><label class="control-label" for="notice">Notice Period <span class="text-danger">*</span></label><div class="select-shell" data-options="Immediate|Less than 15 days|15 to 30 days|30 to 60 days|More than 60 days"><div class="select__control"><div class="select__value-container"><input id="notice" class="select__input" role="combobox" aria-autocomplete="list" type="text" required value=""></div></div></div></div>
+<div class="form-group"><label class="control-label">Upload Resume <span class="text-danger">*</span></label><input type="file" formcontrolname="resume" class="form-control" required></div>
+</form></body></html>

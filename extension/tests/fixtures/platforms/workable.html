@@ -1,0 +1,14 @@
+<!-- Approximation of a Workable apply.workable.com form: data-ui hooks, label[for], radiogroup question blocks, phone with country selector. -->
+<html><body><form data-ui="application-form"><section><h3>Personal information</h3>
+<div data-ui="firstname" class="styles--field"><label for="firstname">First name<span aria-hidden="true">*</span></label><input id="firstname" name="firstname" type="text" required aria-required="true"></div>
+<div data-ui="lastname"><label for="lastname">Last name<span aria-hidden="true">*</span></label><input id="lastname" name="lastname" type="text" required aria-required="true"></div>
+<div data-ui="email"><label for="email">Email<span aria-hidden="true">*</span></label><input id="email" name="email" type="email" required aria-required="true"></div>
+<div data-ui="phone"><label for="phone">Phone<span aria-hidden="true">*</span></label><input id="phone" name="phone" type="tel" required aria-required="true"></div>
+<div data-ui="address"><label for="address">Address</label><input id="address" name="address" type="text"></div>
+<div data-ui="resume"><label id="resume-lbl">Resume<span aria-hidden="true">*</span></label><div class="dropzone"><input type="file" id="resume" name="resume" aria-labelledby="resume-lbl" hidden><button type="button">Upload a file</button></div></div></section>
+<section><h3>Details</h3>
+<div data-ui="QA_1" role="group" aria-labelledby="qa1"><span id="qa1">Are you authorized to work in the United States? *</span><div role="radiogroup"><label><input type="radio" name="QA_1" value="true"> Yes</label><label><input type="radio" name="QA_1" value="false"> No</label></div></div>
+<div data-ui="QA_2"><label for="qa2">What is your notice period? *</label><input id="qa2" name="QA_2" type="text" required></div>
+<div data-ui="QA_3"><label for="qa3">Why do you want to join us? *</label><textarea id="qa3" name="QA_3" required></textarea></div>
+<div data-ui="QA_4"><label><input type="checkbox" name="QA_4"> I have read the Privacy Policy and consent to the processing of my data. *</label></div></section>
+</form></body></html>
