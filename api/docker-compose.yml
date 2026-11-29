@@ -1,0 +1,104 @@
+services:
+  api:
+    image: ghcr.io/koteshrv/career-agent-api:latest
+    restart: unless-stopped
+    # No `ports:` mapping on purpose. This is meant to sit behind a reverse
+    # proxy of your choice (nginx, Caddy, a tunneling service, whatever fits
+    # your setup) that's the sole path to this container, on the same
+    # network — add that proxy as its own service below, on `db-network`,
+    # and point it at `api:3000`. Publishing this container's port directly
+    # on the host instead would open a second, unproxied path that can set
+    # TRUSTED_IP_HEADER (below) to anything — see README.md's Security notes
+    # before changing this.
+    environment:
+      # Set DB_PASSWORD in .env before the first boot (alphanumeric: it is not
+      # URL-encoded here). The fallback exists only so a quick local trial works.
+      - DATABASE_URL=postgres://careeragent:${DB_PASSWORD:-secretpassword}@postgres:5432/careeragent
+      - REDIS_URL=redis://redis:6379
+      # Required: the container exits at boot without it. See .env.example.
+      - IP_SALT=${IP_SALT:?set IP_SALT in .env - see .env.example}
+      - ALLOWED_ORIGIN=${ALLOWED_ORIGIN}
+      - TRUSTED_IP_HEADER=${TRUSTED_IP_HEADER}
+      # Admin alerts (optional; see src/notify.ts)
+      - DISCORD_WEBHOOK_URL=${DISCORD_WEBHOOK_URL:-}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
+      - PORT=3000
+      # Optional, see .env.example.
+      - OPENAI_APPS_CHALLENGE=${OPENAI_APPS_CHALLENGE:-}
+      # Users' own LaTeX resumes compile in the `latex` sandbox below; unset, POST /v1/resume/render-latex is 503.
+      - LATEX_URL=http://latex:3100
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - db-network
+      - latex-network
+
+  # The LaTeX sandbox: the same image built with `--target latex`. No secrets in its environment, no route out
+  # (latex-network is internal), read-only with a small tmpfs, capped memory, processes and CPU. pdflatex has
+  # primitives that read any file, so it must never run in the api container, whose environment holds the keys.
+  latex:
+    image: ghcr.io/koteshrv/career-agent-api:latex
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    environment:
+      - PORT=3100
+    mem_limit: 512m
+    pids_limit: 64
+    cpus: 1
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks:
+      - latex-network
+
+  # Add your reverse proxy here as its own service, on `db-network`, proxying
+  # to `api:3000` — its shape depends entirely on what you're using (a
+  # container-based proxy, a tunneling client, etc.), so there's no one
+  # right answer to fill in for everyone. Whatever you choose, set
+  # TRUSTED_IP_HEADER in .env to the header it sets with the real client IP.
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: careeragent
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-secretpassword}
+      POSTGRES_DB: careeragent
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U careeragent -d careeragent"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - db-network
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - db-network
+
+volumes:
+  postgres-data:
+  redis-data:
+
+networks:
+  db-network:
+    driver: bridge
+  latex-network:
+    driver: bridge
+    internal: true

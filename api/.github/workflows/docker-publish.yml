@@ -1,0 +1,93 @@
+name: Build and Publish Docker Image
+
+# Publishing is gated on the CI checks (typecheck + test) having actually
+# passed for the commit being built — on main via workflow_run, and on a
+# manual run by running the same checks first (the `verify` job below).
+# Nothing is published from a commit whose suite is red.
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  # A manual run can target any branch, so it runs the checks itself. Skipped
+  # on workflow_run, where CI has already run for that commit.
+  verify:
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    uses: ./.github/workflows/ci.yml
+
+  build-and-push-image:
+    runs-on: ubuntu-latest
+    needs: [verify]
+    # always(): evaluate this even though `verify` is skipped on workflow_run.
+    if: ${{ always() && (needs.verify.result == 'success' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository)) }}
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          # Build the exact commit CI passed on, not whatever main has moved
+          # to since (workflow_run otherwise checks out the default branch tip).
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Log in to the Container registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata (tags, labels) for Docker
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          # The Dockerfile's last stage is `latex`; without a target the api image would be the LaTeX worker.
+          target: runtime
+          platforms: linux/amd64,linux/arm64
+          push: true
+          # Also tagged with the commit SHA, not just :latest, so a deployment can pin
+          # (and roll back to) an immutable tag instead of tracking :latest.
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.event.workflow_run.head_sha || github.sha }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            GIT_COMMIT_HASH=${{ github.event.workflow_run.head_sha || github.sha }}
+
+      # The LaTeX sandbox (Dockerfile `latex` target, src/latex-worker.ts): the runtime image plus TeX Live, run as
+      # its own locked-down container (the `latex` service in docker-compose.yml, LATEX_URL on the api). Built from
+      # the same commit right after the API image, so the runtime stage comes from the builder's cache.
+      - name: Build and push LaTeX sandbox image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          target: latex
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latex
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latex-${{ github.event.workflow_run.head_sha || github.sha }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            GIT_COMMIT_HASH=${{ github.event.workflow_run.head_sha || github.sha }}

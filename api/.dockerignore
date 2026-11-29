@@ -1,0 +1,15 @@
+node_modules
+dist
+.git
+.env
+.dev.vars
+*.sqlite
+*.sqlite3
+*.db
+data.sql
+test
+postman
+DATABASE_QUERIES.md
+README.md
+.github
+.vscode

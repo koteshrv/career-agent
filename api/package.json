@@ -1,0 +1,51 @@
+{
+  "name": "career-agent-api",
+  "version": "1.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/koteshrv/career-agent-api.git"
+  },
+  "bugs": {
+    "url": "https://github.com/koteshrv/career-agent-api/issues"
+  },
+  "homepage": "https://api.careeragent.fyi",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "tsx src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "test": "vitest run && vitest run -c vitest.pure.config.ts",
+    "typecheck": "tsc --noEmit",
+    "migrate:cli": "tsx src/migrate-cli.ts"
+  },
+  "dependencies": {
+    "@fastify/cors": "^11.3.0",
+    "@fastify/helmet": "^13.1.1",
+    "@fastify/jwt": "^10.2.7",
+    "dotenv": "^17.4.2",
+    "fastify": "^5.12.8",
+    "ioredis": "^6.0.0",
+    "jpeg-js": "^0.4.4",
+    "pg": "^8.23.0",
+    "pngjs": "^7.0.0",
+    "sharp": "^0.34.5",
+    "undici": "^8.12.4",
+    "web-push": "^3.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/pg": "^8.23.1",
+    "@types/pngjs": "^6.0.5",
+    "@types/web-push": "^3.6.4",
+    "tsx": "^4.7.1",
+    "typescript": "^5.5.4",
+    "vitest": "^4.1.11"
+  },
+  "overrides": {
+    "fast-uri": "^4.2.3"
+  }
+}
