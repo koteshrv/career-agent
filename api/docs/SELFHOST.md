@@ -86,10 +86,13 @@ The hosted API rebuilds a user's stored For you list on profile edits; its incre
 its cursor. A self-host install has no cron, its catalog grows from nothing to thousands of jobs in its first crawls,
 and enrichment changes the skills and category of jobs already scored. So at boot, every 60 s (which notices a
 finished crawl run) and after each enrichment batch, the API counts active jobs whose `updated_at` (bumped by the jobs
-trigger only on a real change) is newer than the served build's start, and queues the build again: at once when 20 or
-more jobs (`RANK_REBUILD_JOBS`) or 10% of the last scan changed, else no sooner than `RANK_MIN_GAP_S` (600 s) after the
-last build started. The old list is served meanwhile and the rank status says `refreshing` (in self-host a same-profile
-rebuild counts as a refresh), so the web shows "Updating your ranking" instead of an empty list.
+trigger only on a real change) is newer than the served build's start (less `RANK_LAG_S`), and queues the build again:
+at once when 20 or more jobs (`RANK_REBUILD_JOBS`) or 10% of the last scan changed, or when the list is small (under 500
+jobs scanned: a rebuild is cheap, and the first crawl of a fresh install must show up at once); otherwise no sooner
+than `RANK_MIN_GAP_S` (600 s) after the last build started. A build skips jobs younger than `RANK_LAG_S` (self-host
+default 15 s, hosted 120 s) and the next check counts them as changed, so they join in the following rebuild. The old
+list is served meanwhile and the rank status says `refreshing` (in self-host a same-profile rebuild counts as a
+refresh), so the web shows "Ranking in progress" instead of an empty list.
 
 ## Enrichment and embeddings (optional, both off by default)
 

@@ -65,16 +65,23 @@ describe('self-host: the For you list follows the crawls', () => {
     expect(await refreshRankIfStale()).toMatchObject({ queued: false }); // nothing changed since: no rebuild loop
   });
 
-  it('a small change waits for the existing min gap; enrichment of scored jobs counts as a change', async () => {
+  it('on a big list a small change waits for the existing min gap; enrichment of scored jobs counts as a change', async () => {
     await addJobs(1, 500, 1);
+    await pool.query(`UPDATE user_rank_state SET scanned = 5000 WHERE user_id = $1`, [LOCAL_USER.id]); // 500+ jobs scanned: a rebuild is not cheap
     const r = await refreshRankIfStale();
     expect(r).toEqual({ changed: 1, queued: true, immediate: false });
     expect((await state()).due).toBe(false); // run_after = last build start + RANK_MIN_GAP_S
     await pool.query(`UPDATE user_rank_state SET state = 'ready' WHERE user_id = $1`, [LOCAL_USER.id]);
-    await pool.query(`UPDATE user_rank_state SET started_at = now() WHERE user_id = $1`, [LOCAL_USER.id]);
+    await pool.query(`UPDATE user_rank_state SET started_at = now(), scanned = 32 WHERE user_id = $1`, [LOCAL_USER.id]);
     await pool.query(`UPDATE jobs SET structured_metadata = structured_metadata || '{"schema_version": 2, "enriched_at": "2026-11-29T00:00:00Z", "job_category": "software_engineering"}' WHERE title LIKE 'Backend Engineer 1%'`);
     const e = await refreshRankIfStale();
     expect(e.queued && e.changed).toBeGreaterThan(20);
     expect(e.immediate).toBe(true);
+  });
+
+  it('a list built on a handful of jobs is rebuilt at once for a single new job (a fresh install must not wait)', async () => {
+    await pool.query(`UPDATE user_rank_state SET state = 'ready', scanned = 3, started_at = now() WHERE user_id = $1`, [LOCAL_USER.id]);
+    await pool.query(`UPDATE jobs SET title = title || ' II' WHERE job_fingerprint = 'rk500'`);
+    expect(await refreshRankIfStale()).toEqual({ changed: 1, queued: true, immediate: true });
   });
 });

@@ -29,7 +29,7 @@ const activeDays = () => envInt('RANK_ACTIVE_DAYS', 30);
 const catchupDays = () => envInt('RANK_CATCHUP_DAYS', 30);
 const incrMaxRows = () => envInt('RANK_INCR_MAX_ROWS', 20000);
 const incrMaxUsers = () => envInt('RANK_INCR_MAX_USERS', 200);
-const lagS = () => envInt('RANK_LAG_S', 120);
+export const lagS = () => envInt('RANK_LAG_S', 120);
 const backoffS = (attempts: number) => Math.min(60 * 2 ** Math.min(attempts, 10), 3600);
 const PURGE_EVERY_MS = 6 * 3600_000;
 
