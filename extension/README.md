@@ -140,3 +140,20 @@ node scripts/verify.mjs "<browser profile>/Extensions/<extension id>/<version>" 
 ```
 
 It prints `OK` when every file matches, or lists the files that differ, are extra or are missing. To reproduce the build yourself: `npm ci && npx wxt build`, then hash `.output/chrome-mv3` the same way.
+
+## Layout
+
+```mermaid
+flowchart LR
+  Page[ATS or job page] --> CS[content script]
+  CS --> BG[background worker]
+  Panel[side panel] --> BG
+  BG -->|"Bearer cae_ token"| API[CareerAgent API]
+  Dash[careeragent.fyi] -->|"externally_connectable bridge"| BG
+```
+
+Commands (npm scripts in `package.json`): `npm run dev`, `npm run dev:firefox`, `npm run build`, `npm run build:firefox`, `npm run zip`, `npm run zip:store`, `npm run zip:firefox`, `npm run compile`, `npm test`.
+
+Environment variable names: `STORE_BUILD` (build-time flag). No runtime secrets are stored in the repo.
+
+Key directories: `entrypoints/` (background, content, sidepanel), `src/`, `store/`, `tests/`.
