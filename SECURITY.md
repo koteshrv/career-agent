@@ -11,5 +11,5 @@ CLI with tools), or leak AI keys, tokens or resumes. Out of scope: an install de
 without `SELFHOST_PASSWORD`, attacks that need code already running as your user, and the hosted careeragent.fyi
 service (report those the same way on career-agent-api).
 
-Supported versions: the latest release. Threat notes: [README → Security notes](README.md#security-notes) and
+Supported versions: the latest release. Threat notes: [Security](docs/self-hosting/security.md) and
 [docs/BRIDGE_SECURITY.md](docs/BRIDGE_SECURITY.md).

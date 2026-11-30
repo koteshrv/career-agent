@@ -19,10 +19,10 @@ import { routeConfig } from '../src/lib/routeMeta.ts';
 import { BETA_FREE } from '../src/lib/beta.ts';
 import { SKILL_PAGES, CITY_PAGES, landing } from '../src/lib/seoPages.ts';
 import { COMPARE_PAGES, COMPARE_CHECKED, compareMeta } from '../src/lib/comparePages.ts';
-import { shown, parseArticle, sortArticles, articleTitle, formatDate, SECTIONS } from '../src/lib/articles.ts';
+import { shown, parseArticle, sortArticles, articleTitle, formatDate, docHeadings, docsEditUrl, remarkDocs, SECTIONS } from '../src/lib/articles.ts';
 
 if (process.env.VITE_APP_MODE === 'selfhosted') {
-  console.log('build-content: self-hosted build, no help or blog pages');
+  console.log('build-content: self-hosted build, no help, blog or docs pages');
   process.exit(0);
 }
 
@@ -74,9 +74,10 @@ try {
 
 const sitemap = [];
 const rssItems = [];
-for (const section of /** @type {const} */ (['help', 'blog'])) {
+for (const section of /** @type {const} */ (['help', 'blog', 'docs'])) {
   const { path, name, description } = SECTIONS[section];
-  const dir = new URL(`content/${section}/`, root);
+  // The docs are the repo's docs/self-hosting/*.md (the pages GitHub shows), one level above web/; help and blog live in web/content/.
+  const dir = section === 'docs' ? new URL('../docs/self-hosting/', root) : new URL(`content/${section}/`, root);
   const list = sortArticles(section, shown(readdirSync(dir).filter((f) => f.endsWith('.md')).map((f) => parseArticle(f.slice(0, -3), readFileSync(new URL(f, dir), 'utf8'))), BETA_FREE));
 
   const links = list.map((a) => `<li><a href="${path}/${a.slug}">${esc(a.title)}</a><p>${esc(a.description)}</p></li>`).join('');
@@ -84,17 +85,25 @@ for (const section of /** @type {const} */ (['help', 'blog'])) {
 
   for (const a of list) {
     const url = `${SITE}${path}/${a.slug}`;
-    const article = renderToStaticMarkup(createElement(Markdown, { remarkPlugins: [remarkGfm] }, a.body));
+    const article = renderToStaticMarkup(createElement(Markdown, { remarkPlugins: section === 'docs' ? [remarkGfm, remarkDocs] : [remarkGfm] }, a.body));
     const dated = section === 'blog' ? `<p><time datetime="${a.date}">${formatDate(a.date)}</time></p>` : `<p>Updated <time datetime="${a.updated}">${formatDate(a.updated)}</time></p>`;
     const org = { '@type': 'Organization', name: 'CareerAgent', url: SITE };
+    // Docs: the page list and this page's headings as plain links (the SPA's sidebar), the edit link, and a BreadcrumbList next to the TechArticle.
+    const docsExtra = section === 'docs'
+      ? `<nav aria-label="Docs"><p>${esc(name)}</p><ul>${list.map((d) => `<li><a href="${path}/${d.slug}">${esc(d.label ?? d.title)}</a></li>`).join('')}</ul></nav>`
+        + `<p><a href="${docsEditUrl(a.slug)}">Edit this page on GitHub</a></p>`
+      : '';
+    const toc = section === 'docs' ? `<nav aria-label="On this page"><ul>${docHeadings(a.body).filter((h) => h.level === 2).map((h) => `<li><a href="#${h.id}">${esc(h.text)}</a></li>`).join('')}</ul></nav>` : '';
+    const article_ld = {
+      '@context': 'https://schema.org', '@type': section === 'blog' ? 'BlogPosting' : section === 'docs' ? 'TechArticle' : 'Article',
+      headline: a.title, description: a.description, datePublished: a.date, dateModified: a.updated,
+      url, mainEntityOfPage: url, author: org, publisher: org, image: `${SITE}/social-preview-v3.png`,
+    };
+    const crumbs = { '@type': 'BreadcrumbList', itemListElement: [[name, `${SITE}${path}`], [a.label ?? a.title, url]].map(([n, item], i) => ({ '@type': 'ListItem', position: i + 1, name: n, item })) };
     writePage(`${path}/${a.slug}`, {
       title: articleTitle(section, a.title), description: a.description, type: 'article',
-      body: `<p><a href="${path}">${esc(name)}</a></p><article><h1>${esc(a.title)}</h1>${dated}${article}</article>`,
-      jsonLd: {
-        '@context': 'https://schema.org', '@type': section === 'blog' ? 'BlogPosting' : 'Article',
-        headline: a.title, description: a.description, datePublished: a.date, dateModified: a.updated,
-        url, mainEntityOfPage: url, author: org, publisher: org, image: `${SITE}/social-preview-v3.png`,
-      },
+      body: `<p><a href="${path}">${esc(name)}</a></p><article><h1>${esc(a.title)}</h1>${dated}${toc}${article}</article>${docsExtra}`,
+      jsonLd: section === 'docs' ? { '@context': 'https://schema.org', '@graph': [{ ...article_ld, '@context': undefined }, crumbs] } : article_ld,
     });
     sitemap.push({ loc: url, lastmod: a.updated });
     if (section === 'blog') rssItems.push(`    <item>\n      <title>${esc(a.title)}</title>\n      <link>${url}</link>\n      <guid isPermaLink="true">${url}</guid>\n      <pubDate>${new Date(`${a.date}T00:00:00Z`).toUTCString()}</pubDate>\n      <description>${esc(a.description)}</description>\n    </item>`);

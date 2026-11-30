@@ -21,6 +21,7 @@ function FooterLinks() {
       <>
         <Wordmark />
         <a href={FRONT_DOOR} target="_blank" rel="noopener noreferrer" className={item}>Source</a>
+        <a href="https://careeragent.fyi/docs" target="_blank" rel="noopener noreferrer" className={item}>Docs</a>
         <a href={`${FRONT_DOOR}/blob/main/LICENSE`} target="_blank" rel="noopener noreferrer" className={item}>AGPL-3.0</a>
         <a href={`${FRONT_DOOR}/blob/main/PRIVACY.md`} target="_blank" rel="noopener noreferrer" className={item}>Privacy</a>
         <a href={`${FRONT_DOOR}/issues`} target="_blank" rel="noopener noreferrer" className={item}>Issues</a>
@@ -34,6 +35,7 @@ function FooterLinks() {
       <Link to="/methodology" className={item}>Methodology</Link>
       <Link to="/pricing" className={item}>Pricing</Link>
       {hosted && <Link to="/help/getting-started" className={item}>Help</Link>}
+      {hosted && <Link to="/docs" className={item}>Docs</Link>}
       {hosted && <Link to="/blog" className={item}>Blog</Link>}
       {LEGAL.map((l) => <Link key={l.to} to={l.to} className={item}>{l.label}</Link>)}
       <Link to="/status" className={item}>Status</Link>

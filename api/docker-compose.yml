@@ -8,7 +8,7 @@ services:
     # network — add that proxy as its own service below, on `db-network`,
     # and point it at `api:3000`. Publishing this container's port directly
     # on the host instead would open a second, unproxied path that can set
-    # TRUSTED_IP_HEADER (below) to anything — see README.md's Security notes
+    # TRUSTED_IP_HEADER (below) to anything — see docs/self-hosting/security.md
     # before changing this.
     environment:
       # Set DB_PASSWORD in .env before the first boot (alphanumeric: it is not

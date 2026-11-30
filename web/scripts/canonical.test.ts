@@ -16,6 +16,7 @@ test('each public page is its own canonical on the site origin', () => {
   // The static article pages (scripts/build-content.mjs) declare these same URLs.
   assert.equal(canonicalUrl(SITE, '/help/', ''), 'https://careeragent.fyi/help');
   assert.equal(canonicalUrl(SITE, '/blog/some-post', ''), 'https://careeragent.fyi/blog/some-post');
+  assert.equal(canonicalUrl(SITE, '/docs/quickstart/', ''), 'https://careeragent.fyi/docs/quickstart');
 });
 
 test('For you and legacy ?job= links point at the posting page', () => {

@@ -86,6 +86,8 @@ export default defineConfig(({ mode }) => {
     ] } } },
   },
   server: {
+    // The docs pages are the markdown in the repo's docs/ (src/lib/content.ts), one level above this app.
+    fs: { allow: ['.', '../docs'] },
     proxy: { '/v1': devProxy(jwt, target), '/api': devProxy(jwt, target) },
   },
   }
