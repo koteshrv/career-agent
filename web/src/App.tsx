@@ -53,6 +53,8 @@ const Terms: ComponentType = HOSTED ? lazy(() => import('./pages/Legal').then((m
 const Contact: ComponentType = HOSTED ? lazy(() => import('./pages/Legal').then((m) => ({ default: m.Contact }))) : Gone;
 const Refund: ComponentType = HOSTED ? lazy(() => import('./pages/Legal').then((m) => ({ default: m.Refund }))) : Gone;
 const Shipping: ComponentType = HOSTED ? lazy(() => import('./pages/Legal').then((m) => ({ default: m.Shipping }))) : Gone;
+const DocsIndex: ComponentType = HOSTED ? lazy(() => import('./pages/Docs').then((m) => ({ default: m.DocsIndex }))) : Gone;
+const DocsPage: ComponentType = HOSTED ? lazy(() => import('./pages/Docs').then((m) => ({ default: m.DocsPage }))) : Gone;
 const HelpIndex: ComponentType = HOSTED ? lazy(() => import('./pages/Content').then((m) => ({ default: m.HelpIndex }))) : Gone;
 const HelpArticle: ComponentType = HOSTED ? lazy(() => import('./pages/Content').then((m) => ({ default: m.HelpArticle }))) : Gone;
 const BlogIndex: ComponentType = HOSTED ? lazy(() => import('./pages/Content').then((m) => ({ default: m.BlogIndex }))) : Gone;
@@ -78,7 +80,7 @@ const Account: ComponentType = HOSTED ? lazy(() => import('./pages/account/Accou
 const AccountBilling: ComponentType = HOSTED ? lazy(() => import('./pages/account/Billing').then((m) => ({ default: m.AccountBilling }))) : Gone;
 
 /** Hosted-only paths. A self-hosted build has no sign-in, pricing, account, help, blog or legal pages: they go to Jobs. */
-const HOSTED_ONLY_PATHS = ['/signin', '/signup', '/verify', '/auth/callback', '/pricing', '/checkout', '/account', '/account/billing', '/r/:code', '/invite/:code', '/extension/connect', '/extension', '/report', '/help', '/help/:slug', '/blog', '/blog/:slug', '/compare/:slug', '/about', '/methodology', '/privacy', '/terms', '/contact', '/refund', '/shipping', '/status'];
+const HOSTED_ONLY_PATHS = ['/signin', '/signup', '/verify', '/auth/callback', '/pricing', '/checkout', '/account', '/account/billing', '/r/:code', '/invite/:code', '/extension/connect', '/extension', '/report', '/help', '/help/:slug', '/docs', '/docs/:slug', '/blog', '/blog/:slug', '/compare/:slug', '/about', '/methodology', '/privacy', '/terms', '/contact', '/refund', '/shipping', '/status'];
 
 function LandingFallback() {
   return (
@@ -205,6 +207,8 @@ function App() {
                           <Route path="/shipping" element={<Shipping />} />
                           <Route path="/help" element={<HelpIndex />} />
                           <Route path="/help/:slug" element={<HelpArticle />} />
+                          <Route path="/docs" element={<DocsIndex />} />
+                          <Route path="/docs/:slug" element={<DocsPage />} />
                           <Route path="/blog" element={<BlogIndex />} />
                           <Route path="/blog/:slug" element={<BlogPost />} />
                           <Route path="/status" element={<Status />} />

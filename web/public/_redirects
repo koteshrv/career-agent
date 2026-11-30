@@ -4,7 +4,7 @@
 # - Rewrite to `/`, never `/index.html`: Pages strips .html, so a rewrite to /index.html answers 308 -> / instead.
 # - Rules win over files, so nothing here may cover a built page: /jobs/:id is one segment and leaves the static
 #   /jobs/<skill>/<city>.html pages alone (an unknown skill or city is a real 404). The static pages written by
-#   scripts/build-content.mjs (/privacy, /terms, /refund, /shipping, /contact, /help*, /blog*) need no rule.
+#   scripts/build-content.mjs (/privacy, /terms, /refund, /shipping, /contact, /help*, /docs*, /blog*) need no rule.
 #   So do the prerendered app pages (/jobs, /companies, /skills, /insights, /pricing, /extension: PRERENDER in
 #   build-content.mjs): a bare rule for one of them would hide its built file. Their sub-paths (/jobs/:id ...) keep rules.
 # - There are no Pages Functions: crawler job pages (/j/:id) and the sitemaps live on api.careeragent.fyi.

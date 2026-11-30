@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
 const rules = readFileSync(new URL('../public/_redirects', import.meta.url), 'utf8');
 // Built to real files by scripts/build-content.mjs, so they need no rule.
-const STATIC = new Set(['privacy', 'terms', 'refund', 'shipping', 'contact', 'about', 'methodology', 'help', 'blog', 'compare']);
+const STATIC = new Set(['privacy', 'terms', 'refund', 'shipping', 'contact', 'about', 'methodology', 'help', 'docs', 'blog', 'compare']);
 // Top-level app pages prerendered by build-content.mjs (PRERENDER): a bare rule would cover the built file. Their sub-routes still need rules.
 const PRERENDERED = new Set(['jobs', 'companies', 'skills', 'insights', 'pricing', 'extension']);
 
