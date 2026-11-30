@@ -8,6 +8,7 @@ import { sendFollowAlerts, sendInstantAlerts, type AlertJob } from './telegram';
 import { recordCron, setCronStage, noteCronError, isTimeout } from '../cronRuns';
 import { type AlertGroup, sinceFor, TICK_JOB_LIMIT } from './followAlerts';
 import { newJobsSince, type Source } from './follows';
+import { notifyUser } from './notifications';
 
 export const ALERTS_LOCK = 727278; // matching.ts holds 727275, 727276; digest.ts holds 727277
 
@@ -80,6 +81,8 @@ export async function runAlerts(log: FastifyBaseLogger): Promise<{ users: number
         setCronStage('alerts.send');
         alerted++;
         totalJobs += toAlert.length;
+        const n = toAlert.length;
+        await notifyUser(row.user_id, { kind: 'alert', title: `${n} new match${n === 1 ? '' : 'es'}`, body: matchPushText(toAlert.map((c) => ({ company: c.company ?? '', title: c.title ?? '', score: c.score ?? c.match })), minScore), link: '/matches' }, log);
 
         // Send Telegram alert if enabled (default is true)
         if (profile.telegram_instant !== false) {

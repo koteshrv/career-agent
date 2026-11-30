@@ -1,4 +1,4 @@
-import { ApiError, type AccountDetails, type BaseResume, type ServerScore, type CheckoutOrder, type Invoice, type SaasClient, type SavedSearch, type Follow, type SearchAlert, type ServerProfile, type StoredDocument, type StoredResume, type RankAllStatus, type Candidate } from './client';
+import { ApiError, type AccountDetails, type BaseResume, type ServerScore, type CheckoutOrder, type Invoice, type SaasClient, type SavedSearch, type Follow, type AppNotification, type SearchAlert, type ServerProfile, type StoredDocument, type StoredResume, type RankAllStatus, type Candidate } from './client';
 import { hasInstantAlerts, planById, priceFor } from './plans';
 import { ALLOWANCE_OF, CREDIT_WEIGHTS, DOCUMENT_DAYS, DOCUMENT_LIMITS, KIND_OF, PLAN_CREDITS, RESUME_LIMITS } from './limits';
 import type { BillingInterval, Currency, Feature, PaidPlan, PlanId, Pricing, Session, Usage } from './types';
@@ -194,6 +194,13 @@ const tryAsync = <T>(fn: () => T): Promise<T> => {
 let searches: SavedSearch[] = [];
 let follows: Follow[] = [];
 let alerts: SearchAlert[] = [];
+const minAgo = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+let notes: AppNotification[] = [
+  { id: 'n1', kind: 'alert', title: '3 new matches', body: 'Razorpay SDE-2 (88), Zeta Backend (81)', link: '/matches', created_at: minAgo(12), viewed_at: null, clicked_at: null },
+  { id: 'n2', kind: 'platform', title: 'Scheduled maintenance', body: 'The site is read-only for ten minutes on Sunday at 02:00 IST.', link: null, created_at: minAgo(180), viewed_at: null, clicked_at: null },
+  { id: 'n3', kind: 'suggestion', title: 'Add your resume', body: 'Ranking by your own skills works best with a resume on your profile.', link: '/profile', created_at: minAgo(60 * 30), viewed_at: minAgo(60 * 29), clicked_at: null },
+];
+const unread = () => notes.filter((n) => !n.viewed_at).length;
 
 /** Push state as the API reports it: Pro needs Telegram (never linked in the mock), everyone else needs Pro. */
 const pushState = (push: boolean) => ({
@@ -226,6 +233,14 @@ export const mockClient: SaasClient = {
   },
   unfollow: (id) => { follows = follows.filter((f) => f.id !== id); return delay(undefined); },
   markFollowSeen: (id) => { const f = follows.find((x) => x.id === id); if (f) Object.assign(f, { new_count: 0, new_count_capped: false, last_seen_at: new Date().toISOString() }); return delay(undefined); },
+  listNotifications: () => delay({ notifications: notes.map((n) => ({ ...n })), unread: unread() }),
+  notificationsUnread: () => delay({ unread: unread() }),
+  markNotification: (id, as) => {
+    const n = notes.find((x) => x.id === id);
+    if (n) { n.viewed_at ??= new Date().toISOString(); if (as === 'clicked') n.clicked_at ??= n.viewed_at; }
+    return delay(undefined);
+  },
+  markAllNotificationsRead: () => { notes.forEach((n) => { n.viewed_at ??= new Date().toISOString(); }); return delay(undefined); },
   listSearchAlerts: () => delay({ alerts: [...alerts], max: 5 }),
   createSearchAlert: (name, params, push = true) => {
     if (alerts.length >= 5) return Promise.reject(limit409());
