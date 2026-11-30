@@ -452,7 +452,7 @@ Table constraints: `UNIQUE (user_id, country)`
 
 ## `email_log`
 
-8 columns.
+9 columns.
 
 | Column | Type | Constraints | Note |
 | --- | --- | --- | --- |
@@ -464,6 +464,7 @@ Table constraints: `UNIQUE (user_id, country)`
 | `status` | TEXT | NOT NULL DEFAULT 'sent' |  |
 | `opened_at` | TIMESTAMP WITH TIME ZONE |  |  |
 | `clicked_at` | TIMESTAMP WITH TIME ZONE |  |  |
+| `notification_id` | UUID | REFERENCES notifications(id) ON DELETE SET NULL | admin broadcast sent as email (0098); unique with `user_id` |
 
 ## `app_settings`
 

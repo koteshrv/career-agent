@@ -252,7 +252,7 @@ async function brevo(to: string, c: Content, unsub: string, tag: string): Promis
     }),
     signal: AbortSignal.timeout(15_000),
   });
-  if (!res.ok) throw new Error(`Brevo responded ${res.status}`);
+  if (!res.ok) throw Object.assign(new Error(`Brevo responded ${res.status}`), { status: res.status });
   return ((await res.json()) as { messageId?: string }).messageId ?? 'unknown';
 }
 
@@ -265,7 +265,7 @@ async function deliver(u: { id: string; email: string }, campaign: string, c: Co
 
 const NAME = `COALESCE(NULLIF(trim(u.name), ''), NULLIF(trim(p.profile->>'firstName'), ''), NULLIF(trim(p.profile->>'fullName'), ''))`;
 const PASS = (plan: string): PassInfo['plan'] => (plan === 'plus' ? 'plus' : 'pro'); // the legacy 'basic' plan has Pro's features
-const OK_USER = `u.deleted_at IS NULL AND u.email_verified AND u.email_opt_out_at IS NULL AND u.email NOT LIKE '%@invalid'`;
+export const OK_USER = `u.deleted_at IS NULL AND u.email_verified AND u.email_opt_out_at IS NULL AND u.email NOT LIKE '%@invalid'`;
 const sent = (user: string, campaign: string, since = `'-infinity'`) =>
   `EXISTS (SELECT 1 FROM email_log l WHERE l.user_id = ${user} AND l.campaign = '${campaign}' AND l.sent_at >= ${since})`;
 
@@ -336,6 +336,104 @@ export async function sendTest(to: string, kind: string): Promise<boolean> {
     : winbackContent(1, sample, unsub);
   return (await brevo(to, { ...c, subject: `[test] ${c.subject}` }, unsub, 'test')) !== null;
 }
+
+// ---------------------------------------------------------------- admin broadcast as email
+
+/** An admin broadcast (Admin > Notifications "Also send as email") as mail: the title is the subject, the body the text, the link the button. */
+export interface BroadcastMail { id?: string; title: string; body: string; link: string | null }
+/** A path becomes an absolute careeragent.fyi URL; our own links carry utm_source=email&utm_campaign=broadcast like every other mail, an external https link is left as written. */
+const broadcastHref = (l: string) => {
+  const u = new URL(l, `${config.webAppUrl}/`);
+  return u.host === new URL(config.webAppUrl).host ? link(`${u.pathname}${u.search}${u.hash}`, 'broadcast') : u.toString();
+};
+export function broadcastContent(n: BroadcastMail, unsub: string): Content {
+  const paras = n.body.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean).map((p) => esc(p).replace(/\n/g, '<br>'));
+  return render(n.title, n.body.replace(/\s+/g, ' ').slice(0, 110), [{ h: n.title, p: paras, ...(n.link ? { button: ['Open', broadcastHref(n.link)] as [string, string] } : {}) }], unsub);
+}
+/** The owner's dry run: the real broadcast email to their own address, "[test]" in the subject, no email_log row. */
+export async function sendBroadcastTest(to: string, n: BroadcastMail): Promise<boolean> {
+  const unsub = `${config.publicApiUrl}/v1/email/unsubscribe`;
+  const c = broadcastContent(n, unsub);
+  return (await brevo(to, { ...c, subject: `[test] ${c.subject}` }, unsub, 'test')) !== null;
+}
+
+/** Everyone a broadcast reached in-app (user_notifications) who may also be mailed: the same audience, minus opt-outs, deleted and unverified. */
+const MAILABLE = `FROM user_notifications un JOIN users u ON u.id = un.user_id WHERE un.notification_id = $1 AND ${OK_USER}`;
+const NOT_MAILED = `NOT EXISTS (SELECT 1 FROM email_log l WHERE l.notification_id = un.notification_id AND l.user_id = un.user_id)`;
+/** Per broadcast: how many are mailable now and how many of those are still waiting for their mail. */
+export async function broadcastMailPending(ids: string[]): Promise<Map<string, number>> {
+  const { rows } = await pool.query(
+    `SELECT un.notification_id AS id, count(*)::int AS n FROM user_notifications un JOIN users u ON u.id = un.user_id
+     WHERE un.notification_id = ANY($1::uuid[]) AND ${OK_USER} AND ${NOT_MAILED} GROUP BY 1`, [ids]);
+  return new Map(rows.map((r) => [r.id as string, r.n as number]));
+}
+/** How many users a broadcast to this audience would also be mailed (the compose form's "N recipients after opt-outs"). */
+export async function countMailable(activeDays: number | null): Promise<{ users: number; mailable: number }> {
+  const { rows } = await pool.query(
+    `SELECT count(*) FILTER (WHERE u.deleted_at IS NULL)::int AS users, count(*) FILTER (WHERE ${OK_USER})::int AS mailable FROM users u
+     WHERE u.deleted_at IS NULL AND ($1::int IS NULL OR EXISTS (SELECT 1 FROM sessions s WHERE s.user_id = u.id AND s.last_seen_at > now() - make_interval(days => $1)))`, [activeDays]);
+  return rows[0];
+}
+
+// ponytail: fixed ceilings, not settings. BROADCAST_DAILY is the settings' own daily_cap maximum; BREVO_DAILY is Brevo's free plan (300/day), shared with
+// welcome / pass / win-back mail. Raise both together when the plan changes (or move them into app_settings 'email' if the owner wants to edit them).
+const BROADCAST_DAILY = 250, BREVO_DAILY = 300, BROADCAST_BATCH = 40, BROADCAST_GAP_MS = 250, BROADCAST_DAYS = 14;
+const BROADCAST_LOCK = 727282;
+
+/**
+ * Sends the queued broadcast mail, a batch per call (the minute cron POST /v1/cron/welcome, and once right after an admin sends). Room is the
+ * broadcast ceiling over a rolling 24 h, and Brevo's ceiling counting every campaign; what does not fit stays pending and the next run takes it.
+ * Idempotent per user: the claim INSERT hits uq_email_log_broadcast, so only one caller ever owns (broadcast, user); a failed send that may succeed
+ * later (429, 5xx, network) releases the claim, a permanent one (other 4xx) keeps it as status 'failed' so it is not retried every minute.
+ * A crash between claim and send leaves a 'sent' row with no provider id: that user is skipped, never mailed twice.
+ */
+export async function drainBroadcastMail(log: { warn: (o: object, m: string) => void }) {
+  const out = { sent: 0, failed: 0, pending: 0 };
+  if (!config.brevoApiKey) return out;
+  const { rows: used } = await pool.query(
+    `SELECT count(*) FILTER (WHERE starts_with(campaign, 'broadcast_'))::int AS b, count(*)::int AS total FROM email_log WHERE sent_at > now() - interval '24 hours'`);
+  let room = Math.max(0, Math.min(BROADCAST_DAILY - used[0].b, BREVO_DAILY - used[0].total));
+  // ponytail: only broadcasts from the last BROADCAST_DAYS days are mailed, so a queue stuck behind the cap never goes out weeks late.
+  const { rows: bs } = await pool.query(
+    `SELECT id, title, body, link FROM notifications WHERE broadcast AND email AND created_at > now() - make_interval(days => $1) ORDER BY created_at`, [BROADCAST_DAYS]);
+  let streak = 0;
+  for (const n of bs as (BroadcastMail & { id: string })[]) {
+    if (room > 0 && streak < 5) { // one batch per broadcast per run; the minute cron comes back for the rest
+      const { rows } = await pool.query(
+        `SELECT u.id, u.email ${MAILABLE} AND ${NOT_MAILED} ORDER BY u.id LIMIT $2`, [n.id, Math.min(room, BROADCAST_BATCH)]);
+      for (const u of rows as { id: string; email: string }[]) {
+        const claim = await pool.query(
+          `INSERT INTO email_log (user_id, campaign, notification_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING id`, [u.id, `broadcast_${n.id}`, n.id]);
+        if (!claim.rowCount) continue; // another run owns this one
+        room--;
+        try {
+          const unsub = unsubUrl(u.id);
+          const mid = await brevo(u.email, broadcastContent(n, unsub), unsub, 'broadcast');
+          if (mid === null) throw new Error('BREVO_API_KEY is not set');
+          await pool.query('UPDATE email_log SET provider_id = $2 WHERE id = $1', [claim.rows[0].id, mid]);
+          out.sent++; streak = 0;
+        } catch (err) {
+          const st = (err as { status?: number }).status;
+          if (st && st >= 400 && st < 500 && st !== 429) await pool.query(`UPDATE email_log SET status = 'failed' WHERE id = $1`, [claim.rows[0].id]);
+          else { await pool.query('DELETE FROM email_log WHERE id = $1', [claim.rows[0].id]); room++; }
+          out.failed++; streak++;
+          log.warn({ err, userId: u.id, broadcast: n.id }, 'Broadcast email failed');
+          if (streak >= 5) break; // Brevo is refusing everything: stop, the next minute tries again
+        }
+        await sleep(BROADCAST_GAP_MS);
+      }
+    }
+  }
+  out.pending = [...(await broadcastMailPending(bs.map((b) => b.id))).values()].reduce((a, b) => a + b, 0);
+  return out;
+}
+export const runBroadcastMailLocked = (log: FastifyBaseLogger) => withRunLock(BROADCAST_LOCK, () => recordCron('broadcast_mail', () => drainBroadcastMail(log)));
+let lastBroadcastRun: Promise<unknown> = Promise.resolve();
+/** After an admin sends: start a run in the background (the HTTP response does not wait for it; the cron finishes whatever is left). */
+export function kickBroadcastMail(log: FastifyBaseLogger) {
+  lastBroadcastRun = runBroadcastMailLocked(log).catch((err) => log.warn({ err }, 'Broadcast email run failed'));
+}
+export const broadcastMailIdle = () => lastBroadcastRun;
 
 // ---------------------------------------------------------------- win-back
 
@@ -456,6 +554,7 @@ export async function mailRoutes(app: FastifyInstance) {
       if (!cronAuthorized(request, reply)) return reply;
       const result = await runLifecycleLocked(request.log);
       if (!result) return reply.code(409).send({ error: 'A lifecycle run is already in progress.', code: 'conflict' });
+      kickBroadcastMail(request.log); // the broadcast mail queue, in the background: a skipped run (lock held) is retried next minute
       return result;
     });
 

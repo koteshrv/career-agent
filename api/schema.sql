@@ -1275,3 +1275,7 @@ CREATE TABLE IF NOT EXISTS user_notifications (
 -- The bell's list (newest first) and its polled unread count (a partial index holding only unread rows).
 CREATE INDEX IF NOT EXISTS idx_user_notifications_feed ON user_notifications (user_id, delivered_at DESC);
 CREATE INDEX IF NOT EXISTS idx_user_notifications_unread ON user_notifications (user_id) WHERE viewed_at IS NULL;
+-- 0098: a broadcast can also go out as email; email_log ties each send to it (one per user per broadcast).
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS email BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE email_log ADD COLUMN IF NOT EXISTS notification_id UUID REFERENCES notifications(id) ON DELETE SET NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_email_log_broadcast ON email_log (notification_id, user_id) WHERE notification_id IS NOT NULL;
