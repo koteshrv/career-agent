@@ -45,7 +45,7 @@ COPY schema.sql schema.selfhost.sql ./
 COPY migrations ./migrations
 ARG GIT_COMMIT_HASH
 # The release version: images.yml passes the vX.Y.Z tag without the v, main builds X.Y.Z-edge. /health reports it.
-ARG APP_VERSION=0.1.0
+ARG APP_VERSION=0.1.1
 ENV GIT_COMMIT_HASH=${GIT_COMMIT_HASH} APP_VERSION=${APP_VERSION}
 
 # node:*-alpine ships an unprivileged `node` user (uid 1000) out of the box.

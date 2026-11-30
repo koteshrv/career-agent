@@ -2,6 +2,19 @@
 
 All notable changes to CareerAgent's server stack (api, web app, crawler). The Chrome extension is versioned separately (`ext-v*` releases). Versions follow [semantic versioning](https://semver.org); before 1.0, a minor version may include breaking changes, which are always listed in [docs/UPGRADING.md](docs/UPGRADING.md).
 
+## [0.1.1] - 2026-11-30
+
+A security release: update with `scripts/update.sh`. No configuration or database changes.
+
+### Security
+- api: `sharp` 0.34.5 → 0.35.6 (bundled librsvg, CVE-2026-96889; used for logo images).
+- api: dev tooling `vite` 8.2.2 → 8.4.0, `vitest` and `@vitest/mocker` 4.1.11 → 4.1.12, `source-map-js` 1.2.1 → 1.3.0 (not shipped in the image).
+- web: `vite` 8.3.0 → 8.4.0, `dompurify` 3.4.16 → 3.5.0, `source-map-js` 1.2.1 → 1.3.0.
+- extension: `undici` 8.11.2 → 8.14.0, `vite` 8.3.1 → 8.4.0, `source-map-js` 1.2.1 → 1.3.0, `postcss-selector-parser` 6.1.4 → 6.1.6 (build and test tooling only).
+
+### Maintenance
+- Dependabot proposes minor and patch updates weekly; major upgrades are planned by hand.
+
 ## [0.1.0] - 2026-11-30
 
 The first open-source release: the code that runs [careeragent.fyi](https://careeragent.fyi), self-hostable with one `docker compose up`.

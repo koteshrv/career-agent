@@ -1,4 +1,5 @@
 # Dependency updates: weekly, grouped per folder so one PR covers each ecosystem, and capped so the queue stays small.
+# Major versions are left to a person (a migration, tracked as an issue), so they are ignored here.
 # Security fixes are separate (repository setting "Dependabot security updates") and arrive as soon as an advisory is out.
 version: 2
 updates:
@@ -10,6 +11,9 @@ updates:
       minor-and-patch: { update-types: [minor, patch] }
     commit-message: { prefix: "deps" }
     labels: [dependencies]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: pip
     directory: /seeder
     schedule: { interval: weekly, day: monday, time: "06:00", timezone: Asia/Kolkata }
@@ -18,12 +22,18 @@ updates:
       minor-and-patch: { update-types: [minor, patch] }
     commit-message: { prefix: "deps" }
     labels: [dependencies]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: docker
     directories: ["/api", "/seeder", "/web"]
     schedule: { interval: weekly, day: monday, time: "06:00", timezone: Asia/Kolkata }
     open-pull-requests-limit: 3
     commit-message: { prefix: "deps" }
     labels: [dependencies]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }

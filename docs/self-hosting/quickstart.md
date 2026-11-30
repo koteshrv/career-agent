@@ -12,7 +12,7 @@ This page installs CareerAgent on your own computer with Docker Compose. Check t
 ## Install
 
 ```bash
-git clone --branch v0.1.0 https://github.com/koteshrv/career-agent.git && cd career-agent
+git clone --branch v0.1.1 https://github.com/koteshrv/career-agent.git && cd career-agent
 docker compose up -d
 ```
 
