@@ -30,10 +30,10 @@ export interface ByokConfig { kind: ByokKind; apiKey: string; model: string; bas
 export interface ModeConfig { mode: Mode; local: LocalConfig; byok: ByokConfig }
 
 /** Provider defaults: where it lives, what to call by default, what the base URL field should say. */
-export const PROVIDERS: Record<ByokKind, { label: string; baseUrl: string; model: string; keyHint: string; keyOptional?: boolean }> = {
-  gemini: { label: 'Google Gemini', baseUrl: 'https://generativelanguage.googleapis.com', model: 'gemini-flash-latest', keyHint: 'AIza…' },
-  anthropic: { label: 'Anthropic Claude', baseUrl: 'https://api.anthropic.com', model: 'claude-haiku-5-5', keyHint: 'sk-ant-…' },
-  openai_compat: { label: 'OpenAI-compatible (OpenAI, OpenRouter, Groq, Ollama, LM Studio, CLI bridge)', baseUrl: 'https://api.openai.com/v1', model: 'gpt-5-mini', keyHint: 'sk-… (blank for Ollama)', keyOptional: true },
+export const PROVIDERS: Record<ByokKind, { label: string; baseUrl: string; model: string; keyHint: string; keyUrl?: string; keyOptional?: boolean }> = {
+  gemini: { label: 'Google Gemini', baseUrl: 'https://generativelanguage.googleapis.com', model: 'gemini-flash-latest', keyHint: 'AIza…', keyUrl: 'https://aistudio.google.com/apikey' },
+  anthropic: { label: 'Anthropic Claude', baseUrl: 'https://api.anthropic.com', model: 'claude-haiku-5-5', keyHint: 'sk-ant-…', keyUrl: 'https://console.anthropic.com/settings/keys' },
+  openai_compat: { label: 'OpenAI-compatible', baseUrl: 'https://api.openai.com/v1', model: 'gpt-5-mini', keyHint: 'sk-… (blank for Ollama)', keyUrl: 'https://platform.openai.com/api-keys', keyOptional: true },
 };
 
 export const DEFAULT_MODE_CONFIG: ModeConfig = {

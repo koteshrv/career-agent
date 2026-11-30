@@ -84,9 +84,14 @@ export const ModeSettings: React.FC<{ config: ModeConfig; connection: Connection
               {BYOK_KINDS.map((k) => <option key={k} value={k}>{PROVIDERS[k].label}</option>)}
             </select>
           </Field>
-          <Field label="API key" hint={kind === 'openai_compat' ? 'Leave blank for a local model (Ollama, LM Studio). Stays in this browser; sent only to the provider.' : 'Stays in this browser; sent only to the provider.'}>
+          <Field label="API key" hint={kind === 'openai_compat' ? 'OpenAI, OpenRouter, Groq, Ollama, LM Studio or the CLI bridge. Leave blank for a local model. Stays in this browser; sent only to the provider.' : 'Stays in this browser; sent only to the provider.'}>
             <input className={inputClass} type="password" value={draft.byok.apiKey} onChange={(e) => setByok({ apiKey: e.target.value })} placeholder={PROVIDERS[kind].keyHint} spellCheck={false} autoComplete="off" />
           </Field>
+          {PROVIDERS[kind].keyUrl && (
+            <a href={PROVIDERS[kind].keyUrl} target="_blank" rel="noreferrer" className="block text-[11px] text-primary hover:underline">
+              Get a key at {new URL(PROVIDERS[kind].keyUrl!).hostname}
+            </a>
+          )}
           <Field label="Model">
             <input className={inputClass} value={draft.byok.model} onChange={(e) => setByok({ model: e.target.value })} placeholder={PROVIDERS[kind].model} spellCheck={false} />
           </Field>
