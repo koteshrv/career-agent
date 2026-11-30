@@ -14,18 +14,21 @@ export function GithubMark({ className }: { className?: string }) {
 
 const MIN_STARS_SHOWN = 10;
 
-/** Header link to the public repo; on the hosted site it also shows the star count once GitHub has answered (nothing if it never does). */
-export function GithubLink() {
+/** The star count once GitHub has answered ('' until then, and under 10 stars, where a small number reads as "nobody uses this"). Hosted only: a self-hosted install makes no third-party calls. */
+export function useStarCount(): { stars: number | null; count: string } {
   const [stars, setStars] = useState<number | null>(null);
   useEffect(() => {
-    // A self-hosted install makes no third-party calls (its CSP allows none).
     if (!HOSTED) return;
     let live = true;
     void loadStars().then((n) => { if (live) setStars(n); });
     return () => { live = false; };
   }, []);
-  // A small count reads as "nobody uses this", so the word stands in until there are a few stars.
-  const count = stars === null || stars < MIN_STARS_SHOWN ? '' : starLabel(stars);
+  return { stars, count: stars === null || stars < MIN_STARS_SHOWN ? '' : starLabel(stars) };
+}
+
+/** Header link to the public repo; on the hosted site it also shows the star count once GitHub has answered (nothing if it never does). */
+export function GithubLink() {
+  const { stars, count } = useStarCount();
   return (
     <a
       href={FRONT_DOOR}

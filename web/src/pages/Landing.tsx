@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { EXTENSION_INSTALL_URL } from '../lib/extensionBridge';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { Search, Check, X, Gift, Upload, Play } from 'lucide-react';
+import { Search, Check, X, Gift, Play, Star, Scale, Container, KeyRound, PackageOpen } from 'lucide-react';
 import { pendingRefLink, pendingRefOffer } from '../lib/referralLink';
 import { Page } from '../components/ui/page';
 import { Button } from '../components/ui/button';
@@ -10,14 +10,13 @@ import { RankingIllustration } from '../components/landing/RankingIllustration';
 import { AutofillDemo } from '../components/AutofillDemo';
 import { CompanyLogo } from '../components/CompanyLogo';
 import { useAuth } from '../context/AuthContext';
-import { useProfileReadyForAi } from '../lib/profileStorage';
 import { countryName } from '../lib/countries';
 import { useOverview } from '../lib/useOverview';
 import { label, type Overview } from '../lib/stats';
 import { extractSectorLandingStats } from '../lib/sectorApi';
 import { cn, fmtBig } from '../lib/utils';
 import { FRONT_DOOR } from '../components/SiteFooter';
-import { GithubMark } from '../components/GithubLink';
+import { GithubMark, useStarCount } from '../components/GithubLink';
 
 /** Known Indian city names (lowercase) used to surface Indian cities first from overview.by_city without extra API calls. */
 const INDIA_CITIES = new Set([
@@ -115,8 +114,7 @@ function ProductPreview() {
 /** The hero: resume upload CTA, one search box, and quick-search chips (India and its cities first, then other countries). */
 function Hero({ data, totals }: { data?: Overview; totals?: { active_jobs: number; companies: number } }) {
   const navigate = useNavigate();
-  const { session } = useAuth();
-  const profileReady = useProfileReadyForAi();
+  const { stars, count } = useStarCount();
   const [q, setQ] = useState('');
   const n = (v: number) => v.toLocaleString('en-IN');
   const name = (k: string) => label(k).replace(/^It /, 'IT '); // "it_support_infra" -> "IT support infra"
@@ -141,12 +139,16 @@ function Hero({ data, totals }: { data?: Overview; totals?: { active_jobs: numbe
   return (
     <div className="relative">
     <div className="relative mx-auto max-w-[760px] text-center">
-      <p className="mb-4 flex items-center justify-center gap-2 text-sm text-muted-foreground">
-        <span className="rounded-full border border-border-strong px-2 py-0.5 text-xs font-medium text-foreground">Beta</span>
+      <p className="mb-4 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+        <span className="rounded-full border border-border-strong px-2 py-0.5 text-xs font-medium text-foreground">Open source</span>
+        <span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">Beta</span>
         <span>New and improving. <Link to="/report" className={a}>Send feedback</Link></span>
       </p>
-      <h1 className="text-[32px] font-semibold leading-[1.08] tracking-[-0.02em] text-foreground sm:text-[48px]">Every job, straight from the company.</h1>
-      <p className="mx-auto mt-4 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">
+      <h1 className="text-balance text-[32px] font-semibold leading-[1.08] tracking-[-0.02em] text-foreground sm:text-[48px]">Every job, straight from the company.</h1>
+      <p className="mx-auto mt-4 max-w-[52ch] text-xl leading-relaxed text-foreground">
+        Open source job search that puts your data and control first.
+      </p>
+      <p className="mx-auto mt-3 max-w-[56ch] text-base leading-relaxed text-muted-foreground">
         {totals ? (
           <>{n(totals.active_jobs)} open jobs from {n(totals.companies)} company career sites worldwide, remote included. </>
         ) : (
@@ -157,27 +159,44 @@ function Hero({ data, totals }: { data?: Overview; totals?: { active_jobs: numbe
         )}
         Scored against your resume, with the skills you bring and the ones each role still wants.
       </p>
-      <div className="mt-7 flex justify-center">
-        {session && !profileReady ? (
-          <Button
-            type="button"
-            variant="primary"
-            size="lg"
-            onClick={() => window.dispatchEvent(new CustomEvent('open_onboarding_modal'))}
-            className="h-auto min-h-11 max-w-full whitespace-normal px-6 py-2.5 text-center"
-          >
-            <Upload aria-hidden="true" />
-            Upload your resume, see your ranked jobs
-          </Button>
-        ) : (
-          <Button asChild variant="primary" size="lg" className="h-auto min-h-11 max-w-full whitespace-normal px-6 py-2.5 text-center">
-            <Link to={session ? '/matches' : '/signin?next=%2Fjobs'}>
-              <Upload aria-hidden="true" />
-              Upload your resume, see your ranked jobs
-            </Link>
-          </Button>
-        )}
+      <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+        <Button asChild variant="primary" size="lg" className="h-auto min-h-11 px-6 py-2.5">
+          <Link to="/signin?next=%2Fjobs">Get started</Link>
+        </Button>
+        <Button asChild variant="secondary" size="lg" className="h-auto min-h-11 px-6 py-2.5">
+          <a href="/docs/quickstart">Self-host it free</a>
+        </Button>
+        <a
+          href={FRONT_DOOR}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={count ? `View on GitHub, ${stars?.toLocaleString('en-US')} stars` : 'View on GitHub'}
+          className="relative hit inline-flex h-11 items-center gap-2 rounded-lg border border-border-strong bg-card px-4 text-base text-foreground hover:bg-muted"
+        >
+          <GithubMark className="size-5 shrink-0" />
+          <span>View on GitHub</span>
+          {count && (
+            <span aria-hidden="true" className="inline-flex items-center gap-1 border-l border-border pl-2 text-sm tabular-nums text-muted-foreground">
+              <Star className="size-3.5" />{count}
+            </span>
+          )}
+        </a>
       </div>
+      <a
+        href={FRONT_DOOR}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="mx-auto mt-5 flex w-fit max-w-full items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 text-left hover:bg-muted"
+      >
+        <GithubMark className="size-8 shrink-0 text-foreground" />
+        <span className="min-w-0">
+          <span className="block text-base font-medium text-foreground">Open source on GitHub</span>
+          <span className="block text-sm text-muted-foreground">{count ? `${count} stars. ` : ''}AGPL-3.0 and MIT. Read the code, run it, change it.</span>
+        </span>
+      </a>
+      <p className="mt-3 text-sm text-muted-foreground">
+        Not sure which? <a href="#open-source" className={a}>Compare the hosted site and self-hosting</a>.
+      </p>
       <form
         role="search"
         action="/jobs"
@@ -195,13 +214,6 @@ function Hero({ data, totals }: { data?: Overview; totals?: { active_jobs: numbe
         <Button type="submit" variant="secondary" size="lg" className="h-12 shrink-0 px-5 sm:px-6">Search</Button>
       </form>
       <p className="mt-3 text-sm text-muted-foreground">Free to search. No signup. We never submit applications for you.</p>
-      <p className="mt-2 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-        <span><GithubMark className="mr-1.5 inline size-4 align-text-bottom" /><span className="font-medium text-foreground">Open source.</span> Self-host for free, or use careeragent.fyi.</span>
-        <span className="flex gap-x-3">
-          <a href={FRONT_DOOR} target="_blank" rel="noopener noreferrer" className={a}>GitHub</a>
-          <a href="/docs/quickstart" className={a}>Self-hosting guide</a>
-        </span>
-      </p>
       <ProductPreview />
       <div className="mx-auto mt-6 flex min-h-[192px] sm:min-h-[72px] max-w-[760px] flex-wrap justify-center gap-2">
         {hasLoadedChips ? (
@@ -255,6 +267,30 @@ function Hero({ data, totals }: { data?: Overview; totals?: { active_jobs: numbe
       <LogoRow />
     </div>
     </div>
+  );
+}
+
+/** The promise in four lines, under the hero. */
+function DataStrip() {
+  const points: [React.ComponentType<{ className?: string; 'aria-hidden'?: 'true' }>, string, string][] = [
+    [Scale, 'Open source', 'AGPL-3.0 for the API, web app and crawler; MIT for the extension and tooling.'],
+    [Container, 'Self-host in one command', 'docker compose up runs the whole stack on your machine.'],
+    [KeyRound, 'Bring your own AI', 'Use your own API key, a local model, or the AI CLI you already pay for.'],
+    [PackageOpen, 'No lock-in', 'Export your account data any time.'],
+  ];
+  return (
+    <section aria-labelledby="data-rules" className="mx-auto mt-14 max-w-[1100px]">
+      <h2 id="data-rules" className="text-center text-2xl font-semibold tracking-tight text-foreground">Your data, your rules.</h2>
+      <ul className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {points.map(([Icon, t, d]) => (
+          <li key={t} className="rounded-xl border border-border bg-card p-4">
+            <Icon aria-hidden="true" className="size-5 text-muted-foreground" />
+            <h3 className="mt-2 text-base font-medium text-foreground">{t}</h3>
+            <p className="mt-1 text-sm leading-snug text-muted-foreground">{d}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -434,10 +470,11 @@ export function Landing() {
       <InviteBanner />
       <div>
         <Hero data={overview} totals={totals} />
+        <DataStrip />
         <Catalogue data={overview} />
       </div>
 
-      <Band id="open-source" title="Use the cloud, or run it yourself." intro="CareerAgent is open source: the API, web app, crawler and extension are all public. Pick the hosted site and skip the setup, or run the same code on your own computer.">
+      <Band id="open-source" title="Use the cloud, or run it yourself." intro="CareerAgent is open source: the API, web app, crawler and extension are all public. Pick the hosted site and skip the setup, or run the same code on your own computer. Your export from either one is yours to keep.">
         <div className="mx-auto grid max-w-[900px] gap-4 md:grid-cols-2">
           <section aria-label="careeragent.fyi (hosted)" className="flex flex-col rounded-xl border border-border bg-card p-6">
             <h3 className="text-lg font-medium text-foreground">careeragent.fyi</h3>
