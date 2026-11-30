@@ -20,6 +20,8 @@ import { spawn, execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
 export const VERSION = '0.1.0';
+/** CareerAgent's Chrome extension: the Web Store id and the pinned development id. */
+export const EXTENSION_ORIGINS = ['chrome-extension://flinemhgajjplodcfjnplecffnilcnoi', 'chrome-extension://plkniphjimejobodnkckdjndalimcicp'];
 const MAX_BODY = 1024 * 1024; // 1 MB of JSON
 const MAX_OUTPUT = 2 * 1024 * 1024; // 2 MB of CLI stdout
 
@@ -316,8 +318,12 @@ export function createHandler({ token, clis, timeoutMs = 180_000, concurrency = 
     try {
       // Docker networks can come and go while the bridge runs: re-read the subnets unless the caller fixed them.
       if (!allowedPeer(req.socket.remoteAddress, subnets ?? dockerSubnets())) { status = 403; return oaiError(res, 403, 'forbidden peer'); }
-      // A browser always sends Origin on cross-origin requests; nothing legitimate here is a browser.
-      if (req.headers.origin) { status = 403; return oaiError(res, 403, 'browser requests are not accepted'); }
+      // A browser always sends Origin on cross-origin requests; nothing legitimate here is a web page. The one exception
+      // is the CareerAgent extension itself (its two fixed ids), which the user installed and which holds the token.
+      const origin = req.headers.origin;
+      if (origin && !EXTENSION_ORIGINS.includes(origin)) { status = 403; return oaiError(res, 403, 'browser requests are not accepted'); }
+      if (origin) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Access-Control-Allow-Headers', 'authorization, content-type'); res.setHeader('Vary', 'Origin'); }
+      if (req.method === 'OPTIONS') { status = 204; res.writeHead(204); return res.end(); }
       if (url.pathname === '/health') return send(res, 200, { ok: true, version: VERSION });
       if (!tokenOk(req.headers.authorization, token)) { status = 401; return oaiError(res, 401, 'missing or wrong bearer token', 'authentication_error'); }
       if (req.method === 'GET' && url.pathname === '/v1/models') {
