@@ -1,11 +1,19 @@
 import crypto from 'node:crypto';
+import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pool } from '../src/db';
 import { setLogoFetchOverride } from '../src/logos';
 
 const { default: app } = await import('../src/app');
 
-const samplePng = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2d450000000049454e44ae426082', 'hex');
+// Logos are stored as webp and a logo under 64px is served only with ?allow_low=1 (src/logoImage.ts), so the samples are 128px:
+// a PNG, as a site sends it, and the webp the endpoint stores and serves.
+// Not one flat colour: a blank or single-colour image is rejected as a placeholder (isPlaceholderOrBlankImage).
+const raw = Buffer.alloc(128 * 128 * 4);
+for (let i = 0; i < 128 * 128; i++) raw.set([(i * 7) % 256, (i >> 7) * 2, 128, 255], i * 4);
+const sample = () => sharp(raw, { raw: { width: 128, height: 128, channels: 4 } });
+const samplePng = await sample().png().toBuffer();
+const sampleWebp = await sample().webp().toBuffer();
 
 describe('GET /v1/logos/:company (DB integration)', () => {
   beforeAll(async () => {
@@ -31,17 +39,17 @@ describe('GET /v1/logos/:company (DB integration)', () => {
     const key = 'razorpay';
     await pool.query(
       `INSERT INTO company_logos (company_key, content_type, bytes, fetched_at, not_found)
-       VALUES ($1, 'image/png', $2, NOW(), FALSE)
+       VALUES ($1, 'image/webp', $2, NOW(), FALSE)
        ON CONFLICT (company_key) DO UPDATE SET bytes = EXCLUDED.bytes`,
-      [key, samplePng]
+      [key, sampleWebp]
     );
 
     const res = await app.inject({ method: 'GET', url: '/v1/logos/razorpay' });
     expect(res.statusCode).toBe(200);
-    expect(res.headers['content-type']).toBe('image/png');
+    expect(res.headers['content-type']).toBe('image/webp');
     expect(res.headers['cache-control']).toBe('public, max-age=2592000, immutable');
     expect(res.headers['etag']).toBeDefined();
-    expect(res.rawPayload).toEqual(samplePng);
+    expect(res.rawPayload).toEqual(sampleWebp);
 
     // ETag 304 Not Modified
     const etag = res.headers['etag'] as string;
@@ -56,7 +64,7 @@ describe('GET /v1/logos/:company (DB integration)', () => {
   it('normalises company param (lower and trim)', async () => {
     const res = await app.inject({ method: 'GET', url: '/v1/logos/%20%20Razorpay%20%20' });
     expect(res.statusCode).toBe(200);
-    expect(res.headers['content-type']).toBe('image/png');
+    expect(res.headers['content-type']).toBe('image/webp');
   });
 
   it('serves 404 for negative-cached company without hitting network', async () => {
@@ -94,7 +102,7 @@ describe('GET /v1/logos/:company (DB integration)', () => {
 
     const res = await app.inject({ method: 'GET', url: '/v1/logos/example%20direct' });
     expect(res.statusCode).toBe(200);
-    expect(res.headers['content-type']).toBe('image/png');
+    expect(res.headers['content-type']).toBe('image/webp'); // a fetched PNG is stored and served as webp
     expect(fetchCount).toBeGreaterThanOrEqual(1);
 
     // Second call should hit DB cache and not invoke fetchOverride again

@@ -2,7 +2,8 @@ import fs from 'fs';
 import { Client } from 'pg';
 import { isAtsOrAggregatorHost, extractDomainFromUrl, looselyMatchesCompany } from '../src/logos';
 
-const DATABASE_URL = process.env.DATABASE_URL || 'postgres://careeragent:REMOVED@127.0.0.1:5432/careeragent';
+const DATABASE_URL = process.env.DATABASE_URL;
+if (!DATABASE_URL) throw new Error('Set DATABASE_URL');
 
 // Mail providers to drop
 export const FREE_MAIL_PROVIDERS = new Set([

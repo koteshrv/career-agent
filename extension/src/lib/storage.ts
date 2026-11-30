@@ -417,7 +417,7 @@ async function writeResumes(list: StoredResume[]): Promise<ResumeMeta[]> {
 }
 
 export async function addResume(resume: StoredResume): Promise<ResumeMeta[]> {
-  const id = resume.id ?? `r_${Date.now().toString(36)}`;
+  const id = resume.id ?? `r_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`; // two saves in one ms must not collide
   const kind = resume.kind ?? 'pdf';
   const others = (await listResumes()).filter((r) => r.id !== id);
   const forUploads = kind === 'pdf' && (resume.forUploads || !others.some((r) => r.forUploads));

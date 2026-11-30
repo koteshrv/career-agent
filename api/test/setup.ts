@@ -1,5 +1,5 @@
 import { once } from 'node:events';
-import { afterAll, afterEach, beforeAll, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest';
 
 /**
  * Runs before each test file is loaded. Everything below MUST set
@@ -44,6 +44,15 @@ beforeAll(async () => {
   const counters = await redis.keys('ratelimit:*');
   if (counters.length > 0) await redis.del(...counters);
 }, 30_000);
+
+// The warm cache keeps a Redis copy (warm:*, src/warm.ts) that resetWarm() does not touch: a search answered in one test, or in an
+// earlier run, would be served to the next test that asks the same question over different rows.
+beforeEach(async () => {
+  const { redis } = await import('../src/redis');
+  if (redis.status !== 'ready') return;
+  const warm = await redis.keys('warm:*');
+  if (warm.length > 0) await redis.del(...warm);
+});
 
 afterEach(() => {
   vi.restoreAllMocks();

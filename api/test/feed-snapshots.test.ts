@@ -3,7 +3,7 @@ import app from '../src/app';
 import { config } from '../src/config';
 import { pool } from '../src/db';
 import { refreshFeedSnapshots, snapKeyFor } from '../src/feedSnapshots';
-import { resetWarm } from '../src/warm';
+import { resetWarmEverywhere } from './helpers';
 
 /** Feed snapshots (src/feedSnapshots.ts): same pages as the live query, fallbacks, idempotent refresh, cron auth. */
 const CRON = { 'x-cron-token': 'cron-secret' };
@@ -17,7 +17,7 @@ beforeAll(async () => {
   config.loadtestApiKey = 'snap-test-key';
 });
 beforeEach(async () => {
-  resetWarm();
+  await resetWarmEverywhere();
   await pool.query('TRUNCATE jobs, feed_snapshot_meta, feed_snapshot_rows CASCADE');
   // Skewed: a few big employers, grouped duplicates, three countries (+ null-country India by location), three workplace types,
   // postings from 1 minute to 40 days old, some closed or hidden.
@@ -45,7 +45,7 @@ describe('feed snapshots', () => {
     expect(await pool.query('SELECT 1 FROM feed_snapshot_meta')).toHaveProperty('rowCount', 0);
     const run = await refreshFeedSnapshots({ budgetMs: 120_000 });
     expect(run).toMatchObject({ failed: 0, remaining: 0 });
-    resetWarm();
+    await resetWarmEverywhere();
     for (const c of COMBOS) for (const o of PAGES) {
       const snap = await get(`${c}&limit=20&offset=${o}`);
       const want = live[`${c}@${o}`];
@@ -62,15 +62,15 @@ describe('feed snapshots', () => {
     const liveIds = ids(await get(q));
     // Swap the first two ranks in the stored list: the snapshot path must show it.
     for (const [from, to] of [[0, -1], [1, 0], [-1, 1]]) await pool.query(`UPDATE feed_snapshot_rows SET pos = $2 WHERE key = 'IN||0' AND pos = $1`, [from, to]);
-    resetWarm();
+    await resetWarmEverywhere();
     expect(ids(await get(q)).slice(0, 2)).toEqual([liveIds[1], liveIds[0]]);
     // Stale (older than 30 min): the live order is back.
     await pool.query(`UPDATE feed_snapshot_meta SET built_at = NOW() - INTERVAL '31 minutes'`);
-    resetWarm();
+    await resetWarmEverywhere();
     expect(ids(await get(q))).toEqual(liveIds);
     // Not snapshot-able: a city, a keyword, past the depth, other order. The swap never shows.
     await pool.query(`UPDATE feed_snapshot_meta SET built_at = NOW()`);
-    resetWarm();
+    await resetWarmEverywhere();
     expect(ids(await get('country=IN&location=Atlantis&limit=20'))).toHaveLength(0);
     expect(snapKeyFor({ qTerms: [], countries: ['IN'], sort: 'diverse', limit: 20, offset: 0 })).toBe('IN||0');
     expect(snapKeyFor({ qTerms: ['a'], countries: ['IN'], sort: 'relevance', limit: 20, offset: 0 })).toBeNull();
@@ -87,7 +87,7 @@ describe('feed snapshots', () => {
     await refreshFeedSnapshots({ budgetMs: 120_000 });
     const first = ids(await get('country=IN&limit=20'))[0];
     await pool.query(`UPDATE jobs SET status = 'expired' WHERE id = $1`, [first]);
-    resetWarm();
+    await resetWarmEverywhere();
     expect(ids(await get('country=IN&limit=20'))).not.toContain(first);
   });
 

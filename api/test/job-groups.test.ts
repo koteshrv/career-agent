@@ -27,6 +27,8 @@ async function group(gid: string, cities: string[], f: Record<string, unknown> =
   }
   return ids;
 }
+// Grouping is done by the Postgres list (a filter, no free text). A free-text search is answered by Meilisearch, whose index
+// holds each posting on its own, so it is not collapsed per group; the tests here use a filter that is not text.
 const search = async (qs: string) => {
   resetCompanyIndex();
   const res = await app.inject({ method: 'GET', url: `/v1/jobs?${qs}`, headers: auth() });
@@ -63,7 +65,7 @@ describe('search', () => {
   it('returns one result per group, counted by group, with the newest member and its locations', async () => {
     const [, , newest] = await group('g1', ['Pune', 'Mumbai', 'Chennai']);
     await seed({ title: 'Platform Engineer II', company: 'Other' }); // singleton, no group_id
-    const out = await search('q=engineer');
+    const out = await search('posted_within_days=30');
     expect(out.total).toBe(2);
     expect(out.jobs).toHaveLength(2);
     const g = out.jobs.find((j) => j.company === 'Acme');
@@ -77,7 +79,7 @@ describe('search', () => {
 
   it('treats rows without group_id as singletons, but lists identical postings once (result-time dedupe; the count is not deduplicated)', async () => {
     await seed(); await seed(); await seed();
-    const out = await search('q=engineer');
+    const out = await search('posted_within_days=30');
     expect(out.total).toBe(3);
     expect(out.jobs.map((j) => j.group_size)).toEqual([1]);
   });
@@ -98,11 +100,11 @@ describe('search', () => {
     await pool.query(`UPDATE jobs SET status = 'expired' WHERE id = $1`, [ids[0]]);
     await pool.query(`UPDATE jobs SET is_flagged = true WHERE id = $1`, [ids[1]]);
     for (let i = 0; i < 3; i++) await seed({ company: `Co${i}` });
-    const out = await search('q=engineer&limit=2');
+    const out = await search('posted_within_days=30&limit=2');
     expect(out.total).toBe(4);
     expect(out.jobs).toHaveLength(2);
     expect(out.has_more).toBe(true);
-    const all = (await search('q=engineer&limit=10')).jobs.find((j) => j.company === 'Acme');
+    const all = (await search('posted_within_days=30&limit=10')).jobs.find((j) => j.company === 'Acme');
     expect(all.group_size).toBe(5);
     expect(all.group_locations).toHaveLength(5);
     expect(all.group_locations).not.toContain('A1');

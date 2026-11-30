@@ -13,26 +13,14 @@ import app, {
 } from '../src/app';
 import { DB, pool } from '../src/db';
 import { checkRateLimit, redis } from '../src/redis';
+import { authHook, useMeili } from './helpers';
 import { chargeQuota, quotaLimits, resultCaps, secondsToUtcMidnight } from '../src/quota';
 
-let testJwt: string;
-
-// Add the hook BEFORE app boots
-app.addHook('onRequest', async (request, reply) => {
-  // If a test specifically requests no auth, it passes '' as the header
-  if (request.headers.authorization === '') {
-    delete request.headers.authorization;
-    return;
-  }
-  if (!request.headers.authorization && testJwt) {
-    request.headers.authorization = `Bearer ${testJwt}`;
-  }
-});
+authHook(app);
+useMeili(app);
 
 beforeAll(async () => {
   await app.ready();
-  // Generate a valid JWT for the test suite using the now-loaded jwt plugin
-  testJwt = (app as any).jwt.sign({ human: true, ip: 'test-ip-hash' }, { expiresIn: '1h' });
 });
 
 /** Inserts an active job straight into the canonical table, as the importer does. */
@@ -54,8 +42,20 @@ async function seedJob(fields: Record<string, unknown>): Promise<string> {
   return id;
 }
 
-const searchTitles = async (url: string): Promise<string[]> =>
-  (await app.inject({ method: 'GET', url })).json().jobs.map((j: any) => j.title);
+// Free text is answered from the India index, which holds jobs in India (country IN, or no country and an Indian place).
+// The rows these tests insert have neither, so a text search puts them in India first (the other filters read Postgres).
+// resetCompanyIndex() empties the in-process cache; the Redis copy (warm:*, src/warm.ts) outlives it, so a test that changes rows and
+// expects fresh answers mid-test clears both.
+const resetWarmCaches = async () => {
+  resetCompanyIndex();
+  const keys = await redis.keys('warm:*');
+  if (keys.length > 0) await redis.del(...keys);
+};
+
+const searchTitles = async (url: string): Promise<string[]> => {
+  if (/[?&]q=/.test(url)) await pool.query(`UPDATE jobs SET country_code = 'IN' WHERE country_code IS NULL`);
+  return (await app.inject({ method: 'GET', url })).json().jobs.map((j: any) => j.title);
+};
 
 beforeEach(async () => {
   resetCompanyIndex();
@@ -216,7 +216,7 @@ describe('GET /v1/jobs - Search & Facets', () => {
     expect(resIndia.json().jobs[0].company).toBe('Onsite Co');
   });
 
-  it('scores comma-separated keywords in q as alternatives (every job with any term, the jobs with all of them first), across title, company, description, and AI metadata', async () => {
+  it('searches comma-separated keywords as one query: the jobs with every term first, then the jobs with the leading ones, across title, company, description, and AI metadata', async () => {
     await DB.prepare(
       `INSERT INTO jobs (id, job_fingerprint, company, title, url, structured_metadata)
        VALUES (?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?)`
@@ -227,15 +227,11 @@ describe('GET /v1/jobs - Search & Facets', () => {
     ).run();
     await seedJob({ title: 'Java Data Engineer', structured_metadata: JSON.stringify({ tech_stack: ['Python'] }) });
 
-    // Two keyword chips, as the web sends them ("java, python"): the job with both first, then the ones with one.
-    const both = await searchTitles('/v1/jobs?q=java,%20python');
-    expect(both[0]).toBe('Java Data Engineer');
-    expect(both.sort()).toEqual(['Data Scientist', 'Java Architect', 'Java Data Engineer']);
-    const three = await searchTitles('/v1/jobs?q=java,%20python,%20react');
-    expect(three[0]).toBe('Java Data Engineer');
-    expect(three).toHaveLength(4);
-    // match=any is the old switch for what is now the only behaviour.
-    expect((await searchTitles('/v1/jobs?q=java,%20python&match=any')).sort()).toEqual(['Data Scientist', 'Java Architect', 'Java Data Engineer']);
+    // Two keyword chips, as the web sends them ("java, python"): the job with both first. Meilisearch drops words from the right
+    // when nothing has them all (matchingStrategy last), so then the jobs with the leading word follow; "python" alone no longer counts.
+    expect(await searchTitles('/v1/jobs?q=java,%20python')).toEqual(['Java Data Engineer', 'Java Architect']);
+    expect(await searchTitles('/v1/jobs?q=java,%20python,%20react')).toEqual(['Java Data Engineer', 'Java Architect']);
+    expect(await searchTitles('/v1/jobs?q=python,%20java')).toEqual(['Java Data Engineer', 'Data Scientist']);
     // must_skills is the one hard requirement (jobs.skills, or the text of a job without them).
     await DB.prepare(`UPDATE jobs SET skills = ARRAY['python'] WHERE title = 'Java Data Engineer'`).run();
     expect(await searchTitles('/v1/jobs?q=java&must_skills=python')).toEqual(['Java Data Engineer']);
@@ -324,49 +320,45 @@ describe('GET /v1/jobs - Search & Facets', () => {
     expect(res.json().limit).toBe(20);
   });
 
-  it('pages the unfiltered feed only through its 100 postings, rejecting deeper pagination with HTTP 400', async () => {
+  it('pages the unfiltered feed only through its 200 postings, rejecting deeper pagination with HTTP 400', async () => {
     const res = await app.inject({
       method: 'GET',
-      url: '/v1/jobs?offset=90&limit=20', // 90 + 20 = 110 > 100
+      url: '/v1/jobs?offset=190&limit=20', // 190 + 20 = 210 > 200
     });
     expect(res.statusCode).toBe(400);
     expect(res.json().error).toContain('Search depth limit reached');
 
-    const within = await app.inject({ method: 'GET', url: '/v1/jobs?offset=80&limit=20' });
+    const within = await app.inject({ method: 'GET', url: '/v1/jobs?offset=180&limit=20' });
     expect(within.statusCode).toBe(200);
   });
 
-  it('matches whole words with stemming, across title, description and metadata', async () => {
+  it('matches words (a whole word before a longer one that starts with it), across title, description and metadata', async () => {
     await seedJob({ title: 'JavaScript Developer' });
     await seedJob({ title: 'Java Architect' });
     await seedJob({ title: 'Platform Engineer', cleaned_description: 'We run everything on Kubernetes.' });
     await seedJob({ title: 'Data Analyst', structured_metadata: JSON.stringify({ tech_stack: ['Tableau'] }) });
 
-    expect(await searchTitles('/v1/jobs?q=java')).toEqual(['Java Architect']);
+    // Meilisearch matches the start of the last word, so `java` also finds JavaScript, after the exact word.
+    expect(await searchTitles('/v1/jobs?q=java')).toEqual(['Java Architect', 'JavaScript Developer']);
     expect(await searchTitles('/v1/jobs?q=kubernetes')).toEqual(['Platform Engineer']);
     expect(await searchTitles('/v1/jobs?q=tableau')).toEqual(['Data Analyst']);
-    expect(await searchTitles('/v1/jobs?q=engineers')).toEqual(['Platform Engineer']);
-    // No job has both words: the jobs with one of them, and the response says so (search.mode, which words matched how many jobs).
+    // No job has both words: the words are dropped from the right until something matches (the Postgres partial mode is gone).
     for (const q of ['platform%20architect', 'platform,architect']) {
       const res = await app.inject({ method: 'GET', url: `/v1/jobs?q=${q}` });
-      expect(res.json().jobs.map((j: any) => j.title).sort()).toEqual(['Java Architect', 'Platform Engineer']);
-      expect(res.json().search).toMatchObject({ mode: 'partial', terms: [{ term: 'platform', jobs: 1 }, { term: 'architect', jobs: 1 }] });
-      expect(res.json().search.suggestions.length).toBeGreaterThan(0);
-      expect(res.json().total).toBe(2); // the count follows the list
+      expect(res.json().jobs.map((j: any) => j.title)).toEqual(['Platform Engineer']);
     }
     // Nothing has any word: mode none, not an error.
     expect((await app.inject({ method: 'GET', url: '/v1/jobs?q=zzzqqq%20plorbx' })).json()).toMatchObject({ jobs: [], total: 0, search: { mode: 'none' } });
   });
 
-  it('finds a word that appears in the raw posting but not in its AI summary', async () => {
-    await seedJob({
-      title: 'Cloud Engineer',
-      cleaned_description: 'Run our platform reliably.',
-      raw_description: 'Run our platform reliably. Nice to have: Terraform and Salesforce experience.',
-    });
+  it('finds a word in the raw posting when the job has no AI summary, and in the summary when it has one', async () => {
+    // The index holds the summary, or the raw posting where there is none (jobToMeiliDoc / the sync query).
+    await seedJob({ title: 'Cloud Engineer', raw_description: 'Run our platform reliably. Nice to have: Terraform and Salesforce experience.' });
+    await seedJob({ title: 'Data Engineer', cleaned_description: 'Run our pipelines reliably.', raw_description: 'Run our pipelines. Nice to have: Snowflake.' });
 
     expect(await searchTitles('/v1/jobs?q=terraform')).toEqual(['Cloud Engineer']);
-    expect(await searchTitles('/v1/jobs?q=reliably')).toEqual(['Cloud Engineer']);
+    expect((await searchTitles('/v1/jobs?q=reliably')).sort()).toEqual(['Cloud Engineer', 'Data Engineer']);
+    expect(await searchTitles('/v1/jobs?q=snowflake')).toEqual([]);
   });
 
   it('runs text search through the GIN index even when the planner would rather scan the table', async () => {
@@ -847,7 +839,7 @@ describe('GET /v1/companies - What the index covers', () => {
     await seedJob({ company: 'Newcomer', title: 'Role' });
     expect((await companies()).json().totals.companies).toBe(3);
 
-    resetCompanyIndex();
+    await resetWarmCaches();
     expect((await companies()).json().totals.companies).toBe(4);
   });
 
@@ -986,22 +978,22 @@ describe('GET /v1/jobs - feed cache', () => {
     await titles('/v1/jobs?country=IN', ip);
     expect(Number(await redis.get('ratelimit:quota-rows:ip:198.51.100.71'))).toBe(1);
 
-    resetCompanyIndex();
+    await resetWarmCaches();
     expect((await titles('/v1/jobs')).sort()).toEqual(['First', 'Second']);
   });
 });
 
 describe('GET /v1/seo/jobs/:id', () => {
-  it('shows an excerpt and a link on the page, with the whole posting only in the JobPosting data', async () => {
+  it('shows the whole posting and a link on the page, and the JobPosting data carries it as HTML', async () => {
     const description = `Start ${'word '.repeat(400)}SECRET_TAIL`;
     const id = await seedJob({ title: 'Engineer', company: 'Acme', country_code: 'IN', cleaned_description: description });
     const res = await app.inject({ method: 'GET', url: `/v1/seo/jobs/${id}` });
     expect(res.statusCode).toBe(200);
-    expect(res.body.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, '')).not.toContain('SECRET_TAIL');
+    expect(res.body.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, '')).toContain('SECRET_TAIL'); // full description since aadce8ca
     expect(res.body).toContain(`<a href="https://careeragent.fyi/jobs/${id}">View on CareerAgent</a>`);
     const ld = JSON.parse(res.body.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]);
-    expect(ld.description.endsWith('SECRET_TAIL')).toBe(true); // Google asks for the full description
-    expect(ld.description.startsWith('Start word')).toBe(true);
+    expect(ld.description.endsWith('SECRET_TAIL</p>')).toBe(true); // Google asks for the full description, as HTML
+    expect(ld.description.startsWith('<p>Start word')).toBe(true);
     expect(ld.jobLocation.address.addressCountry).toBe('IN');
     // An on-site job with no country gets no JobPosting rather than a guessed place.
     const noCountry = await seedJob({ title: 'Engineer', cleaned_description: 'Short' });
@@ -1013,7 +1005,7 @@ describe('GET /v1/seo/jobs/:id', () => {
     const res = await app.inject({ method: 'GET', url: `/v1/seo/jobs/${id}` });
     const ld = JSON.parse(res.body.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]);
     expect(ld.jobLocation.address.addressCountry).toBe('IN');
-    expect(ld.description).toBe('Short');
+    expect(ld.description).toBe('<p>Short</p>');
   });
 });
 
@@ -1214,7 +1206,7 @@ describe('GET /v1/jobs - result caps, daily quotas and per-account rate limits',
     const res = await app.inject({ method: 'GET', url: '/v1/jobs/default', headers: { ...ip, authorization: '' } });
     expect(res.statusCode).toBe(200);
     expect(res.headers['cache-control']).toBe(DEFAULT_FEED_CACHE);
-    expect(res.json()).toMatchObject({ success: true, limit: 100, offset: 0, has_more: false });
+    expect(res.json()).toMatchObject({ success: true, limit: 200, offset: 0, has_more: false });
     expect(res.json().jobs).toHaveLength(1); // one per company
     const cookie = await signIn('free');
     const signedIn = await app.inject({ method: 'GET', url: '/v1/jobs/default', headers: { ...ip, cookie } });
@@ -1227,7 +1219,8 @@ describe('GET /v1/jobs - result caps, daily quotas and per-account rate limits',
     expect(await redis.keys('ratelimit:quota-rows:user:*')).toEqual([]);
   });
 
-  it('caps one search at 20 results signed out, flagging capped with reason sign_in', async () => {
+  it('caps one search at its tier\'s results signed out, flagging capped with reason sign_in', async () => {
+    resultCaps.anon = 20;
     for (let i = 0; i < 30; i++) await seedJob({ title: `Extra ${i}` });
     const ip = { 'x-trusted-client-ip': '198.51.100.81' };
     const first = (await search(ip, '/v1/jobs?company=Seed&limit=50')).json();
@@ -1277,19 +1270,19 @@ describe('GET /v1/jobs - result caps, daily quotas and per-account rate limits',
     expect((await search({ ...ip, cookie: await signIn('free') })).statusCode).toBe(200);
   });
 
-  it('charges one row per signed-out job detail, on a day of its own', async () => {
+  it('charges one row per signed-out job detail, from the same day as the rows searches serve', async () => {
     quotaLimits.anon = 2;
     const ip = { 'x-trusted-client-ip': '198.51.100.61' };
     const id = await seedJob({ title: 'Detail' });
     const detail = (headers: Record<string, string>, jobId = id) => app.inject({ method: 'GET', url: `/v1/jobs/${jobId}`, headers });
-    expect((await search(ip)).statusCode).toBe(200); // a search, not rows
+    expect((await search(ip, '/v1/jobs?company=Nobody')).statusCode).toBe(200); // a search that serves no rows costs none
     expect((await detail(ip)).statusCode).toBe(200); // 1 used
     expect((await detail(ip, crypto.randomUUID())).statusCode).toBe(404); // nothing served, nothing charged
     expect((await detail(ip)).statusCode).toBe(200); // 2 used
     const over = await detail(ip);
     expect(over.statusCode).toBe(429);
     expect(over.json().code).toBe('daily_quota');
-    expect((await search(ip)).statusCode).toBe(200);
+    expect((await search(ip)).statusCode).toBe(429); // searches draw on the same rows
   });
 
   it("doesn't count a detail opened from the account's own matches; an unverified ?from=matches counts", async () => {

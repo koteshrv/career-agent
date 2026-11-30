@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import app, { computeJobFingerprint, hashClientIp } from '../src/app';
 import { pool } from '../src/db';
+import { resetSlowCounts } from '../src/saas/admin';
 import { lastMatchRun } from '../src/saas/matching';
 
 const ORIGIN = 'http://localhost:5173';
@@ -30,6 +31,16 @@ const call = (u: U | null, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', 
 const asCookie = (u: U, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, body?: unknown) =>
   app.inject({ method, url, headers: { ...json, cookie: u.cookie }, payload: body === undefined ? undefined : JSON.stringify(body) });
 const as = (method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, body?: unknown) => call(admin, method, url, body);
+// The overview serves cached job counts and refreshes them in the background (slow() in src/saas/admin.ts): drop the cache and
+// wait for fresh ones.
+async function jobCounts(): Promise<{ total: number; active: number; visible: number }> {
+  resetSlowCounts();
+  return vi.waitFor(async () => {
+    const j = (await as('GET', '/v1/admin/overview')).json().jobs;
+    if (j.total == null || j.active == null || j.visible == null) throw new Error('not counted yet');
+    return j;
+  });
+}
 
 async function job(company: string, title: string, url = `https://jobs.example.com/${crypto.randomUUID()}`) {
   const { rows } = await pool.query(
@@ -114,11 +125,12 @@ describe('overview and users', () => {
     await as('POST', `/v1/admin/users/${a.id}/pass`, { plan: 'pro', days: 5 });
     await job('Acme', 'Dev');
     await pool.query(`INSERT INTO app_feedback (user_id, kind, message, ip_hash) VALUES ($1, 'bug', 'hi', 'h')`, [a.id]);
+    const jobs = await jobCounts(); // also lets the other cached counts (embeddings) land
     let o = (await as('GET', '/v1/admin/overview')).json();
     expect(o.users).toMatchObject({ total: 3, signups_24h: 3, signups_7d: 3, by_plan: { free: 2, basic: 0, pro: 1 } }); // basic: always 0, for older admin webs
     expect(o.active_passes).toBe(1);
     expect(o).not.toHaveProperty('early_joiner'); // the early-joiner offer is gone
-    expect(o.jobs).toEqual({ total: 1, active: 1, visible: 1 });
+    expect(jobs).toEqual({ total: 1, active: 1, visible: 1 });
     // CI's Postgres has no pgvector; the counts only exist where the extension does.
     expect(typeof o.embeddings.enabled).toBe('boolean');
     if (o.embeddings.enabled) expect(o.embeddings.needed).toBe(1);
@@ -221,7 +233,7 @@ describe('jobs', () => {
     expect((await as('POST', `/v1/admin/jobs/${j.id}/hide`, { reason: '' })).statusCode).toBe(400);
     const hidden = (await as('POST', `/v1/admin/jobs/${j.id}/hide`, { reason: 'scam' })).json().job;
     expect(hidden).toMatchObject({ hidden_reason: 'admin', hidden_note: 'scam' });
-    expect((await as('GET', '/v1/admin/overview')).json().jobs.visible).toBe(0);
+    expect((await jobCounts()).visible).toBe(0);
     expect((await as('POST', `/v1/admin/jobs/${j.id}/unhide`)).json().job.hidden_reason).toBeNull();
     expect((await as('DELETE', `/v1/admin/jobs/${j.id}`)).statusCode).toBe(204);
     expect((await as('GET', `/v1/admin/jobs/${j.id}`)).statusCode).toBe(404);
@@ -233,13 +245,13 @@ describe('jobs', () => {
     const dry = (await as('POST', '/v1/admin/companies/hide', { company: 'acme corp', reason: 'staffing', dry_run: true })).json();
     expect(dry).toMatchObject({ dry_run: true, count: 2 });
     expect(dry.sample).toHaveLength(2);
-    expect((await as('GET', '/v1/admin/overview')).json().jobs.visible).toBe(3);
+    expect((await jobCounts()).visible).toBe(3);
     const done = (await as('POST', '/v1/admin/companies/hide', { company: 'acme corp', reason: 'staffing' })).json();
     expect(done).toEqual({ dry_run: false, count: 2 });
-    expect((await as('GET', '/v1/admin/overview')).json().jobs.visible).toBe(1);
+    expect((await jobCounts()).visible).toBe(1);
     expect((await as('POST', '/v1/admin/companies/hide', { company: 'acme corp', reason: 'staffing', dry_run: true })).json().count).toBe(0);
     expect((await as('POST', '/v1/admin/companies/unhide', { company: 'Acme Corp' })).json().count).toBe(2);
-    expect((await as('GET', '/v1/admin/overview')).json().jobs.visible).toBe(3);
+    expect((await jobCounts()).visible).toBe(3);
   });
 });
 

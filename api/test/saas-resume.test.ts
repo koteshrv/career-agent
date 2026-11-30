@@ -141,7 +141,7 @@ describe('POST /v1/ai/tailor', () => {
     expect((await getUsage(u.id)).creditsUsed).toBe(3);
     // The model sees an outline by id and the posting as data, never asked for a whole resume.
     expect(lastPrompt).toContain('"e1.1":"Built billing APIs in TypeScript."');
-    expect(lastPrompt).toContain('Do not rewrite the resume');
+    expect(lastPrompt).toContain('You answer with a plan, not a resume');
   });
 
   it('without a base, starts from the whole profile (accomplishments included)', async () => {

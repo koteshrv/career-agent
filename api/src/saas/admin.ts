@@ -130,6 +130,7 @@ async function runTask(task: string, log: FastifyBaseLogger): Promise<Record<str
 // waits 5 min (it used to retry after 10 s, so a count that always timed out ran a 10 s scan on every auto-refresh). null until the first count lands.
 const SLOW_TTL_MS = 5 * 60_000;
 const slowCache = new Map<string, { v: number | null; at: number; busy: boolean }>();
+export const resetSlowCounts = () => slowCache.clear(); // tests
 function slow(key: string, fn: () => Promise<number | null>): number | null {
   const c = slowCache.get(key) ?? { v: null, at: 0, busy: false };
   slowCache.set(key, c);

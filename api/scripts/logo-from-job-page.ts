@@ -1075,9 +1075,8 @@ export async function main() {
     const limit = cliArgs.limit > 0 ? cliArgs.limit : allRows.length - offset;
     targetCompanies = allRows.slice(offset, offset + limit);
   } else {
-    const dbUrl =
-      process.env.DATABASE_URL ||
-      'postgres://careeragent:REMOVED@127.0.0.1:5432/careeragent';
+    const dbUrl = process.env.DATABASE_URL;
+    if (!dbUrl) throw new Error('Set DATABASE_URL');
 
     client = new Client({ connectionString: dbUrl });
     await client.connect();

@@ -596,7 +596,7 @@ describe('/v1/account/node-tokens', () => {
     expect((await check({ 'x-node-token': token })).statusCode).toBe(200);
     expect((await check({ 'x-node-token': `${token}x` })).statusCode).toBe(401);
     expect((await check({ 'x-node-token': 'cant_nope' })).statusCode).toBe(401);
-    expect((await app.inject({ method: 'GET', url: '/v1/jobs?q=engineer', headers: { 'x-node-token': token } })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: '/v1/jobs?country=IN', headers: { 'x-node-token': token } })).statusCode).toBe(200);
     const used = (await pool.query('SELECT last_used_at FROM node_tokens WHERE id = $1', [id])).rows[0].last_used_at;
     expect(used).toBeInstanceOf(Date);
 
@@ -637,8 +637,9 @@ describe('GET /v1/jobs match ordering', () => {
   async function seed() {
     const u = await signIn('free');
     expect((await putProfile(u.cookie, { skills: ['Go', 'Postgres'], target_roles: ['Backend Engineer'], country: 'IN' })).statusCode).toBe(200);
-    const mk = (title: string, hoursAgo: number, skills: string[]) =>
-      seedJob({ title, country_code: 'IN', posted_at: new Date(Date.now() - hoursAgo * 3600_000), structured_metadata: JSON.stringify({ tech_stack: skills }) });
+    // sort=recent is newest first seen (created_at), so both dates move together here.
+    const mk = (title: string, hoursAgo: number, skills: string[], at = new Date(Date.now() - hoursAgo * 3600_000)) =>
+      seedJob({ title, country_code: 'IN', posted_at: at, created_at: at, structured_metadata: JSON.stringify({ tech_stack: skills }) });
     await mk('Sales Manager', 1, ['Excel']);                   // newest, poor fit
     await mk('Backend Engineer', 5, ['Go', 'Rust', 'Java', 'Kafka']); // older, partial fit
     const scored = await mk('Office Manager', 9, []);          // oldest, AI-scored 95

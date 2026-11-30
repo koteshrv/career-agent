@@ -4,6 +4,7 @@ import app, { computeJobFingerprint, resetCompanyIndex, DEFAULT_FEED_CACHE } fro
 import { config } from '../src/config';
 import { pool } from '../src/db';
 import { redis } from '../src/redis';
+import { useMeili } from './helpers';
 
 const ORIGIN = 'http://localhost:5173';
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -25,6 +26,7 @@ async function seedJob(fields: Record<string, unknown> = {}, meta?: object): Pro
   await pool.query(`INSERT INTO jobs (${cols.join(', ')}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(', ')})`, Object.values(row));
   return id;
 }
+useMeili(app);
 let jwt = '';
 // /v1/jobs wants a reader JWT (as api.test.ts); the cookie routes ignore it.
 const get = (url: string, headers: Record<string, string> = {}) =>
@@ -132,10 +134,12 @@ describe('GET /v1/jobs?nl=', () => {
     expect(res.json().country).toBe('IN');
   });
   it('applies salary and notice from structured_metadata; a job that states neither still passes', async () => {
-    await seedJob({ title: 'Java Developer' });
-    await seedJob({ title: 'Java Developer Low Pay' }, { salary_min: 400000, salary_max: 600000, currency: 'INR', salary_period: 'year', country_code: 'IN' });
-    await seedJob({ title: 'Java Developer Long Notice' }, { notice_period_days: 90 });
-    await seedJob({ title: 'Cook' });
+    // Words are answered by the India index (Meilisearch), so the rows are in India.
+    const IN = { country_code: 'IN' };
+    await seedJob({ ...IN, title: 'Java Developer' });
+    await seedJob({ ...IN, title: 'Java Developer Low Pay' }, { salary_min: 400000, salary_max: 600000, currency: 'INR', salary_period: 'year' });
+    await seedJob({ ...IN, title: 'Java Developer Long Notice' }, { notice_period_days: 90 });
+    await seedJob({ ...IN, title: 'Cook' });
     const res = await get('/v1/jobs?nl=' + encodeURIComponent('java developer 20 lpa notice 30 days'));
     expect(titles(res)).toEqual(['Java Developer']);
     expect(res.json().parsed.ignored).toEqual([]);
@@ -242,8 +246,12 @@ describe('seeder flags and aggregator credit (0035)', () => {
   it('exposes source, source_url, apply_process, hidden_reason and company_type on list, feed, detail and For you', async () => {
     const id = await seedJob({ title: 'Remote Dev', country_code: 'IN', location: 'Pune, India', apply_url: 'https://ats.test/apply' }, hw);
     const fields = { source: 'himalayas', source_url: hw.source_url, apply_process: 'simple', hidden_reason: null, company_type: null };
+    // Lists leave out the links (url, source_url): they come with the opened job, which counts against the quota (forList in src/app.ts).
+    const { source_url: _s, ...listFields } = fields;
     for (const url of ['/v1/jobs?q=remote', '/v1/jobs/default', '/v1/jobs?anywhere=1']) {
-      expect((await get(url)).json().jobs.find((j: any) => j.id === id), url).toMatchObject(fields);
+      const row = (await get(url)).json().jobs.find((j: any) => j.id === id);
+      expect(row, url).toMatchObject(listFields);
+      expect(row, url).not.toHaveProperty('source_url');
     }
     expect((await get(`/v1/jobs/${id}`)).json().job).toMatchObject(fields);
     const u = await signIn();
@@ -259,9 +267,10 @@ describe('seeder flags and aggregator credit (0035)', () => {
     expect(await ids('/v1/jobs?q=data')).toEqual([shown]);
     expect(await ids('/v1/jobs/default')).not.toContain(hidden);
     expect(await ids('/v1/jobs')).not.toContain(hidden);
-    expect((await ids('/v1/jobs?q=data&include_hidden=1')).sort()).toEqual([shown, hidden].sort());
+    // The search index never holds hidden jobs, so include_hidden applies to the Postgres lists (no words).
+    expect((await ids('/v1/jobs?country=IN&include_hidden=1')).sort()).toEqual([shown, hidden].sort());
     expect(await ids('/v1/jobs/default?include_hidden=1')).toContain(hidden);
-    expect((await get('/v1/jobs?q=data&include_hidden=1')).json().jobs.find((j: any) => j.id === hidden).hidden_reason).toBe('staffing');
+    expect((await get('/v1/jobs?country=IN&include_hidden=1')).json().jobs.find((j: any) => j.id === hidden).hidden_reason).toBe('staffing');
     expect((await get(`/v1/jobs/${hidden}`)).statusCode).toBe(200); // the detail page still opens, with the reason
 
     const u = await signIn();
@@ -280,28 +289,31 @@ describe('seeder flags and aggregator credit (0035)', () => {
     await seedJob({ title: 'Anywhere Us', country_code: 'US' });
     for (const url of ['/v1/jobs?anywhere=1', '/v1/jobs?q=anywhere&anywhere=1', '/v1/jobs/default?anywhere=1']) {
       const res = await get(url, { 'cf-ipcountry': 'US' });
-      expect(titles(res), url).toEqual(['Anywhere In', 'Anywhere Us']);
+      // Words with no country are answered by the India index (src/app.ts searchJobRowsUncached), so only the India job.
+      expect(titles(res), url).toEqual(url.includes('q=') ? ['Anywhere In'] : ['Anywhere In', 'Anywhere Us']);
       expect(res.json(), url).toMatchObject({ country: null, country_source: null });
     }
   });
 
-  it('SEO page: city in the title, no JSON-LD for Himalayas/Remotive, apply through the source page', async () => {
+  it('SEO page: city in the title, no JSON-LD for Himalayas/Remotive, links to the job on CareerAgent only', async () => {
     const seo = async (id: string) => (await app.inject({ method: 'GET', url: `/v1/seo/jobs/${id}` })).body;
     const direct = await seedJob({ title: 'SRE', company: 'Acme', location: 'Pune, Maharashtra, India', country_code: 'IN', cleaned_description: 'Build it.', apply_url: 'https://ats.test/a' });
     const page = await seo(direct);
     expect(page).toContain('<title>SRE at Acme — Pune | CareerAgent</title>');
     expect(page).toContain('application/ld+json');
-    expect(page).toContain('href="https://ats.test/a"');
+    // The employer's link comes with the opened job (counted), never on this page.
+    expect(page).toContain(`href="https://careeragent.fyi/jobs/${direct}"`);
+    expect(page).not.toContain('ats.test');
     const him = await seo(await seedJob({ title: 'SRE', company: 'Acme', apply_url: 'https://ats.test/b' }, hw));
     expect(him).toContain('<title>SRE at Acme | CareerAgent</title>');
     expect(him).not.toContain('application/ld+json');
-    expect(him).toContain(`href="${hw.source_url}"`);
+    expect(him).not.toContain(hw.source_url);
     const wwr = await seo(await seedJob({ title: 'SRE', country_code: 'IN', cleaned_description: 'Build it.', apply_url: 'https://ats.test/c' }, { source: 'weworkremotely', source_url: 'https://weworkremotely.com/x' }));
     expect(wwr).toContain('application/ld+json');
-    expect(wwr).toContain('href="https://weworkremotely.com/x"');
+    expect(wwr).not.toContain('weworkremotely.com/x');
     const rem = await seo(await seedJob({ title: 'SRE', apply_url: 'https://ats.test/d' }, { source: 'remotive', source_url: 'https://remotive.com/x' }));
     expect(rem).not.toContain('application/ld+json');
-    expect(rem).toContain('href="https://ats.test/d"');
+    expect(rem).not.toContain('ats.test');
   });
 
   it('saved searches accept the structured filters, strictly', async () => {

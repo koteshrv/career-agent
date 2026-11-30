@@ -9,3 +9,6 @@ __pycache__/
 *.bak
 *.out
 .git/
+.env
+.env.*
+!.env.example

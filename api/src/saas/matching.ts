@@ -870,13 +870,16 @@ export async function candidatesBody(userId: string, profile: Profile | null, op
 }
 
 async function candidatesCached(userId: string, profile: Profile, opts: CandOpts, log: FastifyBaseLogger, rv: number) {
-  const shortKey = `${userId}:${rv}:${JSON.stringify([opts.filters, opts.limit, opts.offset, opts.belowMin ?? 0])}`;
+  // The version (bumped by a stored score, a profile save or a rank build, in any process) and the profile are part of both keys:
+  // without them the memory copy kept serving the list from before a new score for up to its TTL.
+  const ver = (await redis.get(candVersionKey(userId)).catch(() => null)) ?? '0';
+  const hash = createHash('sha256').update(JSON.stringify([CANDIDATES_VERSION, rv, opts, profile])).digest('hex').slice(0, 32);
+  const shortKey = `${userId}:${ver}:${hash}`;
   const memHit = candShortCache.get(shortKey);
   if (memHit && Date.now() < memHit.expires) {
     return memHit.data;
   }
-  const ver = (await redis.get(candVersionKey(userId)).catch(() => null)) ?? '0';
-  const key = `cand:${userId}:${ver}:${createHash('sha256').update(JSON.stringify([CANDIDATES_VERSION, rv, opts, profile])).digest('hex').slice(0, 32)}`;
+  const key = `cand:${userId}:${ver}:${hash}`;
   const cached = await redis.pipeline().get(key).ttl(key).exec().catch(() => null);
   const hit = cached?.[0]?.[1] as string | null | undefined;
   const compute = () => singleFlight(candidatesInflight, key, () => timed('candidates_compute', async () => {

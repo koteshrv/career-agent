@@ -3,7 +3,8 @@ import { Client } from 'pg';
 import { isAtsOrAggregatorHost, looselyMatchesCompany, fetchHomepageMeta } from '../src/logos';
 import { cleanDomain, extractSignalsFromJob } from '../src/domainDiscovery';
 
-const DATABASE_URL = process.env.DATABASE_URL || 'postgres://careeragent:REMOVED@172.18.0.5:5432/careeragent';
+const DATABASE_URL = process.env.DATABASE_URL;
+if (!DATABASE_URL) throw new Error('Set DATABASE_URL');
 
 interface SampleCompany {
   company_key: string;

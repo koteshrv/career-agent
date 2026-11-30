@@ -3,16 +3,14 @@ import app, { computeJobFingerprint, resetCompanyIndex } from '../src/app';
 import { filtersFromParams } from '../src/search/nlquery';
 import { pool } from '../src/db';
 import { resetWarm } from '../src/warm';
+import { authHook, useMeili } from './helpers';
 
 // Every /v1/jobs filter, with and without free text: the list, the total and the has_more flag come from one where-builder, and a
 // filter set as a plain query param (what the web sends) is applied by the API, not left to the page. Throwaway database only.
-let testJwt: string;
-app.addHook('onRequest', async (request) => {
-  if (!request.headers.authorization && testJwt) request.headers.authorization = `Bearer ${testJwt}`;
-});
+authHook(app);
+useMeili(app);
 beforeAll(async () => {
   await app.ready();
-  testJwt = (app as any).jwt.sign({ human: true, ip: 'test-ip-hash' }, { expiresIn: '1h' });
 });
 beforeEach(async () => {
   resetCompanyIndex();
@@ -89,10 +87,10 @@ describe('every filter applies to the list and the count alike', () => {
     it(`${name}${withText ? ' + free text' : ''}`, async () => {
       const res = await get(`${qs}${withText ? '&q=engineer' : ''}`);
       // text "engineer" is in every title but "Data Engineer"'s sibling rows alike: the expected set is the filter alone, with the title word `engineer`
-      const want = all.filter((j) => keep(j) && (!withText || /engineer/i.test(j.title)) &&
+      const want = all.filter((j) => keep(j) && (!withText || (/engineer/i.test(j.title) && j.country === 'IN')) &&
         // job_category with text: an unenriched job (no category) passes (its text decides)
         (name !== 'job_category' || true)).map((j) => j.company);
-      const wantWithNull = name.startsWith('job_category') && withText ? [...want, ...all.filter((j) => j.cat === null && /engineer/i.test(j.title)).map((j) => j.company)] : want;
+      const wantWithNull = name.startsWith('job_category') && withText ? [...want, ...all.filter((j) => j.cat === null && /engineer/i.test(j.title) && j.country === 'IN').map((j) => j.company)] : want;
       const got = res.jobs.map((j: any) => j.company);
       expect([...got].sort(), name).toEqual([...new Set(wantWithNull)].sort());
       expect(res.total, `${name} total`).toBe(got.length);

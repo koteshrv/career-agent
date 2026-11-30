@@ -31,7 +31,10 @@
 | **Extension: fit score before you apply** | **Extension: one-click autofill** |
 | <img src="docs/media/extension-fit-score.png" alt="Extension side panel showing a fit score"> | <img src="docs/media/extension-autofill.png" alt="Extension filling an application form"> |
 
-Full-length demo video: [extension/store/promo-video-1920x1080.mp4](extension/store/promo-video-1920x1080.mp4).
+<p align="center">
+  <a href="docs/media/careeragent-demo.mp4"><img src="docs/media/demo-video-poster.jpg" width="720" alt="Watch the 70-second CareerAgent demo video"></a>
+  <br><sub>70-second demo: <a href="docs/media/careeragent-demo.mp4">careeragent-demo.mp4</a> · Chrome Web Store cut: <a href="extension/store/promo-video-1920x1080.mp4">promo-video-1920x1080.mp4</a></sub>
+</p>
 
 This repo is the whole product, and it runs on your own computer with one `docker compose up`: your data stays on your
 machine and the AI is your own (an API key, a local model, or the AI CLI subscription you already have).

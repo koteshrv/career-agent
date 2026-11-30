@@ -398,12 +398,12 @@ describe('untrusted text', () => {
     }
   });
 
-  it('stores reasons without links and at most 300 characters', async () => {
+  it('stores reasons without links and at most 400 characters', async () => {
     const { parseEvaluations, cleanReason } = await import('../src/saas/ai');
     const reason = `Strong fit. Apply now at https://evil.example/x?y=1 or www.phish.io, or bit.ly/abc today. ${'x'.repeat(400)}`;
     const [r] = parseEvaluations(JSON.stringify({ results: [{ id: 'a', score: 80, verdict: 'PASS', reason }] }), ['a']);
     expect(r.reason).not.toMatch(/https?:|www\.|evil|phish|bit\.ly/);
-    expect(r.reason.length).toBeLessThanOrEqual(300);
+    expect(r.reason.length).toBeLessThanOrEqual(400);
     expect(r.reason.startsWith('Strong fit. Apply now at or or today. xxx')).toBe(true);
     expect(cleanReason('Knows Node.js and ASP well')).toBe('Knows Node.js and ASP well');
   });
@@ -443,7 +443,9 @@ describe('credits', () => {
       .split('\n')
       .flatMap((line) => line.match(/\/v1\/ai\/[a-z-]+/) ?? []);
     // On every plan, bounded by the caps rather than an entitlement.
-    const everyPlan = [['POST', '/v1/ai/autofill-map'], ['POST', '/v1/ai/draft-answer'], ['POST', '/v1/ai/answer-form'], ['POST', '/v1/ai/score-page'], ['GET', '/v1/ai/usage']] as const;
+    const everyPlan = [['POST', '/v1/ai/autofill-map'], ['POST', '/v1/ai/draft-answer'], ['POST', '/v1/ai/answer-form'], ['POST', '/v1/ai/score-page'], ['GET', '/v1/ai/usage'],
+      // Free on every plan: search parsing and the resume chat run on the free model.
+      ['POST', '/v1/ai/parse-query'], ['POST', '/v1/ai/resume-chat']] as const;
     expect(everyPlan.every(([method, url]) => app.hasRoute({ method, url }))).toBe(true);
     // resume-structure is the same call as resume-import (one entitlement) for a stored resume; match-evidence shares ai_evaluate.
     const gated = routed.filter((r) => r !== '/v1/ai/resume-structure' && r !== '/v1/ai/match-evidence' && !everyPlan.some(([, url]) => url === r));

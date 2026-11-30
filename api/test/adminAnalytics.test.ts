@@ -74,7 +74,8 @@ describe('Admin analytics endpoints - Auth & Tolerances', () => {
 
     const feedRes = await call('GET', '/v1/admin/activity-feed');
     expect(feedRes.statusCode).toBe(200);
-    expect(feedRes.json().items).toEqual([]);
+    // Only the sign-in (read from sessions); nothing from the missing product_events table.
+    expect(feedRes.json().items.map((i: any) => i.type)).toEqual(['signin']);
 
     const metricsRes = await call('GET', '/v1/admin/metrics/product');
     expect(metricsRes.statusCode).toBe(200);
