@@ -90,6 +90,16 @@ test('the CareerAgent extension origin is allowed (with the token); other extens
   assert.equal((await fetch(`${base}/v1/models`, { method: 'OPTIONS', headers: { origin: ext } })).status, 204);
 });
 
+test('the CareerAgent extension origin is allowed (with the token); other extensions and pages are not', async () => {
+  const ext = 'chrome-extension://flinemhgajjplodcfjnplecffnilcnoi';
+  const r = await fetch(`${base}/v1/models`, { headers: { origin: ext, authorization: `Bearer ${TOKEN}` } });
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('access-control-allow-origin'), ext);
+  assert.equal((await fetch(`${base}/v1/models`, { headers: { origin: ext } })).status, 401);
+  assert.equal((await fetch(`${base}/v1/models`, { headers: { origin: 'chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', authorization: `Bearer ${TOKEN}` } })).status, 403);
+  assert.equal((await fetch(`${base}/v1/models`, { method: 'OPTIONS', headers: { origin: ext } })).status, 204);
+});
+
 test('claude: tools off by flag, prompt only on stdin, fenced, json fences stripped, token not in child env', async () => {
   const r = await chat({ model: 'claude-cli', response_format: { type: 'json_object' }, messages: [
     { role: 'system', content: 'Score the job.' },
