@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { EXTENSION_INSTALL_URL } from '../lib/extensionBridge';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { Search, Check, X, Gift, Play, Star, Scale, Container, KeyRound, PackageOpen } from 'lucide-react';
+import { Search, Check, X, Gift, Play, Star, Scale, Container, KeyRound, PackageOpen, Upload, Copy, Cloud, Server } from 'lucide-react';
+import { Mark } from '../components/Logo';
 import { pendingRefLink, pendingRefOffer } from '../lib/referralLink';
 import { Page } from '../components/ui/page';
 import { Button } from '../components/ui/button';
@@ -150,11 +151,11 @@ function Hero({ data, totals }: { data?: Overview; totals?: { active_jobs: numbe
       <div className="text-left">
         <h1 className="text-balance text-[40px] font-normal leading-[1.02] tracking-[-0.035em] text-foreground sm:text-[60px] xl:text-[72px]">Every job, straight from the company.</h1>
         <p className="mt-6 max-w-[46ch] text-lg leading-relaxed text-muted-foreground sm:text-xl">
-          Open source job search that ranks jobs from company career sites against your resume. Use it here, or run it on your own computer.
+          Open source job search. Add your resume and every job from company career sites is ranked against it, best match first. Use it here, or run it on your own computer.
         </p>
         <div className="mt-8 flex flex-wrap items-center gap-3">
-          <Button asChild variant="primary" size="lg" className="h-12 px-7 text-base">
-            <Link to="/signin?next=%2Fjobs">Get started</Link>
+          <Button asChild variant="primary" size="lg" className="h-auto min-h-12 max-w-full whitespace-normal px-6 py-2.5 text-base">
+            <Link to="/signin?next=%2Fjobs"><Upload aria-hidden="true" />Upload your resume, see your ranked jobs</Link>
           </Button>
           <Button asChild variant="secondary" size="lg" className="h-12 px-6 text-base">
             <a href="/docs/quickstart">Self-host for free</a>
@@ -262,11 +263,11 @@ function DataStrip() {
   ];
   return (
     <section aria-labelledby="data-rules" className="mx-auto mt-20 max-w-[1180px] border-t border-border pt-12">
-      <h2 id="data-rules" className="text-3xl font-normal tracking-[-0.02em] text-foreground sm:text-4xl">Your data, your rules.</h2>
-      <ul className="mt-8 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
+      <h2 id="data-rules" className="text-center text-3xl font-semibold tracking-tight text-foreground">Your data, your rules.</h2>
+      <ul className="mt-10 grid grid-cols-2 gap-x-5 gap-y-8 text-center sm:gap-x-10 lg:grid-cols-4">
         {points.map(([Icon, t, d]) => (
-          <li key={t} className="border-l border-border pl-5">
-            <Icon aria-hidden="true" className="size-5 text-muted-foreground" />
+          <li key={t} className="mx-auto max-w-[30ch]">
+            <span className="mx-auto flex size-11 items-center justify-center rounded-full border border-border bg-card"><Icon aria-hidden="true" className="size-5 text-foreground" /></span>
             <h3 className="mt-3 text-base font-medium text-foreground">{t}</h3>
             <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{d}</p>
           </li>
@@ -367,6 +368,25 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   },
 ];
 
+/** A shell command with a copy button: what a self-hoster pastes into a terminal. */
+function Command({ lines }: { lines: string[] }) {
+  const [done, setDone] = useState(false);
+  const copy = () => {
+    void navigator.clipboard?.writeText(lines.join('\n')).then(() => { setDone(true); setTimeout(() => setDone(false), 1500); }).catch(() => {});
+  };
+  return (
+    <div className="mt-6 overflow-hidden rounded-xl border border-border bg-muted">
+      <div className="flex items-center justify-between gap-2 border-b border-border py-1.5 pl-4 pr-1.5">
+        <span aria-hidden="true" className="flex gap-1.5"><span className="size-2.5 rounded-full bg-border-strong" /><span className="size-2.5 rounded-full bg-border-strong" /><span className="size-2.5 rounded-full bg-border-strong" /></span>
+        <button type="button" onClick={copy} aria-label={done ? 'Copied' : 'Copy the commands'} className="relative hit inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground hover:bg-background hover:text-foreground">
+          {done ? <Check aria-hidden="true" className="size-4" /> : <Copy aria-hidden="true" className="size-4" />}{done ? 'Copied' : 'Copy'}
+        </button>
+      </div>
+      <pre className="overflow-x-auto px-4 py-3 font-mono text-[12px] sm:text-[12.5px] leading-relaxed text-foreground [scrollbar-width:none]"><code>{lines.map((l) => <span key={l} className="block"><span aria-hidden="true" className="select-none text-muted-foreground">$ </span>{l}</span>)}</code></pre>
+    </div>
+  );
+}
+
 /** A section with its heading in a left column and the content beside it on wide screens. */
 function Band({ id, tag, title, intro, panel, titleClassName, children }: { id: string; tag?: React.ReactNode; title: React.ReactNode; intro?: React.ReactNode; panel?: boolean; titleClassName?: string; children: React.ReactNode }) {
   return (
@@ -457,49 +477,54 @@ export function Landing() {
       </div>
 
       <Band id="open-source" title="Use the cloud, or run it yourself." intro="CareerAgent is open source: the API, web app, crawler and extension are all public. Pick the hosted site and skip the setup, or run the same code on your own computer. Your export from either one is yours to keep.">
-        <div className="mx-auto grid max-w-[900px] gap-4 md:grid-cols-2">
-          <section aria-label="careeragent.fyi (hosted)" className="flex flex-col rounded-xl border border-border bg-card p-6">
-            <h3 className="text-lg font-medium text-foreground">careeragent.fyi</h3>
-            <p className="text-sm text-muted-foreground">Hosted by us. Sign in and start.</p>
-            <ul className="mt-4 space-y-2 text-base leading-snug text-foreground">
+        <div className="mx-auto grid max-w-[980px] gap-5 md:grid-cols-2">
+          <section aria-labelledby="plan-hosted" className="flex flex-col rounded-2xl border border-border bg-card p-6 sm:p-8">
+            <div className="flex items-center gap-3">
+              <span className="flex size-12 items-center justify-center rounded-xl border border-border bg-muted"><Mark size={26} /></span>
+              <span className="flex size-12 items-center justify-center rounded-xl border border-border bg-muted"><Cloud aria-hidden="true" className="size-6 text-foreground" /></span>
+            </div>
+            <h3 id="plan-hosted" className="mt-5 text-xl font-medium text-foreground">careeragent.fyi</h3>
+            <p className="mt-1 text-base text-muted-foreground">Hosted for you. Sign in and start in a minute.</p>
+            <ul className="mt-5 space-y-2.5 text-base leading-snug text-foreground">
               {[
-                'No setup: nothing to install or keep running',
-                'The shared index of company career pages, crawled for you',
+                'Nothing to install or keep running',
+                'Thousands of company career sites, crawled for you',
                 'AI included, paid for with credits',
                 'Telegram alerts for new matches (Pro)',
-                'Free tier, plus one paid plan, Pro, a one-time 30-day pass',
-              ].map((t) => <li key={t} className="flex gap-2"><Check aria-hidden="true" className="mt-1 size-4 shrink-0 text-success" />{t}</li>)}
+                'Free to start; Pro is a one-time 30-day pass',
+              ].map((t) => <li key={t} className="flex gap-2.5"><Check aria-hidden="true" className="mt-1 size-4 shrink-0 text-success" />{t}</li>)}
             </ul>
-            <p className="mt-4 text-sm text-muted-foreground">You need: an email address.</p>
-            <p className="mt-auto flex flex-wrap gap-x-5 gap-y-1 pt-4 text-base">
-              <Link to="/jobs" className={a}>Browse jobs</Link>
+            <div className="mt-auto flex flex-wrap items-center gap-x-5 gap-y-3 pt-8">
+              <Button asChild variant="primary" size="lg"><Link to="/signin?next=%2Fjobs">Get started free</Link></Button>
               <Link to="/pricing" className={a}>Pricing</Link>
-            </p>
+            </div>
           </section>
-          <section aria-label="Self-hosted" className="flex flex-col rounded-xl border border-border-strong bg-card p-6">
-            <h3 className="text-lg font-medium text-foreground">Self-hosted <span className="ml-1 rounded-full border border-border px-2 py-0.5 align-middle text-xs font-normal text-muted-foreground">Free</span></h3>
-            <p className="text-sm text-muted-foreground">Everything, on your machine, from the public repo.</p>
-            <ul className="mt-4 space-y-2 text-base leading-snug text-foreground">
+          <section aria-labelledby="plan-self" className="flex flex-col rounded-2xl border border-border-strong bg-card p-6 sm:p-8">
+            <div className="flex items-center gap-3">
+              <span className="flex size-12 items-center justify-center rounded-xl border border-border bg-muted"><GithubMark className="size-6 text-foreground" /></span>
+              <span className="flex size-12 items-center justify-center rounded-xl border border-border bg-muted"><Server aria-hidden="true" className="size-6 text-foreground" /></span>
+            </div>
+            <h3 id="plan-self" className="mt-5 text-xl font-medium text-foreground">Self-hosted <span className="ml-1 rounded-full border border-border px-2 py-0.5 align-middle text-xs font-normal text-muted-foreground">Free</span></h3>
+            <p className="mt-1 text-base text-muted-foreground">The same app on your own computer, from the public repo.</p>
+            <ul className="mt-5 space-y-2.5 text-base leading-snug text-foreground">
               {[
-                'Free, with no account and no sign-in',
+                'No account, no sign-in, no limits',
                 'Your data never leaves your machine',
-                'Your own AI: an API key, a local model, or the AI CLI subscription you already have',
-                'You choose which company boards to crawl, and you run the updates',
-              ].map((t) => <li key={t} className="flex gap-2"><Check aria-hidden="true" className="mt-1 size-4 shrink-0 text-success" />{t}</li>)}
+                'Your own AI: an API key, a local model, or an AI CLI you already pay for',
+                'You pick the company boards to crawl',
+              ].map((t) => <li key={t} className="flex gap-2.5"><Check aria-hidden="true" className="mt-1 size-4 shrink-0 text-success" />{t}</li>)}
             </ul>
-            <p className="mt-4 text-sm text-muted-foreground">You need: Docker and about 5 GB of disk.</p>
-            <pre className="mt-3 whitespace-pre-wrap break-all rounded-lg bg-muted px-4 py-3 font-mono text-[13px] leading-relaxed text-foreground"><code>git clone {FRONT_DOOR}.git
-cd career-agent && docker compose up -d</code></pre>
-            <p className="mt-3 text-sm text-muted-foreground">Then open localhost:8080. AGPL-3.0 (API, web app, crawler) and MIT (extension, bridge, tooling).</p>
-            <p className="mt-auto flex flex-wrap gap-x-5 gap-y-1 pt-4 text-base">
+            <Command lines={[`git clone ${FRONT_DOOR}`, 'cd career-agent', 'docker compose up -d']} />
+            <p className="mt-2 text-sm text-muted-foreground">Then open localhost:8080. Needs Docker and about 5 GB of disk.</p>
+            <div className="mt-auto flex flex-wrap items-center gap-x-5 gap-y-3 pt-8">
+              <Button asChild variant="secondary" size="lg"><a href="/docs/quickstart">Self-hosting guide</a></Button>
               <a href={FRONT_DOOR} target="_blank" rel="noopener noreferrer" className={a}>View on GitHub</a>
-              <a href="/docs/quickstart" className={a}>Self-hosting guide</a>
-            </p>
+            </div>
           </section>
         </div>
       </Band>
 
-      <Band id="video" title="See it in 70 seconds." intro="From a ranked list to a filled application form, then tracked to an offer.">
+      <Band id="video" title="A job search, start to finish." intro="Find the roles that fit your resume, tailor it, autofill the application and track it to an offer. The whole flow in about a minute.">
         <ProductVideo />
       </Band>
 
