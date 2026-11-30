@@ -12,6 +12,8 @@ export function GithubMark({ className }: { className?: string }) {
   );
 }
 
+const MIN_STARS_SHOWN = 10;
+
 /** Header link to the public repo; on the hosted site it also shows the star count once GitHub has answered (nothing if it never does). */
 export function GithubLink() {
   const [stars, setStars] = useState<number | null>(null);
@@ -22,7 +24,8 @@ export function GithubLink() {
     void loadStars().then((n) => { if (live) setStars(n); });
     return () => { live = false; };
   }, []);
-  const count = stars === null ? '' : starLabel(stars);
+  // A small count reads as "nobody uses this", so the word stands in until there are a few stars.
+  const count = stars === null || stars < MIN_STARS_SHOWN ? '' : starLabel(stars);
   return (
     <a
       href={FRONT_DOOR}
@@ -33,7 +36,7 @@ export function GithubLink() {
       className="relative hit inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-xs px-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
     >
       <GithubMark className="size-[18px] shrink-0" />
-      {count && <span className="hidden tabular-nums sm:inline" aria-hidden="true">{count}</span>}
+      <span className="hidden tabular-nums sm:inline" aria-hidden="true">{count || 'GitHub'}</span>
     </a>
   );
 }
