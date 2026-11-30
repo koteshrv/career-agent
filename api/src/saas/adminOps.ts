@@ -36,7 +36,7 @@ const STATUS_SET = `status = COALESCE($1::text, status),
   handled_at = CASE WHEN $1::text IS NULL THEN handled_at WHEN $1 IN ('handled', 'dismissed') THEN now() END`;
 
 // ---------- banner ----------
-const hrefOk = (h: string) => /^\/(?![/\\])\S*$/.test(h) || (() => { try { return new URL(h).protocol === 'https:' && !/\s/.test(h); } catch { return false; } })();
+export const hrefOk = (h: string) => /^\/(?![/\\])\S*$/.test(h) || (() => { try { return new URL(h).protocol === 'https:' && !/\s/.test(h); } catch { return false; } })();
 const oneLine = (v: unknown) => sanitizeText(String(v ?? '')).replace(/\s+/g, ' ');
 
 // ---------- activity ----------

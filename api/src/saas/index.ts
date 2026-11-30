@@ -20,6 +20,8 @@ import { pricingRoutes } from './pricing';
 import { digestRoutes } from './digest';
 import { mailRoutes } from './mail';
 import { adminMailRoutes } from './adminMail';
+import { adminNotificationRoutes } from './adminNotifications';
+import { notificationRoutes } from './notifications';
 import { feedbackRoutes } from './feedback';
 import { feedRoutes } from './feed';
 import { matchingRoutes } from './matching';
@@ -128,6 +130,8 @@ export async function saasPlugin(app: FastifyInstance) {
   await app.register(digestRoutes);
   await app.register(mailRoutes);
   await app.register(adminMailRoutes);
+  await app.register(adminNotificationRoutes);
+  await app.register(notificationRoutes);
   await app.register(nodeTokenRoutes);
   await app.register(feedRoutes);
   await app.register(storageRoutes);

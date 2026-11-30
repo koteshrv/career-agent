@@ -980,6 +980,118 @@
         },
         "description": "Weekly from self-host installs. Exactly these six fields; 204. 10 an hour per client address. Not mounted with SELFHOST=1."
       }
+    },
+    {
+      "name": "Notifications (signed in; cookie ca_session)",
+      "item": [
+        {
+          "name": "List notifications",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/notifications?limit=20",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "notifications"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": "Needs the ca_session cookie (signed in). Newest first: {notifications:[{id,kind,title,body,link,created_at,viewed_at,clicked_at}], unread}. `before` (ISO time) pages. kind: platform | suggestion | alert."
+          },
+          "response": []
+        },
+        {
+          "name": "Unread count",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/notifications/unread-count",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "notifications",
+                "unread-count"
+              ]
+            },
+            "description": "Needs the ca_session cookie (signed in). {unread}. One index-only count."
+          },
+          "response": []
+        },
+        {
+          "name": "Mark one viewed",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/notifications/PASTE_ID/viewed",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "notifications",
+                "PASTE_ID",
+                "viewed"
+              ]
+            },
+            "description": "Needs the ca_session cookie (signed in). 204. Idempotent; 404 if the notification is not yours."
+          },
+          "response": []
+        },
+        {
+          "name": "Mark one clicked",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/notifications/PASTE_ID/clicked",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "notifications",
+                "PASTE_ID",
+                "clicked"
+              ]
+            },
+            "description": "Needs the ca_session cookie (signed in). 204. Also marks it viewed; idempotent; 404 if not yours."
+          },
+          "response": []
+        },
+        {
+          "name": "Mark all read",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/notifications/read-all",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "notifications",
+                "read-all"
+              ]
+            },
+            "description": "Needs the ca_session cookie (signed in). {updated, unread:0}."
+          },
+          "response": []
+        }
+      ]
     }
   ],
   "variable": [
