@@ -41,6 +41,9 @@ export const usePushKey = () => useAccount('v1/push/key', () => saas().pushKey()
 export const useServerProfile = () => useAccount('v1/profile', () => saas().getProfile());
 // Every followable company on the page mounts this; a minute of sharing stops a request per click (changes go through mutate()).
 export const useFollows = () => useAccount('v1/follows', () => saas().listFollows(), { dedupingInterval: 60_000 });
+// The bell: the unread count is polled once a minute (and when the tab comes back); the list loads when the panel opens.
+export const useUnreadNotifications = () => useAccount('v1/notifications/unread', () => saas().notificationsUnread(), { refreshInterval: 60_000, revalidateOnFocus: true, dedupingInterval: 10_000 });
+export const useNotifications = (enabled: boolean) => useSWR(useAuth().session && enabled ? 'v1/notifications' : null, () => saas().listNotifications(), { ...once, revalidateOnFocus: false });
 export const useSearchAlerts = () => useAccount('v1/search-alerts', () => saas().listSearchAlerts());
 /** `poll`: while waiting for the user to tap Start in Telegram; it stops once the chat is linked. */
 export const useTelegramStatus = (poll = false) =>

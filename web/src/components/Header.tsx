@@ -10,6 +10,7 @@ import { cn } from '../lib/utils';
 import { useAuth } from '../context/AuthContext';
 import { HOSTED, SELFHOST } from '../lib/mode';
 import { StatusChip } from './selfhost/StatusChip';
+import { NotificationBell } from './NotificationBell';
 
 // Jobs / For you are tabs in the list panel (Home.tsx); Profile, Settings and My documents (Drafts) live in the avatar menu.
 export const NAV = [
@@ -89,6 +90,7 @@ export function Header() {
             </>
           )}
           {SELFHOST && <StatusChip />}
+          <NotificationBell />
           <AccountMenu />
         </div>
       </div>

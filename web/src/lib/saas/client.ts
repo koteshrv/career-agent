@@ -94,6 +94,12 @@ export interface SaasClient {
   updateSearchAlert(id: string, patch: { name?: string | null; push?: boolean }): Promise<SearchAlert>;
   deleteSearchAlert(id: string): Promise<void>;
   markSearchAlertSeen(id: string): Promise<void>;
+  /** The bell (API migration 0096). An older API answers 404 and the bell stays hidden. */
+  listNotifications(): Promise<{ notifications: AppNotification[]; unread: number }>;
+  notificationsUnread(): Promise<{ unread: number }>;
+  /** `clicked` also counts as viewed. 404 when the notification is not this user's. */
+  markNotification(id: string, as: 'viewed' | 'clicked'): Promise<void>;
+  markAllNotificationsRead(): Promise<void>;
   listCandidates(input?: number | CandidateQuery): Promise<CandidatesResponse>;
   /** Pro only. Starts on-demand full-set exact ranking across all jobs passing filters. 403 upgrade_required, 409 conflict, 429 daily_limit / builder_busy. */
   rankAll(filters?: Record<string, unknown>): Promise<RankAllStatus>;
@@ -300,6 +306,10 @@ export interface AccountImport {
 export interface Candidate extends Estimate { job: Job; similarity: number | null }
 export interface CandidatesResponse { mode: 'vector' | 'hybrid' | 'keyword' | 'exact' | 'skill_overlap'; has_more?: boolean; /** The stored list's count under the filters (first page of an exact list). */ total?: number | null; rank?: RankAllStatus; candidates: Candidate[]; total_estimated?: boolean; applied?: { max_depth?: number; dropped_filters?: string[] }; min_score?: number; hidden_below_min?: number; below_min?: Candidate[] }
 /** POST /v1/searches: the query of GET /v1/jobs, kept to run later. 409 limit_reached at 21; 404 on an older API. */
+export interface AppNotification {
+  id: string; kind: 'platform' | 'suggestion' | 'alert'; title: string; body: string; link: string | null;
+  created_at: string; viewed_at: string | null; clicked_at: string | null;
+}
 export interface Follow extends AlertState { id: string; company: string; last_seen_at: string; created_at: string }
 export interface SearchAlert extends AlertState { id: string; name: string | null; params: Record<string, string>; last_seen_at: string; created_at: string }
 export interface SavedSearch { id: string; name: string | null; params: Record<string, string>; created_at: string }
@@ -457,6 +467,10 @@ const http: SaasClient = {
   listSearchAlerts: () => call('/v1/search-alerts'),
   createSearchAlert: (name, params, push) => call('/v1/search-alerts', { method: 'POST', body: JSON.stringify({ ...(name ? { name } : {}), params, ...(push === undefined ? {} : { push }) }) }),
   updateSearchAlert: (id, patch) => call(`/v1/search-alerts/${enc(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  listNotifications: () => call('/v1/notifications'),
+  notificationsUnread: () => call('/v1/notifications/unread-count'),
+  markNotification: (id, as) => call(`/v1/notifications/${enc(id)}/${as}`, { method: 'POST' }),
+  markAllNotificationsRead: () => call('/v1/notifications/read-all', { method: 'POST' }),
   deleteSearchAlert: (id) => call(`/v1/search-alerts/${enc(id)}`, { method: 'DELETE' }),
   markSearchAlertSeen: (id) => call(`/v1/search-alerts/${enc(id)}/seen`, { method: 'POST' }),
   listCandidates: (input = 50) => {
