@@ -127,3 +127,24 @@ export async function testProvider(cfg: ByokConfig, f: Fetch = fetch): Promise<{
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
 }
+
+/** The model ids this key can use, from the provider's own list (Gemini: those that can generate text). [] when it cannot be read. */
+export async function listModels(cfg: ByokConfig, f: Fetch = fetch): Promise<string[]> {
+  const base = providerBase(cfg);
+  const get = (url: string, headers: Record<string, string>) => f(url, { headers, credentials: 'omit', signal: AbortSignal.timeout(10_000) });
+  try {
+    if (cfg.kind === 'gemini') {
+      const res = await get(`${base}/v1beta/models?pageSize=200`, { 'x-goog-api-key': cfg.apiKey });
+      const j = (await res.json()) as { models?: Array<{ name?: string; supportedGenerationMethods?: string[] }> };
+      return (j.models ?? []).filter((m) => m.supportedGenerationMethods?.includes('generateContent') && m.name).map((m) => m.name!.replace(/^models\//, ''));
+    }
+    const res = await (cfg.kind === 'anthropic'
+      ? get(`${base}/v1/models?limit=100`, { 'x-api-key': cfg.apiKey, 'anthropic-version': ANTHROPIC_VERSION, 'anthropic-dangerous-direct-browser-access': 'true' })
+      : get(`${base}/models`, cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {}));
+    if (!res.ok) return [];
+    const j = (await res.json()) as { data?: Array<{ id?: string }> };
+    return (j.data ?? []).map((m) => m.id).filter((id): id is string => typeof id === 'string' && /^[A-Za-z0-9._:/@+-]{1,128}$/.test(id));
+  } catch {
+    return [];
+  }
+}

@@ -4,6 +4,7 @@ import { saveModeConfig } from '../lib/storage';
 import { Button, Field, inputClass } from './ui';
 import { BRIDGE_URL, BYOK_KINDS, DEFAULT_LOCAL_URL, PROVIDERS, connectAllowed, normalizeBase, providerBase, requestOrigins, sanitizeModeConfig, validToken, type ByokKind, type Mode, type ModeConfig } from '../lib/mode';
 import { KNOWN_PROVIDER_HOSTS } from '../lib/mode';
+import { listModels } from '../lib/providers';
 import { testByok, testCloud, testLocal, type TestResult } from '../lib/modetest';
 import type { Connection } from '../types';
 
@@ -51,6 +52,15 @@ export const ModeSettings: React.FC<{ config: ModeConfig; connection: Connection
   const setLocal = (p: Partial<ModeConfig['local']>) => setDraft({ ...draft, local: { ...draft.local, ...p } });
   const setByok = (p: Partial<ModeConfig['byok']>) => setDraft({ ...draft, byok: { ...draft.byok, ...p } });
   const kind = draft.byok.kind;
+  const [models, setModels] = React.useState<string[]>([]);
+  // The key (or address) decides which models exist: ask the provider once the field loses focus, then offer them in the Model box.
+  const loadModels = async () => {
+    const base = providerBase(draft.byok);
+    if (!draft.byok.apiKey && kind !== 'openai_compat') return setModels([]);
+    if (!connectAllowed(base) || !(await requestOrigins(sanitizeModeConfig({ ...draft, mode: 'byok' })))) return setModels([]);
+    setModels(await listModels(draft.byok));
+  };
+  React.useEffect(() => setModels([]), [kind]);
   const changeKind = (k: ByokKind) => setByok({ kind: k, model: PROVIDERS[k].model, baseUrl: '' });
   const blurb = TABS.find((t) => t.mode === config.mode)!.blurb;
 
@@ -85,22 +95,23 @@ export const ModeSettings: React.FC<{ config: ModeConfig; connection: Connection
             </select>
           </Field>
           <Field label="API key" hint={kind === 'openai_compat' ? 'OpenAI, OpenRouter, Groq, Ollama, LM Studio or the CLI bridge. Leave blank for a local model. Stays in this browser; sent only to the provider.' : 'Stays in this browser; sent only to the provider.'}>
-            <input className={inputClass} type="password" value={draft.byok.apiKey} onChange={(e) => setByok({ apiKey: e.target.value })} placeholder={PROVIDERS[kind].keyHint} spellCheck={false} autoComplete="off" />
+            <input className={inputClass} type="password" value={draft.byok.apiKey} onChange={(e) => setByok({ apiKey: e.target.value })} onBlur={loadModels} placeholder={PROVIDERS[kind].keyHint} spellCheck={false} autoComplete="off" />
           </Field>
           {PROVIDERS[kind].keyUrl && (
             <a href={PROVIDERS[kind].keyUrl} target="_blank" rel="noreferrer" className="block text-[11px] text-primary hover:underline">
               Get a key at {new URL(PROVIDERS[kind].keyUrl!).hostname}
             </a>
           )}
-          <Field label="Model">
-            <input className={inputClass} value={draft.byok.model} onChange={(e) => setByok({ model: e.target.value })} placeholder={PROVIDERS[kind].model} spellCheck={false} />
+          <Field label="Model" hint={models.length ? `${models.length} models available for this key. Pick one or type its name.` : 'Fills with the models your key can use once you enter it.'}>
+            <input className={inputClass} list="byok-models" value={draft.byok.model} onChange={(e) => setByok({ model: e.target.value })} placeholder={PROVIDERS[kind].model} spellCheck={false} />
           </Field>
+          <datalist id="byok-models">{models.map((m) => <option key={m} value={m} />)}</datalist>
           <Field label="Base URL (optional)" hint={`Default ${PROVIDERS[kind].baseUrl}.`}>
-            <input className={inputClass} value={draft.byok.baseUrl} onChange={(e) => setByok({ baseUrl: e.target.value })} placeholder={PROVIDERS[kind].baseUrl} spellCheck={false} autoComplete="off" />
+            <input className={inputClass} value={draft.byok.baseUrl} onChange={(e) => setByok({ baseUrl: e.target.value })} onBlur={loadModels} placeholder={PROVIDERS[kind].baseUrl} spellCheck={false} autoComplete="off" />
           </Field>
           {kind === 'openai_compat' && (
-            <button type="button" className="cursor-pointer text-[11px] text-primary hover:underline" onClick={() => setByok({ baseUrl: BRIDGE_URL, model: 'claude-cli' })}>
-              Use the CLI bridge ({BRIDGE_URL}) for Claude Code, Gemini CLI or Codex
+            <button type="button" className="cursor-pointer text-[11px] text-primary hover:underline" onClick={() => { setByok({ baseUrl: BRIDGE_URL, model: 'claude-cli' }); setModels(['claude-cli']); }}>
+              Use the CLI bridge ({BRIDGE_URL}). The API key is the bridge token: run `node bridge/bridge.mjs --show-token`.
             </button>
           )}
           <p className="rounded-md bg-muted p-2 text-[11px] text-muted-foreground">
