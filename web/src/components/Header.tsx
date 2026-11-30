@@ -22,6 +22,7 @@ export const NAV = [
 const PUBLIC_NAV = [
   { to: '/jobs', label: 'Jobs', end: false },
   { to: '/analytics', label: 'Explore', end: false },
+  { to: '/docs', label: 'Docs', end: false },
 ] as const;
 
 export function Header() {
@@ -43,7 +44,7 @@ export function Header() {
             <span className="hidden sm:inline shrink-0 whitespace-nowrap rounded-full border border-border px-1.5 text-[10px] leading-4 text-muted-foreground">{HOSTED ? 'Beta' : 'Self-hosted'}</span>
           </Link>
           <nav aria-label="Primary" className="hidden lg:flex items-center gap-1">
-            {(session || loading ? [NAV[0], NAV[1], PUBLIC_NAV[1]] : PUBLIC_NAV).map((item) => (
+            {(session || loading ? [NAV[0], NAV[1], PUBLIC_NAV[1]] : HOSTED ? PUBLIC_NAV : PUBLIC_NAV.slice(0, 2)).map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}

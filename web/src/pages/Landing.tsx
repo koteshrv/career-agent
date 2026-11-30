@@ -86,27 +86,35 @@ const SAMPLE_ROWS = [
   { title: 'Product engineer', meta: 'Demo Systems · Hybrid', score: 54, word: 'Fair match', tint: 'bg-tint-yellow', reason: 'Matches TypeScript. Missing: Go, AWS.' },
 ] as const;
 
-function ProductPreview() {
+function ProductPreview({ totals }: { totals?: { active_jobs: number; companies: number } }) {
   return (
-    <figure className="mx-auto mt-6 max-w-[640px] text-left">
-      <ul aria-label="Sample job list" className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card shadow-xs">
-        {SAMPLE_ROWS.map((r) => (
-          <li key={r.title} className="flex items-start gap-3 px-4 py-3">
-            <span aria-hidden="true" className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-md border border-border bg-muted text-sm text-muted-foreground">{r.meta[0]}</span>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-start justify-between gap-3">
-                <p className="truncate text-base font-medium text-foreground">{r.title}</p>
-                <span className={cn('inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-2 text-xs text-foreground', r.tint)}>
-                  <span className="font-medium tabular-nums">{r.score}</span><span className="max-[420px]:hidden">{r.word}</span>
-                </span>
+    <figure className="min-w-0 text-left">
+      <div className="overflow-hidden rounded-2xl border border-border-strong bg-card shadow-lg">
+        <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-3.5">
+          <span className="text-base text-foreground">For you</span>
+          <span className="truncate text-sm tabular-nums text-muted-foreground">
+            {totals ? `${totals.active_jobs.toLocaleString('en-IN')} open jobs, best match first` : 'Best match first'}
+          </span>
+        </div>
+        <ul aria-label="Sample job list" className="divide-y divide-border">
+          {SAMPLE_ROWS.map((r) => (
+            <li key={r.title} className="flex items-start gap-3 px-5 py-4">
+              <span aria-hidden="true" className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-md border border-border bg-muted text-sm text-muted-foreground">{r.meta[0]}</span>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-start justify-between gap-3">
+                  <p className="truncate text-base font-medium text-foreground">{r.title}</p>
+                  <span className={cn('inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-2 text-xs text-foreground', r.tint)}>
+                    <span className="font-medium tabular-nums">{r.score}</span><span className="max-[420px]:hidden">{r.word}</span>
+                  </span>
+                </div>
+                <p className="truncate text-sm text-muted-foreground">{r.meta}</p>
+                <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{r.reason}</p>
               </div>
-              <p className="truncate text-sm text-muted-foreground">{r.meta}</p>
-              <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{r.reason}</p>
-            </div>
-          </li>
-        ))}
-      </ul>
-      <figcaption className="mt-2 text-center text-xs text-muted-foreground">Sample data. With a resume, every job gets a score and a reason like these.</figcaption>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <figcaption className="mt-3 text-xs text-muted-foreground">Sample data. With a resume, every job gets a score and a reason like these.</figcaption>
     </figure>
   );
 }
@@ -137,71 +145,46 @@ function Hero({ data, totals }: { data?: Overview; totals?: { active_jobs: numbe
   const hasLoadedChips = Boolean(indiaPlace || indianCities.length > 0 || otherPlaces.length > 0 || categories.length > 0 || showGov || showBanking);
 
   return (
-    <div className="relative">
-    <div className="relative mx-auto max-w-[760px] text-center">
-      <p className="mb-4 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-        <span className="rounded-full border border-border-strong px-2 py-0.5 text-xs font-medium text-foreground">Open source</span>
-        <span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">Beta</span>
-        <span>New and improving. <Link to="/report" className={a}>Send feedback</Link></span>
-      </p>
-      <h1 className="text-balance text-[32px] font-semibold leading-[1.08] tracking-[-0.02em] text-foreground sm:text-[48px]">Every job, straight from the company.</h1>
-      <p className="mx-auto mt-4 max-w-[52ch] text-xl leading-relaxed text-foreground">
-        Open source job search that puts your data and control first.
-      </p>
-      <p className="mx-auto mt-3 max-w-[56ch] text-base leading-relaxed text-muted-foreground">
-        {totals ? (
-          <>{n(totals.active_jobs)} open jobs from {n(totals.companies)} company career sites worldwide, remote included. </>
-        ) : (
-          <>
-            <span aria-label="Open jobs from company career sites" className="inline-block h-[0.8em] w-[17ch] translate-y-[0.1em] rounded-sm bg-muted motion-safe:animate-pulse" />
-            {' worldwide, remote included. '}
-          </>
-        )}
-        Scored against your resume, with the skills you bring and the ones each role still wants.
-      </p>
-      <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-        <Button asChild variant="primary" size="lg" className="h-auto min-h-11 px-6 py-2.5">
-          <Link to="/signin?next=%2Fjobs">Get started</Link>
-        </Button>
-        <Button asChild variant="secondary" size="lg" className="h-auto min-h-11 px-6 py-2.5">
-          <a href="/docs/quickstart">Self-host it free</a>
-        </Button>
+    <div>
+    <div className="mx-auto grid max-w-[1180px] items-center gap-x-14 gap-y-10 pt-6 sm:pt-12 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:pt-16">
+      <div className="text-left">
+        <h1 className="text-balance text-[40px] font-normal leading-[1.02] tracking-[-0.035em] text-foreground sm:text-[60px] xl:text-[72px]">Every job, straight from the company.</h1>
+        <p className="mt-6 max-w-[46ch] text-lg leading-relaxed text-muted-foreground sm:text-xl">
+          Open source job search that ranks jobs from company career sites against your resume. Use it here, or run it on your own computer.
+        </p>
+        <div className="mt-8 flex flex-wrap items-center gap-3">
+          <Button asChild variant="primary" size="lg" className="h-12 px-7 text-base">
+            <Link to="/signin?next=%2Fjobs">Get started</Link>
+          </Button>
+          <Button asChild variant="secondary" size="lg" className="h-12 px-6 text-base">
+            <a href="/docs/quickstart">Self-host for free</a>
+          </Button>
+        </div>
         <a
           href={FRONT_DOOR}
           target="_blank"
           rel="noopener noreferrer"
-          aria-label={count ? `View on GitHub, ${stars?.toLocaleString('en-US')} stars` : 'View on GitHub'}
-          className="relative hit inline-flex h-11 items-center gap-2 rounded-lg border border-border-strong bg-card px-4 text-base text-foreground hover:bg-muted"
+          aria-label={count ? `Open source on GitHub, ${stars?.toLocaleString('en-US')} stars` : 'Open source on GitHub'}
+          className="mt-10 inline-flex max-w-full items-center gap-3.5 rounded-xl border border-border px-4 py-3 text-left transition-colors hover:border-border-strong hover:bg-muted/60"
         >
-          <GithubMark className="size-5 shrink-0" />
-          <span>View on GitHub</span>
-          {count && (
-            <span aria-hidden="true" className="inline-flex items-center gap-1 border-l border-border pl-2 text-sm tabular-nums text-muted-foreground">
-              <Star className="size-3.5" />{count}
+          <GithubMark className="size-8 shrink-0 text-foreground" />
+          <span className="min-w-0">
+            <span className="flex items-center gap-2 text-base text-foreground">
+              Open source on GitHub
+              {count && <span aria-hidden="true" className="inline-flex items-center gap-1 text-sm tabular-nums text-muted-foreground"><Star className="size-3.5" />{count}</span>}
             </span>
-          )}
+            <span className="block text-sm text-muted-foreground">AGPL-3.0 and MIT licensed. Read it, run it, change it.</span>
+          </span>
         </a>
       </div>
-      <a
-        href={FRONT_DOOR}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="mx-auto mt-5 flex w-fit max-w-full items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 text-left hover:bg-muted"
-      >
-        <GithubMark className="size-8 shrink-0 text-foreground" />
-        <span className="min-w-0">
-          <span className="block text-base font-medium text-foreground">Open source on GitHub</span>
-          <span className="block text-sm text-muted-foreground">{count ? `${count} stars. ` : ''}AGPL-3.0 and MIT. Read the code, run it, change it.</span>
-        </span>
-      </a>
-      <p className="mt-3 text-sm text-muted-foreground">
-        Not sure which? <a href="#open-source" className={a}>Compare the hosted site and self-hosting</a>.
-      </p>
+      <ProductPreview totals={totals} />
+    </div>
+    <div className="mx-auto mt-16 max-w-[760px] text-center sm:mt-20">
       <form
         role="search"
         action="/jobs"
         onSubmit={(e) => { e.preventDefault(); navigate(q.trim() ? `/jobs?q=${encodeURIComponent(q.trim())}` : '/jobs'); }}
-        className="mx-auto mt-5 flex max-w-[640px] gap-2 rounded-lg border border-border-strong bg-card p-2 shadow-sm"
+        className="mx-auto flex max-w-[640px] gap-2 rounded-lg border border-border-strong bg-card p-2 shadow-sm"
       >
         <label className="relative min-w-0 flex-1">
           <span className="sr-only">Search jobs</span>
@@ -214,7 +197,6 @@ function Hero({ data, totals }: { data?: Overview; totals?: { active_jobs: numbe
         <Button type="submit" variant="secondary" size="lg" className="h-12 shrink-0 px-5 sm:px-6">Search</Button>
       </form>
       <p className="mt-3 text-sm text-muted-foreground">Free to search. No signup. We never submit applications for you.</p>
-      <ProductPreview />
       <div className="mx-auto mt-6 flex min-h-[192px] sm:min-h-[72px] max-w-[760px] flex-wrap justify-center gap-2">
         {hasLoadedChips ? (
           <>
@@ -279,14 +261,14 @@ function DataStrip() {
     [PackageOpen, 'No lock-in', 'Export your account data any time.'],
   ];
   return (
-    <section aria-labelledby="data-rules" className="mx-auto mt-14 max-w-[1100px]">
-      <h2 id="data-rules" className="text-center text-2xl font-semibold tracking-tight text-foreground">Your data, your rules.</h2>
-      <ul className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <section aria-labelledby="data-rules" className="mx-auto mt-20 max-w-[1180px] border-t border-border pt-12">
+      <h2 id="data-rules" className="text-3xl font-normal tracking-[-0.02em] text-foreground sm:text-4xl">Your data, your rules.</h2>
+      <ul className="mt-8 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
         {points.map(([Icon, t, d]) => (
-          <li key={t} className="rounded-xl border border-border bg-card p-4">
+          <li key={t} className="border-l border-border pl-5">
             <Icon aria-hidden="true" className="size-5 text-muted-foreground" />
-            <h3 className="mt-2 text-base font-medium text-foreground">{t}</h3>
-            <p className="mt-1 text-sm leading-snug text-muted-foreground">{d}</p>
+            <h3 className="mt-3 text-base font-medium text-foreground">{t}</h3>
+            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{d}</p>
           </li>
         ))}
       </ul>
