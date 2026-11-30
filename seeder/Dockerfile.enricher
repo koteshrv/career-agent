@@ -1,5 +1,5 @@
 # Ultra-lightweight AI Structured Metadata Enricher (No Chromium, No Node.js, No VPN)
-FROM python:3.12-slim-bookworm
+FROM python:3.15-slim-bookworm
 
 ENV PYTHONUNBUFFERED=1 \
     DEBIAN_FRONTEND=noninteractive

@@ -13,7 +13,7 @@ RUN npm pkg delete dependencies.playwright dependencies.playwright-extra depende
     && npm install --omit=dev --ignore-scripts --no-audit --no-fund \
     && npm cache clean --force
 
-FROM python:3.12-slim-bookworm AS selfhost
+FROM python:3.15-slim-bookworm AS selfhost
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 CRAWLER_MODE=selfhost
 WORKDIR /app
 # poppler-utils: pdftotext, for the government boards that publish notices as PDFs.
@@ -39,7 +39,7 @@ ENTRYPOINT ["python3", "selfhost_runner.py"]
 
 # ---- seeder (hosted pipeline) -------------------------------------------------------------------------------------
 # Multi-arch (ARM64 / RPi 5 + AMD64) Lightweight Genesis Seeder Container
-FROM python:3.12-slim-bookworm
+FROM python:3.15-slim-bookworm
 
 ENV PYTHONUNBUFFERED=1 \
     DEBIAN_FRONTEND=noninteractive \
