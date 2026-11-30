@@ -12,7 +12,10 @@ import { credits as creditCount, isPaidPlan } from '../../lib/saas/limits';
 import type { Currency, Pricing } from '../../lib/saas/types';
 import { getInitialCurrency, savePreferredCurrency } from '../../lib/geoPricing';
 import { BETA_FREE } from '../../lib/beta';
+import { FRONT_DOOR } from '../../components/SiteFooter';
+import { GithubMark } from '../../components/GithubLink';
 
+const ext = { target: '_blank', rel: 'noopener noreferrer' } as const;
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
 
 const FAQ: { q: string; a: React.ReactNode }[] = [
@@ -23,6 +26,10 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   {
     q: 'What does Pro include?',
     a: 'Pro is a 30-day pass with 200 AI credits, on top of everything in Free (search, the pipeline and extension autofill): match scores and fit summaries, cover letters, answers, outreach and referral request drafts, tailored resumes and reading your resume into your profile. It also ranks every job in your location with no cap (Free ranks your best 1,000 matches), runs deep AI reviews of postings against your resume, and sends instant Telegram alerts for new job matches, followed companies and saved-search alerts, checked every couple of minutes, plus higher daily ranking limits. Following up to 10 companies and 5 search alerts, with a count of new jobs, is free on every plan. Credits reset when your next pass starts; they do not roll over.',
+  },
+  {
+    q: 'Can I self-host for free?',
+    a: <>Yes. The whole product is open source, so you can run it on your own computer for free with your own AI key or a local model. The hosted site adds the shared job index, AI included and Telegram alerts, with nothing to set up. Read the <a href={`${FRONT_DOOR}#quickstart`} {...ext} className={a}>self-hosting guide</a>.</>,
   },
   {
     q: 'Does it renew? Can I get a refund?',
@@ -231,6 +238,36 @@ function PricingPlans() {
               <li className="flex gap-2"><ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />Paid securely through Razorpay (UPI, cards, netbanking). We never see or store your card.</li>
               <li className="flex gap-2"><Receipt aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-dot-blue" />The price is the whole amount, and every payment comes with a receipt.</li>
             </ul>
+          </section>
+
+          {/* Self-hosted: the same code, free, on your own machine. */}
+          <section aria-label="Self-hosted" className="rounded-md border border-border bg-card p-6 sm:p-8 lg:col-span-2">
+            <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] lg:gap-10">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-lg font-semibold text-foreground">Self-hosted</h2>
+                  <span className="rounded-full bg-tint-green px-2 py-0.5 text-xs font-medium text-foreground">Open source</span>
+                </div>
+                <p className="mt-5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <span className="text-6xl font-semibold tracking-tight tabular-nums text-foreground">Free</span>
+                  <span className="basis-full text-sm text-muted-foreground sm:basis-auto">on your own machine, no account</span>
+                </p>
+                <p className="mt-3 text-sm text-muted-foreground">
+                  The same product from the public repo, run with one <code className="font-mono text-foreground">docker compose up</code>. No credits and no limits from us: the AI is your own (an API key, a local model or the AI CLI subscription you already have), and your data stays on your machine.
+                </p>
+                <div className="mt-6 flex flex-wrap gap-3">
+                  <Button asChild variant="secondary" className="w-full sm:w-auto"><a href={`${FRONT_DOOR}#quickstart`} {...ext}>Self-hosting guide</a></Button>
+                  <Button asChild variant="ghost" className="w-full sm:w-auto"><a href={FRONT_DOOR} {...ext}><GithubMark className="size-4" />GitHub</a></Button>
+                </div>
+              </div>
+              <ul className="space-y-3 border-t border-border pt-5 text-sm lg:border-l lg:border-t-0 lg:pl-10 lg:pt-0" aria-label="What self-hosted includes">
+                <li className="flex items-center gap-2 text-foreground"><Tick /> The whole app: search, filters, pipeline, autofill extension, AI scoring, tailored resumes and drafts</li>
+                <li className="flex items-center gap-2 text-foreground"><Tick /> You pick the company boards to crawl (a catalog of 1,600+ companies)</li>
+                <li className="flex items-center gap-2 text-foreground"><Tick /> Open source: AGPL-3.0 for the API, web app and crawler; MIT for the extension</li>
+                <li className="flex items-center gap-2 text-muted-foreground"><No /> No shared index, accounts or Telegram alerts: those are the hosted service</li>
+                <li className="flex items-center gap-2 text-muted-foreground"><ShieldCheck aria-hidden="true" className="size-4 shrink-0 text-success" /> You need Docker and about 5 GB of disk, and you run the updates</li>
+              </ul>
+            </div>
           </section>
       </div>
 

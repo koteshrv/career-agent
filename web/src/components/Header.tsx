@@ -10,6 +10,7 @@ import { cn } from '../lib/utils';
 import { useAuth } from '../context/AuthContext';
 import { HOSTED, SELFHOST } from '../lib/mode';
 import { StatusChip } from './selfhost/StatusChip';
+import { GithubLink } from './GithubLink';
 
 // Jobs / For you are tabs in the list panel (Home.tsx); Profile, Settings and My documents (Drafts) live in the avatar menu.
 export const NAV = [
@@ -66,6 +67,7 @@ export function Header() {
 
         {/^\/(jobs|matches)/.test(pathname) && <div id="header-search" className="relative hidden w-full min-w-0 xl:block" />}
         <div className="flex shrink-0 items-center gap-2 xl:justify-self-end">
+          <GithubLink />
           {/* Blog and Help live in the footer. */}
           {/* Only an invitation to install: once the extension is connected, Settings shows its state. */}
           {HOSTED && extension === false && canInstallExtension(navigator.userAgent) && (

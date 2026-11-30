@@ -17,6 +17,7 @@ import { label, type Overview } from '../lib/stats';
 import { extractSectorLandingStats } from '../lib/sectorApi';
 import { cn, fmtBig } from '../lib/utils';
 import { FRONT_DOOR } from '../components/SiteFooter';
+import { GithubMark } from '../components/GithubLink';
 
 /** Known Indian city names (lowercase) used to surface Indian cities first from overview.by_city without extra API calls. */
 const INDIA_CITIES = new Set([
@@ -142,7 +143,7 @@ function Hero({ data, totals }: { data?: Overview; totals?: { active_jobs: numbe
     <div className="relative mx-auto max-w-[760px] text-center">
       <p className="mb-4 flex items-center justify-center gap-2 text-sm text-muted-foreground">
         <span className="rounded-full border border-border-strong px-2 py-0.5 text-xs font-medium text-foreground">Beta</span>
-        <span>New and improving. <Link to="/report" className={a}>Send feedback</Link> · <a href={FRONT_DOOR} target="_blank" rel="noopener noreferrer" className={a}>Open source</a></span>
+        <span>New and improving. <Link to="/report" className={a}>Send feedback</Link></span>
       </p>
       <h1 className="text-[32px] font-semibold leading-[1.08] tracking-[-0.02em] text-foreground sm:text-[48px]">Every job, straight from the company.</h1>
       <p className="mx-auto mt-4 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">
@@ -194,6 +195,13 @@ function Hero({ data, totals }: { data?: Overview; totals?: { active_jobs: numbe
         <Button type="submit" variant="secondary" size="lg" className="h-12 shrink-0 px-5 sm:px-6">Search</Button>
       </form>
       <p className="mt-3 text-sm text-muted-foreground">Free to search. No signup. We never submit applications for you.</p>
+      <p className="mt-2 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+        <span><GithubMark className="mr-1.5 inline size-4 align-text-bottom" /><span className="font-medium text-foreground">Open source.</span> Self-host for free, or use careeragent.fyi.</span>
+        <span className="flex gap-x-3">
+          <a href={FRONT_DOOR} target="_blank" rel="noopener noreferrer" className={a}>GitHub</a>
+          <a href={`${FRONT_DOOR}#quickstart`} target="_blank" rel="noopener noreferrer" className={a}>Self-hosting guide</a>
+        </span>
+      </p>
       <ProductPreview />
       <div className="mx-auto mt-6 flex min-h-[192px] sm:min-h-[72px] max-w-[760px] flex-wrap justify-center gap-2">
         {hasLoadedChips ? (
@@ -319,6 +327,10 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   {
     q: 'How does the match score work?',
     a: <>Each job gets a deterministic estimate from your skills, target roles and experience. Signed-in members get jobs scored against their profile in the background: the best 1,000 skill and title matches on Free, every job in your location on Pro. For deep inspection, an AI review reads the entire job description against your resume. See our <Link to="/methodology" className={a}>methodology</Link>.</>,
+  },
+  {
+    q: 'Can I run it myself?',
+    a: <>Yes. The whole product is open source: one <code className="font-mono text-sm">docker compose up</code> runs the API, web app, crawler and extension on your machine, free, with your own AI. See <a href="#open-source" className={a}>cloud or self-hosted</a>, or the <a href={`${FRONT_DOOR}#quickstart`} target="_blank" rel="noopener noreferrer" className={a}>self-hosting guide</a>.</>,
   },
   {
     q: 'Does it apply to jobs for me?',
@@ -532,17 +544,46 @@ export function Landing() {
         </ul>
       </Band>
 
-      <Band id="open-source" title="Open source. Run it yourself." intro="The API, web app, crawler and extension are all public. Run the whole thing on your own computer, with your own AI key or a local model, and your data stays on your machine.">
-        <div className="mx-auto max-w-[760px] rounded-xl border border-border bg-card p-6">
-          <pre className="overflow-x-auto rounded-lg bg-muted px-4 py-3 font-mono text-sm leading-relaxed text-foreground"><code>git clone {FRONT_DOOR}.git && cd career-agent
+      <Band id="open-source" title="Use the cloud, or run it yourself." intro="CareerAgent is open source: the API, web app, crawler and extension are all public. Pick the hosted site and skip the setup, or run the same code on your own computer.">
+        <div className="mx-auto grid max-w-[900px] gap-4 md:grid-cols-2">
+          <section aria-label="careeragent.fyi (hosted)" className="flex flex-col rounded-xl border border-border bg-card p-6">
+            <h3 className="text-lg font-medium text-foreground">careeragent.fyi</h3>
+            <p className="text-sm text-muted-foreground">Hosted by us. Sign in and start.</p>
+            <ul className="mt-4 space-y-2 text-base leading-snug text-foreground">
+              {[
+                'No setup: nothing to install or keep running',
+                'The shared index of company career pages, crawled for you',
+                'AI included, paid for with credits',
+                'Telegram alerts for new matches (Pro)',
+                'Free tier, plus one paid plan, Pro, a one-time 30-day pass',
+              ].map((t) => <li key={t} className="flex gap-2"><Check aria-hidden="true" className="mt-1 size-4 shrink-0 text-success" />{t}</li>)}
+            </ul>
+            <p className="mt-4 text-sm text-muted-foreground">You need: an email address.</p>
+            <p className="mt-auto flex flex-wrap gap-x-5 gap-y-1 pt-4 text-base">
+              <Link to="/jobs" className={a}>Browse jobs</Link>
+              <Link to="/pricing" className={a}>Pricing</Link>
+            </p>
+          </section>
+          <section aria-label="Self-hosted" className="flex flex-col rounded-xl border border-border-strong bg-card p-6">
+            <h3 className="text-lg font-medium text-foreground">Self-hosted <span className="ml-1 rounded-full border border-border px-2 py-0.5 align-middle text-xs font-normal text-muted-foreground">Free</span></h3>
+            <p className="text-sm text-muted-foreground">Everything, on your machine, from the public repo.</p>
+            <ul className="mt-4 space-y-2 text-base leading-snug text-foreground">
+              {[
+                'Free, with no account and no sign-in',
+                'Your data never leaves your machine',
+                'Your own AI: an API key, a local model, or the AI CLI subscription you already have',
+                'You choose which company boards to crawl, and you run the updates',
+              ].map((t) => <li key={t} className="flex gap-2"><Check aria-hidden="true" className="mt-1 size-4 shrink-0 text-success" />{t}</li>)}
+            </ul>
+            <p className="mt-4 text-sm text-muted-foreground">You need: Docker and about 5 GB of disk.</p>
+            <pre className="mt-3 overflow-x-auto rounded-lg bg-muted px-4 py-3 font-mono text-sm leading-relaxed text-foreground"><code>git clone {FRONT_DOOR}.git && cd career-agent
 docker compose up -d --build</code></pre>
-          <p className="mt-4 text-base leading-snug text-muted-foreground">
-            Then open localhost:8080. Needs Docker; no account and no sign-in. Licensed AGPL-3.0 (API, web app, crawler) and MIT (extension, bridge, tooling).
-          </p>
-          <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-base">
-            <a href={FRONT_DOOR} target="_blank" rel="noopener noreferrer" className={a}>View on GitHub</a>
-            <a href={`${FRONT_DOOR}#quickstart`} target="_blank" rel="noopener noreferrer" className={a}>Self-hosting guide</a>
-          </p>
+            <p className="mt-3 text-sm text-muted-foreground">Then open localhost:8080. AGPL-3.0 (API, web app, crawler) and MIT (extension, bridge, tooling).</p>
+            <p className="mt-auto flex flex-wrap gap-x-5 gap-y-1 pt-4 text-base">
+              <a href={FRONT_DOOR} target="_blank" rel="noopener noreferrer" className={a}>View on GitHub</a>
+              <a href={`${FRONT_DOOR}#quickstart`} target="_blank" rel="noopener noreferrer" className={a}>Self-hosting guide</a>
+            </p>
+          </section>
         </div>
       </Band>
 
