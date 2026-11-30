@@ -37,7 +37,7 @@
     "web-push": "^3.6.7"
   },
   "devDependencies": {
-    "@types/node": "^20.0.0",
+    "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",
     "@types/pngjs": "^6.0.5",
     "@types/web-push": "^3.6.4",
