@@ -199,7 +199,7 @@ function Hero({ data, totals }: { data?: Overview; totals?: { active_jobs: numbe
         <span><GithubMark className="mr-1.5 inline size-4 align-text-bottom" /><span className="font-medium text-foreground">Open source.</span> Self-host for free, or use careeragent.fyi.</span>
         <span className="flex gap-x-3">
           <a href={FRONT_DOOR} target="_blank" rel="noopener noreferrer" className={a}>GitHub</a>
-          <a href={`${FRONT_DOOR}#quickstart`} target="_blank" rel="noopener noreferrer" className={a}>Self-hosting guide</a>
+          <a href="/docs/quickstart" className={a}>Self-hosting guide</a>
         </span>
       </p>
       <ProductPreview />
@@ -330,7 +330,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'Can I run it myself?',
-    a: <>Yes. The whole product is open source: one <code className="font-mono text-sm">docker compose up</code> runs the API, web app, crawler and extension on your machine, free, with your own AI. See <a href="#open-source" className={a}>cloud or self-hosted</a>, or the <a href={`${FRONT_DOOR}#quickstart`} target="_blank" rel="noopener noreferrer" className={a}>self-hosting guide</a>.</>,
+    a: <>Yes. The whole product is open source: one <code className="font-mono text-sm">docker compose up</code> runs the API, web app, crawler and extension on your machine, free, with your own AI. See <a href="#open-source" className={a}>cloud or self-hosted</a>, or the <a href="/docs/quickstart" className={a}>self-hosting guide</a>.</>,
   },
   {
     q: 'Does it apply to jobs for me?',
@@ -581,7 +581,7 @@ docker compose up -d --build</code></pre>
             <p className="mt-3 text-sm text-muted-foreground">Then open localhost:8080. AGPL-3.0 (API, web app, crawler) and MIT (extension, bridge, tooling).</p>
             <p className="mt-auto flex flex-wrap gap-x-5 gap-y-1 pt-4 text-base">
               <a href={FRONT_DOOR} target="_blank" rel="noopener noreferrer" className={a}>View on GitHub</a>
-              <a href={`${FRONT_DOOR}#quickstart`} target="_blank" rel="noopener noreferrer" className={a}>Self-hosting guide</a>
+              <a href="/docs/quickstart" className={a}>Self-hosting guide</a>
             </p>
           </section>
         </div>

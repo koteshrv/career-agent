@@ -29,7 +29,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'Can I self-host for free?',
-    a: <>Yes. The whole product is open source, so you can run it on your own computer for free with your own AI key or a local model. The hosted site adds the shared job index, AI included and Telegram alerts, with nothing to set up. Read the <a href={`${FRONT_DOOR}#quickstart`} {...ext} className={a}>self-hosting guide</a>.</>,
+    a: <>Yes. The whole product is open source, so you can run it on your own computer for free with your own AI key or a local model. The hosted site adds the shared job index, AI included and Telegram alerts, with nothing to set up. Read the <a href="/docs/quickstart" className={a}>self-hosting guide</a>.</>,
   },
   {
     q: 'Does it renew? Can I get a refund?',
@@ -256,7 +256,7 @@ function PricingPlans() {
                   The same product from the public repo, run with one <code className="font-mono text-foreground">docker compose up</code>. No credits and no limits from us: the AI is your own (an API key, a local model or the AI CLI subscription you already have), and your data stays on your machine.
                 </p>
                 <div className="mt-6 flex flex-wrap gap-3">
-                  <Button asChild variant="secondary" className="w-full sm:w-auto"><a href={`${FRONT_DOOR}#quickstart`} {...ext}>Self-hosting guide</a></Button>
+                  <Button asChild variant="secondary" className="w-full sm:w-auto"><a href="/docs/quickstart">Self-hosting guide</a></Button>
                   <Button asChild variant="ghost" className="w-full sm:w-auto"><a href={FRONT_DOOR} {...ext}><GithubMark className="size-4" />GitHub</a></Button>
                 </div>
               </div>
