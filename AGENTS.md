@@ -17,4 +17,4 @@ scripts/smoke.sh                              # e2e: builds the images, stub AI 
 - `127.0.0.1:` binding stays the default; LAN exposure is a documented user edit that requires `SELFHOST_PASSWORD`.
 - Bridge: zero dependencies, Node 18+, argv arrays only, prompt on stdin, tools off per CLI (docs/BRIDGE_SECURITY.md),
   never log prompts. Verify flags against the real CLI before marking it tested.
-- Any change to behaviour, env, scripts or ports updates README.md, .env.example and docs/ in the same commit.
+- Any change to behaviour, env, scripts or ports updates the matching `docs/self-hosting/` page (published at careeragent.fyi/docs), README.md, .env.example and docs/ in the same commit.

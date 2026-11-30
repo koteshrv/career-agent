@@ -14,5 +14,5 @@ What leaves your computer:
 - **The browser extension's anonymous stats**, while its *Share anonymous stats* switch is on (the default): the
   postings you save or apply to and companies you open. Turn it off in the extension's Settings.
 
-Details, field by field: [README → Telemetry](README.md#telemetry). The hosted service at careeragent.fyi has its own
+Details, field by field: [Telemetry](docs/self-hosting/telemetry.md) ([careeragent.fyi/docs/telemetry](https://careeragent.fyi/docs/telemetry)). The hosted service at careeragent.fyi has its own
 privacy policy: <https://careeragent.fyi/privacy>.
