@@ -74,7 +74,7 @@ export function parseCoalIndiaNotices(html) {
       continue;
     }
     const host = url.hostname;
-    if (url.protocol !== 'https:' || !(host.endsWith('coalindia.in') || host.endsWith('cloudfront.net'))) continue;
+    if (url.protocol !== 'https:' || !['coalindia.in', 'cloudfront.net'].some((d) => host === d || host.endsWith(`.${d}`))) continue;
     if (seen.has(url.href)) continue;
     seen.add(url.href);
 

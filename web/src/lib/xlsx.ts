@@ -20,6 +20,10 @@ const CRC_TABLE = (() => {
   return table;
 })();
 
+/** The five XML entities in one pass: a chained replace decodes "&amp;lt;" twice. */
+const unescapeXml = (s: string) =>
+  s.replace(/&(amp|lt|gt|quot|apos);/g, (_m, e: string) => ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" })[e]!);
+
 export function crc32(buf: Uint8Array): number {
   let crc = 0xffffffff;
   for (let i = 0; i < buf.length; i++) {
@@ -374,12 +378,7 @@ export async function parseXlsxFile(buffer: Uint8Array): Promise<string[][]> {
         text += tMatch[1];
       }
       sharedStrings.push(
-        text
-          .replace(/&amp;/g, '&')
-          .replace(/&lt;/g, '<')
-          .replace(/&gt;/g, '>')
-          .replace(/&quot;/g, '"')
-          .replace(/&apos;/g, "'")
+        unescapeXml(text)
       );
     }
   }
@@ -445,12 +444,7 @@ export async function parseXlsxFile(buffer: Uint8Array): Promise<string[][]> {
         }
       }
 
-      val = val
-        .replace(/&amp;/g, '&')
-        .replace(/&lt;/g, '<')
-        .replace(/&gt;/g, '>')
-        .replace(/&quot;/g, '"')
-        .replace(/&apos;/g, "'");
+      val = unescapeXml(val);
 
       cells.push({ col, val: unneutralizeFormula(val.trim()) });
     }

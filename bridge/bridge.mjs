@@ -271,7 +271,7 @@ export function allowedPeer(addr = '', subnets = dockerSubnets()) {
 }
 
 function tokenOk(header, token) {
-  const m = /^Bearer\s+(.+)$/.exec(header || '');
+  const m = /^Bearer\s+(\S.*)$/.exec(header || '');
   if (!m) return false;
   const a = crypto.createHash('sha256').update(m[1].trim()).digest();
   const b = crypto.createHash('sha256').update(token).digest();

@@ -51,7 +51,7 @@ export function parseNhpcNotices(html) {
     } catch {
       continue;
     }
-    if (url.protocol !== 'https:' || !url.hostname.endsWith('nhpcindia.com')) continue;
+    if (url.protocol !== 'https:' || !(url.hostname === 'nhpcindia.com' || url.hostname.endsWith('.nhpcindia.com'))) continue;
     if (seen.has(url.href)) continue;
     seen.add(url.href);
 

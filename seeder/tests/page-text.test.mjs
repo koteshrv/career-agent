@@ -27,3 +27,11 @@ test('shouldAbortRequest judges by resourceType, not file extension', () => {
   assert.equal(shouldAbortRequest('xhr', 'https://bat.bing.com/action/0'), true);
   assert.equal(shouldAbortRequest('script', ''), false);
 });
+
+test('htmlToTextFull: a run of stray quotes inside a tag does not backtrack exponentially', async () => {
+  const { htmlToTextFull } = await import('../sources/detail/_text.mjs');
+  const t = Date.now();
+  htmlToTextFull('<p ' + '""'.repeat(5000) + ' text');
+  assert.ok(Date.now() - t < 1000);
+  assert.equal(htmlToTextFull('<p normal"="">Hello</p>').trim(), 'Hello');
+});

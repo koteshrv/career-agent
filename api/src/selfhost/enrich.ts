@@ -5,6 +5,7 @@ import { EMBED_DIMS, embedModel, setSelfhostEmbedder, vectorReady, type Selfhost
 import { runEmbeddingLocked, withRunLock } from '../saas/matching';
 import { redactPii } from '../saas/pii-redact';
 import { LOCAL_USER } from './auth';
+import { trimTrailingSlashes } from '../strings';
 import { selfhost } from './env';
 import { aiConfigHooks, getState, seal, setState, unseal } from './state';
 import { refreshRankIfStale } from './rankFresh';
@@ -94,7 +95,7 @@ export async function saveEnrichment(input: EnrichInput, log?: FastifyBaseLogger
     const e = input.embed;
     const kind = e.kind ?? old.kind;
     if (!EMBED_KINDS.includes(kind)) throw bad('Pick an embedding provider: same, gemini, openai_compat or ollama.');
-    let base_url = kind === 'same' ? null : String(e.base_url ?? (kind === old.kind ? old.base_url ?? '' : '')).trim().replace(/\/+$/, '') || null;
+    let base_url = kind === 'same' ? null : trimTrailingSlashes(String(e.base_url ?? (kind === old.kind ? old.base_url ?? '' : '')).trim()) || null;
     if (kind === 'openai_compat' && !base_url) throw bad('Enter the base URL of the embeddings server, ending in /v1.');
     if (base_url) {
       let u: URL;

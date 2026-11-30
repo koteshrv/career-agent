@@ -39,7 +39,6 @@ export function setLogoFetchOverride(fn?: typeof fetch) {
 export function decodeHtmlEntities(text: string): string {
   if (!text) return "";
   return text
-    .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, "\"")
@@ -47,7 +46,8 @@ export function decodeHtmlEntities(text: string): string {
     .replace(/&apos;/g, "'")
     .replace(/&nbsp;/g, " ")
     .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCharCode(parseInt(code, 16)))
-    .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(parseInt(code, 10)));
+    .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(parseInt(code, 10)))
+    .replace(/&amp;/g, "&"); // last: "&amp;lt;" is the text "&lt;", not "<"
 }
 
 export const GENERIC_COMPANY_NAMES = new Set([

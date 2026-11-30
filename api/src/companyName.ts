@@ -15,7 +15,6 @@
  * the grouping queries use; test/company-key.test.ts runs both over one table of cases. Change them together.
  */
 
-const TAG = /^(.*?)\s*\(([^()]*)\)$/;
 const SLUG = /^[a-z0-9]+([-_][a-z0-9]+)+$/;
 const CODE = /^[a-z]{0,3}_?[0-9]{3,}$/;
 const SITE = /careers?|postings?|portfolio|external|\b(jobs|portal|internal|experienced)\b/;
@@ -36,10 +35,11 @@ function isNoiseTag(base: string, tag: string): boolean {
 /** The company's name without a trailing ATS tag, trimmed, original case ('Cisco (cisco)' -> 'Cisco'). */
 export function companyBase(company: string): string {
   const full = company.trim();
-  const m = TAG.exec(full);
-  if (!m) return full;
-  const base = m[1].trim();
-  return base && isNoiseTag(base, m[2]) ? base : full;
+  // "<name> (<tag>)": the last "(" opens a tag that holds no parentheses. Plain string work, not a regex: /^(.*?)\s*\(/ is quadratic on spaces.
+  const open = full.lastIndexOf('(');
+  if (open < 0 || !full.endsWith(')') || full.indexOf(')', open) !== full.length - 1) return full;
+  const base = full.slice(0, open).trim();
+  return base && isNoiseTag(base, full.slice(open + 1, -1)) ? base : full;
 }
 
 /** The grouping key: lower-case `companyBase`. Equals SQL company_key(). */

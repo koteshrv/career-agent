@@ -1,3 +1,4 @@
+import { trimTrailingSlashes } from '../strings';
 import { modelCaps, requestBody, type CallInfo, type ModelFeature } from '../saas/gemini-pool';
 
 /**
@@ -95,7 +96,7 @@ export async function saveAiConfig(input: AiConfigInput): Promise<void> {
   if (!AI_KINDS.includes(kind)) throw bad('Pick an AI provider: gemini, openai_compat, anthropic or none.');
   const model = String(input.model ?? '').trim() || DEFAULT_MODEL[kind];
   if (kind !== 'none' && (!model || model.length > 200)) throw bad('Enter the model name.');
-  let base_url = String(input.base_url ?? '').trim().replace(/\/+$/, '') || undefined;
+  let base_url = trimTrailingSlashes(String(input.base_url ?? '').trim()) || undefined;
   if (kind === 'openai_compat' && !base_url) throw bad('Enter the base URL of the OpenAI-compatible server, ending in /v1.');
   if (base_url) {
     let u: URL;

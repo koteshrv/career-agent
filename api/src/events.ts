@@ -96,7 +96,7 @@ export function visitorFromRequest(
 /** Drops what must never be stored: query strings/fragments on paths, emails, long token-like runs. */
 export function scrub(s: string, max: number): string {
   return s
-    .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '[email]')
+    .replace(/[\w.+-]{1,254}@[\w-]{1,255}\.[\w.-]{1,255}/g, '[email]')
     .replace(/([\/\w.=-])[?#][^\s)'"]*/g, '$1')
     .replace(/\b[A-Za-z0-9_-]{24,}\b/g, '[token]')
     .slice(0, max);

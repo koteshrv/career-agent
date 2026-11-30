@@ -7,7 +7,7 @@ import { hasDigest } from '../src/lib/saas/plans.ts';
 const app = (over = {}) => ({ id: 'a1', company: 'Acme, Inc', title: 'SDE; II', url: 'https://x.io/j', status: 'APPLIED', appliedDate: '2026-10-01T00:00:00Z', followUpDate: '2026-10-20T12:00:00', ...over }) as never;
 
 test('text is escaped', () => {
-  assert.equal(icsEscape('a,b;c\\d\ne'), 'a\\,b\;c\\\\d\\ne');
+  assert.equal(icsEscape('a,b;c\\d\ne'), 'a\\,b\\;c\\\\d\\ne');
 });
 
 test('long lines fold at 75 octets without splitting a character', () => {
@@ -23,7 +23,7 @@ test('the event is an all-day VEVENT on the follow-up day with CRLF endings', ()
   assert.match(ics, /DTSTART;VALUE=DATE:20261020\r\n/);
   assert.match(ics, /DTEND;VALUE=DATE:20261021\r\n/);
   assert.match(ics, /DTSTAMP:20261010T083000Z\r\n/);
-  assert.match(ics, /SUMMARY:Follow up: SDE\; II at Acme\\, Inc\r\n/);
+  assert.match(ics, /SUMMARY:Follow up: SDE\\; II at Acme\\, Inc\r\n/);
   assert.match(ics, /UID:followup-a1@careeragent\.fyi/);
   assert.ok(!/[^\r]\n/.test(ics));
 });

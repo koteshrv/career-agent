@@ -3,7 +3,7 @@ import { followUpTarget } from './followups.ts';
 
 /** RFC 5545 TEXT escaping: backslash first, then ; , and newlines. */
 export const icsEscape = (s: string) =>
-  s.replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r\n|\r|\n/g, '\\n');
+  s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r\n|\r|\n/g, '\\n');
 
 /** Folds a content line at 75 octets (never inside a UTF-8 character): CRLF + one space per continuation. */
 export function icsFold(line: string): string {

@@ -75,6 +75,9 @@ test('auth: no token 401, wrong token 401, browser Origin 403', async () => {
   assert.equal((await fetch(`${base}/v1/models`, { headers: { authorization: 'Bearer nope' } })).status, 401);
   assert.equal((await chat({ model: 'claude-cli', messages: [{ role: 'user', content: 'x' }] }, { origin: 'http://evil.example' })).status, 403);
   assert.equal((await fetch(`${base}/health`)).status, 200);
+  // A header of nothing but spaces after "Bearer" is rejected without a regex backtracking over it.
+  assert.equal((await fetch(`${base}/v1/models`, { headers: { authorization: `Bearer ${' '.repeat(8000)}` } })).status, 401);
+  assert.equal((await fetch(`${base}/v1/models`, { headers: { authorization: `Bearer   ${TOKEN}` } })).status, 200);
 });
 
 test('claude: tools off by flag, prompt only on stdin, fenced, json fences stripped, token not in child env', async () => {

@@ -35,6 +35,12 @@ jobs:
           languages: ${{ matrix.language }}
           build-mode: none
           config: |
+            # js/missing-rate-limiting is off: every API route runs through the global per-client limiter, an onRequest hook in
+            # api/src/app.ts (withinBudget/checkRateLimit, Redis-backed). Login codes, billing, feedback and AI calls add per-route
+            # budgets and credit quotas on top. The query only recognises the express-rate-limit package, so it flags all routes.
+            query-filters:
+              - exclude:
+                  id: js/missing-rate-limiting
             paths-ignore:
               - "**/node_modules"
               - "**/dist"

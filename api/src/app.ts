@@ -1,6 +1,7 @@
 import Fastify, { FastifyRequest, FastifyError, FastifyReply } from 'fastify';
 import crypto from 'node:crypto';
 import net from 'node:net';
+import { trimTrailingSlashes } from './strings';
 import { config } from './config';
 import { DB, firstWithinBudget, pool, readPool, bgPool } from './db';
 import { dedupeRows } from './search/dedupe';
@@ -143,7 +144,7 @@ export function canonicalizeJobUrl(url: string): string {
   const query = qmark >= 0 ? s.slice(qmark + 1) : '';
   if (qmark >= 0) s = s.slice(0, qmark);
   const m = /^([A-Za-z][A-Za-z0-9+.-]*:\/\/[^/]*)([\s\S]*)$/.exec(s);
-  let out = (m ? m[1].toLowerCase() + m[2] : s).replace(/\/+$/, '');
+  let out = trimTrailingSlashes(m ? m[1].toLowerCase() + m[2] : s);
   const kept = query.split('&').filter((p) => p !== '' && !isTrackingParam(p.split('=')[0]));
   if (kept.length) out += '?' + kept.join('&');
   if (fragment.includes('/')) out += '#' + fragment;

@@ -4,7 +4,8 @@ import { decodeEntities } from '../providers/_html-entities.mjs';
 
 // A quoted attribute value never spans a tag boundary; a stray quote (TCS: <p normal"="">) is plain text,
 // otherwise it swallows everything up to the next quote in the document.
-const TAG_RE = /<(?:[^>"']|"[^"<]*"|'[^'<]*'|["'])+>/g;
+// The stray-quote alternatives apply only when no closing quote follows, so a quote has one reading (no exponential backtracking).
+const TAG_RE = /<(?:[^>"']|"[^"<]*"|'[^'<]*'|"(?![^"<]*")|'(?![^'<]*'))+>/g;
 const MEDIA_RE = /<(script|style)\b(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*?<\/\1\s*>/gi;
 
 function strip(s) {

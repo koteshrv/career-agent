@@ -73,3 +73,8 @@ test('nhpc: max_notices caps the output', async () => {
   const jobs = await nhpc.fetch({ max_notices: 2 }, mockCtx(HTML, { now: TODAY }));
   assert.equal(jobs.length, 2);
 });
+
+test('nhpc: a PDF on a look-alike host is not kept', () => {
+  const html = '<li class="list-group-item"><div class="col-md-7">Notice for engagement of Trainee</div><a href="https://evil-nhpcindia.com/a.pdf">pdf</a></li>';
+  assert.equal(parseNhpcNotices(html).length, 0);
+});
