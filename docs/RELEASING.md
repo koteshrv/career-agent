@@ -85,8 +85,11 @@ Database migrations run when the API starts. Read `api/AGENTS.md` before a relea
 ## Web deploy
 
 The hosted site builds straight from this repository with Cloudflare Pages' Git integration: production branch `main`,
-root directory `web`, build command `npm run build`, output `dist`, build watch paths `web/*`. A push to `main` that touches
-`web/` deploys it, and every other branch gets a preview URL. Deploy the API first when a web change needs it.
+root directory `web`, build command `npm run build`, output `dist`. Build watch paths include `web/*` and `docs/*`
+(the `/docs` pages are built from `docs/self-hosting/`), and preview branches are off, to stay within the free plan's
+monthly build quota. A push to `main` that touches `web/` or `docs/` deploys it; to look at a change first, run it locally
+(`npm run dev` in `web/`). Deploy the API first when a web change needs it. A build skipped by the watch paths can be
+started by hand: Deployments → the commit → Retry deployment.
 
 Build-time settings (`VITE_*`, all optional, see `web/.env.example`) are set as Pages environment variables. They end up in
 the page, so none of them is a secret.

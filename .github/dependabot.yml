@@ -1,0 +1,33 @@
+# Dependency updates: weekly, grouped per folder so one PR covers each ecosystem, and capped so the queue stays small.
+# Security fixes are separate (repository setting "Dependabot security updates") and arrive as soon as an advisory is out.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories: ["/api", "/web", "/extension"]
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Asia/Kolkata }
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch: { update-types: [minor, patch] }
+    commit-message: { prefix: "deps" }
+    labels: [dependencies]
+  - package-ecosystem: pip
+    directory: /seeder
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Asia/Kolkata }
+    open-pull-requests-limit: 3
+    groups:
+      minor-and-patch: { update-types: [minor, patch] }
+    commit-message: { prefix: "deps" }
+    labels: [dependencies]
+  - package-ecosystem: docker
+    directories: ["/api", "/seeder", "/web"]
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Asia/Kolkata }
+    open-pull-requests-limit: 3
+    commit-message: { prefix: "deps" }
+    labels: [dependencies]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    groups:
+      actions: { patterns: ["*"] }
+    commit-message: { prefix: "ci" }
+    labels: [dependencies]

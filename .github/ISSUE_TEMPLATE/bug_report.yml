@@ -1,0 +1,31 @@
+name: Bug report
+description: Something does not work as described.
+labels: [bug]
+body:
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options: [Self-hosted install, careeragent.fyi (hosted), Chrome extension, Documentation]
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Self-hosted, the `version` from http://localhost:8080/health or your `CAREERAGENT_VERSION`; extension, the version in chrome://extensions.
+      placeholder: "0.1.0"
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+      description: Steps to reproduce if you have them.
+    validations: { required: true }
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Self-hosted, `docker compose logs --tail 100 api crawler web`. Remove anything private (keys, emails, your resume) first.
+      render: text
+  - type: markdown
+    attributes:
+      value: A security problem? Do not open an issue; report it privately as SECURITY.md describes.
