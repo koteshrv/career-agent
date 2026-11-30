@@ -117,7 +117,8 @@ const link = (path: string, campaign: string) => {
 
 export interface Content { subject: string; html: string; text: string }
 interface Block { h?: string; p: string[]; button?: [string, string]; list?: [string, string, string?][]; raw?: string }
-const asset = (f: string) => `${config.publicApiUrl}/v1/email/assets/${f}`;
+// ?v= busts Gmail's image-proxy cache: bump it when an asset changes.
+const asset = (f: string) => `${config.publicApiUrl}/v1/email/assets/${f}?v=2`;
 
 /** One plain layout, text-first: a small logo, headings, paragraphs, a button, and the unsubscribe line. */
 function render(subject: string, preheader: string, blocks: Block[], unsub: string): Content {
