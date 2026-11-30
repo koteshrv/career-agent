@@ -9,7 +9,6 @@ README.
 |---|---|---|
 | `ci.yml` | push to `main`, pull requests, manual | Runs the checks of every folder the change touches (`api/`, `web/`, `seeder/`, `extension/`); a manual run checks all four. |
 | `images.yml` | push to `main` touching `api/`, `web/` or `seeder/`, manual | Builds the container images (native amd64 and arm64) and pushes them to `ghcr.io/koteshrv/`. |
-| `web-deploy.yml` | push to `main` touching `web/`, manual | Builds `web/` and uploads it to Cloudflare Pages. |
 | `extension-release.yml` | tag `ext-v*` | Builds the extension zips and attaches them to a GitHub release. No store upload. |
 | `smoke.yml` | push to `main`, pull requests | Builds the self-host stack and runs the end-to-end smoke test. |
 
@@ -66,18 +65,12 @@ Database migrations run when the API starts. Read `api/AGENTS.md` before a relea
 
 ## Web deploy
 
-`web-deploy.yml` builds `web/` with `npm run build` and runs `wrangler pages deploy` (wrangler version pinned in the
-workflow). A push to `main` deploys to production through the GitHub Environment `production`; require a reviewer on that
-environment if each deploy should need a click. Deploy the API first when a web change needs it.
+The hosted site builds straight from this repository with Cloudflare Pages' Git integration: production branch `main`,
+root directory `web`, build command `npm run build`, output `dist`, build watch paths `web/*`. A push to `main` that touches
+`web/` deploys it, and every other branch gets a preview URL. Deploy the API first when a web change needs it.
 
-To try a change first, run the workflow by hand with target `staging`: it uploads a preview deployment on the branch
-alias `staging` (`https://staging.<pages-project>.pages.dev`) and does not touch production. A preview is a different
-site from the production domain, so sign-in cookies do not flow there; use it to look at pages, not to test accounts.
-
-Cloudflare Pages cannot receive `wrangler` uploads for a project that is connected to a Git repository. Create the
-project as a Direct Upload project (`wrangler pages project create <name> --production-branch main`), then move the
-custom domain to it in the Cloudflare dashboard. The default `*.pages.dev` address of the new project must also be
-marked `noindex` in `web/public/_headers`.
+Build-time settings (`VITE_*`, all optional, see `web/.env.example`) are set as Pages environment variables. They end up in
+the page, so none of them is a secret.
 
 ## Extension release
 
@@ -98,24 +91,7 @@ Names only; set the values in the repository settings.
   access* with *Write* (packages first created by another repository do not accept pushes from a new one). Make the
   packages public.
 
-**Environments**
-
-- `production`: required reviewers (recommended); holds the Cloudflare secrets below.
-- `staging`: no reviewers needed; holds its own copy of the Cloudflare secrets (or the same values).
-
-**Secrets** (in each of the two environments, or as repository secrets)
-
-- `CLOUDFLARE_API_TOKEN`: token allowed to edit Cloudflare Pages, with no client IP restriction (GitHub's runners use
-  changing addresses).
-- `CLOUDFLARE_ACCOUNT_ID`
-
 **Variables** (repository variables; a missing one is an empty string, which means the code's default)
 
-- `CF_PAGES_PROJECT`: name of the Cloudflare Pages project. **The web deploy is off until it is set.** A project
-  connected to a Git repository may refuse direct uploads: deploy to a new Direct Upload project and move the custom
-  domain to it at cutover.
 - `PUBLISH_IMAGES`: `true` turns on `images.yml`. **Image publishing is off until it is set** (grant package access
   first, see above).
-- `VITE_API_BASE_URL`, `VITE_SITE_URL`, `VITE_EXTENSION_ID`, `VITE_EXTENSION_STORE_URL`, `VITE_TURNSTILE_SITE_KEY`,
-  `VITE_CF_ANALYTICS_TOKEN`, `VITE_GSC_TOKEN`: build-time settings of the public web app, as described in
-  `web/.env.example`. They are baked into the page, so they are not secrets.

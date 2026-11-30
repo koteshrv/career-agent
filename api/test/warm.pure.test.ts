@@ -52,15 +52,13 @@ describe('warmCached', () => {
     await warmCached('idle', 1000, idle);
     await warmCached('old', 1000, old);
     sweep(t0 + 7 * 3600_000); // both unpinned ones unread for 7 h: dropped
-    await settle();
-    expect([pinned.mock.calls.length, idle.mock.calls.length]).toEqual([2, 1]);
+    await vi.waitFor(() => expect([pinned.mock.calls.length, idle.mock.calls.length]).toEqual([2, 1])); // the refresh runs in the background
     await warmCached('idle', 1000, idle);
     expect(idle).toHaveBeenCalledTimes(2); // a miss again
 
     await warmCached('active', 1000, active);
     sweep(Date.now() + 2000);
-    await settle();
-    expect(active).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(active).toHaveBeenCalledTimes(2));
     sweep(Date.now() + 3600_000); // due, but unread for an hour
     await settle();
     expect(active).toHaveBeenCalledTimes(2);
