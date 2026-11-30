@@ -1,7 +1,7 @@
 ---
 title: "Self-host CareerAgent with Docker Compose"
 label: Quickstart
-description: "Install CareerAgent on your own computer in three commands with Docker Compose, then walk through the first-run setup wizard: AI, resume, job boards and first crawl."
+description: "Install CareerAgent on your own computer in two commands with Docker Compose, then walk through the first-run setup wizard: AI, resume, job boards and first crawl."
 date: 2026-11-30
 updated: 2026-11-30
 order: 2
@@ -12,17 +12,18 @@ This page installs CareerAgent on your own computer with Docker Compose. Check t
 ## Install
 
 ```bash
-git clone https://github.com/koteshrv/career-agent.git && cd career-agent
-docker compose up -d --build
+git clone --branch v0.1.0 https://github.com/koteshrv/career-agent.git && cd career-agent
+docker compose up -d
 ```
 
-Open <http://localhost:8080>. That is all: no `.env` file is needed. The first start builds the three images (`careeragent-web`, `careeragent-api`, `careeragent-crawler`) from this repository, which takes about 10 minutes, and creates the database.
+Open <http://localhost:8080>. That is all: no `.env` file is needed. The first start pulls the release's three images
+(`career-agent-web`, `career-agent-api` and `career-agent-crawler` from `ghcr.io/koteshrv`, for amd64 and arm64, so a
+Raspberry Pi 4/5 works too) and creates the database. The newest version is on the
+[releases page](https://github.com/koteshrv/career-agent/releases).
 
-Docker without buildx (`docker: unknown command: docker buildx`)? Build the images with plain `docker build`, then start:
-
-```bash
-scripts/build.sh && docker compose up -d
-```
+To build the images from source instead (a fork, or local changes): `docker compose up -d --build`, about 10 minutes.
+Docker without buildx (`docker: unknown command: docker buildx`)? `scripts/build.sh && docker compose up -d` does the
+same with plain `docker build`.
 
 Check that everything is up: `docker compose ps` should show every service `healthy`.
 

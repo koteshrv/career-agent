@@ -65,7 +65,7 @@ export const config = {
   dbReadPoolMax: int('DB_READ_POOL_MAX', 10),
   dbPoolTimeoutMs: int('DB_POOL_TIMEOUT_MS', 10_000),
   dbStatementTimeoutMs: int('DB_STATEMENT_TIMEOUT_MS', 10_000),
-  version: process.env.APP_VERSION || process.env.npm_package_version || '1.0.0',
+  version: process.env.APP_VERSION || process.env.npm_package_version || '0.1.0',
   // Baked into the image at build time (see Dockerfile), so it says which
   // build is running even when APP_VERSION is left at its default.
   commit: (process.env.GIT_COMMIT_HASH || '').slice(0, 7) || 'unknown',

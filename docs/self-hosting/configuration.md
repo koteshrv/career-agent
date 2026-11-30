@@ -29,7 +29,8 @@ Every line is optional. After editing `.env`, apply it with `docker compose up -
 | `CRAWL_CONCURRENCY` | `3` | Boards fetched at once. Each site is still rate limited on its own. |
 | `CATALOG_URL` | the catalog on GitHub | Where the daily board catalog refresh comes from. Set it empty (`CATALOG_URL=`) to use only the catalog bundled in the image. |
 | `EXTENSION_ID` | the published extension's id | The Chrome extension id the server accepts. Change it only for a self-built extension. |
-| `WEB_IMAGE`, `API_IMAGE`, `CRAWLER_IMAGE` | `careeragent-web:local`, `careeragent-api:local`, `careeragent-crawler:local` | Image names for the locally built containers. |
+| `CAREERAGENT_VERSION` | the checkout's release, e.g. `0.1.0` | Which release's images to run (`selfhost-<version>` tags on ghcr.io). `scripts/update.sh` moves it. |
+| `WEB_IMAGE`, `API_IMAGE`, `CRAWLER_IMAGE` | `ghcr.io/koteshrv/career-agent-*:selfhost-<version>` | Run other images instead, e.g. ones you built or a fork's. |
 
 Tokens and secrets are generated on first start when you leave them empty, and persist in the `data` volume, so most people never set them.
 

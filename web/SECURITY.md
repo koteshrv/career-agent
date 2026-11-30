@@ -11,7 +11,7 @@ Include what you found, how to reproduce it, and the version or commit. You will
 
 ## Scope
 
-This repository is the web app: the hosted site's front end and the self-hosted build (`VITE_APP_MODE=selfhosted`, image `careeragent-web:local`). In scope: XSS, content-security-policy bypasses, leaks of tokens or user data from the client, and unsafe handling of imported files or links.
+This repository is the web app: the hosted site's front end and the self-hosted build (`VITE_APP_MODE=selfhosted`, image `ghcr.io/koteshrv/career-agent-web:selfhost-<version>`). In scope: XSS, content-security-policy bypasses, leaks of tokens or user data from the client, and unsafe handling of imported files or links.
 
 Server-side issues belong to the API and the self-host stack, reported the same way at https://github.com/koteshrv/career-agent.
 

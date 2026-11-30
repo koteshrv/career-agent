@@ -40,9 +40,9 @@ This page covers the self-host layout. The full system design (hosted service an
 
 | Service | Image (built locally) | Source | License |
 |---|---|---|---|
-| web | `careeragent-web:local` | `web/` (`Dockerfile.selfhost`, `VITE_APP_MODE=selfhosted`) | AGPL-3.0 |
-| api | `careeragent-api:local` | `api/` (Dockerfile target `selfhost`, `SELFHOST=1`) | AGPL-3.0 |
-| crawler | `careeragent-crawler:local` | `seeder/` (Dockerfile target `selfhost`) | AGPL-3.0 |
+| web | `ghcr.io/koteshrv/career-agent-web:selfhost-<version>` | `web/` (`Dockerfile.selfhost`, `VITE_APP_MODE=selfhosted`) | AGPL-3.0 |
+| api | `ghcr.io/koteshrv/career-agent-api:selfhost-<version>` | `api/` (Dockerfile target `selfhost`, `SELFHOST=1`) | AGPL-3.0 |
+| crawler | `ghcr.io/koteshrv/career-agent-crawler:selfhost-<version>` | `seeder/` (Dockerfile target `selfhost`) | AGPL-3.0 |
 | postgres | `pgvector/pgvector:pg16` | upstream | PostgreSQL |
 | redis | `redis:7-alpine` | upstream | |
 | extension | Chrome Web Store, or build `extension/` | `extension/` | MIT |

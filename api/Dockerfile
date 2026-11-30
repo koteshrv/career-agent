@@ -44,7 +44,9 @@ COPY email-assets ./email-assets
 COPY schema.sql schema.selfhost.sql ./
 COPY migrations ./migrations
 ARG GIT_COMMIT_HASH
-ENV GIT_COMMIT_HASH=${GIT_COMMIT_HASH}
+# The release version: images.yml passes the vX.Y.Z tag without the v, main builds X.Y.Z-edge. /health reports it.
+ARG APP_VERSION=0.1.0
+ENV GIT_COMMIT_HASH=${GIT_COMMIT_HASH} APP_VERSION=${APP_VERSION}
 
 # node:*-alpine ships an unprivileged `node` user (uid 1000) out of the box.
 USER node
@@ -62,8 +64,7 @@ FROM runtime AS selfhost
 USER root
 RUN mkdir -p /data && chown node:node /data
 VOLUME /data
-ARG SELFHOST_VERSION=0.1.0
-ENV SELFHOST=1 APP_VERSION=${SELFHOST_VERSION} SELFHOST_DATA_DIR=/data
+ENV SELFHOST=1 SELFHOST_DATA_DIR=/data
 USER node
 HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=5 CMD wget -q -O /dev/null http://127.0.0.1:3000/health || exit 1
 

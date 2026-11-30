@@ -1,7 +1,7 @@
 ---
 title: "Update a self-hosted CareerAgent install"
 label: Updating
-description: "Update CareerAgent to the latest version with scripts/update.sh, how the database migrates itself, how to roll back, and how to pin a release."
+description: "Update a self-hosted CareerAgent to the latest release with scripts/update.sh: versions and image tags, pinning a release, migrations and rolling back."
 date: 2026-11-30
 updated: 2026-11-30
 order: 7
@@ -11,27 +11,48 @@ order: 7
 scripts/update.sh
 ```
 
-The script pulls this repository (fast-forward only), makes a [backup](backup-restore.md), rebuilds the three images from the new source, restarts the stack and prints the running versions. The database migrates itself when the api starts. The three images always come from the same checkout, so they share one database schema.
+The script makes a [backup](backup-restore.md), moves your checkout to the newest release tag, pulls that release's three
+images and restarts the stack, then prints the running versions. The database migrates itself when the api starts.
+Releases and their notes are on the [releases page](https://github.com/koteshrv/career-agent/releases); breaking changes
+are also in [docs/UPGRADING.md](../UPGRADING.md).
 
-Pass `--no-backup` to skip the backup step. If `git pull` fails because of local changes, the script builds the checkout as it is.
+- `--no-backup` skips the backup.
+- `--build` builds the images from your checkout instead of pulling them (forks, local changes).
 
-Release notes and breaking changes per version are in [docs/UPGRADING.md](../UPGRADING.md).
+By hand, the same thing is:
+
+```bash
+scripts/backup.sh
+git fetch --tags && git checkout v0.2.0      # the release you want
+docker compose pull && docker compose up -d
+```
+
+## Versions and image tags
+
+Each release `vX.Y.Z` publishes multi-arch (amd64, arm64) images to `ghcr.io/koteshrv`:
+
+| Tag | Meaning |
+|---|---|
+| `selfhost-X.Y.Z` | That exact release. `docker-compose.yml` pins this one through `CAREERAGENT_VERSION`. |
+| `selfhost-X.Y` | The newest patch of that minor version. |
+| `selfhost` | The newest release. |
+| `selfhost-edge` | The tip of `main`, untested between releases. Not for an install you rely on. |
+
+To pin a release without moving the checkout, set `CAREERAGENT_VERSION=X.Y.Z` in `.env`. The upstream images follow
+moving tags (`pgvector/pgvector:pg16`, `redis:7-alpine`); pin them by `@sha256:` digest in `docker-compose.yml` for a fully
+reproducible install.
 
 ## Roll back
 
-An older api cannot read a database a newer one has migrated, so a rollback restores the backup that `update.sh` made:
+An older api cannot read a database a newer one has migrated, so a rollback restores the backup taken before the update:
 
 ```bash
-git checkout <older commit>
-scripts/build.sh && docker compose up -d
+git checkout v<older version>
+docker compose up -d
 scripts/restore.sh <the backup update.sh made>
 ```
 
 See [backup and restore](backup-restore.md).
-
-## Pin a release
-
-The CareerAgent images are built from your checkout, so a git tag or commit pins them. The upstream images follow moving tags (`pgvector/pgvector:pg16`, `redis:7-alpine`); pin them by `@sha256:` digest in `docker-compose.yml` for a fully reproducible install. The helper images used by the scripts are already pinned.
 
 ## Updating the extension
 

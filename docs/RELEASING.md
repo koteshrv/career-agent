@@ -1,14 +1,15 @@
 # Releasing
 
-How the hosted service is built and deployed from this repository. Self-hosters do not need any of this: see the root
-README.
+How versions are released and how the hosted service is built and deployed from this repository. Self-hosters do not
+need any of this: see [updating](self-hosting/updating.md).
 
 ## What runs where
 
 | Workflow | Trigger | What it does |
 |---|---|---|
 | `ci.yml` | push to `main`, pull requests, manual | Runs the checks of every folder the change touches (`api/`, `web/`, `seeder/`, `extension/`); a manual run checks all four. |
-| `images.yml` | push to `main` touching `api/`, `web/` or `seeder/`, manual | Builds the container images (native amd64 and arm64) and pushes them to `ghcr.io/koteshrv/`. |
+| `images.yml` | push to `main` touching `api/`, `web/` or `seeder/`, tag `vX.Y.Z`, manual | Builds the container images (native amd64 and arm64) and pushes them to `ghcr.io/koteshrv/`. |
+| `release.yml` | tag `vX.Y.Z` | Creates the GitHub release, its notes taken from that version's `CHANGELOG.md` section. |
 | `extension-release.yml` | tag `ext-v*` | Builds the extension zips and attaches them to a GitHub release. No store upload. |
 | `smoke.yml` | push to `main`, pull requests | Builds the self-host stack and runs the end-to-end smoke test. |
 
@@ -28,22 +29,40 @@ with a floating tag.
 
 Every image is tagged with the full 40-character commit SHA, and that tag never moves.
 
-| Image | Tags |
-|---|---|
-| `career-agent-api` (hosted, target `runtime`) | `<sha>`, `latest` |
-| `career-agent-api` (LaTeX sandbox, target `latex`) | `latex-<sha>`, `latex` |
-| `career-agent-seeder` (hosted pipeline) | `<sha>`, `latest` |
-| `career-agent-api` (self-host) | `selfhost-<sha>`, `selfhost` |
-| `career-agent-web` (self-host) | `selfhost-<sha>`, `selfhost` |
-| `career-agent-crawler` (self-host) | `selfhost-<sha>`, `selfhost` |
+| Image | Every build | Push to `main` | Release `vX.Y.Z` |
+|---|---|---|---|
+| `career-agent-api` (self-host) | `selfhost-<sha>` | `selfhost-edge` | `selfhost-X.Y.Z`, `selfhost-X.Y`, `selfhost` |
+| `career-agent-web` (self-host) | `selfhost-<sha>` | `selfhost-edge` | `selfhost-X.Y.Z`, `selfhost-X.Y`, `selfhost` |
+| `career-agent-crawler` (self-host) | `selfhost-<sha>` | `selfhost-edge` | `selfhost-X.Y.Z`, `selfhost-X.Y`, `selfhost` |
+| `career-agent-api` (hosted, target `runtime`) | `<sha>` | `edge`, `latest` | `X.Y.Z`, `X.Y`, `latest` |
+| `career-agent-api` (LaTeX sandbox, target `latex`) | `latex-<sha>` | `latex-edge`, `latex` | `latex-X.Y.Z`, `latex-X.Y`, `latex` |
+| `career-agent-seeder` (hosted pipeline) | `<sha>` | `edge`, `latest` | `X.Y.Z`, `X.Y`, `latest` |
 
-`latest`, `latex` and `selfhost` move only on pushes to `main`. A manual run of `images.yml` on another branch pushes
-only the SHA tags. Both architectures are in every tag.
+The self-host moving tag `selfhost` follows releases only, so a self-hoster never runs an untested `main`. The hosted
+images also move with `main`, because the home server's pipeline scripts pull `career-agent-seeder:latest`; the hosted
+API release pins `<sha>`. The images carry the version in `APP_VERSION` (`X.Y.Z` on a release, `<package version>-edge`
+otherwise), which `/health` reports.
+
+## Release a version
+
+The server stack (api, web, crawler) has one version, `X.Y.Z`; the extension has its own (`ext-v*` tags, below).
+
+1. Make sure `ci` is green on the commit you release.
+2. On a branch: set the new version in `api/package.json` (and `package-lock.json`), `web/package.json`, the
+   `CAREERAGENT_VERSION:-X.Y.Z` defaults in `docker-compose.yml`, `CAREERAGENT_VERSION` in `.env.example`, the `--branch`
+   in the quickstart (README and `docs/self-hosting/quickstart.md`), and add a section to `CHANGELOG.md`
+   (and to `docs/UPGRADING.md` if self-hosters must do anything). Merge it.
+3. `git tag -a vX.Y.Z -m "CareerAgent X.Y.Z" && git push origin vX.Y.Z`. `images.yml` publishes the version tags and
+   moves `selfhost`; `release.yml` creates the GitHub release with that version's `CHANGELOG.md` section as its notes.
+4. Check the release page, and that `docker compose pull` on a clean checkout of the tag fetches `selfhost-X.Y.Z`.
+
+Version numbers follow semantic versioning: a minor bump for features, a patch for fixes, and a note in
+`docs/UPGRADING.md` for anything a self-hoster has to do by hand. Before 1.0, a minor bump may also break things.
+
+## Deploy the hosted API
 
 Images are built for every push to `main` that touches `api/`, `web/` or `seeder/`. A commit that touches none of them
 (for example docs only) has no image of its own; to deploy such a commit anyway, run `images.yml` by hand on it.
-
-### Pulling a SHA-tagged image on the server
 
 The server never builds. Deploying a commit means making its images local, then pointing the compose file at them:
 
@@ -59,7 +78,7 @@ curl -fsS https://<your-api-host>/health        # "commit" is the short SHA now 
 
 Roll back by putting the previous `API_TAG` back and running the same `up` line. The images are public, so the server
 needs no registry login. Check that the commit is green before deploying: the `ci` workflow must have passed for that
-exact SHA (`gh run list -w ci.yml -c <sha>`).
+exact SHA (`gh run list -w ci.yml -c <sha>`). Back up the database before a release that adds a migration.
 
 Database migrations run when the API starts. Read `api/AGENTS.md` before a release that adds a migration.
 

@@ -4,14 +4,19 @@ name: images
 # (amd64 on ubuntu-24.04, arm64 on ubuntu-24.04-arm: no QEMU), pushed by digest, then one job per image merges the two
 # digests into a multi-arch tag.
 #
-#   hosted API  career-agent-api:<sha>   (target runtime)        the home server pulls this one
-#               career-agent-api:latex-<sha>  (target latex)      the LaTeX sandbox, same API_TAG
-#   hosted seeder career-agent-seeder:<sha>
-#   self-host   career-agent-api:selfhost-<sha>, career-agent-web:selfhost-<sha>, career-agent-crawler:selfhost-<sha>
-# <sha> is the full 40-character commit SHA. The moving tags (latest, latex, selfhost) are updated only from main.
+#   self-host   career-agent-api, career-agent-web, career-agent-crawler, tags with the selfhost- prefix
+#   hosted      career-agent-api (target runtime, no prefix), its LaTeX sandbox (latex- prefix), career-agent-seeder
+#
+# Tags, with each image's prefix:
+#   every build          <prefix><sha>              immutable, by full commit SHA (what the hosted release script pins)
+#   push to main         <prefix>edge               the tip of main; self-host users should not run it
+#   release tag vX.Y.Z   <prefix>X.Y.Z, <prefix>X.Y, and the moving tag (selfhost / latest / latex)
+# The hosted images also move latest / latex with main (the home server's pipeline scripts pull :latest); the self-host
+# moving tag `selfhost` moves only with a release. docs/RELEASING.md has the release steps.
 on:
   push:
     branches: [main]
+    tags: ["v*.*.*"]
     paths:
       - "api/**"
       - "web/**"
@@ -72,6 +77,12 @@ jobs:
             target: selfhost
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Version
+        id: v
+        # A release tag vX.Y.Z gives X.Y.Z; anything else is the api's package.json version marked -edge.
+        run: |
+          if [[ "$GITHUB_REF" =~ ^refs/tags/v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          else echo "version=$(jq -r .version api/package.json)-edge" >> "$GITHUB_OUTPUT"; fi
       - uses: docker/setup-buildx-action@b5ca514318bd6ebac0fb2aedd5d36ec1b5c232a2 # v3.10.0
       - uses: docker/login-action@74a5d142397b4f367a81961eba4e8cd7edddf772 # v3.4.0
         with:
@@ -86,7 +97,9 @@ jobs:
           file: ${{ matrix.image.file }}
           target: ${{ matrix.image.target }}
           platforms: linux/${{ matrix.platform.arch }}
-          build-args: ${{ matrix.image.build_args }}
+          build-args: |
+            ${{ matrix.image.build_args }}
+            APP_VERSION=${{ steps.v.outputs.version }}
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
           outputs: type=image,name=${{ env.REGISTRY }}/${{ matrix.image.name }},push-by-digest=true,name-canonical=true,push=true
           cache-from: type=gha,scope=${{ matrix.image.key }}-${{ matrix.platform.arch }}
@@ -111,13 +124,13 @@ jobs:
       fail-fast: false
       matrix:
         image:
-          # tags: always pushed (immutable, by commit). moving: pushed from main only.
-          - { key: api, name: career-agent-api, tags: "${{ github.sha }}", moving: latest }
-          - { key: latex, name: career-agent-api, tags: "latex-${{ github.sha }}", moving: latex }
-          - { key: api-selfhost, name: career-agent-api, tags: "selfhost-${{ github.sha }}", moving: selfhost }
-          - { key: web-selfhost, name: career-agent-web, tags: "selfhost-${{ github.sha }}", moving: selfhost }
-          - { key: seeder, name: career-agent-seeder, tags: "${{ github.sha }}", moving: latest }
-          - { key: crawler-selfhost, name: career-agent-crawler, tags: "selfhost-${{ github.sha }}", moving: selfhost }
+          # prefix: of every tag. moving: the floating tag. moving_on_main: hosted images also move it with main.
+          - { key: api, name: career-agent-api, prefix: "", moving: latest, moving_on_main: true }
+          - { key: latex, name: career-agent-api, prefix: "latex-", moving: latex, moving_on_main: true }
+          - { key: api-selfhost, name: career-agent-api, prefix: "selfhost-", moving: selfhost, moving_on_main: false }
+          - { key: web-selfhost, name: career-agent-web, prefix: "selfhost-", moving: selfhost, moving_on_main: false }
+          - { key: seeder, name: career-agent-seeder, prefix: "", moving: latest, moving_on_main: true }
+          - { key: crawler-selfhost, name: career-agent-crawler, prefix: "selfhost-", moving: selfhost, moving_on_main: false }
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -134,19 +147,27 @@ jobs:
         working-directory: /tmp/digests
         env:
           IMAGE: ${{ env.REGISTRY }}/${{ matrix.image.name }}
-          TAGS: ${{ matrix.image.tags }}
+          PREFIX: ${{ matrix.image.prefix }}
           MOVING: ${{ matrix.image.moving }}
+          MOVING_ON_MAIN: ${{ matrix.image.moving_on_main }}
         run: |
           set -euo pipefail
           digests=(*)
           [ "${#digests[@]}" = 2 ] || { echo "expected one digest per architecture, found: ${digests[*]}" >&2; exit 1; }
-          if [ "$GITHUB_REF" = refs/heads/main ]; then TAGS="$TAGS $MOVING"; fi
-          args=()
-          for t in $TAGS; do args+=(-t "$IMAGE:$t"); done
+          tags=("$PREFIX$GITHUB_SHA")
+          if [[ "$GITHUB_REF" =~ ^refs/tags/v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            v="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}"
+            tags+=("$PREFIX$v" "$PREFIX${BASH_REMATCH[1]}.${BASH_REMATCH[2]}" "$MOVING")
+          elif [ "$GITHUB_REF" = refs/heads/main ]; then
+            tags+=("${PREFIX}edge")
+            [ "$MOVING_ON_MAIN" = true ] && tags+=("$MOVING")
+          fi
+          args=(); for t in "${tags[@]}"; do args+=(-t "$IMAGE:$t"); done
           refs=(); for d in "${digests[@]}"; do refs+=("$IMAGE@sha256:$d"); done
+          echo "tags: ${tags[*]}"
           docker buildx imagetools create "${args[@]}" "${refs[@]}"
       - name: Inspect
         env:
           IMAGE: ${{ env.REGISTRY }}/${{ matrix.image.name }}
-          TAG: ${{ matrix.image.tags }}
-        run: docker buildx imagetools inspect "$IMAGE:${TAG%% *}"
+          PREFIX: ${{ matrix.image.prefix }}
+        run: docker buildx imagetools inspect "$IMAGE:$PREFIX$GITHUB_SHA"

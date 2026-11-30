@@ -38,10 +38,10 @@ also runs the hosted service at [careeragent.fyi](https://careeragent.fyi).
 
 ## Quickstart
 
-Needs Docker (Docker Desktop, or Docker Engine with the compose and buildx plugins) and about 5 GB of disk.
+Needs Docker (Docker Desktop, or Docker Engine with the compose plugin) and about 5 GB of disk. amd64 and arm64.
 
-1. `git clone https://github.com/koteshrv/career-agent.git && cd career-agent`
-2. `docker compose up -d --build` (the first build takes about 10 minutes)
+1. `git clone --branch v0.1.0 https://github.com/koteshrv/career-agent.git && cd career-agent`
+2. `docker compose up -d` (pulls the release images from ghcr.io)
 3. Open <http://localhost:8080> and follow the setup wizard: AI, resume, job boards, first crawl.
 
 No `.env` is needed. More: [Quickstart](docs/self-hosting/quickstart.md).

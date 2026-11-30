@@ -18,8 +18,9 @@ x-hardened: &hardened
 services:
   web:
     <<: *hardened
-    # Built from ./web on the first `docker compose up` (rebuild after a pull: `docker compose up -d --build`).
-    image: ${WEB_IMAGE:-careeragent-web:local}
+    # The released image (CAREERAGENT_VERSION in .env); `docker compose up -d --build` builds ./web instead.
+    image: ${WEB_IMAGE:-ghcr.io/koteshrv/career-agent-web:selfhost-${CAREERAGENT_VERSION:-0.1.0}}
+    pull_policy: missing # pull the release; `docker compose up -d --build` builds this checkout instead
     build:
       context: ./web
       dockerfile: Dockerfile.selfhost
@@ -42,8 +43,9 @@ services:
 
   api:
     <<: *hardened
-    # Built from ./api (target selfhost; the Dockerfile's last stage is the hosted LaTeX worker).
-    image: ${API_IMAGE:-careeragent-api:local}
+    # The released image; `--build` builds ./api (target selfhost; the last stage is the hosted LaTeX worker).
+    image: ${API_IMAGE:-ghcr.io/koteshrv/career-agent-api:selfhost-${CAREERAGENT_VERSION:-0.1.0}}
+    pull_policy: missing # pull the release; `docker compose up -d --build` builds this checkout instead
     build:
       context: ./api
       target: selfhost
@@ -83,8 +85,9 @@ services:
       - /tmp:rw,noexec,nosuid,nodev,size=256m
       # The description fetcher's learned per-site rules (rebuilt after a restart).
       - /app/.data:rw,noexec,nosuid,nodev,size=16m,uid=1000,gid=1000,mode=0700
-    # Built from ./seeder (target selfhost).
-    image: ${CRAWLER_IMAGE:-careeragent-crawler:local}
+    # The released image; `--build` builds ./seeder (target selfhost).
+    image: ${CRAWLER_IMAGE:-ghcr.io/koteshrv/career-agent-crawler:selfhost-${CAREERAGENT_VERSION:-0.1.0}}
+    pull_policy: missing # pull the release; `docker compose up -d --build` builds this checkout instead
     build:
       context: ./seeder
       target: selfhost

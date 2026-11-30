@@ -1,0 +1,44 @@
+name: release
+
+# A vX.Y.Z tag becomes a GitHub release whose notes are that version's section of CHANGELOG.md, plus the image tags to
+# run. images.yml (same tag) publishes the images; docs/RELEASING.md has the whole procedure.
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Notes from CHANGELOG.md
+        run: |
+          set -euo pipefail
+          v="${GITHUB_REF_NAME#v}"
+          awk -v v="$v" '
+            $0 ~ "^## \\[" v "\\]" { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          [ -s notes.md ] || { echo "CHANGELOG.md has no section '## [$v]'" >&2; exit 1; }
+          cat >> notes.md <<EOF
+
+          ### Run it
+
+          \`\`\`bash
+          git clone --branch v$v https://github.com/${GITHUB_REPOSITORY}.git && cd career-agent
+          docker compose up -d
+          \`\`\`
+
+          Images (amd64 and arm64): \`ghcr.io/koteshrv/career-agent-api:selfhost-$v\`,
+          \`ghcr.io/koteshrv/career-agent-web:selfhost-$v\`, \`ghcr.io/koteshrv/career-agent-crawler:selfhost-$v\`.
+          Upgrading an install: [docs/self-hosting/updating.md](https://careeragent.fyi/docs/updating).
+          EOF
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --title "CareerAgent ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag --latest
