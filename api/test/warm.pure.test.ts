@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { inBackground, resetWarm, sweep, warmCached } from '../src/warm';
 
+// No shared copy and the lock always free: the in-process behaviour only, even where CI has a real Redis running.
+vi.mock('../src/redis', () => ({ redis: { on: vi.fn(), status: 'ready', get: vi.fn(async () => null), set: vi.fn(async () => 'OK'), del: vi.fn(async () => 1), eval: vi.fn(async () => 1) } }));
+
 const settle = () => new Promise((r) => setTimeout(r, 5));
 
 describe('warmCached', () => {
