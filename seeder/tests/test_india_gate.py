@@ -230,3 +230,12 @@ def test_india_inclusive_region_or_timezone_is_kept(loc):
 ])
 def test_regions_and_timezones_without_india_are_not_kept(loc):
     assert _rule(loc)[0] != "keep"
+
+
+def test_utc_range_sign_class_is_not_a_character_range():
+    """[+-−] used to be the range U+002B..U+2212 (every digit and letter); only + - and the minus sign start an offset."""
+    from database import geo
+    assert geo._UTC_RANGE.findall("Remote UTC-3 to UTC+8") == [("-3", "+8")]
+    assert geo._UTC_RANGE.findall("Remote UTC−3 to UTC+8") == [("−3", "+8")]
+    assert geo._UTC_RANGE.findall("Remote UTC 3 to UTC 8") == []
+    assert geo._open_to_india("Remote UTC-3 to UTC+8") == "ist_timezone"

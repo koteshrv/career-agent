@@ -369,7 +369,7 @@ _INDIA_REGION = re.compile(r"\b(?:apac|apj|japac|asia[- /]?pacific|south asia|wo
 _WEAK_REGION = re.compile(r"\b(?<!east )(?<!central )(?<!west )asia\b", re.I)
 _REGION_ONLY_WORDS = _PLAIN_REMOTE_WORDS | {"anywhere", "global", "globally", "asia", "world", "the", "region"}
 _IST = re.compile(r"\bIST\b|India Standard Time|\b(?:UTC|GMT)\s*\+\s*0?5(?::?30)?\b")
-_UTC_RANGE = re.compile(r"\b(?:UTC|GMT)\s*([+-−]\s*\d{1,2}(?::?\d{2})?)\s*(?:to|-|–|and)\s*(?:UTC|GMT)?\s*([+-−]\s*\d{1,2}(?::?\d{2})?)", re.I)
+_UTC_RANGE = re.compile(r"\b(?:UTC|GMT)\s*([+\-−]\s*\d{1,2}(?::?\d{2})?)\s*(?:to|-|–|and)\s*(?:UTC|GMT)?\s*([+\-−]\s*\d{1,2}(?::?\d{2})?)", re.I)
 
 
 def _utc_hours(v: str) -> float:
