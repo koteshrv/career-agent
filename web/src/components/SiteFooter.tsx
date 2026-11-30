@@ -31,17 +31,14 @@ function FooterLinks() {
   return (
     <>
       <Wordmark />
-      <Link to="/about" className={item}>About</Link>
-      <Link to="/methodology" className={item}>Methodology</Link>
       <Link to="/pricing" className={item}>Pricing</Link>
-      {hosted && <Link to="/help/getting-started" className={item}>Help</Link>}
       {hosted && <Link to="/docs" className={item}>Docs</Link>}
-      {hosted && <Link to="/blog" className={item}>Blog</Link>}
+      {hosted && <Link to="/help/getting-started" className={item}>Help</Link>}
+      <Link to="/about" className={item}>About</Link>
       {LEGAL.map((l) => <Link key={l.to} to={l.to} className={item}>{l.label}</Link>)}
       <Link to="/status" className={item}>Status</Link>
-      {hosted && <a href="https://discord.gg/NC8DDrZNn" target="_blank" rel="noopener noreferrer" className={item}>Discord</a>}
       {hosted && <a href={FRONT_DOOR} target="_blank" rel="noopener noreferrer" className={item}>GitHub</a>}
-      {hosted && <a href={`${FRONT_DOOR}/issues`} target="_blank" rel="noopener noreferrer" className={item}>Report an issue</a>}
+      {hosted && <a href="https://discord.gg/NC8DDrZNn" target="_blank" rel="noopener noreferrer" className={item}>Discord</a>}
     </>
   );
 }

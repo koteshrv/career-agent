@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { FRONT_DOOR } from '../components/SiteFooter';
 import { Page, PageHeader } from '../components/ui/page';
 import { LEGAL, isUnfilled, type LegalField } from '../config/legal';
 
@@ -50,7 +51,7 @@ function Legal({ title, description, children }: { title: string; description: s
   return (
     <Page>
       <PageHeader title={title} description={description} />
-      <div className="space-y-9 text-sm leading-relaxed text-muted-foreground [&_h2]:text-lg [&_h2]:font-medium [&_h2]:text-foreground [&_h3]:mt-4 [&_h3]:font-medium [&_h3]:text-foreground [&_p]:mt-3 [&_p]:max-w-prose [&_ul]:mt-3 [&_ul]:space-y-2 [&_li]:max-w-prose [&_li]:list-disc [&_li]:ml-5 [&_strong]:font-medium [&_strong]:text-foreground">
+      <div className="space-y-9 text-sm leading-relaxed text-muted-foreground [&_h2]:text-lg [&_h2]:font-medium [&_h2]:text-foreground [&_h3]:mt-4 [&_h3]:font-medium [&_h3]:text-foreground [&_p]:mt-3 [&_ul]:mt-3 [&_ul]:space-y-2 [&_li]:list-disc [&_li]:ml-5 [&_strong]:font-medium [&_strong]:text-foreground">
         {children}
       </div>
       <Updated />
@@ -605,6 +606,11 @@ export function Shipping() {
   );
 }
 
+/** A separate address for one topic, but only when it is not the support address already given at the top. */
+function OwnAddress({ k, lead }: { k: 'privacyEmail' | 'securityEmail' | 'grievanceOfficerEmail'; lead: string }) {
+  return LEGAL[k] && LEGAL[k] !== LEGAL.supportEmail ? <> {lead} <Email k={k} />.</> : null;
+}
+
 export function Contact() {
   return (
     <Legal
@@ -612,38 +618,43 @@ export function Contact() {
       description="How to reach a human, report a problem, or ask about your data."
     >
       <section>
-        <h2>Support</h2>
+        <h2>Email</h2>
         <p>
-          Email <Email k="supportEmail" /><If k={['supportPhone']}> or call <F k="supportPhone" /></If>.
-          <If k={['supportResponseTime']}> We aim to answer within <F k="supportResponseTime" />.</If> Include the email address on your account if your question is about your account or
-          AI credits.
+          <Email k="supportEmail" /><If k={['supportPhone']}> or <F k="supportPhone" /></If> reaches a person, for anything below.
+          <If k={['supportResponseTime']}> We aim to answer within <F k="supportResponseTime" />.</If> For a question about
+          your account or AI credits, write from the address you sign in with.
         </p>
       </section>
 
       <section>
-        <h2>Bugs and feature requests</h2>
+        <h2>Bugs and ideas</h2>
         <p>
-          Use <Link to="/report">Report a problem</Link> (also in the banner at the top of every page) and say what happened and
-          the page you were on, or email <Email k="supportEmail" />. For a posting that is dead, closed or wrong, use the flag on
-          the posting itself.
+          Use <Link to="/report" className={a}>Report a problem</Link>: say what happened and the page you were on. CareerAgent is
+          open source, so you can also open an issue or start a discussion on{' '}
+          <a className={a} href={FRONT_DOOR} target="_blank" rel="noopener noreferrer">GitHub</a>. For a posting that is dead,
+          closed or wrong, use the flag on the posting itself.
         </p>
       </section>
 
       <section>
-        <h2>Privacy, data and grievances</h2>
+        <h2>Your data and complaints</h2>
         <p>
-          Write to <Email k="privacyEmail" /> for a copy of your data or a correction. You can delete the whole account
-          yourself: open the menu on your avatar (top right) and choose <Link to="/account" className={a}>Account</Link>; what that removes is set out in the{' '}
-          <Link to="/privacy" className={a}>privacy policy</Link>. Complaints go to <Grievance />, and if we do not
-          resolve yours you can take it to the Data Protection Board of India.
+          Ask by email for a copy of your data or a correction.<OwnAddress k="privacyEmail" lead="Privacy requests can also go to" /> You
+          can delete the whole account yourself from <Link to="/account" className={a}>Account</Link> (the menu on your
+          avatar, top right); what that removes is in the <Link to="/privacy" className={a}>privacy policy</Link>. Complaints
+          go to our grievance officer<If k={['grievanceOfficerName']}>, <F k="grievanceOfficerName" />,</If> at the same
+          address<OwnAddress k="grievanceOfficerEmail" lead="or" />; if we do not resolve yours, you can take it to the Data
+          Protection Board of India.
         </p>
       </section>
 
       <section>
         <h2>Security</h2>
         <p>
-          Report a vulnerability privately to <Email k="securityEmail" /> rather than opening a public issue.
-          <If k={['securityResponseTime']}> We will confirm within <F k="securityResponseTime" />.</If>
+          Report a vulnerability privately, never in a public issue: through{' '}
+          <a className={a} href={`${FRONT_DOOR}/security/advisories/new`} target="_blank" rel="noopener noreferrer">GitHub's private reporting</a>,
+          or by email.<OwnAddress k="securityEmail" lead="Security reports can also go to" />
+          <If k={['securityResponseTime']}> We confirm within <F k="securityResponseTime" />.</If>
         </p>
       </section>
 
@@ -655,7 +666,7 @@ export function Contact() {
               <Operator />.<If k={['registrationNumber']}> Registration <F k="registrationNumber" />.</If>
             </>
           ) : (
-            <>Our legal name, registered address and registration number are available on request at <Email k="supportEmail" />.</>
+            <>Our legal name, registered address and registration number are available on request by email.</>
           )}
         </p>
       </section>

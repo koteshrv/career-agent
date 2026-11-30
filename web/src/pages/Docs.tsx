@@ -72,7 +72,7 @@ function Layout({ current, children }: { current?: string; children: ReactNode }
             <DocsNav current={current} />
           </div>
         </nav>
-        <div className="mx-auto w-full min-w-0 max-w-[800px]">
+        <div className="mx-auto w-full min-w-0 max-w-[880px]">
           <details className="group mb-6 rounded-md border border-border lg:hidden">
             <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-medium text-foreground [&::-webkit-details-marker]:hidden">
               Docs menu

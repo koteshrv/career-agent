@@ -26,12 +26,6 @@
   <img src="docs/media/demo.gif" width="860" alt="CareerAgent demo: one job application filled by the extension, a million jobs from 36,000 company career pages ranked against your resume, a tailored resume, Telegram alerts and the application pipeline">
 </p>
 
-| Search every job, straight from the company | Self-host setup: your AI, your resume, your boards |
-|---|---|
-| <img src="docs/media/jobs.png" alt="Jobs list with a job open in the reading pane"> | <img src="docs/media/selfhost-setup.png" alt="Self-host setup wizard: choose an AI provider"> |
-| **Extension: fit score before you apply** | **Extension: one-click autofill** |
-| <img src="docs/media/extension-fit-score.png" alt="Extension side panel showing a fit score"> | <img src="docs/media/extension-autofill.png" alt="Extension filling an application form"> |
-
 This repo is the whole product, and it runs on your own computer with one `docker compose up`: your data stays on your
 machine and the AI is your own (an API key, a local model, or the AI CLI subscription you already have). The same code
 also runs the hosted service at [careeragent.fyi](https://careeragent.fyi).
