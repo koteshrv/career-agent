@@ -4,7 +4,7 @@ import './index.css'
 import './lib/install' // listens for beforeinstallprompt before any page mounts
 import { initErrorTracking, track } from './lib/track'
 import { captureRef } from './lib/referral'
-import { visitSource } from './lib/attribution'
+import { recordFirstTouch, visitSource } from './lib/attribution'
 import App from './App.tsx'
 import { applyPalette, getPalette } from './lib/palette'
 import { pruneCache } from './lib/pageCache'
@@ -25,6 +25,7 @@ window.addEventListener('vite:preloadError', (e) => {
 })
 
 initErrorTracking()
+recordFirstTouch() // before anything creates the visitor id
 // One visit event per browser tab session, so visitors who only look around still count.
 try { if (!sessionStorage.getItem('ca_visit')) { sessionStorage.setItem('ca_visit', '1'); track('visit', visitSource()); } } catch { /* storage blocked */ }
 applyPalette(getPalette())

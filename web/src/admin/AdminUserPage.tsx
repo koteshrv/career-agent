@@ -8,7 +8,7 @@ import { PageSkeleton } from '../components/ui/skeleton';
 import { useToast } from '../components/ui/toast';
 import {
   adminDeleteUser, adminGrantCredits, adminGrantPass, adminRevokePass, adminUser, adminUserAiRequests, type AdminUserDetail, type AiRequestRow,
-  adminUploads, adminFileUrl,
+  adminUploads, adminFileUrl, signupSource,
 } from './api';
 import { Activity } from './AdminActivity';
 import { Err, Pill, Table, Td, errText, num, useLoad, when } from './AdminKit';
@@ -83,6 +83,7 @@ function Detail({ d, reload, onDeleted }: { d: AdminUserDetail; reload: () => vo
             ['Last seen', when(d.last_seen)],
             ['Profile', d.profile.exists ? `saved ${when(d.profile.updated_at)}` : 'none'],
             ['Verified', user.email_verified ? 'yes' : 'no'],
+            ['Signed up from', signupSource(user) + (user.signup_landing ? ` · landed on ${user.signup_landing}` : '')],
           ] as [string, React.ReactNode][]).map(([k, v]) => (
             <div key={k} className="min-w-0"><dt className="text-xs text-muted-foreground">{k}</dt><dd className="break-words text-foreground">{v}</dd></div>
           ))}

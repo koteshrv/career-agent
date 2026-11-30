@@ -118,6 +118,12 @@ export function Privacy() {
           sent if your browser's Do Not Track setting is on, and you can clear the ID any time by clearing this site's
           browser storage.
         </p>
+        <p>
+          When you create an account, we also keep with it where you first came from: the same campaign tag or referring site's
+          name (never its full address) from your first visit, and the page you landed on (its path only, no search terms). It
+          stays on your account record, not in the 90-day events, until your account is erased, and is used only to see which
+          links and sites bring in sign-ups. It is not sent if your browser's Do Not Track setting is on.
+        </p>
       </section>
 
       <section>

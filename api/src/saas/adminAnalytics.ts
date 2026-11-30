@@ -566,7 +566,7 @@ export async function adminAnalyticsRoutes(app: FastifyInstance) {
           COUNT(DISTINCT visitor_id) FILTER (WHERE name = 'search')::int AS search,
           COUNT(DISTINCT visitor_id) FILTER (WHERE name = 'job_view')::int AS job_view,
           COUNT(DISTINCT visitor_id) FILTER (WHERE name = 'upgrade_view')::int AS upgrade_view,
-          COUNT(DISTINCT visitor_id) FILTER (WHERE name = 'signup')::int AS signup
+          (SELECT COUNT(*) FROM users WHERE deleted_at IS NULL AND created_at >= now() - make_interval(days => $1))::int AS signup
         FROM product_events
         WHERE visitor_id IS NOT NULL
           AND at >= now() - make_interval(days => $1)
@@ -614,7 +614,9 @@ export async function adminAnalyticsRoutes(app: FastifyInstance) {
         ORDER BY visitors DESC, country ASC, region ASC, city ASC
         LIMIT 25
       `, [days]),
-      // Sources: each visitor's first visit in the window, by utm_source (else referring host, else direct) and campaign; signed up = that visitor has a signup event.
+      // Sources: visitors = each visitor's first visit in the window, by utm_source (else referring host, else direct) and campaign.
+      // Signups come from the users table (their first-touch columns, 'unknown' when none was sent), not from joining events:
+      // a signup event rarely carried the visitor id, and an account is the thing being counted.
       pool.query(`
         WITH first_visit AS (
           SELECT DISTINCT ON (visitor_id) visitor_id,
@@ -624,10 +626,16 @@ export async function adminAnalyticsRoutes(app: FastifyInstance) {
           FROM product_events
           WHERE name = 'visit' AND visitor_id IS NOT NULL AND at >= now() - make_interval(days => $1::int)
           ORDER BY visitor_id, at ASC
+        ),
+        v AS (SELECT source, medium, campaign, COUNT(*)::int AS visitors FROM first_visit GROUP BY 1, 2, 3),
+        s AS (
+          SELECT COALESCE(signup_source, 'unknown') AS source, COALESCE(signup_medium, '') AS medium,
+            COALESCE(signup_campaign, '') AS campaign, COUNT(*)::int AS signups
+          FROM users WHERE deleted_at IS NULL AND created_at >= now() - make_interval(days => $1::int) GROUP BY 1, 2, 3
         )
-        SELECT f.source, f.medium, f.campaign, COUNT(*)::int AS visitors,
-          COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM product_events s WHERE s.visitor_id = f.visitor_id AND s.name = 'signup' AND s.at >= now() - make_interval(days => $1::int)))::int AS signups
-        FROM first_visit f GROUP BY 1, 2, 3 ORDER BY visitors DESC, source LIMIT 50
+        SELECT source, medium, campaign, COALESCE(v.visitors, 0)::int AS visitors, COALESCE(s.signups, 0)::int AS signups
+        FROM v FULL JOIN s USING (source, medium, campaign)
+        ORDER BY COALESCE(v.visitors, 0) + COALESCE(s.signups, 0) DESC, source LIMIT 50
       `, [days]),
     ]);
 

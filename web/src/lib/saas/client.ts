@@ -1,4 +1,5 @@
 import { API_BASE_URL, type Job } from '../api';
+import { signupAttribution } from '../attribution';
 import type { CandidateProfile } from '../../types/profile';
 import type { JobEvaluation } from '../evaluations';
 import type { OpenTo } from '../jobQuery';
@@ -424,8 +425,11 @@ const http: SaasClient = {
     try { jwt = localStorage.getItem('careeragent_session_jwt') || sessionStorage.getItem('careeragent_session_jwt'); } catch { /* storage blocked: sign in without the bot-check JWT */ }
     return call('/v1/auth/email/start', { method: 'POST', body: JSON.stringify({ email }), headers: jwt ? { Authorization: `Bearer ${jwt}` } : {} });
   },
-  verifyEmailCode: (email, code) => call('/v1/auth/email/verify', { method: 'POST', body: JSON.stringify({ email, code }) }),
-  oauthUrl: (provider, returnTo) => `${API_BASE_URL}/v1/auth/oauth/${provider}?return_to=${encodeURIComponent(returnTo)}`,
+  verifyEmailCode: (email, code) => call('/v1/auth/email/verify', { method: 'POST', body: JSON.stringify({ email, code, attribution: signupAttribution() }) }),
+  oauthUrl: (provider, returnTo) => {
+    const attr = signupAttribution(); // a redirect carries no headers, so the first touch rides the start URL into the API's OAuth state
+    return `${API_BASE_URL}/v1/auth/oauth/${provider}?return_to=${encodeURIComponent(returnTo)}${attr ? `&attr=${encodeURIComponent(JSON.stringify(attr))}` : ''}`;
+  },
   signOut: () => call('/v1/auth/signout', { method: 'POST' }),
   listPlans: () => call('/v1/billing/plans'),
   getPricing: () => call('/v1/pricing'),

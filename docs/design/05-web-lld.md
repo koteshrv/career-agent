@@ -106,7 +106,7 @@ Signed-in users with a profile are redirected from a bare `/jobs` to the For you
 Mounted in `web/src/admin/main.tsx`; route `/admin/:tab?` (`web/src/admin/Admin.tsx`). The tabs are the `TABS` array: overview, activity, product, users, ai-usage, costs, errors, jobs, payments, referrals, reports, announcement, features, tasks, system, search, audit. Notable tabs:
 
 - **Search** (`AdminSearch.tsx`, `searchLogic.ts`): Postgres versus Meilisearch counts, lag, pending changes, queue and sync runs.
-- **Product**: a Visitors section (unique visitors, funnel, country, state and city tables) and a Sources table (`utm_source` or referrer host, campaign, visitors, signed up).
+- **Product**: a Visitors section (unique visitors, funnel, country, state and city tables) and a Sources table (`utm_source` or referrer host, campaign, visitors from first visits, signed up from the users' first-touch columns; accounts with none are `unknown`).
 - **Users**: a sortable users table, and a user page (`AdminUserPage.tsx`, `/admin/users/:id`) with tabs Activity, AI requests, Payments, Referrals and Uploads.
 - **Features**: feature flags (`AdminFeatures.tsx`, `/v1/admin/features`).
 

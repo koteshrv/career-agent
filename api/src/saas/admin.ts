@@ -222,7 +222,7 @@ export async function adminRoutes(app: FastifyInstance) {
          FROM subscriptions s WHERE s.status <> 'created'
            AND s.current_period_end > CASE WHEN s.status = 'past_due' THEN now() - interval '3 days' ELSE now() END
          ORDER BY s.user_id, s.status IN ('active', 'past_due') DESC, s.updated_at DESC)
-       SELECT u.id, u.email, u.name, u.email_verified, u.sign_in_method, u.created_at, COALESCE(cur.plan, 'free') AS plan,
+       SELECT u.id, u.email, u.name, u.email_verified, u.sign_in_method, u.signup_source, u.signup_medium, u.signup_campaign, u.signup_landing, u.created_at, COALESCE(cur.plan, 'free') AS plan,
               ss.last_seen, COALESCE(ss.sessions_1d, 0) AS sessions_1d, COALESCE(ss.sessions_7d, 0) AS sessions_7d
        FROM users u LEFT JOIN cur ON cur.user_id = u.id
        LEFT JOIN LATERAL (SELECT max(last_seen_at) AS last_seen,
@@ -242,7 +242,7 @@ export async function adminRoutes(app: FastifyInstance) {
     await requireAdmin(request);
     const id = userId(request);
     const { rows } = await pool.query(
-      `SELECT id, email, name, email_verified, sign_in_method, created_at, deleted_at FROM users WHERE id = $1`, [id]
+      `SELECT id, email, name, email_verified, sign_in_method, signup_source, signup_medium, signup_campaign, signup_landing, created_at, deleted_at FROM users WHERE id = $1`, [id]
     );
     if (!rows[0]) throw new SaasError(404, 'not_found', 'No such user.');
     const account = await accountFor(id);

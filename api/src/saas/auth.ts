@@ -1,4 +1,5 @@
 import { emit } from '../events';
+import { cleanAttribution, parseAttrParam, type Attribution } from './attribution';
 import crypto from 'node:crypto';
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { config } from '../config';
@@ -78,16 +79,20 @@ async function upsertUser(
   email: string,
   method: 'email' | 'google' | 'github',
   profile: { name?: string | null; avatarUrl?: string | null } = {},
-  req?: FastifyRequest
+  req?: FastifyRequest,
+  attr?: Attribution
 ): Promise<string> {
+  // The first-touch columns are set on insert only: a returning user's conflict branch leaves them alone.
   const row = await DB.prepare(
-    `INSERT INTO users (email, name, avatar_url, email_verified, sign_in_method) VALUES (?, ?, ?, TRUE, ?)
+    `INSERT INTO users (email, name, avatar_url, email_verified, sign_in_method, signup_source, signup_medium, signup_campaign, signup_landing)
+     VALUES (?, ?, ?, TRUE, ?, ?, ?, ?, ?)
      ON CONFLICT (email) DO UPDATE SET email_verified = TRUE, sign_in_method = EXCLUDED.sign_in_method,
        name = COALESCE(users.name, EXCLUDED.name), avatar_url = COALESCE(users.avatar_url, EXCLUDED.avatar_url)
      RETURNING id, (xmax = 0) AS inserted`
-  ).bind(email, profile.name ?? null, profile.avatarUrl ?? null, method).first<{ id: string; inserted: boolean }>();
+  ).bind(email, profile.name ?? null, profile.avatarUrl ?? null, method, attr?.source ?? null, attr?.medium ?? null, attr?.campaign ?? null, attr?.landing ?? null)
+    .first<{ id: string; inserted: boolean }>();
   if (row!.inserted) {
-    emit({ name: 'signup', userId: row!.id, props: { method }, req });
+    emit({ name: 'signup', userId: row!.id, props: { method }, req, visitorId: attr?.visitorId });
   }
   return row!.id;
 }
@@ -180,13 +185,13 @@ function providerFrom(request: FastifyRequest): Provider & { id: 'google' | 'git
 }
 
 /** Finds the user for a provider identity: the identity itself, else a verified-email match, else a new user. */
-async function linkIdentity(provider: 'google' | 'github', p: OAuthProfile & { email: string }, req?: FastifyRequest): Promise<string> {
+async function linkIdentity(provider: 'google' | 'github', p: OAuthProfile & { email: string }, req?: FastifyRequest, attr?: Attribution): Promise<string> {
   const linked = await DB.prepare(
     `SELECT i.user_id FROM user_identities i JOIN users u ON u.id = i.user_id
      WHERE i.provider = ? AND i.provider_user_id = ? AND u.deleted_at IS NULL`
   ).bind(provider, p.subject).first<{ user_id: string }>();
   if (linked) return linked.user_id;
-  const userId = await upsertUser(p.email.toLowerCase(), provider, p, req);
+  const userId = await upsertUser(p.email.toLowerCase(), provider, p, req, attr);
   await DB.prepare(
     `INSERT INTO user_identities (provider, provider_user_id, user_id) VALUES (?, ?, ?)
      ON CONFLICT (provider, provider_user_id) DO UPDATE SET user_id = EXCLUDED.user_id`
@@ -277,7 +282,7 @@ export async function authRoutes(app: FastifyInstance) {
     const used = await DB.prepare('DELETE FROM email_codes WHERE email = ? AND code_hash = ?').bind(email, row.code_hash).run();
     if (used.meta.changes !== 1) throw new SaasError(400, 'invalid_code', INVALID_CODE);
 
-    const userId = await upsertUser(email, 'email', {}, request);
+    const userId = await upsertUser(email, 'email', {}, request, cleanAttribution((request.body as any)?.attribution));
     await createSession(request, reply, userId);
     return getSessionPayload(userId);
   });
@@ -291,7 +296,7 @@ export async function authRoutes(app: FastifyInstance) {
     const state = randomToken();
     const verifier = randomToken();
     try {
-      await redis.set(`oauth:${state}`, JSON.stringify({ provider: provider.id, verifier, returnTo }), 'EX', OAUTH_TTL_SECS);
+      await redis.set(`oauth:${state}`, JSON.stringify({ provider: provider.id, verifier, returnTo, attr: parseAttrParam((request.query as any)?.attr) }), 'EX', OAUTH_TTL_SECS);
     } catch (err) {
       request.log.error({ err }, 'OAuth state store unavailable');
       return redirectWithError(reply, returnTo, 'server_error', 'Sign-in is unavailable right now. Please try again.');
@@ -318,7 +323,7 @@ export async function authRoutes(app: FastifyInstance) {
     setCookie(reply, OAUTH_COOKIE, '', 0, OAUTH_COOKIE_PATH);
 
     const state = typeof q.state === 'string' ? q.state : '';
-    let stored: { provider: string; verifier: string; returnTo: string } | null = null;
+    let stored: { provider: string; verifier: string; returnTo: string; attr?: Attribution } | null = null;
     if (state && state === cookieState) {
       try {
         const raw = await redis.getdel(`oauth:${state}`);
@@ -363,7 +368,7 @@ export async function authRoutes(app: FastifyInstance) {
       return redirectWithError(reply, returnTo, 'unverified_email', 'Your account has no verified email address. Verify one with the provider, or sign in with an email code.');
     }
 
-    const userId = await linkIdentity(provider.id, { ...profile, email: profile.email }, request);
+    const userId = await linkIdentity(provider.id, { ...profile, email: profile.email }, request, stored.attr);
     await createSession(request, reply, userId);
     return reply.redirect(returnTo);
   });

@@ -209,7 +209,12 @@ CREATE TABLE IF NOT EXISTS users (
     -- 0070: bumped on sign-out, which revokes the extension tokens signed with the old value.
     ext_epoch INTEGER NOT NULL DEFAULT 0,
     -- 0028: set with deleted_at; the original address, encrypted (email itself becomes deleted+<id>@invalid).
-    deleted_email BYTEA
+    deleted_email BYTEA,
+    -- 0097: first-touch attribution sent at sign-up (src/saas/attribution.ts); NULL = unknown.
+    signup_source TEXT,
+    signup_medium TEXT,
+    signup_campaign TEXT,
+    signup_landing TEXT
 );
 
 CREATE TABLE IF NOT EXISTS user_identities (
