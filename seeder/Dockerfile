@@ -5,7 +5,7 @@
 # BuildKit builds only the stages the chosen target needs.
 
 # ---- selfhost ---------------------------------------------------------------------------------------------------
-FROM node:24-bookworm-slim AS selfhost-node
+FROM node:26-bookworm-slim AS selfhost-node
 WORKDIR /app/sources
 COPY sources/package*.json ./
 # The browser stack (Playwright, playwright-extra and its stealth plugin) is left out: this image never drives a browser.
