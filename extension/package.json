@@ -32,7 +32,7 @@
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.17",
     "tsx": "^4.23.15",
-    "typescript": "^5.7.2",
+    "typescript": "^7.0.2",
     "wxt": "^0.21.4"
   }
 }
