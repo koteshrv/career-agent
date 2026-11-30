@@ -189,6 +189,17 @@ export const adminAnnouncement = () => call<{ announcement: AdminAnnouncement | 
 export const adminSetAnnouncement = (b: AnnouncementInput) => call<{ live: boolean }>('/v1/admin/announcement', { method: 'PUT', body: JSON.stringify(b) });
 export const adminClearAnnouncement = () => call<void>('/v1/admin/announcement', { method: 'DELETE' });
 
+export type NoteKind = 'platform' | 'suggestion' | 'alert';
+export interface AdminBroadcast {
+  id: string; kind: NoteKind; title: string; body: string; link: string | null; audience: { active_days?: number } | null;
+  created_by: string | null; created_at: string; delivered: number; viewed: number; clicked: number;
+}
+export interface BroadcastInput { kind: NoteKind; title: string; body?: string; link?: string; active_days?: number }
+export interface BroadcastUser { user_id: string; email: string; at: string }
+export const adminNotifications = () => call<{ broadcasts: AdminBroadcast[] }>('/v1/admin/notifications');
+export const adminSendNotification = (b: BroadcastInput) => post<{ id: string; delivered: number }>('/v1/admin/notifications', b);
+export const adminNotification = (id: string) => call<{ broadcast: AdminBroadcast; viewers: BroadcastUser[]; clickers: BroadcastUser[]; limit: number }>(`/v1/admin/notifications/${enc(id)}`);
+
 export interface AdminFeatures {
   digest_enabled: boolean; digest_weekday: number | null; digest_max_items: number;
   nl_search_enabled: boolean; similar_jobs_enabled: boolean;

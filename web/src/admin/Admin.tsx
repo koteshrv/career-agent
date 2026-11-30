@@ -26,11 +26,12 @@ import { AdminLiveStrip } from './AdminLiveStrip';
 import { AdminActivityFeed } from './AdminActivityFeed';
 import { AdminProduct } from './AdminProduct';
 import { AdminEmail } from './AdminEmail';
+import { AdminNotifications } from './AdminNotifications';
 import { AdminSearch } from './AdminSearch';
 
 const TABS = [
   ['overview', 'Overview'], ['activity', 'Activity'], ['product', 'Product'], ['users', 'Users'], ['ai-usage', 'AI usage'], ['costs', 'Costs'], ['errors', 'Errors'], ['jobs', 'Jobs'], ['payments', 'Payments'], ['referrals', 'Referrals'],
-  ['reports', 'Reports'], ['announcement', 'Announcement'], ['features', 'Features'], ['email', 'Email'], ['tasks', 'Tasks'], ['system', 'System'], ['search', 'Search'], ['audit', 'Audit log'],
+  ['reports', 'Reports'], ['announcement', 'Announcement'], ['features', 'Features'], ['email', 'Email'], ['notifications', 'Notifications'], ['tasks', 'Tasks'], ['system', 'System'], ['search', 'Search'], ['audit', 'Audit log'],
 ] as const;
 
 /**
@@ -152,6 +153,7 @@ function AdminBody() {
       {current === 'features' && <AdminFeatures />}
       {current === 'announcement' && <AdminAnnouncement onChange={overview.reload} />}
       {current === 'email' && <AdminEmail />}
+      {current === 'notifications' && <AdminNotifications />}
       {current === 'tasks' && <Tasks onDone={overview.reload} />}
       {current === 'system' && <System />}
       {current === 'search' && <AdminSearch />}
