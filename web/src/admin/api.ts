@@ -34,7 +34,10 @@ export interface AdminOverview {
   reports: ReportCounts;
   announcement: { text: string; severity: 'info' | 'warning'; active: boolean; live: boolean; starts_at: string | null; ends_at: string | null } | null;
 }
-export interface AdminUserRow { plan?: 'free' | 'basic' | 'pro'; id: string; email: string; name: string | null; email_verified: boolean; sign_in_method: string | null; created_at: string; last_seen?: string | null; sessions_1d?: number; sessions_7d?: number }
+export interface AdminUserRow { plan?: 'free' | 'basic' | 'pro'; id: string; email: string; name: string | null; email_verified: boolean; sign_in_method: string | null; signup_source?: string | null; signup_medium?: string | null; signup_campaign?: string | null; signup_landing?: string | null; created_at: string; last_seen?: string | null; sessions_1d?: number; sessions_7d?: number }
+/** Where an account came from, first touch: 'unknown' for accounts created before this was recorded (not 'direct'). */
+export const signupSource = (u: Pick<AdminUserRow, 'signup_source' | 'signup_medium' | 'signup_campaign'>) =>
+  u.signup_source ? [u.signup_source, u.signup_medium, u.signup_campaign].filter(Boolean).join(' / ') : 'unknown';
 export interface AdminUserDetail {
   user: AdminUserRow & { deleted_at: string | null; is_admin: boolean };
   subscription: Subscription;

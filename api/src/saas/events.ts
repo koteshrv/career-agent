@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { hashClientIp } from '../app';
-import { EVENT_NAMES, emit, scrub } from '../events';
+import { EVENT_NAMES, emit, isBotUserAgent, scrub } from '../events';
 import { logError } from '../errorLog';
 import { checkRateLimit } from '../redis';
 import { clientIp, requireUser } from './session';
@@ -22,7 +22,8 @@ const int = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 && (v as 
 export async function eventRoutes(app: FastifyInstance) {
   app.post('/v1/events', async (request, reply) => {
     const events = (request.body as { events?: unknown } | null)?.events;
-    if (Array.isArray(events) && events.length) {
+    // ponytail: a User-Agent check only; bots that fake a browser's still count. Add a Cloudflare bot score check if they matter.
+    if (Array.isArray(events) && events.length && !isBotUserAgent(request.headers['user-agent'])) {
       const ipHash = hashClientIp(clientIp(request));
       const userId = await who(request);
       if (await allowed(ipHash, EVENTS_PER_MIN, 'events') && (!userId || await allowed(userId, EVENTS_PER_MIN, 'events-user'))) {

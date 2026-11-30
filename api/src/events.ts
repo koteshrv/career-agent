@@ -24,6 +24,8 @@ export interface ProductEvent {
   route?: unknown;
   status?: number | null;
   req?: FastifyRequest | { headers?: Record<string, unknown> } | null;
+  /** The visitor id when the request cannot carry the header (an OAuth callback is a browser redirect). Wins over the header. */
+  visitorId?: unknown;
 }
 type Row = {
   u: string | null;
@@ -44,6 +46,15 @@ export interface VisitorInfo {
   city: string | null;
 }
 
+export function cleanVisitorId(raw: unknown): string | null {
+  const s = typeof raw === 'string' ? raw.trim() : '';
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s) ? s.toLowerCase() : null;
+}
+
+/** Obvious automation: no User-Agent, or a crawler, headless browser or HTTP library. Their page loads are not visits. */
+const BOT_UA = /bot|crawl|spider|slurp|facebookexternalhit|embedly|preview|lighthouse|headless|phantom|puppeteer|playwright|selenium|curl|wget|python|httpx|node-fetch|undici|axios|go-http|java\/|okhttp|scrapy|libwww/i;
+export const isBotUserAgent = (ua: unknown): boolean => typeof ua !== 'string' || ua.length < 10 || BOT_UA.test(ua);
+
 export function visitorFromHeaders(headers?: Record<string, unknown> | null): VisitorInfo {
   if (!headers || typeof headers !== 'object') {
     return { visitorId: null, country: null, region: null, city: null };
@@ -53,11 +64,7 @@ export function visitorFromHeaders(headers?: Record<string, unknown> | null): Vi
     lower[k.toLowerCase()] = Array.isArray(v) ? v[0] : v;
   }
 
-  const rawVid = lower['x-visitor-id'];
-  const vidStr = typeof rawVid === 'string' ? rawVid.trim() : '';
-  const visitorId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(vidStr)
-    ? vidStr.toLowerCase()
-    : null;
+  const visitorId = cleanVisitorId(lower['x-visitor-id']);
 
   const rawCountry = lower['cf-ipcountry'];
   const cStr = typeof rawCountry === 'string' ? rawCountry.trim().toUpperCase() : '';
@@ -123,7 +130,9 @@ export function emit(e: ProductEvent): void {
   try {
     if (!EVENT_NAMES.has(e.name) || queue.length >= MAX_QUEUE) return;
     const uid = typeof e.userId === 'string' && /^[0-9a-f-]{36}$/i.test(e.userId) ? e.userId : null;
-    const { visitorId, country, region, city } = visitorFromRequest(e.req);
+    const info = visitorFromRequest(e.req);
+    const { country, region, city } = info;
+    const visitorId = cleanVisitorId(e.visitorId) ?? info.visitorId;
     queue.push({
       u: uid,
       n: e.name,

@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { Button } from '../components/ui/button';
 import { Input, Select } from '../components/ui/field';
-import { adminCsvUrl, adminUsers, type AdminUserRow } from './api';
+import { adminCsvUrl, adminUsers, signupSource, type AdminUserRow } from './api';
 import { Err, Pill, Table, Td, errText, when } from './AdminKit';
 
 export function AdminUsers() {
@@ -50,12 +50,12 @@ export function AdminUsers() {
       </form>
       <p className="mb-2 text-sm"><a href={adminCsvUrl('users')} className="underline underline-offset-4" download>Export users as CSV</a></p>
       <Err>{error}</Err>
-      <Table head={['Email', 'Plan', 'Name', th('Joined', 'created_at'), th('Last seen', 'last_seen'), th('Sessions 1d', 'sessions_1d'), th('Sessions 7d', 'sessions_7d'), 'Sign-in']}>
+      <Table head={['Email', 'Plan', 'Name', th('Joined', 'created_at'), th('Last seen', 'last_seen'), th('Sessions 1d', 'sessions_1d'), th('Sessions 7d', 'sessions_7d'), 'Sign-in', 'Source']}>
         {rows.map((u) => (
           <tr key={u.id} className="hover:bg-muted/50">
             <Td><Link to={`/users/${u.id}`} className="underline underline-offset-4">{u.email}</Link></Td><Td><Pill tone={u.plan && u.plan !== 'free' ? 'ok' : 'muted'}>{u.plan ?? '-'}</Pill></Td><Td>{u.name ?? '-'}</Td><Td>{when(u.created_at)}</Td>
             <Td>{u.last_seen ? when(u.last_seen) : '-'}</Td><Td className="tabular-nums">{u.sessions_1d ?? 0}</Td><Td className="tabular-nums">{u.sessions_7d ?? 0}</Td>
-            <Td>{u.sign_in_method ?? '-'}</Td>
+            <Td>{u.sign_in_method ?? '-'}</Td><Td>{signupSource(u)}</Td>
           </tr>
         ))}
       </Table>

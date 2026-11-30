@@ -341,6 +341,7 @@ function VisitorsSection() {
                   <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     By source (utm_source or referrer)
                   </h4>
+                  <p className="text-xs text-muted-foreground">Visitors: first visits. Signed up: new accounts by their first touch; unknown = created before it was recorded, or Do Not Track.</p>
                   {(!data.by_source || data.by_source.length === 0) ? (
                     <p className="text-xs text-muted-foreground">No source data yet.</p>
                   ) : (
