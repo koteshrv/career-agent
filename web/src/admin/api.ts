@@ -196,12 +196,16 @@ export type NoteKind = 'platform' | 'suggestion' | 'alert';
 export interface AdminBroadcast {
   id: string; kind: NoteKind; title: string; body: string; link: string | null; audience: { active_days?: number } | null;
   created_by: string | null; created_at: string; delivered: number; viewed: number; clicked: number;
+  /** Sent with "Also send as email": mail counts from email_log (Brevo's webhook fills opened and clicked), `pending` still waiting for the daily cap. */
+  email: boolean; email_stats: { emailed: number; opened: number; clicked: number; failed: number; pending: number } | null;
 }
-export interface BroadcastInput { kind: NoteKind; title: string; body?: string; link?: string; active_days?: number }
+export interface BroadcastInput { kind: NoteKind; title: string; body?: string; link?: string; active_days?: number; email?: boolean }
 export interface BroadcastUser { user_id: string; email: string; at: string }
 export const adminNotifications = () => call<{ broadcasts: AdminBroadcast[] }>('/v1/admin/notifications');
-export const adminSendNotification = (b: BroadcastInput) => post<{ id: string; delivered: number }>('/v1/admin/notifications', b);
-export const adminNotification = (id: string) => call<{ broadcast: AdminBroadcast; viewers: BroadcastUser[]; clickers: BroadcastUser[]; limit: number }>(`/v1/admin/notifications/${enc(id)}`);
+export const adminSendNotification = (b: BroadcastInput) => post<{ id: string; delivered: number; email: boolean; email_queued: number }>('/v1/admin/notifications', b);
+export const adminNotification = (id: string) => call<{ broadcast: AdminBroadcast; viewers: BroadcastUser[]; clickers: BroadcastUser[]; email_openers: BroadcastUser[]; email_clickers: BroadcastUser[]; limit: number }>(`/v1/admin/notifications/${enc(id)}`);
+export const adminBroadcastPreview = (activeDays?: number) => call<{ recipients: number; email_recipients: number; email_configured: boolean }>(`/v1/admin/notifications/preview${activeDays ? `?active_days=${activeDays}` : ''}`);
+export const adminBroadcastTestEmail = (b: { title: string; body?: string; link?: string }) => post<{ sent_to: string }>('/v1/admin/notifications/test-email', b);
 
 export interface AdminFeatures {
   digest_enabled: boolean; digest_weekday: number | null; digest_max_items: number;
