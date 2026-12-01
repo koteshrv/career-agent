@@ -16,6 +16,7 @@ import {
   migrateLegacyData,
   getModeConfig,
 } from '../src/lib/storage';
+import { TONES, type Tone } from '../src/lib/referral';
 import { HOSTED_CONNECT_URL, draftNote, isConnected, freshConnection, autofillMap, answerForm, scorePage, aiStatus, queueJob, queueState, hostedResume, sendFieldReports } from '../src/lib/backend';
 import { listen, request as _request, requestTab, formFrame, BridgeError } from '../src/lib/messages';
 import { listenExternal, withKeepalive } from '../src/lib/bridge';
@@ -104,10 +105,10 @@ export default defineBackground(() => {
     AI_ANSWER_FORM: ({ questions, job }) => withKeepalive(answerForm(Array.isArray(questions) ? questions.slice(0, 80) : [], job)),
     AI_SCORE_PAGE: ({ page, check }) => withKeepalive(scorePage(page, !!check)),
     AI_STATUS: () => aiStatus(),
-    AI_DRAFT_NOTE: async ({ kind, job }) => {
+    AI_DRAFT_NOTE: async ({ kind, job, tone }) => {
       if (kind !== 'linkedin_note' && kind !== 'referral') throw new BridgeError('BAD_PAYLOAD', 'Unknown note type');
       if (!job?.title || !job?.company) throw new BridgeError('BAD_PAYLOAD', 'No job to write for');
-      return { text: await withKeepalive(draftNote(kind, job)) };
+      return { text: await withKeepalive(draftNote(kind, job, (TONES as readonly string[]).includes(tone as string) ? (tone as Tone) : undefined)) };
     },
     QUEUE_JOB: async ({ job }) => {
       if (!job?.url || !job.description) throw new BridgeError('BAD_PAYLOAD', 'No posting details on this page');

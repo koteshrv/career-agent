@@ -4,6 +4,8 @@
  */
 import type { TrackedApplication } from '../types';
 
+export const TONES = ['professional', 'warm', 'concise', 'confident'] as const;
+export type Tone = (typeof TONES)[number];
 export type NoteKind = 'linkedin_note' | 'referral';
 /** What the drafts are kept as between the job page and the person's LinkedIn page. */
 export interface ReferralDraft { title: string; company: string; url: string; linkedin_note?: string; referral?: string }

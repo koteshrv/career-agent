@@ -5,7 +5,7 @@ All notable changes to CareerAgent's server stack (api, web app, crawler). The C
 ## [Unreleased]
 
 ### Added
-- extension 1.8.0: ask for a referral from a job page (find people at the company, write a connection note or message, fill LinkedIn's box, record the ask with a follow-up). It warns when the profile is empty instead of writing from nothing.
+- extension 1.8.0: ask for a referral from a job page (find people at the company, write a connection note or message, fill LinkedIn's box, record the ask with a follow-up), with a tone choice and a link to the web Drafts page for more options. It warns when the profile is empty instead of writing from nothing.
 - web: the job's link reads "Find people at {company} and ask for a referral".
 
 ### Changed

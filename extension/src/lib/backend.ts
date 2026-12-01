@@ -12,7 +12,7 @@ import { normalizeQuestion } from './answers';
 import { saveLabelKeys, getConnection, saveConnection, addApplication, getSettings, getApplications, getModeConfig, getProfile } from './storage';
 import { isConnected, aiUnavailable, routeFor, AI_MISSING_TEXT, type Op, type Route, type ModeConfig } from './mode';
 import * as byok from './byok';
-import { NO_PROFILE, profileReady, type NoteKind } from './referral';
+import { NO_PROFILE, profileReady, type NoteKind, type Tone } from './referral';
 import type { Connection, StoredResume } from '../types';
 import type { BoardJob, DraftJob, PageToScore, PageScore, FormQuestion, FormAnswer, FieldMapping, FormField, AiMode } from './ai-client';
 
@@ -129,15 +129,15 @@ export async function answerForm(questions: FormQuestion[], job: DraftJob): Prom
 }
 
 /** A referral message or LinkedIn connection note for one job, written from the profile. */
-export async function draftNote(kind: NoteKind, job: { title: string; company: string; description?: string }): Promise<string> {
+export async function draftNote(kind: NoteKind, job: { title: string; company: string; description?: string }, tone?: Tone): Promise<string> {
   const { conn, route } = await resolve('draft');
   if (route.to === 'none') refuse(route);
   const profile = await getProfile();
   if (!profileReady(profile)) throw new BridgeError('NO_PROFILE', NO_PROFILE);
-  if (route.to === 'provider') return byok.draftNote(route.cfg, kind, job, profile);
+  if (route.to === 'provider') return byok.draftNote(route.cfg, kind, job, profile, tone);
   // What the hosted routes never see: the resume text, demographics and pay.
   const { resumeText: _t, resumeFileName: _f, gender: _g, veteranStatus: _v, disabilityStatus: _d, currentCtcFixedLpa: _cf, currentCtcVariableLpa: _cv, expectedCtcLpa: _ce, ...safe } = profile as unknown as Record<string, unknown>;
-  const out = await serverCall<{ text?: string }>(route, conn, 'draft', { kind, job: { title: job.title.slice(0, 300), company: job.company.slice(0, 200), ...(job.description ? { description: job.description.slice(0, 8000) } : {}) }, profile: safe });
+  const out = await serverCall<{ text?: string }>(route, conn, 'draft', { kind, job: { title: job.title.slice(0, 300), company: job.company.slice(0, 200), ...(job.description ? { description: job.description.slice(0, 8000) } : {}) }, profile: safe, ...(tone ? { tone } : {}) });
   return String(out.text ?? '').trim();
 }
 

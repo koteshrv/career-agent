@@ -2,7 +2,8 @@ import React from 'react';
 import type { JobDetails } from '../types';
 import { request, requestTab, BridgeError } from '../lib/messages';
 import { getApplications, getProfile, saveApplications } from '../lib/storage';
-import { CONNECT_LIMIT, DRAFT_KEY, NO_PROFILE, isLinkedInPeople, peopleSearchUrl, profileReady, withAsk, type NoteKind, type ReferralDraft } from '../lib/referral';
+import { CAREERAGENT_WEB_URL } from '../lib/api';
+import { TONES, type Tone, CONNECT_LIMIT, DRAFT_KEY, NO_PROFILE, isLinkedInPeople, peopleSearchUrl, profileReady, withAsk, type NoteKind, type ReferralDraft } from '../lib/referral';
 import { Button } from './ui';
 
 /** LinkedIn's mark (lucide has none). */
@@ -24,6 +25,7 @@ export const ReferralCard: React.FC<{ job: JobDetails; ai: boolean }> = ({ job, 
   const isJob = !job.unrecognised && !!job.company && !onLinkedIn;
   const [stored, setStored] = React.useState<ReferralDraft | null>(null);
   const [kind, setKind] = React.useState<NoteKind>('linkedin_note');
+  const [tone, setTone] = React.useState<Tone>('warm');
   const [busy, setBusy] = React.useState(false);
   const [msg, setMsg] = React.useState('');
   const [asked, setAsked] = React.useState<string | null>(null); // the person just filled for, awaiting "I sent it"
@@ -44,7 +46,7 @@ export const ReferralCard: React.FC<{ job: JobDetails; ai: boolean }> = ({ job, 
   const write = async () => {
     setBusy(true); setMsg('');
     try {
-      const r = await request<{ text: string }>({ type: 'AI_DRAFT_NOTE', kind, job: { title: job.title, company: job.company, description: job.description } }, 90_000);
+      const r = await request<{ text: string }>({ type: 'AI_DRAFT_NOTE', kind, job: { title: job.title, company: job.company, description: job.description }, tone }, 90_000);
       const next = { ...(same && stored ? stored : { title: job.title, company: job.company, url: job.url }), [kind]: r.text };
       setStored(next); await save(next);
     } catch (e) {
@@ -82,6 +84,13 @@ export const ReferralCard: React.FC<{ job: JobDetails; ai: boolean }> = ({ job, 
           <button key={k.id} type="button" role="radio" aria-checked={kind === k.id} onClick={() => setKind(k.id)} className={`h-7 cursor-pointer rounded-md text-[12px] font-medium ${kind === k.id ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>{k.label}</button>
         ))}
       </div>
+      {isJob && ai && ready && (
+        <div role="radiogroup" aria-label="Tone" className="flex flex-wrap gap-1">
+          {TONES.map((t) => (
+            <button key={t} type="button" role="radio" aria-checked={tone === t} onClick={() => setTone(t)} className={`h-6 cursor-pointer rounded-full border px-2.5 text-[11px] capitalize ${tone === t ? 'border-foreground text-foreground' : 'border-border text-muted-foreground hover:text-foreground'}`}>{t}</button>
+          ))}
+        </div>
+      )}
       {text && (
         <>
           <textarea value={text} onChange={(e) => edit(e.target.value)} onBlur={persist} rows={kind === 'linkedin_note' ? 5 : 8} className="w-full resize-y rounded-lg border border-input bg-card p-2.5 text-[13px] text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30" aria-label="Note" />
@@ -94,6 +103,7 @@ export const ReferralCard: React.FC<{ job: JobDetails; ai: boolean }> = ({ job, 
         {text && onLinkedIn && <Button size="sm" variant="primary" onClick={fill}>Fill on LinkedIn</Button>}
         {asked !== null && <Button size="sm" variant="secondary" onClick={sent}>I sent it</Button>}
       </div>
+      {isJob && <a href={`${CAREERAGENT_WEB_URL}/drafts?kind=${kind}&company=${encodeURIComponent(job.company)}&title=${encodeURIComponent(job.title)}`} target="_blank" rel="noreferrer" className="block text-[11px] text-muted-foreground underline hover:text-foreground">More options on careeragent.fyi (emphasis, skills, cover letter)</a>}
       {isJob && !ai && <p className="text-[11px] text-muted-foreground">Add an AI key or sign in (Settings) to write the note.</p>}
       {isJob && ai && !ready && <p role="alert" className="text-[11px] text-destructive">{NO_PROFILE}</p>}
       {msg && <p role="status" className="text-[11px] text-muted-foreground">{msg}</p>}

@@ -112,9 +112,10 @@ const NOTE_ASK: Record<'linkedin_note' | 'referral', string> = {
 };
 
 /** A referral message or connection note for one job, written from the profile. */
-export async function draftNote(cfg: ByokConfig, kind: 'linkedin_note' | 'referral', job: { title: string; company: string; description?: string }, profile: CandidateProfile, f: Fetch = fetch): Promise<string> {
+export async function draftNote(cfg: ByokConfig, kind: 'linkedin_note' | 'referral', job: { title: string; company: string; description?: string }, profile: CandidateProfile, tone?: string, f: Fetch = fetch): Promise<string> {
   const body = [
     NOTE_ASK[kind],
+    ...(tone ? [`Tone: ${tone}.`] : []),
     `Candidate profile:\n<data>\n${profileDigest(profile)}\n</data>`,
     `Job: ${job.title} at ${job.company}\n<data>\n${(job.description ?? '').slice(0, 3000)}\n</data>`,
   ].join('\n\n');

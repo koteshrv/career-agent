@@ -11,7 +11,7 @@ export type Msg =
   | { type: 'AI_ANSWER_FORM'; questions: FormQuestion[]; job: DraftJob }
   | { type: 'AI_SCORE_PAGE'; page: PageToScore; check: boolean }
   | { type: 'AI_STATUS' }
-  | { type: 'AI_DRAFT_NOTE'; kind: 'linkedin_note' | 'referral'; job: { title: string; company: string; description?: string } }
+  | { type: 'AI_DRAFT_NOTE'; kind: 'linkedin_note' | 'referral'; job: { title: string; company: string; description?: string }; tone?: string }
   | { type: 'FILL_NOTE'; text: string }
   | { type: 'QUEUE_JOB'; job: BoardJob }
   | { type: 'QUEUE_STATE'; url: string }
