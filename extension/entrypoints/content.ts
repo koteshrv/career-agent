@@ -5,6 +5,7 @@ import { matchSkills } from '../src/lib/autofill/extras';
 import { listen, request } from '../src/lib/messages';
 import { initSubmitWatch } from '../src/lib/submit-watch';
 import { answersToLearn } from '../src/lib/autofill/learn';
+import { fillLinkedInNote } from '../src/lib/linkedin';
 
 declare global {
   interface Window {
@@ -97,6 +98,7 @@ export default defineContentScript({
         Object.assign(labelKeys, res.learnedLabelKeys);
         return res;
       },
+      FILL_NOTE: ({ text }) => fillLinkedInNote(document, String(text ?? '').slice(0, 3000)),
       MATCH_SKILLS: ({ skills }) => matchSkills(document, skills),
     });
   },

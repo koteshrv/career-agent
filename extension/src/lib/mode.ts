@@ -117,7 +117,7 @@ export function byokReady(c: ByokConfig): boolean {
 
 // ------------------------------------------------------------------ routing
 
-export type Op = 'autofill-map' | 'answer-form' | 'score-page' | 'usage' | 'resumes' | 'field-reports' | 'stats';
+export type Op = 'autofill-map' | 'answer-form' | 'score-page' | 'draft' | 'usage' | 'resumes' | 'field-reports' | 'stats';
 export type NoRouteCode = 'NOT_CONNECTED' | 'UNAUTHENTICATED' | 'AI_UNAVAILABLE' | 'NOT_SUPPORTED';
 
 export type Route =

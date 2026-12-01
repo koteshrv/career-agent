@@ -40,10 +40,9 @@ export const ResumePicker: React.FC = () => {
   };
 
   return (
-    <label className="flex h-9 items-center gap-2 rounded-lg border border-border bg-card px-3.5 text-[13px]">
-      <FileText className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-      <span className="shrink-0 text-muted-foreground">Resume</span>
-      <select value={value} onChange={(e) => pick(e.target.value)} aria-label="Resume autofill attaches" className="min-w-0 flex-1 cursor-pointer truncate bg-transparent text-right font-medium text-foreground outline-none">
+    <label className="block space-y-1 rounded-lg border border-border bg-card px-3 py-2 text-[13px]">
+      <span className="flex items-center gap-2 text-[11px] text-muted-foreground"><FileText className="size-3.5 shrink-0" aria-hidden="true" />Resume autofill attaches</span>
+      <select value={value} onChange={(e) => pick(e.target.value)} aria-label="Resume autofill attaches" className="w-full min-w-0 cursor-pointer rounded-md bg-card py-0.5 text-left font-medium text-foreground outline-none [color-scheme:light] dark:[color-scheme:dark] [&_option]:bg-card [&_option]:text-left [&_option]:text-foreground [&_optgroup]:text-left [&_optgroup]:text-muted-foreground">
         {local.length > 0 && (
           <optgroup label="Tailored drafts (in the extension)">
             {local.map((r) => <option key={r.id} value={`ext:${r.id}`}>{r.name}</option>)}

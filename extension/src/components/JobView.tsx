@@ -5,6 +5,7 @@ import { JobDetails, TrackedApplication, ApplicationStatus, CompanySignal, FillR
 import { Mark } from './Logo';
 import { CompanyLogo } from './CompanyLogo';
 import { FitCard } from './FitCard';
+import { ReferralCard } from './ReferralCard';
 import { ResumePicker } from './ResumePicker';
 import { Button, Chip, Empty, IconButton } from './ui';
 import { STATUS_LABELS } from '../lib/status';
@@ -139,6 +140,7 @@ export const JobView: React.FC<JobViewProps> = ({ job, loading, onRescan, onRemo
       </section>
 
       {(view.mode === 'cloud' || view.score) && <FitCard job={job} credits={view.mode === 'cloud'} />}
+      <ReferralCard job={job} ai={view.ai} />
       {view.mode === 'byok' && <p className="px-0.5 text-[11px] text-muted-foreground">Fit scores need the CareerAgent job index, so they are off with your own AI key.</p>}
 
       {autofill.busy && (
