@@ -9,6 +9,7 @@ All notable changes to CareerAgent's server stack (api, web app, crawler). The C
 - web: the job's link reads "Find people at {company} and ask for a referral".
 
 ### Changed
+- extension 1.8.1: lower the LinkedIn connection note limit from 300 to 200 characters (draft prompts target 180 and cap cleanly at 200) and truncate long company names inside the "Find people" button so it never overflows the sidebar.
 - api: referral and connection-note drafts no longer mention a team or hiring manager, and carry no notes or placeholders.
 
 ## [0.1.1] - 2026-11-30
