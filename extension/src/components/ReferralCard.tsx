@@ -1,10 +1,14 @@
 import React from 'react';
-import { Search } from 'lucide-react';
 import type { JobDetails } from '../types';
 import { request, requestTab, BridgeError } from '../lib/messages';
-import { getApplications, saveApplications } from '../lib/storage';
-import { CONNECT_LIMIT, DRAFT_KEY, isLinkedInPeople, peopleSearchUrl, withAsk, type NoteKind, type ReferralDraft } from '../lib/referral';
+import { getApplications, getProfile, saveApplications } from '../lib/storage';
+import { CONNECT_LIMIT, DRAFT_KEY, NO_PROFILE, isLinkedInPeople, peopleSearchUrl, profileReady, withAsk, type NoteKind, type ReferralDraft } from '../lib/referral';
 import { Button } from './ui';
+
+/** LinkedIn's mark (lucide has none). */
+const LinkedInMark: React.FC = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 shrink-0"><rect width="24" height="24" rx="4" fill="#0A66C2" /><path fill="#fff" d="M6.1 9.5h2.5V18H6.1V9.5zM7.35 5.5a1.45 1.45 0 110 2.9 1.45 1.45 0 010-2.9zM10.4 9.5h2.4v1.2c.4-.7 1.3-1.4 2.6-1.4 2.6 0 3.1 1.7 3.1 3.9V18H16v-4.3c0-1 0-2.3-1.4-2.3s-1.6 1.1-1.6 2.2V18h-2.6V9.5z" /></svg>
+);
 
 const KINDS: Array<{ id: NoteKind; label: string }> = [{ id: 'linkedin_note', label: 'Connection note' }, { id: 'referral', label: 'Message' }];
 
@@ -23,7 +27,8 @@ export const ReferralCard: React.FC<{ job: JobDetails; ai: boolean }> = ({ job, 
   const [busy, setBusy] = React.useState(false);
   const [msg, setMsg] = React.useState('');
   const [asked, setAsked] = React.useState<string | null>(null); // the person just filled for, awaiting "I sent it"
-  React.useEffect(() => { load().then(setStored); }, []);
+  const [ready, setReady] = React.useState(true);
+  React.useEffect(() => { load().then(setStored); getProfile().then((p) => setReady(profileReady(p))).catch(() => {}); }, []);
 
   // On a job page the draft counts only if it is for this job; on LinkedIn it is the last one made.
   const same = stored && stored.company === job.company && stored.title === job.title;
@@ -66,10 +71,10 @@ export const ReferralCard: React.FC<{ job: JobDetails; ai: boolean }> = ({ job, 
 
   return (
     <section className="space-y-2 rounded-lg border border-border bg-card p-3.5" aria-labelledby="referral-h">
-      <h3 id="referral-h" className="text-xs font-medium text-foreground">Ask for a referral{ctx.company ? ` at ${ctx.company}` : ''}</h3>
+      <h3 id="referral-h" className="flex items-center gap-1.5 text-xs font-medium text-foreground"><LinkedInMark /> Ask for a referral{ctx.company ? ` at ${ctx.company}` : ''}</h3>
       {isJob && (
         <Button size="sm" variant="secondary" full onClick={() => chrome.tabs.create({ url: peopleSearchUrl(ctx.company) })}>
-          <Search /> Find people at {ctx.company}
+          <LinkedInMark /> Find people at {ctx.company}
         </Button>
       )}
       <div role="radiogroup" aria-label="Note type" className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
@@ -84,12 +89,13 @@ export const ReferralCard: React.FC<{ job: JobDetails; ai: boolean }> = ({ job, 
         </>
       )}
       <div className="flex flex-wrap gap-1.5">
-        {isJob && ai && <Button size="sm" variant="secondary" disabled={busy} onClick={write}>{busy ? 'Writing…' : text ? 'Write again' : 'Write the note'}</Button>}
+        {isJob && ai && ready && <Button size="sm" variant="secondary" disabled={busy} onClick={write}>{busy ? 'Writing…' : text ? 'Write again' : 'Write the note'}</Button>}
         {text && <Button size="sm" variant="secondary" onClick={() => navigator.clipboard.writeText(text).then(() => setMsg('Copied.')).catch(() => {})}>Copy</Button>}
         {text && onLinkedIn && <Button size="sm" variant="primary" onClick={fill}>Fill on LinkedIn</Button>}
         {asked !== null && <Button size="sm" variant="secondary" onClick={sent}>I sent it</Button>}
       </div>
       {isJob && !ai && <p className="text-[11px] text-muted-foreground">Add an AI key or sign in (Settings) to write the note.</p>}
+      {isJob && ai && !ready && <p role="alert" className="text-[11px] text-destructive">{NO_PROFILE}</p>}
       {msg && <p role="status" className="text-[11px] text-muted-foreground">{msg}</p>}
       {isJob && !text && !msg && <p className="text-[11px] text-muted-foreground">Writes from your profile and this posting. Nothing is sent: you read it and press Send on LinkedIn yourself.</p>}
     </section>

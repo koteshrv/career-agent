@@ -12,7 +12,7 @@ import { normalizeQuestion } from './answers';
 import { saveLabelKeys, getConnection, saveConnection, addApplication, getSettings, getApplications, getModeConfig, getProfile } from './storage';
 import { isConnected, aiUnavailable, routeFor, AI_MISSING_TEXT, type Op, type Route, type ModeConfig } from './mode';
 import * as byok from './byok';
-import type { NoteKind } from './referral';
+import { NO_PROFILE, profileReady, type NoteKind } from './referral';
 import type { Connection, StoredResume } from '../types';
 import type { BoardJob, DraftJob, PageToScore, PageScore, FormQuestion, FormAnswer, FieldMapping, FormField, AiMode } from './ai-client';
 
@@ -133,6 +133,7 @@ export async function draftNote(kind: NoteKind, job: { title: string; company: s
   const { conn, route } = await resolve('draft');
   if (route.to === 'none') refuse(route);
   const profile = await getProfile();
+  if (!profileReady(profile)) throw new BridgeError('NO_PROFILE', NO_PROFILE);
   if (route.to === 'provider') return byok.draftNote(route.cfg, kind, job, profile);
   // What the hosted routes never see: the resume text, demographics and pay.
   const { resumeText: _t, resumeFileName: _f, gender: _g, veteranStatus: _v, disabilityStatus: _d, currentCtcFixedLpa: _cf, currentCtcVariableLpa: _cv, expectedCtcLpa: _ce, ...safe } = profile as unknown as Record<string, unknown>;

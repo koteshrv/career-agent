@@ -2,6 +2,15 @@
 
 All notable changes to CareerAgent's server stack (api, web app, crawler). The Chrome extension zips are attached to each release. Versions follow [semantic versioning](https://semver.org); before 1.0, a minor version may include breaking changes, which are always listed in [docs/UPGRADING.md](docs/UPGRADING.md).
 
+## [Unreleased]
+
+### Added
+- extension 1.8.0: ask for a referral from a job page (find people at the company, write a connection note or message, fill LinkedIn's box, record the ask with a follow-up). It warns when the profile is empty instead of writing from nothing.
+- web: the job's link reads "Find people at {company} and ask for a referral".
+
+### Changed
+- api: referral and connection-note drafts no longer mention a team or hiring manager, and carry no notes or placeholders.
+
 ## [0.1.1] - 2026-11-30
 
 A security release: update with `scripts/update.sh`. No configuration or database changes.

@@ -1,6 +1,6 @@
 {
   "name": "career-agent-extension",
-  "version": "1.7.1",
+  "version": "1.8.0",
   "description": "Autofill Greenhouse, Lever, Ashby and Workday applications, save LinkedIn and Naukri jobs, track it all. Free and open source. Use your CareerAgent account, your own server, or your own AI key.",
   "type": "module",
   "scripts": {

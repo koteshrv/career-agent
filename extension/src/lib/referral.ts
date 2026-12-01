@@ -12,6 +12,11 @@ export const DRAFT_KEY = 'careeragent_referral_draft';
 export const CONNECT_LIMIT = 300;
 const DAY = 86_400_000;
 
+export const NO_PROFILE = 'Your profile is empty, so the note would have nothing real to say. Add your resume or experience in Settings → Profile, then write it.';
+/** Whether the profile holds anything to write from (the hosted API wants the same). */
+export const profileReady = (p: { headline?: string; summary?: string; skills?: unknown[]; experiences?: unknown[]; resumeText?: string }): boolean =>
+  !!(p.summary?.trim() || p.resumeText?.trim() || p.experiences?.length || (p.headline?.trim() && p.skills?.length));
+
 /** At most `max` characters, cut at a sentence end, else a word end. */
 export function fitNote(text: string, max = CONNECT_LIMIT): string {
   const t = text.trim();

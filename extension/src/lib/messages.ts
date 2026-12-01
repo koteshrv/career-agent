@@ -38,7 +38,7 @@ export type ErrCode =
   | 'BAD_PAYLOAD'
   | 'UNKNOWN_ACTION'
   | 'RATE_LIMITED'
-  | 'TIMEOUT' | 'NOT_SUPPORTED';
+  | 'TIMEOUT' | 'NOT_SUPPORTED' | 'NO_PROFILE';
 
 export type Res<T> = { ok: true; data: T } | { ok: false; code: ErrCode; message: string };
 
