@@ -476,7 +476,7 @@ export async function topMatches(userId: string): Promise<{ matches: Match[]; ki
   const { rows: terms } = await pool.query(
     `SELECT q FROM (
        SELECT params->>'q' AS q, created_at AS at FROM saved_searches WHERE user_id = $1 AND coalesce(params->>'q', '') <> ''
-       UNION ALL SELECT j.title, e.at FROM product_events e JOIN jobs j ON j.id::text = e.props->>'job_id' WHERE e.user_id = $1 AND e.name = 'job_view'
+       UNION ALL SELECT j.title, e.at FROM product_events e JOIN jobs j ON j.id = (e.props->>'job_id')::uuid WHERE e.user_id = $1 AND e.name = 'job_view' AND e.props->>'job_id' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
      ) t ORDER BY at DESC LIMIT 3`, [userId]);
   const words = [...new Set(terms.flatMap((t) => String(t.q).toLowerCase().match(/[a-z][a-z+#.]{1,}/g) ?? []).filter((w) => !LEVEL.has(w)))].slice(0, 8);
   if (!words.length) return { matches: [], kind: 'match' };
