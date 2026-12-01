@@ -68,7 +68,7 @@ export function Header() {
         </div>
 
         {/^\/(jobs|matches)/.test(pathname) && <div id="header-search" className="relative hidden w-full min-w-0 xl:block" />}
-        <div className="flex shrink-0 items-center gap-2 xl:justify-self-end">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2 xl:justify-self-end">
           <GithubLink />
           {/* Blog and Help live in the footer. */}
           {/* Only an invitation to install: once the extension is connected, Settings shows its state. */}

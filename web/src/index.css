@@ -94,6 +94,8 @@
 }
 
 @layer base {
+  /* Nothing may pan the page sideways on a phone; wide tables and chip rows scroll inside their own box. */
+  html, body { overflow-x: clip; }
   :root {
     color-scheme: light;
     --canvas: #ffffff;

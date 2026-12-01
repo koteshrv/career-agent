@@ -484,7 +484,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate, chosen
                 className="mt-3 inline-flex items-center gap-1.5 text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
               >
                 <img src="/logos/linkedin.svg" alt="" className="size-3.5" />
-                Find people at {current.company}
+                Find people at {current.company} and ask for a referral
               </a>
             )}
           </section>

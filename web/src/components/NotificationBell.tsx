@@ -56,9 +56,9 @@ export function NotificationBell() {
         aria-expanded={open}
         aria-haspopup="true"
         onClick={() => setOpen((o) => !o)}
-        className={cn(open && 'bg-muted text-foreground')}
+        className={cn('text-foreground', open && 'bg-muted')}
       >
-        <Bell aria-hidden="true" strokeWidth={1.5} className="!size-[18px]" />
+        <Bell aria-hidden="true" strokeWidth={1.75} className="!size-[19px]" />
         {shown > 0 && (
           <span aria-hidden="true" className="absolute right-0.5 top-0.5 max-sm:right-1.5 max-sm:top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-medium leading-none text-primary-foreground tabular-nums">
             {shown > 99 ? '99+' : shown}
