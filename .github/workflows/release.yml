@@ -1,7 +1,7 @@
 name: release
 
 # A vX.Y.Z tag becomes a GitHub release whose notes are that version's section of CHANGELOG.md, plus the image tags to
-# run. images.yml (same tag) publishes the images; docs/RELEASING.md has the whole procedure.
+# run, plus the browser extension zips (the one store zip has no pinned key). images.yml (same tag) publishes the images; docs/RELEASING.md has the whole procedure.
 on:
   push:
     tags: ["v*.*.*"]
@@ -14,6 +14,21 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: extension/package-lock.json
+      - name: Build the extension zips
+        working-directory: extension
+        run: |
+          npm ci && npm run compile && npm test
+          # The sideload zip keeps the pinned `key` (stable extension id); the store zip leaves it out.
+          npm run zip
+          mkdir -p ../out && cp .output/*-chrome.zip ../out/
+          STORE_BUILD=1 npx wxt zip
+          for f in .output/*-chrome.zip; do cp "$f" "../out/$(basename "$f" -chrome.zip)-chrome-store.zip"; done
+          (cd ../out && sha256sum ./*.zip > SHA256SUMS)
       - name: Notes from CHANGELOG.md
         run: |
           set -euo pipefail
@@ -41,4 +56,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --title "CareerAgent ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag --latest
+          gh release create "$GITHUB_REF_NAME" --title "CareerAgent ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag --latest out/*

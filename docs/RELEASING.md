@@ -9,8 +9,7 @@ need any of this: see [updating](self-hosting/updating.md).
 |---|---|---|
 | `ci.yml` | push to `main`, pull requests, manual | Runs the checks of every folder the change touches (`api/`, `web/`, `seeder/`, `extension/`); a manual run checks all four. |
 | `images.yml` | push to `main` touching `api/`, `web/` or `seeder/`, tag `vX.Y.Z`, manual | Builds the container images (native amd64 and arm64) and pushes them to `ghcr.io/koteshrv/`. |
-| `release.yml` | tag `vX.Y.Z` | Creates the GitHub release, its notes taken from that version's `CHANGELOG.md` section. |
-| `extension-release.yml` | tag `ext-v*` | Builds the extension zips and attaches them to a GitHub release. No store upload. |
+| `release.yml` | tag `vX.Y.Z` | Creates the GitHub release, "CareerAgent X.Y.Z", its notes taken from that version's `CHANGELOG.md` section, with the extension zips attached. No store upload. |
 | `smoke.yml` | push to `main`, pull requests | Builds the self-host stack and runs the end-to-end smoke test. |
 
 Third-party actions are pinned to a commit SHA (the version is in the comment next to it). Update them on purpose, not
@@ -45,7 +44,7 @@ otherwise), which `/health` reports.
 
 ## Release a version
 
-The server stack (api, web, crawler) has one version, `X.Y.Z`; the extension has its own (`ext-v*` tags, below).
+Every release is "CareerAgent X.Y.Z" and carries the server stack (api, web, crawler) images and the extension zips.
 
 1. Make sure `ci` is green on the commit you release.
 2. On a branch: set the new version in `api/package.json` (and `package-lock.json`), `web/package.json`, the
@@ -94,13 +93,11 @@ started by hand: Deployments → the commit → Retry deployment.
 Build-time settings (`VITE_*`, all optional, see `web/.env.example`) are set as Pages environment variables. They end up in
 the page, so none of them is a secret.
 
-## Extension release
+## Extension
 
-1. Bump `version` in `extension/package.json`, merge to `main`.
-2. `git tag ext-v<version> && git push origin ext-v<version>`.
-3. The workflow checks the tag against `package.json`, runs the tests, builds two zips (a sideload zip that keeps the
-   pinned signing key and a store zip without it) plus `SHA256SUMS`, and attaches them to a GitHub release.
-4. Upload the store zip to the browser store by hand.
+It ships with every release: `release.yml` runs its tests and attaches a sideload zip (keeps the pinned signing key) and a
+store zip (no key) plus `SHA256SUMS` to the release. Bump `version` in `extension/package.json` when the extension changed
+(the store needs a higher number each upload). Upload the store zip to the browser store by hand.
 
 ## One-time setup (repository owner)
 

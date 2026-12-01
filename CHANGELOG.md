@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to CareerAgent's server stack (api, web app, crawler). The Chrome extension is versioned separately (`ext-v*` releases). Versions follow [semantic versioning](https://semver.org); before 1.0, a minor version may include breaking changes, which are always listed in [docs/UPGRADING.md](docs/UPGRADING.md).
+All notable changes to CareerAgent's server stack (api, web app, crawler). The Chrome extension zips are attached to each release. Versions follow [semantic versioning](https://semver.org); before 1.0, a minor version may include breaking changes, which are always listed in [docs/UPGRADING.md](docs/UPGRADING.md).
 
 ## [0.1.1] - 2026-11-30
 
