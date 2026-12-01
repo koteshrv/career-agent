@@ -16,6 +16,7 @@ import { complete, type CompleteRequest } from './providers';
 import { BridgeError } from './messages';
 import { isAIMappableKey } from './autofill/canonical';
 import type { ByokConfig } from './mode';
+import { CONNECT_LIMIT, fitNote } from './referral';
 import type { CandidateProfile } from '../types';
 
 type Fetch = typeof fetch;
@@ -107,7 +108,7 @@ export async function answerForm(cfg: ByokConfig, questions: FormQuestion[], job
 
 const NOTE_SYSTEM = `${FENCE}\nYou write a short message for a job seeker, in their first-person voice, plain and warm. Use only facts in the profile; never invent employers, numbers or skills. No flattery, no "I hope this finds you well", no "passionate", no em dashes, no markdown, no hashtags. You do not know who reads it or which team they are on: never mention a team, department or hiring manager. Never add notes, placeholders or commentary. Answer with the message text only.`;
 const NOTE_ASK: Record<'linkedin_note' | 'referral', string> = {
-  linkedin_note: 'Write a LinkedIn connection note to someone at this company, at most 280 characters. Open with "Hi,". Mention exactly one concrete fact from the profile that matches the job and say why this role. Do not ask for a job or a call in the note.',
+  linkedin_note: 'Write a LinkedIn connection note to someone at this company, at most 180 characters. Open with "Hi,". Mention exactly one concrete fact from the profile that matches the job and say why this role. Do not ask for a job or a call in the note.',
   referral: 'Write a message (60 to 100 words) to someone who works at this company, asking for a referral for this job. Open with "Hi,". Name the role and the company, mention exactly one concrete fact from the profile that matches what the job asks for, say in one line why this role from a detail of the posting, then a specific low-pressure ask (a referral, or a pointer to the right person; fine if they would rather not). Sign with the candidate\'s first name if the profile has it.',
 };
 
@@ -121,5 +122,5 @@ export async function draftNote(cfg: ByokConfig, kind: 'linkedin_note' | 'referr
   ].join('\n\n');
   const text = (await complete(cfg, { system: NOTE_SYSTEM, messages: [{ role: 'user', content: body }], maxTokens: 1024 }, f, 60_000)).trim().replace(/^["“]|["”]$/g, '');
   if (!text) throw new BridgeError('PROVIDER_ERROR', 'The AI returned nothing. Try again, or pick another model.');
-  return text;
+  return kind === 'linkedin_note' ? fitNote(text, CONNECT_LIMIT) : text;
 }

@@ -294,3 +294,19 @@ describe('resume import: the other sections, for the structured base resume', ()
     expect(prompt).toContain('"sections":[{"title":"","items":[""]}]');
   });
 });
+
+describe('linkedin_note limit', () => {
+  it('asks for at most 180 characters and caps parsed notes cleanly at 200', () => {
+    const prompt = ai.draftPrompt({ kind: 'linkedin_note', job: { title: 'Backend Engineer', company: 'Acme' }, profile: webProfile });
+    expect(prompt).toContain('at most 180 characters');
+    const longSentences = 'Hi, I built distributed billing APIs in Java and Spring for Acme scale systems over four years. This Backend Engineer role matches my backend reliability work and experience closely. Would love to connect.';
+    const cappedSentence = ai.parseDraft(JSON.stringify({ text: longSentences }), webProfile, ai.LINKEDIN_NOTE_LIMIT);
+    expect(cappedSentence.length).toBeLessThanOrEqual(200);
+    expect(cappedSentence).toMatch(/\.$/);
+
+    const longOneSentence = `Hi, ${'word '.repeat(60)}end.`;
+    const cappedWord = ai.parseDraft(JSON.stringify({ text: longOneSentence }), webProfile, ai.LINKEDIN_NOTE_LIMIT);
+    expect(cappedWord.length).toBeLessThanOrEqual(200);
+    expect(cappedWord).toMatch(/word…$/);
+  });
+});

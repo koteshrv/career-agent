@@ -515,10 +515,14 @@ describe('career-ops additions', () => {
     expect(res.json().warnings).toEqual([]);
   });
 
-  it('draft accepts the linkedin_note kind', async () => {
+  it('draft accepts the linkedin_note kind and caps it at 200 characters', async () => {
     const u = await signIn('pro');
     nextReply = async () => JSON.stringify({ text: 'Hi, I build billing APIs in TypeScript and Postgres.' });
     const res = await post('/v1/ai/draft', u.cookie, { ...draftBody, kind: 'linkedin_note' });
     expect(res.json()).toMatchObject({ kind: 'linkedin_note', text: expect.stringContaining('billing') });
+
+    nextReply = async () => JSON.stringify({ text: `Hi, I build billing APIs in TypeScript and Postgres. ${'More details about my work here. '.repeat(8)}` });
+    const longRes = await post('/v1/ai/draft', u.cookie, { ...draftBody, kind: 'linkedin_note' });
+    expect(longRes.json().text.length).toBeLessThanOrEqual(200);
   });
 });

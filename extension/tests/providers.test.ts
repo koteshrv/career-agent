@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildRequest, complete, readText, redact, testProvider } from '../src/lib/providers';
-import { autofillMap, answerForm, parseJson, profileDigest } from '../src/lib/byok';
+import { autofillMap, answerForm, draftNote, parseJson, profileDigest } from '../src/lib/byok';
 import { BRIDGE_URL, PROVIDERS, type ByokConfig } from '../src/lib/mode';
 import { DEFAULT_PROFILE } from '../src/lib/storage';
 
@@ -136,5 +136,15 @@ describe('BYOK autofill and answers', () => {
     for (const secret of ['asha@example.com', '99999 11111', 'Female']) assert.ok(!sent.includes(secret), secret);
     assert.match(sent, /Built payments APIs in Go/);
     assert.ok(profileDigest(profile).length > 0);
+  });
+  it('drafts linkedin_note asking for at most 180 chars and caps the result at 200 chars', async () => {
+    const profile = { ...DEFAULT_PROFILE, resumeText: 'Built payments APIs in Go.' };
+    const longNote = 'Hi, I built Go payments APIs handling high throughput at Acme for four years. This Backend Engineer role matches my backend reliability work and experience closely. Excited to learn more about the team.';
+    const { f, calls } = stub(() => reply(longNote));
+    const out = await draftNote(openai, 'linkedin_note', { title: 'Backend Engineer', company: 'Acme', description: 'Go APIs' }, profile, 'warm', f);
+    const sent = calls[0].init.body as string;
+    assert.match(sent, /at most 180 characters/);
+    assert.ok(out.length <= 200);
+    assert.ok(out.endsWith('.'));
   });
 });

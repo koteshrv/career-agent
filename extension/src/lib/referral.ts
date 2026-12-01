@@ -11,7 +11,7 @@ export type NoteKind = 'linkedin_note' | 'referral';
 export interface ReferralDraft { title: string; company: string; url: string; linkedin_note?: string; referral?: string }
 export const DRAFT_KEY = 'careeragent_referral_draft';
 /** LinkedIn's limit for a note sent with a connection request. */
-export const CONNECT_LIMIT = 300;
+export const CONNECT_LIMIT = 200;
 const DAY = 86_400_000;
 
 export const NO_PROFILE = 'Your profile is empty, so the note would have nothing real to say. Add your resume or experience in Settings → Profile, then write it.';

@@ -209,12 +209,14 @@ export function parseEvaluations(text: string, ids: string[]) {
   return results;
 }
 
+export const LINKEDIN_NOTE_LIMIT = 200;
+
 /** The draft's text; with `facts` (a cover letter or cold email), without sentences raising facts it does not state. */
-function parseDraft(text: string, facts?: unknown): string {
+export function parseDraft(text: string, facts?: unknown, maxChars?: number): string {
   const raw = str(parseJson(text)?.text, 20_000);
   const t = facts === undefined ? raw : dropUnstated(raw, facts);
   if (!t) throw new BadOutput('empty draft');
-  return t;
+  return maxChars ? clip(t, maxChars) : t;
 }
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -436,7 +438,7 @@ const DRAFT_ASK: Record<DraftKind, string> = {
   cover_letter: 'Write a cover letter for this job, 180 to 250 words, first person, plain verbs, in four short paragraphs. (1) A direct, confident opening in the first sentence: name the role and the company and the one thing about the candidate that fits what the job asks for most; no throat-clearing. (2) Two or three achievements or skills from the profile, the ones closest to what the job asks for, in the job\'s own wording; give a number or outcome only where the profile states one, otherwise say what they built or did in concrete terms. (3) One sentence on why this company or role, from the job text only. (4) A short close with a plain ask for a conversation, signed with their name if the profile has it. Never write "I am writing to express my interest", "passionate", "excited", "eager", "leverage", "dynamic", "team player", "fast-paced", "thrilled" or "I believe I would be a great fit". No bullet lists, no headers, no placeholders. If the profile has few facts, write a shorter letter from what it states; never pad with invented detail.',
   cold_email: 'Write a cold email to the hiring manager for this job, 90 to 140 words, first person, plain verbs, in the requested tone. First line "Subject: ..." naming the role and the company (never only the job title). Then: an opening sentence tied to one concrete detail of the posting (a product, a scale figure, a stack or a problem it states) and the company by name; one proof point from the profile that matches what the job asks for, with a number or outcome only if the profile states one; then one specific, low-friction ask (a 15-minute call this week, or who the right person is). Never write "I hope this finds you well", "I am writing to express my interest", "passionate", "excited", "leverage" or "great fit". Signed with their name if the profile has it.',
   referral: 'Write a short message (60 to 100 words) the candidate sends to someone who works at this company, asking for a referral for this job. First person, plain and warm, in the requested tone, no flattery, no "I hope this finds you well", no "passionate". You do not know who reads it or which team they are on: never mention a team, department or hiring manager, and add no notes, placeholders or commentary. Name the role and the company, mention exactly one concrete fact from the profile that matches what the job asks for (a number or outcome only if the profile states one), say in one line why this role from a detail of the posting, then a specific low-pressure ask (a referral, or a pointer to the right person, fine if they would rather not). No subject line, no greeting name placeholder: open with "Hi," and sign with their name if the profile has it.',
-  linkedin_note: 'Write a LinkedIn connection note to someone at this company (you do not know who they are or which team they are on: never mention a team or a hiring manager), at most 280 characters: first person, plain and warm, no flattery, no "I hope this finds you well". Mention exactly one concrete fact from the profile that matches the job, and say why this role. No ask for a job or a call in the note itself. Plain text, no hashtags, no notes, placeholders or commentary: only the note itself.',
+  linkedin_note: 'Write a LinkedIn connection note to someone at this company (you do not know who they are or which team they are on: never mention a team or a hiring manager), at most 180 characters: first person, plain and warm, no flattery, no "I hope this finds you well". Mention exactly one concrete fact from the profile that matches the job, and say why this role. No ask for a job or a call in the note itself. Plain text, no hashtags, no notes, placeholders or commentary: only the note itself.',
   answer: 'Answer the application question below in the first person, under 200 words. If the profile does not hold what it asks (for example notice period or CTC), say so in one sentence instead of guessing.',
 };
 
@@ -1057,7 +1059,9 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
     if (await blockedByCaps(reply, g.userId, g.account.plan, 'draft')) return reply;
     const out = await metered(reply, g,
       meter(g, 'ai_drafts', 1, () => model.generateJson(draftPrompt({ ...body, job }), MAX_OUTPUT.draft, 'default', 'draft', namesOf(body.profile)),
-        (text) => (body.kind === 'answer' ? parseDraft(text) : parseDraft(text, promptProfile(body.profile, { drop: [...CURRENT_PAY, ...EXPECTED_PAY] }))),
+        (text) => (body.kind === 'answer'
+          ? parseDraft(text)
+          : parseDraft(text, promptProfile(body.profile, { drop: [...CURRENT_PAY, ...EXPECTED_PAY] }), body.kind === 'linkedin_note' ? LINKEDIN_NOTE_LIMIT : undefined)),
         undefined, reply.log));
     if (!out) return reply;
     return { kind: body.kind, text: out.parsed, creditsLeft: out.creditsLeft };

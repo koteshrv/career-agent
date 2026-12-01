@@ -2,7 +2,7 @@ import React from 'react';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
-const base = 'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-medium transition-colors disabled:opacity-50 disabled:pointer-events-none cursor-pointer select-none [&_svg]:size-4 [&_svg]:shrink-0';
+const base = 'inline-flex max-w-full overflow-hidden items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-medium transition-colors disabled:opacity-50 disabled:pointer-events-none cursor-pointer select-none [&_svg]:size-4 [&_svg]:shrink-0';
 const variants: Record<Variant, string> = {
   primary: 'bg-primary text-primary-foreground hover:brightness-95',
   secondary: 'bg-card text-foreground border border-input hover:bg-muted',

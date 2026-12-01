@@ -75,8 +75,8 @@ export const ReferralCard: React.FC<{ job: JobDetails; ai: boolean }> = ({ job, 
     <section className="space-y-2 rounded-lg border border-border bg-card p-3.5" aria-labelledby="referral-h">
       <h3 id="referral-h" className="flex items-center gap-1.5 text-xs font-medium text-foreground"><LinkedInMark /> Ask for a referral{ctx.company ? ` at ${ctx.company}` : ''}</h3>
       {isJob && (
-        <Button size="sm" variant="secondary" full onClick={() => chrome.tabs.create({ url: peopleSearchUrl(ctx.company) })}>
-          <LinkedInMark /> Find people at {ctx.company}
+        <Button size="sm" variant="secondary" full title={`Find people at ${ctx.company}`} onClick={() => chrome.tabs.create({ url: peopleSearchUrl(ctx.company) })}>
+          <LinkedInMark /> <span className="min-w-0 truncate">Find people at {ctx.company}</span>
         </Button>
       )}
       <div role="radiogroup" aria-label="Note type" className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">

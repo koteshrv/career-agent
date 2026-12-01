@@ -1,14 +1,17 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { fitNote, greet, personName, isLinkedInPeople, withAsk } from '../src/lib/referral';
+import { CONNECT_LIMIT, fitNote, greet, personName, isLinkedInPeople, withAsk } from '../src/lib/referral';
 import type { TrackedApplication } from '../src/types';
 
 const app = (o: Partial<TrackedApplication> = {}): TrackedApplication => ({ id: '1', company: 'Accenture', title: 'AI / ML Engineer', url: 'https://x/1', status: 'SAVED', appliedDate: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', ...o });
 
 describe('referral notes', () => {
   it('keeps a short note and cuts a long one at a sentence', () => {
+    assert.equal(CONNECT_LIMIT, 200);
     assert.equal(fitNote('Short.'), 'Short.');
     const long = `${'A sentence here. '.repeat(30)}`;
+    const defaultOut = fitNote(long);
+    assert.ok(defaultOut.length <= 200 && defaultOut.endsWith('.'));
     const out = fitNote(long, 100);
     assert.ok(out.length <= 100 && out.endsWith('.'));
   });
