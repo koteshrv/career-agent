@@ -36,6 +36,31 @@ export const PROVIDERS: Record<ByokKind, { label: string; baseUrl: string; model
   openai_compat: { label: 'OpenAI-compatible', baseUrl: 'https://api.openai.com/v1', model: 'gpt-5-mini', keyHint: 'sk-… (blank for Ollama)', keyUrl: 'https://platform.openai.com/api-keys', keyOptional: true },
 };
 
+/**
+ * What the Provider dropdown offers. Every preset is one of the three kinds above plus a base URL and a default model,
+ * so nothing new is stored: `presetOf` works the preset out from the saved config.
+ */
+export type PresetId = 'gemini' | 'anthropic' | 'openai' | 'openrouter' | 'groq' | 'ollama' | 'lmstudio' | 'bridge' | 'custom';
+export interface Preset { id: PresetId; label: string; kind: ByokKind; baseUrl: string; model: string; keyHint: string; keyUrl?: string; keyOptional?: boolean }
+export const PRESETS: readonly Preset[] = [
+  { id: 'gemini', label: 'Google Gemini', kind: 'gemini', baseUrl: PROVIDERS.gemini.baseUrl, model: PROVIDERS.gemini.model, keyHint: 'AIza…', keyUrl: PROVIDERS.gemini.keyUrl },
+  { id: 'anthropic', label: 'Anthropic Claude', kind: 'anthropic', baseUrl: PROVIDERS.anthropic.baseUrl, model: PROVIDERS.anthropic.model, keyHint: 'sk-ant-…', keyUrl: PROVIDERS.anthropic.keyUrl },
+  { id: 'openai', label: 'OpenAI', kind: 'openai_compat', baseUrl: 'https://api.openai.com/v1', model: 'gpt-5-mini', keyHint: 'sk-…', keyUrl: 'https://platform.openai.com/api-keys' },
+  { id: 'openrouter', label: 'OpenRouter', kind: 'openai_compat', baseUrl: 'https://openrouter.ai/api/v1', model: 'openai/gpt-5-mini', keyHint: 'sk-or-…', keyUrl: 'https://openrouter.ai/keys' },
+  { id: 'groq', label: 'Groq', kind: 'openai_compat', baseUrl: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile', keyHint: 'gsk_…', keyUrl: 'https://console.groq.com/keys' },
+  { id: 'ollama', label: 'Ollama (local)', kind: 'openai_compat', baseUrl: 'http://localhost:11434/v1', model: 'llama3.2', keyHint: 'not needed', keyOptional: true },
+  { id: 'lmstudio', label: 'LM Studio (local)', kind: 'openai_compat', baseUrl: 'http://localhost:1234/v1', model: 'local-model', keyHint: 'not needed', keyOptional: true },
+  { id: 'bridge', label: 'CLI bridge (Claude Code, Antigravity)', kind: 'openai_compat', baseUrl: BRIDGE_URL, model: 'claude-cli', keyHint: 'cab_… (the bridge token)' },
+  { id: 'custom', label: 'Other (OpenAI-compatible)', kind: 'openai_compat', baseUrl: '', model: '', keyHint: 'sk-…', keyOptional: true },
+];
+export const presetById = (id: PresetId): Preset => PRESETS.find((p) => p.id === id)!;
+/** Which preset a saved config is: same kind and same address; anything else OpenAI-compatible is "Other". */
+export function presetOf(c: ByokConfig): Preset {
+  const typed = c.baseUrl.trim();
+  const base = typed ? normalizeBase(typed) : PROVIDERS[c.kind].baseUrl;
+  return PRESETS.find((p) => p.id !== 'custom' && p.kind === c.kind && p.baseUrl === base) ?? presetById('custom');
+}
+
 export const DEFAULT_MODE_CONFIG: ModeConfig = {
   mode: 'cloud',
   local: { baseUrl: DEFAULT_LOCAL_URL, token: '' },

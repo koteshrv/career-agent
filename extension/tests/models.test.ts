@@ -16,3 +16,15 @@ describe('listModels', () => {
     assert.deepEqual(await listModels(cfg('anthropic'), reply({}, false)), []);
   });
 });
+
+import { presetOf } from '../src/lib/mode';
+it('presetOf tells the providers apart by kind and address', () => {
+  const c = (kind: any, baseUrl: string) => ({ kind, apiKey: '', model: '', baseUrl });
+  assert.equal(presetOf(c('gemini', '')).id, 'gemini');
+  assert.equal(presetOf(c('openai_compat', '')).id, 'openai');
+  assert.equal(presetOf(c('openai_compat', 'https://openrouter.ai/api/v1/')).id, 'openrouter');
+  assert.equal(presetOf(c('openai_compat', 'http://localhost:8765/v1')).id, 'bridge');
+  assert.equal(presetOf(c('openai_compat', 'http://localhost:11434/v1')).id, 'ollama');
+  assert.equal(presetOf(c('openai_compat', 'https://')).id, 'custom');
+  assert.equal(presetOf(c('openai_compat', 'https://example.com/v1')).id, 'custom');
+});

@@ -2,11 +2,25 @@ import React from 'react';
 import { CheckCircle2, AlertTriangle } from 'lucide-react';
 import { saveModeConfig } from '../lib/storage';
 import { Button, Field, inputClass } from './ui';
-import { BRIDGE_URL, BYOK_KINDS, DEFAULT_LOCAL_URL, PROVIDERS, connectAllowed, normalizeBase, providerBase, requestOrigins, sanitizeModeConfig, validToken, type ByokKind, type Mode, type ModeConfig } from '../lib/mode';
+import { DEFAULT_LOCAL_URL, PRESETS, connectAllowed, normalizeBase, presetById, presetOf, providerBase, requestOrigins, sanitizeModeConfig, validToken, type Mode, type ModeConfig, type PresetId } from '../lib/mode';
 import { KNOWN_PROVIDER_HOSTS } from '../lib/mode';
 import { listModels } from '../lib/providers';
 import { testByok, testCloud, testLocal, type TestResult } from '../lib/modetest';
 import type { Connection } from '../types';
+
+const BRIDGE_DOCS = 'https://careeragent.fyi/docs/ai-options#use-your-cli-subscription-the-bridge';
+
+/** A shell command with a Copy button. */
+const CopyCommand: React.FC<{ label: string; command: string }> = ({ label, command }) => {
+  const [done, setDone] = React.useState(false);
+  const copy = async () => { try { await navigator.clipboard.writeText(command); setDone(true); setTimeout(() => setDone(false), 1500); } catch { /* clipboard blocked: the command is selectable */ } };
+  return (
+    <div className="flex items-center gap-1.5">
+      <code className="min-w-0 flex-1 select-all truncate rounded bg-background px-1.5 py-1 font-mono text-[11px] text-foreground" title={label}>{command}</code>
+      <Button size="sm" variant="secondary" type="button" onClick={copy} aria-label={`Copy: ${label}`}>{done ? 'Copied' : 'Copy'}</Button>
+    </div>
+  );
+};
 
 const TABS: Array<{ mode: Mode; label: string; blurb: string }> = [
   { mode: 'cloud', label: 'CareerAgent', blurb: 'Your CareerAgent account: job index, fit scores, AI included in your plan.' },
@@ -51,17 +65,25 @@ export const ModeSettings: React.FC<{ config: ModeConfig; connection: Connection
   const pick = (mode: Mode) => commit({ ...draft, mode }, false);
   const setLocal = (p: Partial<ModeConfig['local']>) => setDraft({ ...draft, local: { ...draft.local, ...p } });
   const setByok = (p: Partial<ModeConfig['byok']>) => setDraft({ ...draft, byok: { ...draft.byok, ...p } });
-  const kind = draft.byok.kind;
+  const preset = presetOf(draft.byok);
   const [models, setModels] = React.useState<string[]>([]);
-  // The key (or address) decides which models exist: ask the provider once the field loses focus, then offer them in the Model box.
-  const loadModels = async () => {
+  const [modelNote, setModelNote] = React.useState('');
+  // Models depend on the provider and key: asked for on a click (the browser only shows its access prompt for a click), then offered in the Model box.
+  const getModels = async () => {
+    setModelNote('Loading models…');
     const base = providerBase(draft.byok);
-    if (!draft.byok.apiKey && kind !== 'openai_compat') return setModels([]);
-    if (!connectAllowed(base) || !(await requestOrigins(sanitizeModeConfig({ ...draft, mode: 'byok' })))) return setModels([]);
-    setModels(await listModels(draft.byok));
+    if (!draft.byok.apiKey && !preset.keyOptional) return setModelNote('Enter your key first.');
+    if (!connectAllowed(base) || !(await requestOrigins(sanitizeModeConfig({ ...draft, mode: 'byok' })))) return setModelNote('The browser did not allow access to that address.');
+    const list = await listModels(draft.byok);
+    setModels(list);
+    setModelNote(list.length ? `${list.length} models loaded. Pick one from the Model box.` : 'No models came back. Check the key and the address, or type the model name yourself.');
   };
-  React.useEffect(() => setModels([]), [kind]);
-  const changeKind = (k: ByokKind) => setByok({ kind: k, model: PROVIDERS[k].model, baseUrl: '' });
+  React.useEffect(() => { setModels([]); setModelNote(''); }, [preset.id]);
+  const changePreset = (id: PresetId) => {
+    const p = presetById(id);
+    // A preset at its provider's own default address keeps the base URL empty, like before.
+    setByok({ kind: p.kind, model: p.model, baseUrl: p.id === 'custom' ? 'https://' : p.baseUrl === presetById('gemini').baseUrl || p.baseUrl === presetById('anthropic').baseUrl ? '' : p.baseUrl });
+  };
   const blurb = TABS.find((t) => t.mode === config.mode)!.blurb;
 
   return (
@@ -90,30 +112,38 @@ export const ModeSettings: React.FC<{ config: ModeConfig; connection: Connection
       {config.mode === 'byok' && (
         <div className="space-y-2">
           <Field label="Provider">
-            <select className={inputClass} value={kind} onChange={(e) => changeKind(e.target.value as ByokKind)}>
-              {BYOK_KINDS.map((k) => <option key={k} value={k}>{PROVIDERS[k].label}</option>)}
+            <select className={inputClass} value={preset.id} onChange={(e) => changePreset(e.target.value as PresetId)}>
+              {PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
             </select>
           </Field>
-          <Field label="API key" hint={kind === 'openai_compat' ? 'OpenAI, OpenRouter, Groq, Ollama, LM Studio or the CLI bridge. Leave blank for a local model. Stays in this browser; sent only to the provider.' : 'Stays in this browser; sent only to the provider.'}>
-            <input className={inputClass} type="password" value={draft.byok.apiKey} onChange={(e) => setByok({ apiKey: e.target.value })} onBlur={loadModels} placeholder={PROVIDERS[kind].keyHint} spellCheck={false} autoComplete="off" />
+          {preset.id === 'bridge' && (
+            <div className="space-y-1.5 rounded-md bg-muted p-2 text-[11px] text-muted-foreground">
+              <p>Runs on this computer with the Claude Code or Antigravity you already pay for. In the career-agent folder:</p>
+              <CopyCommand label="Start it" command="node bridge/bridge.mjs" />
+              <CopyCommand label="Show the token" command="node bridge/bridge.mjs --show-token" />
+              <p>Paste the token below as the API key. <a href={BRIDGE_DOCS} target="_blank" rel="noreferrer" className="text-primary hover:underline">Read more</a></p>
+            </div>
+          )}
+          <Field label={preset.keyOptional ? 'API key (optional)' : 'API key'} hint="Stays in this browser; sent only to the provider.">
+            <input className={inputClass} type="password" value={draft.byok.apiKey} onChange={(e) => setByok({ apiKey: e.target.value })} placeholder={preset.keyHint} spellCheck={false} autoComplete="off" />
           </Field>
-          {PROVIDERS[kind].keyUrl && (
-            <a href={PROVIDERS[kind].keyUrl} target="_blank" rel="noreferrer" className="block text-[11px] text-primary hover:underline">
-              Get a key at {new URL(PROVIDERS[kind].keyUrl!).hostname}
+          {preset.keyUrl && (
+            <a href={preset.keyUrl} target="_blank" rel="noreferrer" className="block text-[11px] text-primary hover:underline">
+              Get a key at {new URL(preset.keyUrl).hostname}
             </a>
           )}
-          <Field label="Model" hint={models.length ? `${models.length} models available for this key. Pick one or type its name.` : 'Fills with the models your key can use once you enter it.'}>
-            <input className={inputClass} list="byok-models" value={draft.byok.model} onChange={(e) => setByok({ model: e.target.value })} placeholder={PROVIDERS[kind].model} spellCheck={false} />
+          {preset.id === 'custom' && (
+            <Field label="Base URL" hint="Any OpenAI-compatible endpoint: https://… or http://localhost:…/v1">
+              <input className={inputClass} value={draft.byok.baseUrl} onChange={(e) => setByok({ baseUrl: e.target.value })} placeholder="https://api.example.com/v1" spellCheck={false} autoComplete="off" />
+            </Field>
+          )}
+          <Field label="Model" hint={modelNote || 'Click Get models to list what this key can use, or type a name.'}>
+            <div className="flex gap-1.5">
+              <input className={`${inputClass} min-w-0 flex-1`} list="byok-models" value={draft.byok.model} onChange={(e) => setByok({ model: e.target.value })} placeholder={preset.model} spellCheck={false} />
+              <Button size="sm" variant="secondary" type="button" onClick={getModels}>Get models</Button>
+            </div>
           </Field>
           <datalist id="byok-models">{models.map((m) => <option key={m} value={m} />)}</datalist>
-          <Field label="Base URL (optional)" hint={`Default ${PROVIDERS[kind].baseUrl}.`}>
-            <input className={inputClass} value={draft.byok.baseUrl} onChange={(e) => setByok({ baseUrl: e.target.value })} onBlur={loadModels} placeholder={PROVIDERS[kind].baseUrl} spellCheck={false} autoComplete="off" />
-          </Field>
-          {kind === 'openai_compat' && (
-            <button type="button" className="cursor-pointer text-[11px] text-primary hover:underline" onClick={() => { setByok({ baseUrl: BRIDGE_URL, model: 'claude-cli' }); setModels(['claude-cli']); }}>
-              Use the CLI bridge ({BRIDGE_URL}). The API key is the bridge token: run `node bridge/bridge.mjs --show-token`.
-            </button>
-          )}
           <p className="rounded-md bg-muted p-2 text-[11px] text-muted-foreground">
             When you autofill, the form's questions go to this provider. To draft answers it also gets the job's title, company and excerpt, and your profile summary, skills, work history and resume text. Never your contact details or demographics.
           </p>
