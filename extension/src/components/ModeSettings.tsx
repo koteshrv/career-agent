@@ -78,6 +78,8 @@ export const ModeSettings: React.FC<{ config: ModeConfig; connection: Connection
     setModels(list);
     setModelNote(list.length ? `${list.length} models loaded. Pick one from the Model box.` : 'No models came back. Check the key and the address, or type the model name yourself.');
   };
+  const cur = draft.byok.model || preset.model;
+  const modelOptions = models.length ? (models.includes(cur) ? models : [cur, ...models]) : [cur];
   React.useEffect(() => { setModels([]); setModelNote(''); }, [preset.id]);
   const changePreset = (id: PresetId) => {
     const p = presetById(id);
@@ -137,13 +139,14 @@ export const ModeSettings: React.FC<{ config: ModeConfig; connection: Connection
               <input className={inputClass} value={draft.byok.baseUrl} onChange={(e) => setByok({ baseUrl: e.target.value })} placeholder="https://api.example.com/v1" spellCheck={false} autoComplete="off" />
             </Field>
           )}
-          <Field label="Model" hint={modelNote || 'Click Get models to list what this key can use, or type a name.'}>
+          <Field label="Model" hint={modelNote || 'Click Get models to load what this key can use.'}>
             <div className="flex gap-1.5">
-              <input className={`${inputClass} min-w-0 flex-1`} list="byok-models" value={draft.byok.model} onChange={(e) => setByok({ model: e.target.value })} placeholder={preset.model} spellCheck={false} />
+              <select className={`${inputClass} min-w-0 flex-1 disabled:opacity-50`} disabled={!models.length} value={draft.byok.model} onChange={(e) => setByok({ model: e.target.value })} aria-label="Model">
+                {modelOptions.map((m) => <option key={m} value={m}>{m}</option>)}
+              </select>
               <Button size="sm" variant="secondary" type="button" onClick={getModels}>Get models</Button>
             </div>
           </Field>
-          <datalist id="byok-models">{models.map((m) => <option key={m} value={m} />)}</datalist>
           <p className="rounded-md bg-muted p-2 text-[11px] text-muted-foreground">
             When you autofill, the form's questions go to this provider. To draft answers it also gets the job's title, company and excerpt, and your profile summary, skills, work history and resume text. Never your contact details or demographics.
           </p>
