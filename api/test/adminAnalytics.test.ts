@@ -394,3 +394,106 @@ describe('Credits bug fix (API-B)', () => {
     expect(failedItem.meta.credits).toBe(0);
   });
 });
+
+describe('Extended growth, unsigned DAU & invite attribution', () => {
+  beforeEach(async () => {
+    _resetMetricsCache();
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS product_events (
+        id bigserial primary key,
+        at timestamptz not null default now(),
+        user_id uuid null references users(id) on delete set null,
+        name text not null,
+        props jsonb not null default '{}',
+        route text null,
+        status int null
+      );
+      ALTER TABLE product_events
+        ADD COLUMN IF NOT EXISTS visitor_id uuid,
+        ADD COLUMN IF NOT EXISTS country text,
+        ADD COLUMN IF NOT EXISTS region text,
+        ADD COLUMN IF NOT EXISTS city text;
+      TRUNCATE users, sessions, subscriptions, invoices, referral_links, referral_redemptions, product_events CASCADE;
+    `);
+  });
+
+  it('tracks engaged unsigned DAU without double-counting signed-in users or single-hit bots, plus conversions & invite sources', async () => {
+    const paidUser = await mkUser('paid@example.com', new Date(Date.now() - 2 * 86400_000));
+    const directInviteUser = await mkUser('reddit-invite@example.com', new Date());
+    await pool.query(`UPDATE users SET signup_source = 'direct', signup_landing = '/invite/red123', sign_in_method = 'google' WHERE id = $1`, [directInviteUser]);
+    await mkSession(paidUser, new Date());
+
+    // Paid subscription for paidUser
+    await pool.query(
+      `INSERT INTO subscriptions (user_id, provider, provider_subscription_id, plan, status, interval, currency, amount, current_period_start, current_period_end, created_at)
+       VALUES ($1, 'razorpay', 'sub_test_1', 'pro', 'active', 'month', 'INR', 499, now() - interval '1 day', now() + interval '29 days', now() - interval '1 day')`,
+      [paidUser]
+    );
+
+    // Admin invite link redeemed by directInviteUser
+    const { rows: linkRows } = await pool.query(
+      `INSERT INTO referral_links (code, note, plan, days, kind) VALUES ('red123', 'Reddit developersindia post', 'pro', 7, 'admin') RETURNING id`
+    );
+    await pool.query(
+      `INSERT INTO referral_redemptions (link_id, user_id, redeemed_at) VALUES ($1, $2, now())`,
+      [linkRows[0].id, directInviteUser]
+    );
+
+    const botVid = crypto.randomUUID();
+    const engagedUnsignedVid = crypto.randomUUID();
+    const convertedVid = crypto.randomUUID();
+
+    // Bot: single passive visit
+    await pool.query(
+      `INSERT INTO product_events (visitor_id, name, country, at) VALUES ($1, 'visit', 'SG', now() - interval '1 hour')`,
+      [botVid]
+    );
+    // Engaged unsigned visitor: visit + search
+    await pool.query(
+      `INSERT INTO product_events (visitor_id, name, country, at) VALUES
+       ($1, 'visit', 'IN', now() - interval '2 hours'),
+       ($1, 'search', 'IN', now() - interval '90 minutes')`,
+      [engagedUnsignedVid]
+    );
+    // Visitor who later signed in today (has user_id on search -> excluded from unsigned DAU)
+    await pool.query(
+      `INSERT INTO product_events (visitor_id, user_id, name, country, at) VALUES
+       ($1, NULL, 'visit', 'IN', now() - interval '3 hours'),
+       ($1, $2, 'search', 'IN', now() - interval '2 hours')`,
+      [convertedVid, paidUser]
+    );
+
+    const mRes = await call('GET', '/v1/admin/metrics/product');
+    expect(mRes.statusCode).toBe(200);
+    const m = mRes.json();
+
+    expect(m.dau).toBe(1); // paidUser
+    expect(m.unsigned.raw_dau).toBe(2); // botVid + engagedUnsignedVid (convertedVid has user_id IS NOT NULL)
+    expect(m.unsigned.dau).toBe(1); // engagedUnsignedVid only
+    expect(m.unsigned_series_30d).toHaveLength(30);
+    expect(m.conversions_series_30d).toHaveLength(30);
+    expect(m.conversions).toMatchObject({
+      total_users: 2,
+      ever_paid: 1,
+      paying_now: 1,
+      mrr_inr: 499,
+      paid_30d: 1,
+      signup_to_paid_pct: 50,
+      engaged_visitors_7d: 2, // engagedUnsignedVid + convertedVid
+      referral_redemptions_7d: 1,
+      referral_redemptions_30d: 1,
+    });
+
+    const vRes = await call('GET', '/v1/admin/visitors?days=30');
+    expect(vRes.statusCode).toBe(200);
+    const v = vRes.json();
+    expect(v.visitors.today).toBe(3);
+    expect(v.engaged_visitors.today).toBe(2);
+    expect(v.conversion_funnel).toMatchObject({ engaged: 2, apply_click: 0, paid: 1 });
+    expect(v.by_country.find((c: any) => c.country === 'SG')).toMatchObject({ visitors: 1, engaged: 0 });
+    expect(v.by_country.find((c: any) => c.country === 'IN')).toMatchObject({ visitors: 2, engaged: 2 });
+    expect(v.by_effective_source.find((s: any) => s.channel === 'invite: Reddit developersindia post')).toMatchObject({ signups: 1 });
+    expect(v.by_landing.find((l: any) => l.landing === '/invite/red123')).toMatchObject({ signups: 1 });
+    expect(v.by_method.find((x: any) => x.method === 'google')).toMatchObject({ signups: 1 });
+  });
+});

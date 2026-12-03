@@ -23,6 +23,7 @@ type Feedback = { tone: 'success' | 'error'; message: string } | null;
 
 export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection, modeConfig, onModeChanged, onSettingsSaved, onConnectionChanged }) => {
   const [feedback, setFeedback] = useState<Feedback>(null);
+  const [confirmDisableSharing, setConfirmDisableSharing] = useState(false);
   const signOut = async () => {
     await disconnect();
     onConnectionChanged({ mode: 'none' });
@@ -139,10 +140,40 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection
             hint="On by default, in every mode, and always sent to CareerAgent (never to your own server or AI provider). Sends the URL of a posting when you save it or a submit is confirmed, the company name when you open a job, and, when signed in to CareerAgent, which required questions autofill missed (question text, field kind, the profile key the AI picked, the site address without ids or query). Never what you typed, your profile, resume, answers or email. Turn it off and you won't receive the crowdsourced insights built from this data (community response times and more) as they arrive."
             checked={settings.shareAnonymousStats}
             onChange={(v) => {
-              if (!v && !window.confirm("Turn off anonymous data sharing?\n\nYou won't receive the crowdsourced insights built from it (community response times and more) as they arrive.")) return;
-              void toggle({ shareAnonymousStats: v, shareFieldReports: v, statsNoticeSeen: true }, v ? 'Anonymous data sharing on.' : "Anonymous data sharing off. You won't receive crowdsourced insights.");
+              if (!v) {
+                setConfirmDisableSharing(true);
+                return;
+              }
+              setConfirmDisableSharing(false);
+              void toggle({ shareAnonymousStats: true, shareFieldReports: true, statsNoticeSeen: true }, 'Anonymous data sharing on.');
             }}
           />
+          {confirmDisableSharing && (
+            <div role="alertdialog" aria-label="Confirm turning off anonymous data sharing" className="mt-2 rounded-md border border-border bg-muted p-2.5 text-[11px] text-foreground space-y-2">
+              <p className="leading-snug">
+                Turn off anonymous data sharing? You won&apos;t receive the crowdsourced insights built from it (community response times and more) as they arrive.
+              </p>
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setConfirmDisableSharing(false)}
+                >
+                  Keep on
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    setConfirmDisableSharing(false);
+                    void toggle({ shareAnonymousStats: false, shareFieldReports: false, statsNoticeSeen: true }, "Anonymous data sharing off. You won't receive crowdsourced insights.");
+                  }}
+                >
+                  Turn off
+                </Button>
+              </div>
+            </div>
+          )}
           <a href={PRIVACY_URL} target="_blank" rel="noreferrer" className="mt-1 inline-block text-[11px] text-primary hover:underline">
             What is sent where (privacy policy)
           </a>

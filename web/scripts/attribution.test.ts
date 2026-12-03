@@ -48,3 +48,23 @@ test('Do Not Track: nothing kept, nothing sent', () => {
   assert.equal(store.size, 0);
   assert.equal(signupAttribution(), undefined);
 });
+
+test('a browser with a pre-existing visitor id captures UTM/referrer if arriving on a tagged link', () => {
+  setup('https://careeragent.fyi/jobs?utm_source=reddit&utm_medium=post', '', { ca_vid: '11111111-1111-4111-8111-111111111111' });
+  recordFirstTouch();
+  assert.deepEqual(signupAttribution(), {
+    visitor_id: '11111111-1111-4111-8111-111111111111',
+    source: 'reddit',
+    medium: 'post',
+    landing: '/jobs',
+  });
+});
+
+test('invite link landing without referrer attributes as invite rather than direct', () => {
+  setup('https://careeragent.fyi/invite/7P0CLB5cpw');
+  recordFirstTouch();
+  assert.equal(signupAttribution()!.source, 'invite');
+  assert.equal(signupAttribution()!.medium, 'link');
+  assert.equal(signupAttribution()!.campaign, '7p0clb5cpw');
+  assert.equal(signupAttribution()!.landing, '/invite/7P0CLB5cpw');
+});

@@ -271,8 +271,18 @@ export interface AdminProductMetrics {
   dau: number;
   wau: number;
   mau: number;
+  unsigned?: {
+    dau: number;
+    wau: number;
+    mau: number;
+    raw_dau: number;
+    raw_wau: number;
+    raw_mau: number;
+  };
   dau_series_30d: { day: string; users: number }[];
+  unsigned_series_30d?: { day: string; users: number }[];
   new_users_series_30d?: { day: string; users: number }[];
+  conversions_series_30d?: { day: string; users: number }[];
   top_users_7d: {
     user_id: string;
     email: string | null;
@@ -300,6 +310,34 @@ export interface AdminProductMetrics {
     failed: number;
     failure_rate: number;
     out_of_credits: number;
+  };
+  conversions?: {
+    total_users: number;
+    signups_24h: number;
+    signups_7d: number;
+    signups_30d: number;
+    ever_paid: number;
+    paying_now: number;
+    active_passes: number;
+    mrr_inr: number;
+    paid_30d: number;
+    signup_to_paid_pct: number;
+    visitor_to_signup_7d_pct: number | null;
+    visitor_to_signup_30d_pct: number | null;
+    engaged_visitors_7d: number;
+    engaged_visitors_30d: number;
+    referral_redemptions_7d: number;
+    referral_redemptions_30d: number;
+    funnel_30d: {
+      visitors: number;
+      signups: number;
+      profile_done: number;
+      first_search: number;
+      first_apply: number;
+      first_ai: number;
+      paid: number;
+    };
+    signups_by_method_30d: { method: string; users: number; paid: number }[];
   };
 }
 /** GET /v1/admin/metrics/product */
@@ -432,13 +470,24 @@ export interface AdminVisitorsResponse {
     d7: number;
     d30: number;
   };
+  engaged_visitors?: {
+    today: number;
+    d7: number;
+    d30: number;
+  };
   funnel: {
     step: VisitorFunnelStep;
     visitors: number;
   }[];
+  conversion_funnel?: {
+    engaged: number;
+    apply_click: number;
+    paid: number;
+  };
   by_country: {
     country: string;
     visitors: number;
+    engaged?: number;
     events: number;
   }[];
   by_region: {
@@ -454,6 +503,9 @@ export interface AdminVisitorsResponse {
   }[];
   /** First visit per visitor, by utm_source (else referring host, else 'direct'); optional: an older API omits it. */
   by_source?: { source: string; medium: string; campaign: string; visitors: number; signups: number }[];
+  by_effective_source?: { channel: string; raw_source: string; invite_note: string; signups: number; activated: number; paid: number }[];
+  by_landing?: { landing: string; signups: number; paid: number }[];
+  by_method?: { method: string; signups: number; paid: number }[];
 }
 
 export const adminVisitors = (days = 7) => call<AdminVisitorsResponse>(`/v1/admin/visitors?days=${days}`);
