@@ -10,6 +10,7 @@ import { ExtensionNudge } from './components/ExtensionNudge';
 import { ThemeProvider } from './components/ThemeProvider';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastProvider } from './components/ui/toast';
+import { ConfirmHost } from './components/ui/confirm';
 import { hydrateFromExtension, refreshAccount } from './lib/profileStorage';
 import { SEOUpdater } from './components/SEOUpdater';
 import { AuthProvider, useAuth, wasSignedIn } from './context/AuthContext';
@@ -137,6 +138,7 @@ function App() {
   return (
     <ThemeProvider defaultTheme="system" storageKey="careeragent-theme">
       <ToastProvider>
+        <ConfirmHost />
         <AuthProvider>
         <Gate>
         <Router>

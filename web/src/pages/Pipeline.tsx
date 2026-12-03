@@ -4,6 +4,7 @@ import { Plus, ExternalLink, Trash2, Mail, Copy, Check, Search, CalendarClock, K
 import { Button } from '../components/ui/button';
 import { IconButton } from '../components/ui/icon-button';
 import { Dialog } from '../components/ui/dialog';
+import { confirmDialog } from '../components/ui/confirm';
 import { Popover } from '../components/ui/popover';
 import { Field, Input, Select, Textarea } from '../components/ui/field';
 import { ExtensionCounter } from '../components/ExtensionCounter';
@@ -1073,8 +1074,8 @@ function ApplicationDetailsDialog({
     }
   };
 
-  const handleDeleteReply = (entryId: string) => {
-    if (!window.confirm('Delete this reply?')) return;
+  const handleDeleteReply = async (entryId: string) => {
+    if (!await confirmDialog('This removes the logged reply from your application timeline.', 'Delete', 'Delete reply?')) return;
     try {
       deleteApplicationReply(app.id, entryId);
       if (editingId === entryId) setEditingId(null);

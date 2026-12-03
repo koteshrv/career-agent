@@ -156,7 +156,7 @@ describe('bots do not count as visits', () => {
   const visits = async () => { await flushEvents(); return (await pool.query(`SELECT 1 FROM product_events WHERE name = 'visit'`)).rowCount; };
 
   it('crawlers, headless browsers and HTTP libraries are dropped (still 204); real browsers count', async () => {
-    for (const ua of ['Mozilla/5.0 (compatible; Googlebot/2.1)', 'Mozilla/5.0 HeadlessChrome/120.0', 'python-requests/2.31', 'curl/8.4.0', 'axios/1.6.0', 'x']) {
+    for (const ua of ['Mozilla/5.0 (compatible; Googlebot/2.1)', 'Mozilla/5.0 HeadlessChrome/120.0', 'meta-externalagent/1.1', 'dataprovider.com', 'python-requests/2.31', 'curl/8.4.0', 'axios/1.6.0', 'x']) {
       expect((await send(ua)).statusCode).toBe(204);
     }
     expect(await visits()).toBe(0);

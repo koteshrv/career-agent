@@ -41,6 +41,8 @@ export function Dialog({ open, onClose, title, description, size = 'md', dismiss
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && dismissible) {
+        const dialogs = document.querySelectorAll('[role="dialog"]');
+        if (dialogs.length && dialogs[dialogs.length - 1] !== panel) return;
         e.stopPropagation();
         onCloseRef.current();
       }

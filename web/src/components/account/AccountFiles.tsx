@@ -8,6 +8,7 @@ import { BASE_ACCEPT, baseName, baseReady, structureBase, supportsBases, typeLab
 import { getStoredProfile } from '../../lib/profileStorage';
 import { RESUME_TEMPLATES } from '../../lib/resumeTemplates';
 import { Dialog } from '../ui/dialog';
+import { confirmDialog } from '../ui/confirm';
 import { Input } from '../ui/field';
 import { useAuth } from '../../context/AuthContext';
 import { Section } from '../ui/page';
@@ -151,7 +152,17 @@ export function AccountResumes() {
               <IconButton label={`Download ${r.filename}`} size="sm" onClick={() => saas().resumeFile(r.id).then((b) => saveBlob(b, r.filename), (err) => toast(say(err), 'error'))}>
                 <Download />
               </IconButton>
-              <IconButton label={`Delete ${baseName(r)}`} size="sm" tone="danger" disabled={busy !== null} onClick={() => window.confirm(`Delete ${baseName(r)}?`) && act(`delete:${r.id}`, () => saas().deleteResume(r.id), `Deleted ${baseName(r)}`)}>
+              <IconButton
+                label={`Delete ${baseName(r)}`}
+                size="sm"
+                tone="danger"
+                disabled={busy !== null}
+                onClick={async () => {
+                  if (await confirmDialog(`This removes "${baseName(r)}" from your account. Tailoring will no longer use it.`, 'Delete', 'Delete resume?')) {
+                    void act(`delete:${r.id}`, () => saas().deleteResume(r.id), `Deleted ${baseName(r)}`);
+                  }
+                }}
+              >
                 <Trash2 />
               </IconButton>
             </li>

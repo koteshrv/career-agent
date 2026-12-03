@@ -52,7 +52,7 @@ export function cleanVisitorId(raw: unknown): string | null {
 }
 
 /** Obvious automation: no User-Agent, or a crawler, headless browser or HTTP library. Their page loads are not visits. */
-const BOT_UA = /bot|crawl|spider|slurp|facebookexternalhit|embedly|preview|lighthouse|headless|phantom|puppeteer|playwright|selenium|curl|wget|python|httpx|node-fetch|undici|axios|go-http|java\/|okhttp|scrapy|libwww/i;
+const BOT_UA = /bot|crawl|spider|slurp|facebookexternalhit|meta-externalagent|embedly|preview|lighthouse|pagespeed|ptst|headless|phantom|puppeteer|playwright|selenium|curl|wget|python|httpx|node-fetch|undici|axios|go-http|java\/|okhttp|scrapy|libwww|dataprovider|censys|zgrab|perplexity|anthropic/i;
 export const isBotUserAgent = (ua: unknown): boolean => typeof ua !== 'string' || ua.length < 10 || BOT_UA.test(ua);
 
 export function visitorFromHeaders(headers?: Record<string, unknown> | null): VisitorInfo {

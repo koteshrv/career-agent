@@ -63,3 +63,33 @@ test('admin analytics contract interfaces match expectations', () => {
   assert.equal(mockApiMetrics.routes[0].route, 'GET /v1/jobs');
   assert.equal(mockApiMetrics.totals.errors5xx, 0);
 });
+
+test('extended growth, unsigned and acquisition contracts match expectations', () => {
+  const mockExtended = {
+    unsigned: { dau: 35, wau: 140, mau: 410, raw_dau: 50, raw_wau: 220, raw_mau: 800 },
+    unsigned_series_30d: [{ day: '2026-12-03', users: 35 }],
+    conversions_series_30d: [{ day: '2026-12-03', users: 2 }],
+    conversions: {
+      total_users: 250,
+      signups_24h: 18,
+      signups_7d: 82,
+      signups_30d: 210,
+      ever_paid: 12,
+      paying_now: 9,
+      active_passes: 14,
+      mrr_inr: 4491,
+      paid_30d: 8,
+      signup_to_paid_pct: 4.8,
+      visitor_to_signup_7d_pct: 12.5,
+      visitor_to_signup_30d_pct: 14.2,
+      engaged_visitors_7d: 656,
+      engaged_visitors_30d: 1479,
+      referral_redemptions_7d: 14,
+      referral_redemptions_30d: 32,
+      funnel_30d: { visitors: 1479, signups: 210, profile_done: 140, first_search: 120, first_apply: 55, first_ai: 45, paid: 8 },
+      signups_by_method_30d: [{ method: 'google', users: 150, paid: 6 }],
+    },
+  };
+  assert.equal(mockExtended.unsigned.dau, 35);
+  assert.equal(mockExtended.conversions.mrr_inr, 4491);
+});
