@@ -1,8 +1,9 @@
 import crypto from 'node:crypto';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import app, { hashClientIp } from '../src/app';
 import { pool } from '../src/db';
-import { notifyUser } from '../src/saas/notifications';
+import webpush from 'web-push';
+import { notifyMatchAlert, notifyUser } from '../src/saas/notifications';
 import { authHook } from './helpers';
 
 authHook(app);
@@ -172,5 +173,67 @@ describe('admin routes', () => {
     expect((await adm('GET', '/v1/admin/notifications')).json().broadcasts).toEqual([]);
     const id = (await pool.query('SELECT id FROM notifications')).rows[0].id;
     expect((await adm('GET', `/v1/admin/notifications/${id}`)).statusCode).toBe(404);
+  });
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  delete process.env.VAPID_PUBLIC_KEY;
+  delete process.env.VAPID_PRIVATE_KEY;
+});
+
+describe('match alert coalescing and cooldown', () => {
+  it('updates existing unread alert in place instead of stacking, and respects cooldown after read', async () => {
+    const a = await user();
+
+    expect(await notifyMatchAlert(a.id, { title: '2 new matches', body: 'First batch', link: '/matches' })).toBe('inserted');
+    expect(await notifyMatchAlert(a.id, { title: '5 new matches', body: 'Updated batch', link: '/matches' })).toBe('coalesced');
+
+    const list = (await as(a, 'GET', '/v1/notifications')).json();
+    expect(list.unread).toBe(1);
+    expect(list.notifications).toHaveLength(1);
+    expect(list.notifications[0]).toMatchObject({ kind: 'alert', title: '5 new matches', body: 'Updated batch', link: '/matches' });
+
+    // Mark as read, then verify cooldown skips immediate follow-up
+    await as(a, 'POST', '/v1/notifications/read-all');
+    expect(await notifyMatchAlert(a.id, { title: '1 new match', body: 'Immediate', link: '/matches' })).toBe('skipped');
+    expect((await as(a, 'GET', '/v1/notifications/unread-count')).json()).toEqual({ unread: 0 });
+
+    // With cooldown elapsed (0ms), inserts a fresh unread alert
+    expect(await notifyMatchAlert(a.id, { title: '3 new matches', body: 'Later batch', link: '/matches' }, undefined, 0)).toBe('inserted');
+    expect((await as(a, 'GET', '/v1/notifications/unread-count')).json()).toEqual({ unread: 1 });
+  });
+});
+
+describe('admin broadcast push', () => {
+  it('delivers web push notifications to subscribed users when push is enabled', async () => {
+    process.env.VAPID_PUBLIC_KEY = 'BPublicKey';
+    process.env.VAPID_PRIVATE_KEY = 'private';
+    const sentPush: { endpoint: string; payload: any }[] = [];
+    vi.spyOn(webpush, 'sendNotification').mockImplementation(async (s: any, payload: any) => {
+      sentPush.push({ endpoint: s.endpoint, payload: JSON.parse(payload) });
+      return { statusCode: 201, body: '', headers: {} };
+    });
+
+    const a = await user();
+    await pool.query(
+      `INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth) VALUES ($1, $2, $3, $4)`,
+      [a.id, 'https://push.example/sub/broadcast-1', 'BPx'.padEnd(40, 'a'), 'authauthauth']
+    );
+
+    const preview = (await adm('GET', '/v1/admin/notifications/preview')).json();
+    expect(preview).toMatchObject({ recipients: 1, push_recipients: 1, push_configured: true });
+
+    const res = await send({ title: 'Faster AI', body: 'Up to 7x faster', link: '/drafts', push: true });
+    expect(res.push).toBe(true);
+
+    // Wait briefly for fire-and-forget pushBroadcast promise
+    await vi.waitFor(() => expect(sentPush).toHaveLength(1));
+    expect(sentPush[0].payload).toMatchObject({
+      title: 'Faster AI',
+      body: 'Up to 7x faster',
+      url: '/drafts',
+      tag: `broadcast-${res.id}`,
+    });
   });
 });

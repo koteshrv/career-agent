@@ -6,20 +6,40 @@ import { Button } from './ui/button';
 import { useToast } from './ui/toast';
 
 /**
- * Phones: back from the employer's site (the tab is visible again, or the app was reloaded meanwhile), ask once
- * per job whether they applied. Yes moves it to Applied, the same as the I applied button.
+ * Back from the employer's site (tab becomes visible again, window regains focus after blur, or the app was reloaded
+ * meanwhile), ask once per job whether they applied. Yes moves it to Applied, the same as the I applied button.
  */
 export function AppliedPrompt({ job }: { job: Job }) {
   const [show, setShow] = useState(false);
   const toast = useToast();
 
   useEffect(() => {
+    let left = false;
     const check = () => {
       if (document.visibilityState === 'visible' && shouldAskApplied(job)) setShow(true);
     };
+    const onLeave = () => { left = true; };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') left = true;
+      else if (document.visibilityState === 'visible') {
+        left = false;
+        check();
+      }
+    };
+    const onFocus = () => {
+      if (!left) return;
+      left = false;
+      check();
+    };
     check();
-    document.addEventListener('visibilitychange', check);
-    return () => document.removeEventListener('visibilitychange', check);
+    window.addEventListener('blur', onLeave);
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('blur', onLeave);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
     // By id (the pane keys this by job): the posting object is refetched on focus (SWR), and that must not re-run the check.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [job.id]);

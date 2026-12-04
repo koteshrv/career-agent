@@ -5,6 +5,7 @@ import { audit, requireAdmin } from './admin';
 import { hrefOk } from './adminOps';
 import { config } from '../config';
 import { broadcastMailPending, countMailable, kickBroadcastMail, sendBroadcastTest } from './mail';
+import { countPushSubscribers, isPushConfigured, pushBroadcast } from './push';
 import { KINDS } from './notifications';
 import { SaasError } from './session';
 
@@ -51,8 +52,8 @@ export async function adminNotificationRoutes(app: FastifyInstance) {
     await requireAdmin(request);
     const days = (request.query as { active_days?: number }).active_days ?? null;
     reply.header('Cache-Control', 'no-store');
-    const c = await countMailable(days);
-    return { recipients: c.users, email_recipients: c.mailable, email_configured: !!config.brevoApiKey };
+    const [c, pushCount] = await Promise.all([countMailable(days), countPushSubscribers(days)]);
+    return { recipients: c.users, email_recipients: c.mailable, email_configured: !!config.brevoApiKey, push_recipients: pushCount, push_configured: isPushConfigured() };
   });
 
   app.post('/v1/admin/notifications/test-email', {
@@ -77,15 +78,16 @@ export async function adminNotificationRoutes(app: FastifyInstance) {
         properties: {
           kind: { type: 'string', enum: [...KINDS] }, title: { type: 'string', maxLength: 300 }, body: { type: 'string', maxLength: 2000 },
           link: { type: ['string', 'null'], maxLength: 500 }, active_days: { type: ['integer', 'null'], minimum: 1, maximum: 3650 },
-          email: { type: 'boolean' },
+          email: { type: 'boolean' }, push: { type: 'boolean' },
         },
       },
     },
   }, async (request) => {
     const admin = await requireAdmin(request);
-    const b = request.body as Draft & { kind: string; active_days?: number | null; email?: boolean };
+    const b = request.body as Draft & { kind: string; active_days?: number | null; email?: boolean; push?: boolean };
     const { title, body, link } = parseDraft(b);
     const email = b.email === true;
+    const sendPush = b.push !== false && isPushConfigured();
     if (email) needBrevo();
     const days = b.active_days ?? null;
     // ponytail: one INSERT ... SELECT delivers to everyone in a single statement; batch it if the user table outgrows a few hundred thousand rows.
@@ -105,9 +107,10 @@ export async function adminNotificationRoutes(app: FastifyInstance) {
       );
       await c.query('COMMIT');
       const queued = email ? (await broadcastMailPending([id])).get(id) ?? 0 : 0;
-      await audit(admin, 'notification_broadcast', id, { kind: b.kind, title, link, active_days: days, delivered: sent.rowCount, email, email_queued: queued });
+      await audit(admin, 'notification_broadcast', id, { kind: b.kind, title, link, active_days: days, delivered: sent.rowCount, email, email_queued: queued, push: sendPush });
       if (email) kickBroadcastMail(request.log); // background: the response does not wait for Brevo
-      return { id, delivered: sent.rowCount ?? 0, email, email_queued: queued };
+      if (sendPush) void pushBroadcast({ id, title, body, url: link, activeDays: days }, request.log);
+      return { id, delivered: sent.rowCount ?? 0, email, email_queued: queued, push: sendPush };
     } catch (err) {
       await c.query('ROLLBACK').catch(() => {});
       throw err;
