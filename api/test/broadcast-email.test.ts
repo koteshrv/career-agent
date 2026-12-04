@@ -218,7 +218,7 @@ describe('stats, preview and test mail', () => {
     await user(); await user(); await user({ optedOut: true }); await user({ verified: false }); await user({ deleted: true });
     const old = await user();
     await pool.query(`UPDATE sessions SET last_seen_at = now() - interval '40 days' WHERE user_id = $1`, [old.id]);
-    expect((await adm('GET', '/v1/admin/notifications/preview')).json()).toEqual({ recipients: 5, email_recipients: 3, email_configured: true });
+    expect((await adm('GET', '/v1/admin/notifications/preview')).json()).toEqual({ recipients: 5, email_recipients: 3, email_configured: true, push_recipients: 0, push_configured: false });
     expect((await adm('GET', '/v1/admin/notifications/preview?active_days=7')).json()).toMatchObject({ recipients: 4, email_recipients: 2 });
     expect((await adm('GET', '/v1/admin/notifications/preview?active_days=0')).statusCode).toBe(400);
   });
