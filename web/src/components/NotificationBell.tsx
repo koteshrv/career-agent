@@ -1,8 +1,10 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, Check, CheckCheck } from 'lucide-react';
+import { Bell, Check, CheckCheck, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { useNotifications, useUnreadNotifications } from '../lib/saas/hooks';
+import { useNotifications, usePushKey, useUnreadNotifications } from '../lib/saas/hooks';
+import { currentSubscription, enablePush, pushSupported } from '../lib/push';
+import { useToast } from './ui/toast';
 import { saas, type AppNotification } from '../lib/saas/client';
 import { KIND_LABEL, linkTarget, markedRead, timeAgo, unreadIn } from '../lib/notifications';
 import { cn } from '../lib/utils';
@@ -19,8 +21,19 @@ export function NotificationBell() {
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
+  const toast = useToast();
   const count = useUnreadNotifications();
   const list = useNotifications(open);
+  const pushKey = usePushKey();
+  const [pushDismissed, setPushDismissed] = useState(() => {
+    try { return localStorage.getItem('careeragent_push_prompt_dismissed') === '1'; } catch { return false; }
+  });
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushReady, setPushReady] = useState(false);
+  const canOfferPush = Boolean(
+    session && pushSupported() && pushKey.data?.publicKey && !pushDismissed && !pushReady &&
+    typeof Notification !== 'undefined' && Notification.permission === 'default'
+  );
   if (!session || count.error) return null;
   if (!count.data) return <span className="size-8 max-sm:size-10" aria-hidden="true" />;
 
@@ -84,6 +97,51 @@ export function NotificationBell() {
               <CheckCheck aria-hidden="true" className="size-3.5" /> Mark all read
             </button>
           </header>
+          {canOfferPush && (
+            <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/40 px-4 py-2 text-xs">
+              <span className="text-muted-foreground">Get alerts on this device?</span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  disabled={pushBusy}
+                  onClick={async () => {
+                    const key = pushKey.data?.publicKey;
+                    if (!key) return;
+                    setPushBusy(true);
+                    try {
+                      const existing = await currentSubscription();
+                      if (existing && Notification.permission === 'granted') { setPushReady(true); return; }
+                      const perm = await enablePush(key);
+                      if (perm === 'granted') {
+                        setPushReady(true);
+                        toast('Device notifications enabled', 'success');
+                      } else if (perm === 'denied') {
+                        toast('Notifications blocked in browser settings', 'error');
+                      }
+                    } catch (e) {
+                      toast(`Could not enable notifications: ${e instanceof Error ? e.message : String(e)}`, 'error');
+                    } finally {
+                      setPushBusy(false);
+                    }
+                  }}
+                  className="rounded-xs bg-primary px-2 py-1 font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                >
+                  {pushBusy ? 'Turning on…' : 'Turn on'}
+                </button>
+                <button
+                  type="button"
+                  aria-label="Dismiss device notifications prompt"
+                  onClick={() => {
+                    setPushDismissed(true);
+                    try { localStorage.setItem('careeragent_push_prompt_dismissed', '1'); } catch {}
+                  }}
+                  className="p-0.5 text-muted-foreground hover:text-foreground cursor-pointer"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
           <div className="max-h-[min(28rem,calc(100dvh-9rem))] overflow-y-auto overscroll-contain">
             {list.error ? (
               <p role="alert" className="px-4 py-8 text-center text-sm text-muted-foreground">Could not load notifications. <button type="button" className="underline underline-offset-4" onClick={() => void list.mutate()}>Try again</button></p>

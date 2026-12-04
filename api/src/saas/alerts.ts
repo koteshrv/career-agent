@@ -8,7 +8,7 @@ import { sendFollowAlerts, sendInstantAlerts, type AlertJob } from './telegram';
 import { recordCron, setCronStage, noteCronError, isTimeout } from '../cronRuns';
 import { type AlertGroup, sinceFor, TICK_JOB_LIMIT } from './followAlerts';
 import { newJobsSince, type Source } from './follows';
-import { notifyUser } from './notifications';
+import { notifyMatchAlert } from './notifications';
 
 export const ALERTS_LOCK = 727278; // matching.ts holds 727275, 727276; digest.ts holds 727277
 
@@ -35,6 +35,14 @@ export async function runAlerts(log: FastifyBaseLogger): Promise<{ users: number
          OR COALESCE((p.profile->>'push_enabled')::boolean, false) = true
        )
        AND EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = p.user_id AND s.status <> 'created')
+       AND (
+         (COALESCE((p.profile->>'telegram_instant')::boolean, true) = true
+          AND EXISTS (SELECT 1 FROM telegram_links t WHERE t.user_id = p.user_id AND t.blocked_at IS NULL))
+         OR (COALESCE((p.profile->>'push_enabled')::boolean, false) = true
+             AND EXISTS (SELECT 1 FROM push_subscriptions ps WHERE ps.user_id = p.user_id))
+         OR p.last_alert_at IS NULL
+         OR p.last_alert_at < now() - interval '2 hours'
+       )
      ORDER BY p.last_alert_at NULLS FIRST, p.updated_at`
   );
 
@@ -82,7 +90,7 @@ export async function runAlerts(log: FastifyBaseLogger): Promise<{ users: number
         alerted++;
         totalJobs += toAlert.length;
         const n = toAlert.length;
-        await notifyUser(row.user_id, { kind: 'alert', title: `${n} new match${n === 1 ? '' : 'es'}`, body: matchPushText(toAlert.map((c) => ({ company: c.company ?? '', title: c.title ?? '', score: c.score ?? c.match })), minScore), link: '/matches' }, log);
+        await notifyMatchAlert(row.user_id, { title: `${n} new match${n === 1 ? '' : 'es'}`, body: matchPushText(toAlert.map((c) => ({ company: c.company ?? '', title: c.title ?? '', score: c.score ?? c.match })), minScore), link: '/matches' }, log);
 
         // Send Telegram alert if enabled (default is true)
         if (profile.telegram_instant !== false) {

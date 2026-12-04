@@ -11,7 +11,9 @@ import { EXTENSION_STATE_EVENT, getHostedState, type HostedState } from '../lib/
 import { InstallExtension } from '../components/InstallExtension';
 import { useTheme } from '../components/ThemeProvider';
 import { cn } from '../lib/utils';
-import { usePublicConfig, useServerProfile, useTelegramStatus } from '../lib/saas/hooks';
+import { usePublicConfig, usePushKey, useServerProfile, useTelegramStatus } from '../lib/saas/hooks';
+import { currentSubscription, disablePush, enablePush, pushSupported } from '../lib/push';
+import { iosNotInstalled } from '../lib/install';
 import { ApiError, saas } from '../lib/saas/client';
 import { pushServerProfile } from '../lib/serverProfile';
 import { BETA_FREE } from '../lib/beta';
@@ -169,6 +171,76 @@ function HostedSettings() {
   );
 }
 
+function PushRow() {
+  const toast = useToast();
+  const supported = pushSupported();
+  const { data } = usePushKey();
+  const ios = iosNotInstalled();
+  const [on, setOn] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!supported || !data?.publicKey) return;
+    currentSubscription().then((sub) => setOn(Boolean(sub) && Notification.permission === 'granted'), () => setOn(false));
+  }, [supported, data?.publicKey]);
+
+  if (!data?.publicKey) return null;
+  if (!supported) {
+    if (!ios) return null;
+    return (
+      <div className="mb-3 rounded-md border border-border bg-card p-3.5">
+        <span className="block text-base font-medium text-foreground">Notifications on this device</span>
+        <span className="mt-1 block text-sm text-muted-foreground">
+          On iPhone or iPad, add CareerAgent to your Home Screen first (Share › Add to Home Screen), then open the installed app to turn on notifications.
+        </span>
+      </div>
+    );
+  }
+
+  const blocked = typeof Notification !== 'undefined' && Notification.permission === 'denied';
+  const toggle = async () => {
+    if (!data.publicKey) return;
+    setBusy(true);
+    try {
+      if (on) {
+        await disablePush();
+        setOn(false);
+        toast('Device notifications turned off for this browser', 'success');
+      } else {
+        const permission = await enablePush(data.publicKey);
+        setOn(permission === 'granted');
+        if (permission === 'granted') toast('Device notifications turned on for this browser.', 'success');
+        else toast(permission === 'denied' ? 'Notifications are blocked for this site. Allow them in your browser’s site settings.' : 'Notifications stay off until you allow them.', 'error');
+      }
+    } catch (e) {
+      toast(`Could not change device notifications: ${e instanceof Error ? e.message : String(e)}`, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <label className="mb-3 flex items-start gap-3 rounded-md border border-border bg-card p-3.5 cursor-pointer">
+      <input
+        type="checkbox"
+        role="switch"
+        checked={Boolean(on)}
+        disabled={busy || on === null || (blocked && !on)}
+        onChange={toggle}
+        className="mt-0.5 size-4 accent-primary"
+      />
+      <span>
+        <span className="block text-base font-medium text-foreground">Notifications on this device</span>
+        <span className="block text-sm text-muted-foreground mt-1">
+          {blocked && !on
+            ? 'Notifications are blocked for this site. Allow them in your browser’s site settings, then come back.'
+            : 'Receive alerts for announcements and new matching jobs in this browser or installed app. Each device is switched on separately.'}
+        </span>
+      </span>
+    </label>
+  );
+}
+
 function NotificationsSection() {
   const { session } = useAuth();
   // Self-hosted builds have no alerts.
@@ -177,7 +249,8 @@ function NotificationsSection() {
   const hasAlerts = hasInstantAlerts(session);
   const isPlus = session.subscription?.plan === 'plus';
   return (
-    <Section id="notifications" title="Notifications" description="Free includes your account and data on every device, search, the pipeline and extension autofill. Telegram alerts (Pro) and the email digest are part of Pro.">
+    <Section id="notifications" title="Notifications" description="Device notifications work in your browser or installed app. Telegram alerts (Pro) and the email digest are part of paid plans.">
+      <PushRow />
       <TelegramRow hasAlerts={hasAlerts} isPlus={isPlus} />
       <DigestRow allowed={hasDigest(session)} />
     </Section>

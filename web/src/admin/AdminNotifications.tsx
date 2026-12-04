@@ -53,6 +53,7 @@ export function AdminNotifications() {
   const [link, setLink] = useState('');
   const [days, setDays] = useState('');
   const [email, setEmail] = useState(false);
+  const [push, setPush] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -79,9 +80,9 @@ export function AdminNotifications() {
     if (!ok) return;
     setBusy(true); setError(null);
     try {
-      const r = await adminSendNotification({ kind, ...draft, active_days: n, email });
-      toast(`Delivered to ${r.delivered} user${r.delivered === 1 ? '' : 's'}${r.email ? `; emailing ${r.email_queued}, sent in batches within the daily limit` : ''}`, 'success');
-      setTitle(''); setBody(''); setLink(''); setDays(''); setEmail(false);
+      const r = await adminSendNotification({ kind, ...draft, active_days: n, email, push });
+      toast(`Delivered to ${r.delivered} user${r.delivered === 1 ? '' : 's'}${r.push ? '; sending device push' : ''}${r.email ? `; emailing ${r.email_queued}, sent in batches within the daily limit` : ''}`, 'success');
+      setTitle(''); setBody(''); setLink(''); setDays(''); setEmail(false); setPush(true);
       await list.reload();
     } catch (err) { setError(errText(err)); } finally { setBusy(false); }
   };
@@ -97,6 +98,12 @@ export function AdminNotifications() {
         <Field label={`Title (${title.length}/120)`}><Input required maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
         <Field label={`Body (${body.length}/600)`}><Textarea rows={3} maxLength={600} value={body} onChange={(e) => setBody(e.target.value)} /></Field>
         <Field label="Link (optional: a path like /matches, or https)"><Input maxLength={300} value={link} onChange={(e) => setLink(e.target.value)} /></Field>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-0.5 size-4 accent-[var(--accent)]" checked={push && preview.data?.push_configured !== false} disabled={preview.data?.push_configured === false} onChange={(e) => setPush(e.target.checked)} />
+          <span>Also send device push notification ({preview.data?.push_recipients ?? '…'} subscribed users)
+            <span className="block text-xs text-muted-foreground">{preview.data?.push_configured === false ? 'Web push is not configured on the API (VAPID keys).' : 'Delivers an OS notification to users who enabled browser or PWA notifications.'}</span>
+          </span>
+        </label>
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" className="mt-0.5 size-4 accent-[var(--accent)]" checked={email} disabled={preview.data?.email_configured === false} onChange={(e) => setEmail(e.target.checked)} />
           <span>Also send as email ({mailable === undefined ? '…' : mailable} recipients after opt-outs)

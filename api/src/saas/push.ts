@@ -29,29 +29,88 @@ export function matchPushText(matches: NewMatch[], minScore: number): string {
   return `${n} new match${n === 1 ? '' : 'es'} ≥ ${minScore}: ${listed}${n > 3 ? ', …' : ''}`.slice(0, 300);
 }
 
+export const isPushConfigured = () => Boolean(vapid());
+
+async function sendToSubscription(
+  s: { id: string; user_id: string; endpoint: string; p256dh: string; auth: string },
+  payload: string,
+  keys: NonNullable<ReturnType<typeof vapid>>,
+  log?: FastifyBaseLogger
+): Promise<boolean> {
+  try {
+    await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, {
+      vapidDetails: keys, TTL: 12 * 3600, timeout: 10_000,
+    });
+    await pool.query('UPDATE push_subscriptions SET last_ok_at = now() WHERE id = $1', [s.id]);
+    return true;
+  } catch (err: any) {
+    if (err?.statusCode === 404 || err?.statusCode === 410) {
+      await pool.query('DELETE FROM push_subscriptions WHERE id = $1', [s.id]).catch(() => {});
+    } else {
+      log?.warn({ status: err?.statusCode, userId: s.user_id }, 'Push not delivered');
+    }
+    return false;
+  }
+}
+
 /** Sends one notification to each of the user's subscriptions. Returns how many were delivered. Never throws. */
 export async function pushToUser(userId: string, body: string, url: string, log: FastifyBaseLogger): Promise<number> {
   const keys = vapid();
   if (!keys) return 0;
-  const { rows } = await pool.query('SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = $1', [userId]);
+  const { rows } = await pool.query<{ id: string; user_id: string; endpoint: string; p256dh: string; auth: string }>(
+    'SELECT id, user_id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = $1',
+    [userId]
+  );
   const payload = JSON.stringify({ title: 'CareerAgent', body, url });
-  let sent = 0;
-  await Promise.all(rows.map(async (s) => {
-    try {
-      await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, {
-        vapidDetails: keys, TTL: 12 * 3600, timeout: 10_000,
-      });
-      sent++;
-      await pool.query('UPDATE push_subscriptions SET last_ok_at = now() WHERE id = $1', [s.id]);
-    } catch (err: any) {
-      if (err?.statusCode === 404 || err?.statusCode === 410) {
-        await pool.query('DELETE FROM push_subscriptions WHERE id = $1', [s.id]).catch(() => {});
-      } else {
-        log.warn({ status: err?.statusCode, userId }, 'Push not delivered');
-      }
+  const results = await Promise.all(rows.map((s) => sendToSubscription(s, payload, keys, log)));
+  return results.filter(Boolean).length;
+}
+
+export async function countPushSubscribers(activeDays: number | null): Promise<number> {
+  const { rows } = await pool.query<{ n: number }>(
+    `SELECT COUNT(DISTINCT s.user_id)::int AS n
+     FROM push_subscriptions s
+     JOIN users u ON u.id = s.user_id
+     WHERE u.deleted_at IS NULL
+       AND ($1::int IS NULL OR EXISTS (SELECT 1 FROM sessions ss WHERE ss.user_id = u.id AND ss.last_seen_at > now() - make_interval(days => $1)))`,
+    [activeDays]
+  );
+  return rows[0]?.n ?? 0;
+}
+
+/** Sends an admin broadcast push notification to subscribed devices in the audience. Never throws. */
+export async function pushBroadcast(
+  opts: { id: string; title: string; body?: string; url?: string | null; activeDays?: number | null },
+  log?: FastifyBaseLogger
+): Promise<number> {
+  const keys = vapid();
+  if (!keys) return 0;
+  try {
+    const { rows } = await pool.query<{ id: string; user_id: string; endpoint: string; p256dh: string; auth: string }>(
+      `SELECT s.id, s.user_id, s.endpoint, s.p256dh, s.auth
+       FROM push_subscriptions s
+       JOIN users u ON u.id = s.user_id
+       WHERE u.deleted_at IS NULL
+         AND ($1::int IS NULL OR EXISTS (SELECT 1 FROM sessions ss WHERE ss.user_id = u.id AND ss.last_seen_at > now() - make_interval(days => $1)))`,
+      [opts.activeDays ?? null]
+    );
+    if (!rows.length) return 0;
+    const payload = JSON.stringify({
+      title: opts.title,
+      body: opts.body || opts.title,
+      url: opts.url || '/',
+      tag: `broadcast-${opts.id}`,
+    });
+    let sent = 0;
+    for (let i = 0; i < rows.length; i += 10) {
+      const results = await Promise.all(rows.slice(i, i + 10).map((s) => sendToSubscription(s, payload, keys, log)));
+      sent += results.filter(Boolean).length;
     }
-  }));
-  return sent;
+    return sent;
+  } catch (err) {
+    log?.warn({ err, broadcastId: opts.id }, 'Broadcast push failed');
+    return 0;
+  }
 }
 
 export async function pushRoutes(app: FastifyInstance) {

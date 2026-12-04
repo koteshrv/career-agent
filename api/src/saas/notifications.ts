@@ -25,6 +25,61 @@ export async function notifyUser(userId: string, n: { kind: NotificationKind; ti
   }
 }
 
+export const MATCH_BELL_COOLDOWN_MS = 2 * 60 * 60 * 1000;
+
+/**
+ * Match alert for the in-app bell: never stacks multiple unread match alerts.
+ * - If the user still has an unread non-broadcast `alert` notification, updates it in place and bumps `delivered_at`.
+ * - Otherwise, if an `alert` notification was already delivered within `cooldownMs`, skips creating a noisy follow-up.
+ * - Otherwise inserts a fresh `alert` notification.
+ */
+export async function notifyMatchAlert(
+  userId: string,
+  n: { title: string; body?: string; link?: string | null },
+  log?: FastifyBaseLogger,
+  cooldownMs = MATCH_BELL_COOLDOWN_MS
+): Promise<'coalesced' | 'skipped' | 'inserted'> {
+  const title = n.title.slice(0, 120);
+  const body = (n.body ?? '').slice(0, 600);
+  const link = n.link ?? null;
+  try {
+    const unread = await pool.query<{ notification_id: string }>(
+      `SELECT u.notification_id
+       FROM user_notifications u
+       JOIN notifications n ON n.id = u.notification_id
+       WHERE u.user_id = $1 AND u.viewed_at IS NULL AND n.kind = 'alert' AND NOT n.broadcast
+       ORDER BY u.delivered_at DESC
+       LIMIT 1`,
+      [userId]
+    );
+    if (unread.rows[0]) {
+      const nid = unread.rows[0].notification_id;
+      await pool.query('UPDATE notifications SET title = $2, body = $3, link = $4 WHERE id = $1', [nid, title, body, link]);
+      await pool.query('UPDATE user_notifications SET delivered_at = now() WHERE notification_id = $1 AND user_id = $2', [nid, userId]);
+      return 'coalesced';
+    }
+    if (cooldownMs > 0) {
+      const recent = await pool.query<{ delivered_at: Date }>(
+        `SELECT u.delivered_at
+         FROM user_notifications u
+         JOIN notifications n ON n.id = u.notification_id
+         WHERE u.user_id = $1 AND n.kind = 'alert' AND NOT n.broadcast
+         ORDER BY u.delivered_at DESC
+         LIMIT 1`,
+        [userId]
+      );
+      if (recent.rows[0] && Date.now() - new Date(recent.rows[0].delivered_at).getTime() < cooldownMs) {
+        return 'skipped';
+      }
+    }
+    await notifyUser(userId, { kind: 'alert', title, body, link }, log);
+    return 'inserted';
+  } catch (err) {
+    log?.warn({ err, userId }, 'Match alert notification not stored');
+    return 'skipped';
+  }
+}
+
 const idOf = (request: { params: unknown }) => {
   const id = (request.params as { id: string }).id;
   if (!isValidUuid(id)) throw new SaasError(404, 'not_found', 'No such notification.');

@@ -2,6 +2,7 @@ import type { Job } from './api';
 import { STATUS_CONFIG, type TrackedApplication } from '../types/tracker';
 import { accountUserId, addTrackedApplication, getStoredApplications, SYNC_EVENT, updateApplicationStatus } from './profileStorage';
 import { track } from './track';
+import { checkShouldAskApplied, recordApplyTap } from './applyPromptLogic';
 
 /** Applying from a phone, where no extension fills the employer's form: the "Applied?" check and its pipeline write. */
 
@@ -31,31 +32,16 @@ export function markApplied(job: Job) {
 
 export const APPLIED_TOAST = 'Marked as applied. It is in your pipeline with a follow-up in three days.';
 
-const PENDING = 'careeragent_apply_pending'; // sessionStorage: the job whose "Apply on X's site" was just tapped
-const ASKED = 'careeragent_applied_asked'; // localStorage: jobs already asked about, so it never asks twice
-
-const askedIds = (): string[] => {
-  try { return JSON.parse(localStorage.getItem(ASKED) || '[]'); } catch { return []; }
-};
-
 /** Call when the user leaves for the employer's site. */
 export function noteApplyTap(jobId: string) {
   track('apply_click', { job_id: jobId });
-  try { sessionStorage.setItem(PENDING, jobId); } catch { /* storage blocked: no prompt, nothing lost */ }
+  recordApplyTap(jobId);
 }
 
-/** True at most once per job: back from this job's apply link, on a phone, and not marked applied yet. */
-export function shouldAskApplied(job: Job): boolean {
-  try {
-    if (sessionStorage.getItem(PENDING) !== job.id) return false;
-    // The pipeline is the account's: signed out there is nothing to mark.
-    if (!accountUserId()) return false;
-    sessionStorage.removeItem(PENDING);
-    const asked = askedIds();
-    if (!isPhoneWidth() || asked.includes(job.id) || isApplied(trackedFor(getStoredApplications(), job))) return false;
-    localStorage.setItem(ASKED, JSON.stringify([...asked, job.id].slice(-500)));
-    return true;
-  } catch {
-    return false;
-  }
+/** True at most once per job: back from this job's apply link and not marked applied yet. */
+export function shouldAskApplied(job: Job, signedIn = Boolean(accountUserId())): boolean {
+  return checkShouldAskApplied(job.id, {
+    signedIn,
+    alreadyApplied: isApplied(trackedFor(getStoredApplications(), job)),
+  });
 }
