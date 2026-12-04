@@ -220,17 +220,63 @@ export function latexOutline(tex: string): LatexOutline {
   return { outline: { summary: summaryText, ...(summaryFixed ? { summaryFixed } : {}), skills: [], groups }, spans, summary };
 }
 
+/** Inserts a space between a control word (e.g. \item) and leading letters so LaTeX never merges them into \itemWord. */
+function spliceSafe(prefix: string, content: string): string {
+  return /\\[A-Za-z@]+$/.test(prefix) && /^[A-Za-z@]/.test(content) ? `${prefix} ${content}` : prefix + content;
+}
+
 /** A rewrite as LaTeX: escaped, keeping a \small{...} wrapper and any bold/italic phrase that is still there. */
 function rewriteContent(original: string, text: string): string {
   const wrap = /^(\s*\\(?:small|footnotesize)\s*\{)([\s\S]*)(\}\s*)$/.exec(original);
   if (wrap) return wrap[1] + rewriteContent(wrap[2], text) + wrap[3];
   let out = escapeLatex(text);
-  for (const m of original.matchAll(/\\(textbf|textit|emph)\{([^{}\\]+)\}/g)) {
+  for (const m of original.matchAll(/\\(textbf|textit|emph)\{((?:[^{}\\]|\\[%&$#_{}])+)\}/g)) {
     const phrase = escapeLatex(latexToText(m[2]));
     const at = phrase ? out.indexOf(phrase) : -1;
     if (at >= 0) out = `${out.slice(0, at)}\\${m[1]}{${phrase}}${out.slice(at + phrase.length)}`;
   }
   return original.match(/^\s*/)![0] + out; // keep "\item Text" from becoming the undefined command "\itemText"
+}
+
+const KNOWN_ITEM_CMDS = new Set([
+  'item', 'itemize', 'itemsep', 'itemindent', 'itemmargin', 'itemlabel', 'itemhook', 'itembox', 'itemautorefname',
+]);
+
+/**
+ * Deterministic, syntax-safe repairs for known LaTeX mistakes (such as \itemLanguages produced when \item and plain text
+ * were concatenated without whitespace). Respects comments and any macro defined in the document.
+ */
+export function applyDeterministicLatexFixes(tex: string, compileError?: string): string {
+  const defined = new Set<string>(KNOWN_ITEM_CMDS);
+  for (const m of tex.matchAll(/\\(?:newcommand|renewcommand|providecommand|DeclareRobustCommand|DeclareTextCommandDefault)\s*\*?\s*\{?\s*\\([A-Za-z@]+)/g)) {
+    defined.add(m[1]);
+  }
+  for (const m of tex.matchAll(/\\(?:def|gdef|edef|xdef)\s*\\([A-Za-z@]+)/g)) {
+    defined.add(m[1]);
+  }
+  const errorCmdMatch = compileError?.match(/Undefined control sequence[\s\S]{0,120}?\\(item[A-Za-z@]+)/i);
+  const errorCmd = errorCmdMatch?.[1];
+
+  return tex
+    .split('\n')
+    .map((line) => {
+      // Split at first unescaped % so comments are preserved verbatim.
+      let commentAt = -1;
+      for (let i = 0; i < line.length; i++) {
+        if (line[i] === '\\') { i++; continue; }
+        if (line[i] === '%') { commentAt = i; break; }
+      }
+      const code = commentAt >= 0 ? line.slice(0, commentAt) : line;
+      const comment = commentAt >= 0 ? line.slice(commentAt) : '';
+      const fixed = code.replace(/\\item([A-Za-z][A-Za-z0-9]*)/g, (full, tail: string) => {
+        const name = `item${tail}`;
+        if (defined.has(name)) return full;
+        if (name === errorCmd || /^[A-Z]/.test(tail)) return `\\item ${tail}`;
+        return full;
+      });
+      return fixed + comment;
+    })
+    .join('\n');
 }
 
 /**
@@ -250,7 +296,7 @@ export function applyLatex(tex: string, parsed: LatexOutline, applied: { summary
     const render = (u: Outline['groups'][number]['units'][number]) => {
       const from = parsed.spans.get(u.id) ?? model!;
       const content = u.text === original.get(u.id) ? tex.slice(from.cStart, from.cEnd) : rewriteContent(tex.slice(from.cStart, from.cEnd), u.text);
-      return tex.slice(from.start, from.cStart) + content + tex.slice(from.cEnd, from.end);
+      return spliceSafe(tex.slice(from.start, from.cStart), content) + tex.slice(from.cEnd, from.end);
     };
     const units = g.units.filter((u) => parsed.spans.has(u.id) || model);
     units.slice(0, slots.length).forEach((u, i) => {
@@ -268,7 +314,7 @@ export function applyLatex(tex: string, parsed: LatexOutline, applied: { summary
   }
   const s = parsed.summary;
   if (s && applied.summary !== parsed.outline.summary) edits.push({ start: s.start, end: s.end, text: rewriteContent(tex.slice(s.start, s.end), applied.summary) });
-  return edits.sort((a, b) => b.start - a.start).reduce((out, e) => out.slice(0, e.start) + e.text + out.slice(e.end), tex);
+  return edits.sort((a, b) => b.start - a.start).reduce((out, e) => spliceSafe(out.slice(0, e.start), e.text) + out.slice(e.end), tex);
 }
 
 // ---------------------------------------------------------------- compile

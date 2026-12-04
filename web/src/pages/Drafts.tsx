@@ -239,6 +239,8 @@ export function Drafts() {
   const pdfCache = useRef<{ key: string; blob: Blob } | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const [queuedChat, setQueuedChat] = useState<{ id: number; text: string } | null>(null);
+  const queuedId = useRef(1);
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
 
   const loadResult = (r: TailoredResume | null, t: string | null, changeList: string[], next: View = 'preview') => {
@@ -807,7 +809,30 @@ export function Drafts() {
                 </p>
               ) : previewError ? (
                 <div className="space-y-2 p-4">
-                  <p role="alert" className="rounded-sm border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{previewError}</p>
+                  <div role="alert" className="space-y-3 rounded-sm border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+                    <p>{previewError}</p>
+                    {tex !== null && (
+                      <div className="flex flex-wrap gap-2">
+                        {canChat && (
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            onClick={() => {
+                              openChat(true);
+                              setQueuedChat({ id: queuedId.current++, text: `Fix this LaTeX compile error: ${previewError}` });
+                            }}
+                          >
+                            <Sparkles />
+                            Fix with AI
+                          </Button>
+                        )}
+                        <Button size="sm" onClick={() => setView('edit')}>
+                          <Pencil />
+                          Edit LaTeX
+                        </Button>
+                      </div>
+                    )}
+                  </div>
                   {rendered && <ResumePreview resume={rendered} />}
                 </div>
               ) : (
@@ -833,7 +858,7 @@ export function Drafts() {
           </Button>
         )}
         {canChat && (
-          <ResumeChat open={chatOpen} onClose={() => setChatOpen(false)} chat={chat!} draft={chatDraft!} profile={profile} onChange={applyChat} onRetailor={generate} retailorCost={weights.tailor} />
+          <ResumeChat open={chatOpen} onClose={() => setChatOpen(false)} chat={chat!} draft={chatDraft!} profile={profile} onChange={applyChat} onRetailor={generate} retailorCost={weights.tailor} queuedMessage={queuedChat} />
         )}
       </div>
     </Page>

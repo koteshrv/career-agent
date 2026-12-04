@@ -262,3 +262,141 @@ describe('chat model order', () => {
     if (prev.c === undefined) delete process.env.GEMINI_MODELS_CHAT;
   });
 });
+
+describe('LaTeX auto-repair in tailor and resume-chat', () => {
+  it('fixes \itemLanguages compile error requests in resume-chat instead of replying OFF_TOPIC', async () => {
+    const Fastify = (await import('fastify')).default;
+    const { aiRoutes } = await import('../src/saas/ai');
+    const BrokenTex = String.raw`\documentclass{article}\begin{document}
+\section*{Technical Skills}
+\begin{itemize}
+\itemLanguages{: Python, SQL, Kubernetes}
+\end{itemize}
+\end{document}`;
+    const modelCalls = vi.fn(async () => ({ text: '{}', model: 'm', tokensIn: 1, tokensOut: 1 }));
+    const app = Fastify();
+    await app.register(async (a) => aiRoutes(a, { model: { generateJson: modelCalls } }));
+    const job = { title: 'Software Engineer', company: 'Cisco', description: 'Python Kubernetes Docker' };
+    const token = signDraftToken('user-1', draftJobKey(undefined, job.description));
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/v1/ai/resume-chat',
+      payload: {
+        draft_token: token,
+        job,
+        tex: BrokenTex,
+        messages: [{ role: 'user', content: 'Your LaTeX did not compile: Undefined control sequence. (line 74: \\itemLanguages)\nCan you fix this error' }],
+      },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.tex).toContain('\\item Languages{: Python, SQL, Kubernetes}');
+    expect(body.tex).not.toContain('\\itemLanguages');
+    expect(body.changes).toEqual(['Fixed LaTeX formatting error.']);
+    expect(body.reply).not.toMatch(/only help with this resume/i);
+    expect(modelCalls).not.toHaveBeenCalled();
+  });
+
+  it('repairs compile errors via AI in both resume-chat ("error when I tried to preview") and tailor automatically', async () => {
+    const { createServer } = await import('node:http');
+    const Fastify = (await import('fastify')).default;
+    const { aiRoutes, OFF_TOPIC } = await import('../src/saas/ai');
+
+    const prevUrl = process.env.LATEX_URL;
+    const srv = createServer(async (req, res) => {
+      const chunks: Buffer[] = [];
+      for await (const c of req) chunks.push(c);
+      const tex = Buffer.concat(chunks).toString('utf8');
+      if (/[^\\]%/.test(tex)) {
+        res.writeHead(422, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Runaway argument or unescaped % on line 4' }));
+        return;
+      }
+      res.writeHead(200, { 'content-type': 'application/pdf' });
+      res.end(Buffer.from('%PDF-1.4'));
+    });
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', () => r()));
+
+    try {
+      const addr = srv.address() as { port: number };
+      process.env.LATEX_URL = `http://127.0.0.1:${addr.port}`;
+
+      const brokenTex = [
+        '\\documentclass{article}',
+        '\\begin{document}',
+        '\\begin{itemize}',
+        '\\item Cut p95 latency 40% in Kubernetes services.',
+        '\\end{itemize}',
+        '\\end{document}',
+      ].join('\n');
+
+      const app = Fastify();
+      await app.register(async (a) => aiRoutes(a, {
+        model: {
+          generateJson: async (p) => {
+            if (p.includes('fixing a LaTeX compile error')) {
+              return {
+                text: JSON.stringify({
+                  reply: 'Escaped the percent sign so pdflatex compiles.',
+                  fixes: [{ start_line: 4, end_line: 4, replace: '\\item Cut p95 latency 40\\% in Kubernetes services.' }],
+                }),
+                model: 'm', tokensIn: 1, tokensOut: 1,
+              };
+            }
+            return { text: '{}', model: 'm', tokensIn: 1, tokensOut: 1 };
+          },
+        },
+      }));
+
+      const job = { title: 'Software Engineer', company: 'Cisco', description: 'Kubernetes Python' };
+      const token = signDraftToken('user-1', draftJobKey(undefined, job.description));
+
+      // 1. User mentions preview error in resume-chat (exact phrasing that used to return OFF_TOPIC).
+      const chatRes = await app.inject({
+        method: 'POST',
+        url: '/v1/ai/resume-chat',
+        payload: {
+          draft_token: token,
+          job,
+          tex: brokenTex,
+          messages: [{ role: 'user', content: 'This is the issue with resume only - I see this error when I tried to preview' }],
+        },
+      });
+      expect(chatRes.statusCode).toBe(200);
+      expect(chatRes.json().reply).not.toBe(OFF_TOPIC);
+      expect(chatRes.json().tex).toContain('40\\%');
+      expect(chatRes.json().changes).toEqual(['Fixed LaTeX formatting error.']);
+
+      // 2. Clean LaTeX already compiles -> helpful response.
+      const okRes = await app.inject({
+        method: 'POST',
+        url: '/v1/ai/resume-chat',
+        payload: {
+          draft_token: token,
+          job,
+          tex: brokenTex.replace('40%', '40\\%'),
+          messages: [{ role: 'user', content: 'Can you fix this compile error?' }],
+        },
+      });
+      expect(okRes.statusCode).toBe(200);
+      expect(okRes.json().reply).toMatch(/already compiles/i);
+
+      // 3. POST /v1/ai/tailor automatically repairs broken tailored TeX output.
+      const credits = await import('../src/saas/credits');
+      vi.spyOn(credits, 'reserve').mockResolvedValueOnce({ monthlyQ: 12, bonus: [] });
+      const tailorRes = await app.inject({
+        method: 'POST',
+        url: '/v1/ai/tailor',
+        payload: { job, tex: brokenTex },
+      });
+      expect(tailorRes.statusCode).toBe(200);
+      expect(tailorRes.json().tex).toContain('40\\%');
+      expect(tailorRes.json().notes).toContain('Fixed a LaTeX formatting error so the PDF compiles.');
+    } finally {
+      if (prevUrl === undefined) delete process.env.LATEX_URL;
+      else process.env.LATEX_URL = prevUrl;
+      await new Promise<void>((r) => srv.close(() => r()));
+    }
+  });
+});

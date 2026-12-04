@@ -9,7 +9,9 @@ vi.mock('../src/redis', () => ({ redis: { on: vi.fn(), status: 'ready' }, checkR
 const { applyPlan, keyTerms } = await import('../src/saas/tailor');
 const fxModule = await import('./tailor.fixtures');
 const { normalizeResume, outlineOf, resumeText, withPlan, resumeToLatex, resumeFromProfile } = await import('../src/saas/resume');
-const { applyLatex, latexOutline, latexProblem, latexToText, runPdflatex, LatexError } = await import('../src/saas/latex');
+const { createServer } = await import('node:http');
+const { applyDeterministicLatexFixes, applyLatex, latexOutline, latexProblem, latexToText, runPdflatex, LatexError } = await import('../src/saas/latex');
+const { applyTexLineFixes, ensureCompilableTex } = await import('../src/saas/latexRepair');
 
 const deepFreeze = <T>(o: T): T => {
   if (o && typeof o === 'object') {
@@ -329,6 +331,115 @@ describe('applyPlan: posting wording the base evidences', () => {
       expect(JSON.stringify(o)).toBe(before);
       expect(a.groups.flatMap((g) => g.units.map((u) => u.id)).sort()).toEqual(o.groups.flatMap((g) => g.units.map((u) => u.id)).sort());
       expect(f.skills.every((s) => a.skills.includes(s))).toBe(true);
+    }
+  });
+});
+
+describe('LaTeX splicing and auto-repair', () => {
+  it('never produces \itemLanguages when rewriting \item\textbf{Languages} bullets and preserves \& in bold headings', () => {
+    const doc = String.raw`\documentclass{article}\begin{document}
+\section*{Technical Skills}
+\begin{itemize}
+\item\textbf{Languages}{: Python, SQL}
+\item\textbf{Cloud \& DevOps}{: Docker, Kubernetes}
+\end{itemize}
+\end{document}`;
+    const parsed = latexOutline(doc);
+    const applied = applyPlan(parsed.outline, {
+      rewrite: {
+        'g1.1': 'Python, SQL, TypeScript',
+        'g1.2': 'Cloud & DevOps: Kubernetes, Docker',
+      },
+    }, { source: `${latexToText(doc)} TypeScript`, jd: 'TypeScript Kubernetes' });
+    const out = applyLatex(doc, parsed, applied);
+    expect(out).not.toMatch(/\\item[A-Za-z]/);
+    expect(out).toContain('\\item Python, SQL, TypeScript');
+    expect(out).toContain('\\item\\textbf{Cloud \\& DevOps}: Kubernetes, Docker');
+  });
+
+  it('applyDeterministicLatexFixes splits \itemLanguages while respecting custom macros, standard item macros, and comments', () => {
+    const dirty = String.raw`\documentclass{article}
+\newcommand{\itemCustom}[1]{\item #1}
+\begin{document}
+\begin{itemize}
+\itemLanguages{: Python, SQL}
+\itemCustom{Kept custom macro}
+\itemsep0em
+% \itemCommented should not change
+\itembuilt lowercase glued
+\end{itemize}
+\end{document}`;
+    const fixed = applyDeterministicLatexFixes(dirty, 'Undefined control sequence. (line 9: \\itembuilt)');
+    expect(fixed).toContain('\\item Languages{: Python, SQL}');
+    expect(fixed).toContain('\\itemCustom{Kept custom macro}');
+    expect(fixed).toContain('\\begin{itemize}');
+    expect(fixed).toContain('\\itemsep0em');
+    expect(fixed).toContain('% \\itemCommented should not change');
+    expect(fixed).toContain('\\item built lowercase glued');
+  });
+
+  it('applyTexLineFixes applies line-range and find/replace edits cleanly', () => {
+    const tex = 'line1\nline2\nline3\nline4';
+    expect(applyTexLineFixes(tex, [
+      { start_line: 2, end_line: 2, replace: 'FIXED2' },
+      { start_line: 4, end_line: 4, replace: 'FIXED4' },
+    ])).toBe('line1\nFIXED2\nline3\nFIXED4');
+    expect(applyTexLineFixes(tex, [{ find: 'line3', replace: 'THREE' }])).toBe('line1\nline2\nTHREE\nline4');
+  });
+
+  it('ensureCompilableTex repairs deterministic and AI-fixable LaTeX errors against the compile worker and rejects unsafe edits', async () => {
+    const prevUrl = process.env.LATEX_URL;
+    const srv = createServer(async (req, res) => {
+      const chunks: Buffer[] = [];
+      for await (const c of req) chunks.push(c);
+      const body = Buffer.concat(chunks).toString('utf8');
+      if (body.includes('\\itemLanguages')) {
+        res.writeHead(422, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Undefined control sequence. (line 5: \\itemLanguages)' }));
+        return;
+      }
+      if (/100%/.test(body)) {
+        res.writeHead(422, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Runaway argument? (line 5: 100%)' }));
+        return;
+      }
+      res.writeHead(200, { 'content-type': 'application/pdf' });
+      res.end(Buffer.from('%PDF-1.4 mock'));
+    });
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', () => r()));
+    try {
+      const addr = srv.address() as { port: number };
+      process.env.LATEX_URL = `http://127.0.0.1:${addr.port}`;
+
+      // Deterministic fix requires 0 model calls.
+      const aiCalls = vi.fn(async () => null);
+      const detDoc = '\\documentclass{article}\n\\begin{document}\n\\begin{itemize}\n\\itemLanguages: Python\n\\end{itemize}\n\\end{document}';
+      const detRes = await ensureCompilableTex(detDoc, { callModel: aiCalls });
+      expect(detRes.compiled).toBe(true);
+      expect(detRes.fixed).toBe(true);
+      expect(detRes.tex).toContain('\\item Languages: Python');
+      expect(aiCalls).not.toHaveBeenCalled();
+
+      // Pass 1 returns unsafe \input -> rejected; Pass 2 returns valid escaped % fix -> accepted & compiles!
+      const badEscapeDoc = '\\documentclass{article}\n\\begin{document}\n\\begin{itemize}\n\\item Cut latency 100% across distributed microservices.\n\\end{itemize}\n\\end{document}';
+      let attempt = 0;
+      const aiRes = await ensureCompilableTex(badEscapeDoc, {
+        callModel: async () => {
+          attempt++;
+          if (attempt === 1) {
+            return JSON.stringify({ reply: 'Unsafe', fixes: [{ start_line: 4, end_line: 4, replace: '\\input{/etc/passwd}' }] });
+          }
+          return JSON.stringify({ reply: 'Escaped the percent sign.', fixes: [{ start_line: 4, end_line: 4, replace: '\\item Cut latency 100\\% across distributed microservices.' }] });
+        },
+      });
+      expect(aiRes.compiled).toBe(true);
+      expect(aiRes.fixed).toBe(true);
+      expect(aiRes.tex).toContain('100\\%');
+      expect(aiRes.reply).toBe('Escaped the percent sign.');
+    } finally {
+      if (prevUrl === undefined) delete process.env.LATEX_URL;
+      else process.env.LATEX_URL = prevUrl;
+      await new Promise<void>((r) => srv.close(() => r()));
     }
   });
 });
