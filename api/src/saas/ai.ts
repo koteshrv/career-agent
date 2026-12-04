@@ -10,6 +10,7 @@ import { accountFor, entitlementsFor, getUsage, KIND_OF, leftQuarters, quarters,
 import { getProfile, saveImportedProfile } from './profile';
 import { isEmptyResume, normalizeResume, outlineOf, resumeFromProfile, resumeSchema, resumeText, withPlan } from './resume';
 import { applyLatex, latexOutline, latexProblem, latexToText, MAX_TEX } from './latex';
+import { ensureCompilableTex, extractErrorHint, isLatexFixRequest, tryCompileTex } from './latexRepair';
 import { applyPlan, describeEdit, factCheck, promptOutline, userFacts, type Outline } from './tailor';
 import { CHAT_TURNS, draftJobKey, signDraftToken, verifyDraftToken } from './draftToken';
 import { cleanOptions, optionProps, optionsPrompt, profileSkillNames, type DraftOptions } from './draftOptions';
@@ -1499,17 +1500,36 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
       if (!r.ok) return r;
       const bonus = await grantFirstTailorBonus(g.userId, g.account.plan);
       const { applied, notes } = r.parsed;
+      const cleanNotes = (Array.isArray(notes) ? notes : []).map(cleanReason).filter(Boolean).slice(0, 3);
+      let finalTex: string | undefined;
+      if (parsedTex) {
+        finalTex = applyLatex(tex!, parsedTex, applied);
+        const repair = await ensureCompilableTex(finalTex, {
+          onFixing: () => emit({ stage: 'checking', message: 'Checking and fixing LaTeX formatting' }),
+          callModel: async (repairPromptText, maxTokens) => {
+            const m = await meter(g, 'ai_tailor', 0,
+              () => model.generateJson(repairPromptText, maxTokens, 'default', 'tailor', namesOf(base, profile)),
+              (text) => text, undefined, reply.log);
+            return m.ok ? m.parsed : null;
+          },
+          log: reply.log,
+        });
+        finalTex = repair.tex;
+        if (repair.fixed && repair.compiled && cleanNotes.length < 3) {
+          cleanNotes.push('Fixed a LaTeX formatting error so the PDF compiles.');
+        }
+      }
       return {
         ok: true as const,
         result: {
-          ...(parsedTex ? { tex: applyLatex(tex!, parsedTex, applied) } : { resume: withPlan(base!, applied) }),
+          ...(parsedTex ? { tex: finalTex! } : { resume: withPlan(base!, applied) }),
           ...(body.resume_id ? { resume_id: body.resume_id.toLowerCase() } : {}),
           edits: applied.edits,
           changes: applied.edits.map(describeEdit).slice(0, 30),
           rejected: applied.rejected,
           // The fact-check gate: a second pass over what was produced (src/saas/tailor.ts factCheck); empty when all holds.
           warnings: factCheck(applied.edits, { source, jd: `${job.title ?? ''}\n${description}` }),
-          notes: (Array.isArray(notes) ? notes : []).map(cleanReason).filter(Boolean).slice(0, 3),
+          notes: cleanNotes,
           creditsLeft: r.creditsLeft,
           ...(bonus ? { bonus_granted: true } : {}),
           // Free AI chat on this draft (POST /v1/ai/resume-chat), bound to this user and job.
@@ -1606,7 +1626,9 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
     const base = tex ? null : normalizeResume(body.resume);
     const parsedTex = tex ? latexOutline(tex) : null;
     const outline = parsedTex ? parsedTex.outline : outlineOf(base!);
-    if ((base && isEmptyResume(base)) || (!outline.groups.length && !outline.summary && !outline.skills.length)) {
+    const lastMessage = body.messages.at(-1)!.content;
+    const looksLikeFix = isLatexFixRequest(lastMessage);
+    if ((base && isEmptyResume(base)) || (!outline.groups.length && !outline.summary && !outline.skills.length && !(parsedTex && looksLikeFix))) {
       return fail(reply, 400, 'invalid_input', 'This draft has nothing the AI can edit.');
     }
 
@@ -1630,7 +1652,10 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
     const source = `${tex ? latexToText(tex) : resumeText(base!)}\n${leafText(profile)}`;
     const description = (job.description ?? '').slice(0, TAILOR_JD_CHARS);
     const jd = `${job.title ?? ''}\n${description}`;
-    const prompt = chatPrompt({ job: { title: job.title, company: job.company, description }, outline, messages: body.messages });
+    const maybeCompileProblem = Boolean(parsedTex) && (looksLikeFix || /\b(?:fix|error|issue|preview|compile|broken|failing|crash)\b/i.test(lastMessage));
+    const preCompile = maybeCompileProblem ? await tryCompileTex(tex!) : null;
+    const wantsLatexFix = Boolean(parsedTex) && (looksLikeFix || (preCompile !== null && !preCompile.ok && !preCompile.unavailable));
+
     // `Accept: application/x-ndjson` streams progress like tailoring: {"stage":"reading"|"editing"|"checking"|"waiting"}
     // lines, then {"stage":"done","result":{...}} or {"stage":"error","status","body"}. Cheap failures above stay plain JSON.
     const stream = String(request.headers.accept ?? '').includes('application/x-ndjson') ? new PassThrough() : null;
@@ -1640,39 +1665,113 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
     // The model pool retries a busy model, which can take a while: say so rather than sit silent.
     const slow = [setTimeout(() => emit({ stage: 'waiting', message: 'The AI is busy, still working on it' }), 15_000),
       setTimeout(() => emit({ stage: 'waiting', message: 'Taking longer than usual, almost there' }), 35_000)];
-    emit({ stage: 'editing', message: 'Deciding what to change' });
-    const out = await meter(g, 'resume_chat', 0,
-      () => model.generateJson(prompt, MAX_OUTPUT.resumeChat, 'default', 'chat', namesOf(base, profile)), (text) => {
-        emit({ stage: 'checking', message: 'Checking every change against your resume' });
-        const plan = parseJson(text);
-        if (!plan || typeof plan !== 'object' || Array.isArray(plan)) throw new BadOutput('no plan');
-        return { applied: applyPlan(outline, plan, { source, jd }, { chat: true, userFacts: facts }), said: cleanReason(plan.reply) };
-      }, undefined, reply.log);
-    slow.forEach(clearTimeout);
-    if (!out.ok) {
-      await redis.decr(turnKey).catch(() => {}); // a failed call does not use a turn
-      if (!stream) return metered(reply, g, Promise.resolve(out)).then(() => reply);
-      const cap = { status: 0, body: {} as object };
-      const fake = { code(c: number) { cap.status = c; return fake; }, send(b: object) { cap.body = b; return fake; } } as unknown as FastifyReply;
-      await metered(fake, g, Promise.resolve(out));
-      emit({ stage: 'error', status: cap.status, body: cap.body });
+
+    try {
+      if (wantsLatexFix) {
+        if (preCompile?.ok) {
+          const result = {
+            reply: 'Your LaTeX already compiles cleanly with no errors.',
+            tex: tex!,
+            edits: [],
+            changes: [],
+            rejected: [],
+            warnings: [],
+            turns_left: Math.max(0, CHAT_TURNS - used),
+          };
+          if (!stream) return result;
+          emit({ stage: 'done', result });
+          stream.end();
+          return reply;
+        }
+        emit({ stage: 'editing', message: 'Fixing the LaTeX compile error' });
+        const userMessagesText = body.messages.filter((m) => m.role === 'user').map((m) => m.content).join('\n');
+        let repairModelFailed = false;
+        const repair = await ensureCompilableTex(tex!, {
+          forceAiWhenUnavailable: looksLikeFix,
+          errorHint: (preCompile && !preCompile.ok && !preCompile.unavailable ? preCompile.error : undefined) || extractErrorHint(userMessagesText),
+          callModel: async (repairPromptText, maxTokens) => {
+            const m = await meter(g, 'resume_chat', 0,
+              () => model.generateJson(repairPromptText, maxTokens, 'default', 'chat', namesOf(base, profile)),
+              (text) => text, undefined, reply.log);
+            if (!m.ok) repairModelFailed = true;
+            return m.ok ? m.parsed : null;
+          },
+          log: reply.log,
+        });
+        if (repairModelFailed && !repair.fixed) {
+          await redis.decr(turnKey).catch(() => {});
+        }
+        const safeReply = repair.reply && !revealsSystem(repair.reply, `${source}\n${facts}\n${jd}`) ? repair.reply : '';
+        const result = {
+          reply: repair.fixed
+            ? (safeReply || (repair.compiled || repair.unavailable ? 'Fixed the LaTeX formatting error.' : `Applied a partial LaTeX fix, though compilation still reported: ${repair.error}`))
+            : `I could not automatically fix that LaTeX error (${repair.error ?? 'syntax error'}). Check that line in Edit LaTeX.`,
+          tex: repair.tex,
+          edits: [],
+          changes: repair.fixed ? ['Fixed LaTeX formatting error.'] : [],
+          rejected: [],
+          warnings: [],
+          turns_left: Math.max(0, CHAT_TURNS - used),
+        };
+        if (!stream) return result;
+        emit({ stage: 'done', result });
+        stream.end();
+        return reply;
+      }
+
+      const prompt = chatPrompt({ job: { title: job.title, company: job.company, description }, outline, messages: body.messages });
+      emit({ stage: 'editing', message: 'Deciding what to change' });
+      const out = await meter(g, 'resume_chat', 0,
+        () => model.generateJson(prompt, MAX_OUTPUT.resumeChat, 'default', 'chat', namesOf(base, profile)), (text) => {
+          emit({ stage: 'checking', message: 'Checking every change against your resume' });
+          const plan = parseJson(text);
+          if (!plan || typeof plan !== 'object' || Array.isArray(plan)) throw new BadOutput('no plan');
+          return { applied: applyPlan(outline, plan, { source, jd }, { chat: true, userFacts: facts }), said: cleanReason(plan.reply) };
+        }, undefined, reply.log);
+      if (!out.ok) {
+        await redis.decr(turnKey).catch(() => {}); // a failed call does not use a turn
+        if (!stream) return metered(reply, g, Promise.resolve(out)).then(() => reply);
+        const cap = { status: 0, body: {} as object };
+        const fake = { code(c: number) { cap.status = c; return fake; }, send(b: object) { cap.body = b; return fake; } } as unknown as FastifyReply;
+        await metered(fake, g, Promise.resolve(out));
+        emit({ stage: 'error', status: cap.status, body: cap.body });
+        stream.end();
+        return reply;
+      }
+      const { applied, said } = out.parsed;
+      const changes = applied.edits.map(describeEdit).slice(0, 30);
+      let nextTex: string | undefined;
+      if (parsedTex) {
+        nextTex = applyLatex(tex!, parsedTex, applied);
+        const repair = await ensureCompilableTex(nextTex, {
+          onFixing: () => emit({ stage: 'checking', message: 'Checking and fixing LaTeX formatting' }),
+          callModel: async (repairPromptText, maxTokens) => {
+            const m = await meter(g, 'resume_chat', 0,
+              () => model.generateJson(repairPromptText, maxTokens, 'default', 'chat', namesOf(base, profile)),
+              (text) => text, undefined, reply.log);
+            return m.ok ? m.parsed : null;
+          },
+          log: reply.log,
+        });
+        nextTex = repair.tex;
+        if (repair.fixed && changes.length < 30) changes.push('Fixed LaTeX formatting error.');
+      }
+      const result = {
+        reply: (said && !revealsSystem(said, `${source}\n${facts}\n${jd}`) ? said : '') || (applied.edits.length ? 'Done.' : OFF_TOPIC),
+        ...(parsedTex ? { tex: nextTex! } : { resume: withPlan(base!, applied) }),
+        edits: applied.edits,
+        changes,
+        rejected: applied.rejected,
+        warnings: factCheck(applied.edits, { source: `${source}\n${facts}`, jd }),
+        turns_left: Math.max(0, CHAT_TURNS - used),
+      };
+      if (!stream) return result;
+      emit({ stage: 'done', result });
       stream.end();
       return reply;
+    } finally {
+      slow.forEach(clearTimeout);
     }
-    const { applied, said } = out.parsed;
-    const result = {
-      reply: (said && !revealsSystem(said, `${source}\n${facts}\n${jd}`) ? said : '') || (applied.edits.length ? 'Done.' : OFF_TOPIC),
-      ...(parsedTex ? { tex: applyLatex(tex!, parsedTex, applied) } : { resume: withPlan(base!, applied) }),
-      edits: applied.edits,
-      changes: applied.edits.map(describeEdit).slice(0, 30),
-      rejected: applied.rejected,
-      warnings: factCheck(applied.edits, { source: `${source}\n${facts}`, jd }),
-      turns_left: Math.max(0, CHAT_TURNS - used),
-    };
-    if (!stream) return result;
-    emit({ stage: 'done', result });
-    stream.end();
-    return reply;
   });
 
   // Requirement-to-evidence table, ATS keyword match and skill-gap summary for one job against one resume. One model

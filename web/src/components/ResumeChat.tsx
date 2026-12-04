@@ -25,13 +25,15 @@ interface Props {
   onChange: (chat: DraftChat, next?: ChatDraft) => void;
   onRetailor: () => void;
   retailorCost: number;
+  /** Optional queued message (e.g. "Fix with AI" from a LaTeX preview error); triggers once per unique id when open. */
+  queuedMessage?: { id: number; text: string } | null;
 }
 
 /**
  * Chat beside a tailored draft (POST /v1/ai/resume-chat, free with the draft). A right-hand column from lg, a bottom
  * sheet below it. Each reply lists what changed and can be undone back to the draft before it.
  */
-export function ResumeChat({ open, onClose, chat, draft, profile, onChange, onRetailor, retailorCost }: Props) {
+export function ResumeChat({ open, onClose, chat, draft, profile, onChange, onRetailor, retailorCost, queuedMessage }: Props) {
   const [text, setText] = useState('');
   const [working, setWorking] = useState(false);
   const [stage, setStage] = useState('');
@@ -69,6 +71,12 @@ export function ResumeChat({ open, onClose, chat, draft, profile, onChange, onRe
     setText('');
     void ask([...chat.turns, { role: 'user', content: t.slice(0, MAX_CHARS) }]);
   };
+  const lastQueued = useRef<number | null>(null);
+  useEffect(() => {
+    if (!open || !queuedMessage || lastQueued.current === queuedMessage.id || working || ended) return;
+    lastQueued.current = queuedMessage.id;
+    send(queuedMessage.text);
+  });
   const undo = (i: number) => {
     const u = undoTurn(chat, i);
     if (u) onChange(u.chat, u.draft);
